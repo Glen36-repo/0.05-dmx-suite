@@ -1179,6 +1179,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     bid = s.delete_head_zone(rig, str(b["head"]), str(b["name"]), scope)
                 else:
                     raise ApiError(400, "zone action: put or delete")
+            elif parts == ["head_limits"] and method == "POST":  # v8: the Heads page's limit sliders
+                bid = s.put_head_limits(str(b.get("rig") or app.names[0]), str(b["fixture"]), b.get("pan"), b.get("tilt"))
             elif parts == ["point"] and method == "POST":  # head position points (v3)
                 a = str(b.get("action", "put"))
                 rig = str(b.get("rig") or app.names[0])

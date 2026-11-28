@@ -557,6 +557,41 @@ class ShowStore:
         where = f"every {head}-type head" if scope == "type" else head
         return self.apply({p: self.text_for(p, data)}, f"exclusion zone {z.name} on {where}, rig {rig}")
 
+    def put_head_limits(self, rig: str, head: str, pan: Any = None, tilt: Any = None) -> str:
+        """v8: a moving head's pan / tilt limits in % ([lo, hi]; an axis left out keeps its limits). Full range
+        on both axes removes the entry. Checked by loading the rig (rule 8 enforces them at output)."""
+        from .fixtures import load_patch
+
+        patch = load_patch(self.root / "fixtures.yaml")
+        fx = patch.fixtures.get(head)
+        if fx is None or not fx.type.has("pan") or fx.type.colour_only:
+            raise StoreError(f"{head!r} isn't a moving head (limits are for heads that pan and tilt)")
+        data = self.read("rig", rig)
+        limits = dict(data.get("head_limits") or {})
+        cur = dict(limits.get(head) or {})
+        for axis, v in (("pan", pan), ("tilt", tilt)):
+            if v is None:
+                continue
+            if not isinstance(v, (list, tuple)) or len(v) != 2:
+                raise StoreError(f"head limits {head} {axis}: [min, max] in %")
+            try:
+                lo, hi = float(v[0]), float(v[1])
+            except (TypeError, ValueError) as e:
+                raise StoreError(f"head limits {head} {axis}: [min, max] in %") from e
+            if not 0 <= lo < hi <= 100:
+                raise StoreError(f"head limits {head} {axis}: min below max, both 0-100 %")
+            cur[axis] = [round(lo, 2), round(hi, 2)]
+        if all(cur.get(a, [0, 100]) in ([0, 100], [0.0, 100.0]) for a in ("pan", "tilt")):
+            limits.pop(head, None)
+        else:
+            limits[head] = cur
+        if limits:
+            data["head_limits"] = limits
+        else:
+            data.pop("head_limits", None)
+        p = self.path("rig", rig)
+        return self.apply({p: self.text_for(p, data)}, f"head limits {head}, rig {rig}")
+
     def delete_head_zone(self, rig: str, head: str, name: str, scope: str = "head") -> str:
         data = self.read("rig", rig)
         zones = data.get("head_zones") or {}

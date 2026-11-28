@@ -748,6 +748,11 @@ class DmxTools:
         body = {"action": "delete", "rig": rig, "head": head, "name": name, "scope": scope}
         return self._write("POST", "/api/store/zone", body, lambda: self.local.delete_head_zone(rig, head, name, scope))
 
+    def set_head_limits(self, fixture: str, pan: Any = None, tilt: Any = None, rig: str = "") -> str:
+        body = {"rig": rig or None, "fixture": fixture, "pan": pan, "tilt": tilt}  # none: the running rig
+        return self._write("POST", "/api/store/head_limits", body,
+                           lambda: self.local.put_head_limits(self._rig_name(rig), fixture, pan, tilt))
+
     def save_point(self, rig: str, name: str, value_yaml: str) -> str:
         value = _yaml(value_yaml, "point")
         return self._write("POST", "/api/store/point", {"action": "put", "rig": rig, "name": name, "value": value},

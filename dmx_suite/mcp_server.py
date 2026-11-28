@@ -427,6 +427,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.save_head_zone(rig, head, zone_yaml, scope, old_name)
 
     @tool
+    def set_head_limits(fixture: str, pan: list[float] | None = None, tilt: list[float] | None = None,
+                        rig: str = "") -> str:
+        """A moving head's pan / tilt limits in % of its range, e.g. pan [10, 90], tilt [5, 60] (an axis left
+        out keeps its limits; [0, 100] on both clears them). The head never goes outside them (rule 8).
+        Also on the Heads page (sliders under each pad). Not under gig lock. Default: the running rig."""
+        return t.set_head_limits(fixture, pan, tilt, rig)
+
+    @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:
         """Delete an exclusion zone from a head (scope type: from every head of its type)."""
         return t.delete_head_zone(rig, head, name, scope)
