@@ -132,10 +132,10 @@
   "638d8c8a5243"
  ],
  "ref|fire": [
-  "cde41bb9e6fb",
-  "cfee48b8fc5c",
-  "76854ca78ca0",
-  "f483299a2d63"
+  "bf3f00cc8b7b",
+  "41521a2d5bf6",
+  "728ea0bfff02",
+  "2e617468bfe8"
  ],
  "ref|float": [
   "5448876938c1",
@@ -168,9 +168,9 @@
   "9039da3bd8df"
  ],
  "ref|lightning": [
-  "51fbac37ade7",
+  "c992c344d440",
   "90d7637c715d",
-  "e03fac909798",
+  "b6b4747ce857",
   "90d7637c715d"
  ],
  "ref|lissajous": [
@@ -210,10 +210,10 @@
   "f2e1fc341523"
  ],
  "ref|police": [
-  "2d396134f9b5",
-  "2d396134f9b5",
-  "2d396134f9b5",
-  "72dc68268f73"
+  "bcaabcb760c1",
+  "bcaabcb760c1",
+  "bcaabcb760c1",
+  "ca043ad555d4"
  ],
  "ref|position": [
   "0367a89c6012",
@@ -234,10 +234,10 @@
   "468daff4bb5b"
  ],
  "ref|rainbow": [
-  "ab9f784bc57d",
-  "62940fc591f0",
-  "0f0b1014e92f",
-  "188d28d1646b"
+  "975c228fbb2d",
+  "cf6ee0f4b13e",
+  "d9094e658968",
+  "3308c41c138b"
  ],
  "ref|random_flash": [
   "53dc5b4bc203",
@@ -366,10 +366,10 @@
   "bd23f814f7c8"
  ],
  "small|fire": [
-  "633b179ed720",
-  "8eca1557e113",
-  "7a03dacb140e",
-  "1cabc62f8e2e"
+  "3920f1f4f820",
+  "53c1c5f462b4",
+  "9e2f81a41082",
+  "39779910aeda"
  ],
  "small|kick_pump": [
   "1aa7c08cc468",
@@ -378,16 +378,16 @@
   "0dfdc78eed10"
  ],
  "small|lightning": [
-  "ca189f76fa77",
+  "d396b43ab82f",
   "8ae7498b01f4",
-  "ca189f76fa77",
+  "42b5fa482f14",
   "8ae7498b01f4"
  ],
  "small|police": [
-  "e3ea7da30d9e",
-  "e3ea7da30d9e",
-  "e3ea7da30d9e",
-  "9411fd1f0926"
+  "bd23f814f7c8",
+  "bd23f814f7c8",
+  "bd23f814f7c8",
+  "a186175ce5af"
  ],
  "small|pulse": [
   "563d6cddd7f1",
@@ -396,10 +396,10 @@
   "16e5a9914071"
  ],
  "small|rainbow": [
-  "b33958978230",
-  "4ef8dfa800ea",
-  "f17cb59be029",
-  "cbb5f3e43ca3"
+  "55a4ede8dd69",
+  "a45b3acb8131",
+  "632028841082",
+  "4d7c348263a2"
  ],
  "small|snare_hit": [
   "afccfbe74f32",
