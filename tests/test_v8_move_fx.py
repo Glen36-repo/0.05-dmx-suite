@@ -197,3 +197,132 @@ def test_new_items_in_the_bank():
         it = BY_ID[k]
         assert it.bank == "move" and it.layer["pattern"] == k and it.label
     assert BY_ID["lissajous"].moods == ("low",) and BY_ID["fly_out"].needs["heads"] == 2
+
+
+# ---------------------------------------------------------------- Position and Point tour (item 15)
+
+from dmx_suite.effects.move import partner, step_index  # noqa: E402
+
+
+def test_step_orders():
+    assert [step_index(k, 3, "in_order", "s") for k in range(7)] == [0, 1, 2, 0, 1, 2, 0]
+    assert [step_index(k, 3, "ping_pong", "s") for k in range(7)] == [0, 1, 2, 1, 0, 1, 2]
+    seq = [step_index(k, 4, "random", "s") for k in range(400)]
+    assert all(a != b for a, b in zip(seq, seq[1:])) and set(seq) == {0, 1, 2, 3}
+    assert partner("kit_l", {"kit_l", "kit_r"}) == "kit_r" and partner("stage_right", {"stage_left"}) == "stage_left"
+    assert partner("kit", {"kit"}) == "kit" and partner("a_l", {"a_l"}) == "a_l"  # no partner: Together
+
+
+def tour(n_heads=2, seconds=12.0, **params):
+
+    p, rig, heads = rig_with(n_heads)
+    pal = parse_palettes({"colours": {"red": [1, 0, 0]}}, p).with_points(rig.points)
+    sc = parse_scene({"layers": [{"fixtures": heads, "colour": "red"},
+                                 {"fixtures": heads, "effect": "move_points", **params}]}, p, pal, "t")
+    pl = ScenePlayer(sc, rig, 0.0)
+    out = []
+    for i in range(int(seconds * 10)):
+        look = pl(i / 10)
+        out.append({h: (look.fixtures[h].pan, look.fixtures[h].tilt, bool(look.fixtures[h].colour)) for h in heads})
+    return out, heads, pal
+
+
+AUD_L, AUD_R, KIT, SINGER = (0.2, 0.6), (0.8, 0.6), (0.5, 0.35), (0.45, 0.2)
+
+
+def test_position_one_point_per_head_and_drift():
+    out, heads, _ = tour(kind="position", point="singer", seconds=2)
+    assert all(f["mh_a"][:2] == SINGER and f["mh_b"][:2] == SINGER for f in out)
+    out, *_ = tour(kind="position", head_points={"mh_a": "kit", "mh_b": "audience_r"}, seconds=2)
+    assert out[5]["mh_a"][:2] == KIT and out[5]["mh_b"][:2] == AUD_R
+    out, *_ = tour(kind="position", point="kit", drift_size=0.05, drift_s=4, seconds=4)
+    assert len({f["mh_a"][:2] for f in out}) > 10 and all(abs(f["mh_a"][0] - 0.5) <= 0.051 for f in out)
+    out, *_ = tour(kind="position", seconds=1)  # nothing set: the kit
+    assert out[3]["mh_a"][:2] == KIT
+
+
+def test_tour_together_hold_travel_dark():
+    out, *_ = tour(kind="tour", points=["kit", "audience_l", "singer"], hold_s=2, travel_s=1, dark_travel=True, seconds=9)
+    at = lambda s: out[int(s * 10)]["mh_a"]  # noqa: E731
+    # a step is travel (1 s) then hold (2 s): kit, then audience_l from 3 s, singer from 6 s
+    assert at(0.5)[:2] == KIT and at(5.9)[:2] == AUD_L and at(8.9)[:2] == SINGER
+    assert at(3.5)[2] is False and at(5.9)[2] is True  # dark while travelling, lit when there
+    assert at(0.5)[2] is True  # the first point: no travel
+    assert out[35]["mh_a"] == out[35]["mh_b"]  # together
+
+
+def test_tour_offset_mirrored_per_head_stagger():
+    pts = ["kit", "audience_l", "singer"]
+    out, *_ = tour(kind="tour", points=pts, hold_s=2, travel_s=0, heads_mode="offset", seconds=3)
+    assert out[5]["mh_a"][:2] != out[5]["mh_b"][:2]  # never on the same point
+    out, *_ = tour(kind="tour", points=["audience_l"], hold_s=2, travel_s=0, heads_mode="mirrored", seconds=1)
+    assert {out[5]["mh_a"][:2], out[5]["mh_b"][:2]} == {AUD_L, AUD_R}  # audience_l / audience_r are a pair
+    out, *_ = tour(kind="tour", points=["kit"], hold_s=2, travel_s=0, heads_mode="mirrored", seconds=1)
+    assert out[5]["mh_a"][:2] == out[5]["mh_b"][:2] == KIT  # no partner: Together
+    out, *_ = tour(kind="tour", head_points={"mh_a": ["kit"], "mh_b": ["singer"]}, heads_mode="per_head", seconds=1)
+    assert out[5]["mh_a"][:2] == KIT and out[5]["mh_b"][:2] == SINGER
+    out, *_ = tour(kind="tour", points=pts, hold_s=2, travel_s=1, stagger_s=0.5, seconds=4)
+    assert out[31]["mh_a"] != out[31]["mh_b"]  # mh_b starts its move half a second later
+
+
+def test_tour_mirrored_pairs():
+    from conftest import Clock  # noqa: F401
+
+    p, rig, heads = rig_with(2)
+    pts = {**POINTS, "wing_l": {"heads": {"*": {"pan": 0.25, "tilt": 0.5}}},
+           "wing_r": {"heads": {"*": {"pan": 0.75, "tilt": 0.5}}}}
+    rig2 = parse_rig({**{"name": "t"}, "positions": pts}, p)
+    pal = parse_palettes({"colours": {"red": [1, 0, 0]}}, p).with_points(rig2.points)
+    sc = parse_scene({"layers": [{"fixtures": heads, "effect": "move_points", "kind": "tour", "points": ["wing_l"],
+                                  "heads_mode": "mirrored"}]}, p, pal, "t")
+    look = ScenePlayer(sc, rig2, 0.0)(1.0)
+    pans = sorted(look.fixtures[h].pan for h in heads)
+    assert pans == [0.25, 0.75]  # one head on each side's partner point
+
+
+def test_missing_points_skipped_and_cant_run():
+    out, _, pal = tour(kind="tour", points=["kit", "gone"], hold_s=1, seconds=1)
+    assert out[3]["mh_a"][:2] == KIT and any("gone" in w for w in pal.warnings)
+    from dmx_suite.classify import AutoRig
+    from dmx_suite.fxbanks import BY_ID, can_run
+    from dmx_suite.fxoverrides import apply
+
+    ar = AutoRig({"head": ["mh_a"]}, {"mh_a": "head"}, [], [], [], point_names=frozenset({"kit"}))
+    assert can_run(BY_ID["position"], ar)
+    assert not can_run(BY_ID["point_tour"], ar)  # a tour needs two points
+    singer = apply(BY_ID["position"], {"params": {"point": "singer"}})
+    assert not can_run(singer, ar)  # "Position: singer" on a rig without one: greyed
+    assert can_run(apply(BY_ID["position"], {"params": {"point": "kit"}}), ar)
+
+
+@pytest.mark.parametrize("kind", ["position", "tour"])
+def test_point_fx_keep_limits_and_zones(kind):
+    """Rule 8 at output, four heads, both profiles."""
+    for profile in ("0.05_band", "generic"):
+        e, frames, heads = play_points(kind, profile)
+        z = e.rig.head_zones["mh_a"][0]
+        for f in frames:
+            for h in heads:
+                pan, tilt = f[h]
+                assert 0.1 - 1e-4 <= pan <= 0.9 + 1e-4 and 0.05 - 1e-4 <= tilt <= 0.75 + 1e-4
+                assert not z.inside((pan, tilt), margin=1e-3)
+
+
+def play_points(kind, profile):
+    from conftest import Clock
+
+    p, rig, heads = rig_with(4, profile)
+    pal = parse_palettes({"colours": {"red": [1, 0, 0]}}, p).with_points(rig.points)
+    extra = {"points": ["kit", "audience_l", "singer", "audience_r"], "hold_s": 1, "travel_s": 1} if kind == "tour" else \
+        {"point": "audience_l", "drift_size": 0.2}
+    sc = parse_scene({"layers": [{"fixtures": heads, "colour": "red"},
+                                 {"fixtures": heads, "effect": "move_points", "kind": kind, **extra}]}, p, pal, "t")
+    clock = Clock()
+    e = Engine(rig, [LogDriver()], parse_look({}, p), clock=clock)
+    e.set_source(ScenePlayer(sc, rig, clock()))
+    out = []
+    for _ in range(40 * 20):
+        clock.advance(1 / 40)
+        e.tick()
+        out.append({h: (_axis(e, h, "pan"), _axis(e, h, "tilt")) for h in heads})
+    return e, out, heads

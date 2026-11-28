@@ -260,3 +260,25 @@ def test_gig_lock_view_only(ui):
     page.wait_for_selector("#heads [data-pad=mh_a] .range .arrow:disabled")
     page.click("#heads [data-pad=mh_a] .xh[data-xh=kit]")  # nothing running: still sends the head
     assert wait_for(page, lambda: abs(head_at(app, "mh_a")[1] - 0.3) < 0.01)
+
+
+def test_panel_point_pickers_for_a_point_tour(ui):
+    page, app, root, _ = ui
+    heads_setup(app)
+    go(page, "autopilot")
+    tile = "#ride-move [data-fx=point_tour]"
+    page.wait_for_selector(tile)
+    page.wait_for_load_state("networkidle")
+    page.click(f"{tile} .lbl", button="right")
+    page.wait_for_selector("#fx-panel[open] #fxp-p-points select")
+    page.select_option("#fxp-p-points select", "kit")
+    page.select_option("#fxp-p-points select", "sky")
+    page.select_option("#fxp-p-heads_mode", "offset")
+    page.click("#fxp-save")
+    assert wait_rig(page, root, lambda a: a.get("fx", {}).get("point_tour", {}).get("params") ==
+                    {"points": ["kit", "sky"], "heads_mode": "offset"})
+    page.click(f"{tile} .lbl", button="right")
+    page.wait_for_selector("#fx-panel[open] #fxp-p-points .chip[data-name=sky]")
+    page.click("#fxp-p-points .chip[data-name=sky] button[title=Earlier]")  # reorder
+    page.click("#fxp-save")
+    assert wait_rig(page, root, lambda a: a["fx"]["point_tour"]["params"]["points"] == ["sky", "kit"])

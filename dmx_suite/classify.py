@@ -109,6 +109,7 @@ class AutoRig:
     items: dict[str, Any] = field(default_factory=dict)  # v8: bank items with this rig's settings + variants
     palette_priority: dict[str, int] = field(default_factory=dict)  # v8: palette tiles not at the default 3
     palette_darkness: dict[str, Any] = field(default_factory=dict)  # v8: palette tiles not on Follow
+    point_names: frozenset[str] = frozenset()  # v8: the rig's saved head points (Position / Point tour)
 
     def item(self, id_: str | None) -> Any:
         """A bank item as this rig runs it (overrides applied; variants too). None if unknown."""
@@ -179,4 +180,5 @@ def auto_rig(rig: Any) -> AutoRig:
     pal_dark = {k: v["darkness"] for k, v in ps.items() if v.get("darkness", "follow") != "follow"}
     return AutoRig(classes, of, excluded, left, right, pixels, True,
                    frozenset(k for k, i in items.items() if i.priority == 0 and i.bank != "flash"),
-                   frozenset(k for k, v in pal_prio.items() if v == 0), items, pal_prio, pal_dark)
+                   frozenset(k for k, v in pal_prio.items() if v == 0), items, pal_prio, pal_dark,
+                   frozenset(getattr(rig, "points", None) or {}))

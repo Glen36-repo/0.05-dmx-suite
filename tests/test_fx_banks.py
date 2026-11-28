@@ -252,7 +252,9 @@ def test_golden_frames_for_every_item():
     assert not changed, f"changed: {changed[:6]}"
     assert now.keys() == want.keys()
     still = sorted(k for k, v in now.items() if len(set(v)) == 1)
-    assert set(still) <= {"ref|static", "small|static", "ref|kit", "ref|split", "small|split", "ref|random_points"}, still
+    # v8: Position holds; Point tour's first move is after hold + travel (5.5 s), past these frames
+    assert set(still) <= {"ref|static", "small|static", "ref|kit", "ref|split", "small|split", "ref|random_points",
+                          "ref|position", "ref|point_tour"}, still
 
 
 # ------------------------------------------------------------------ drum-reactive

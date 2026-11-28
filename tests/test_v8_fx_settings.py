@@ -288,3 +288,11 @@ def test_api_and_claude(running):
     assert yaml.safe_load(t.get_fx(palette="ice"))["priority"] == 2
     st, r = call(f"{url}/api/autopilot/fx", "POST", {"action": "preview", "item": "rainbow"})
     assert st == 200 and "previewing" in r["message"]
+
+
+def test_save_refuses_points_the_rig_doesnt_have(app):
+    with pytest.raises(ValueError, match="no point nowhere on this rig"):
+        app.save_fx("point_tour", {"params": {"points": ["nowhere"]}})
+    first = sorted(app.engine.rig.points)[0]
+    app.save_fx("position", {"params": {"point": first}})
+    assert app.fx_item("position")["overrides"] == {"params": {"point": first}}

@@ -90,6 +90,11 @@ ITEMS: list[Item] = [
     _m("tilt_nod", "Tilt nod", "tilt_nod", 0.35, "mid", ("mid", "high"), 6, 0.15, beats=1),
     _m("sky_scan", "Sky scan", "sky_scan", 0.7, "mid", ("high",), 5, 0.4, {"heads": 2}),
     _m("contrast", "Contrast", "contrast", 0.6, "mid", ("mid", "high"), 6, 0.18, {"heads": 2}),
+    # v8 (item 15): on the rig's saved points; set up in the FX settings panel, Duplicate for more versions
+    Item("position", "move", "Position", {"effect": "move_points", "kind": "position"}, {"heads": 1}, 0.05, "still",
+         MOODS, "heads"),
+    Item("point_tour", "move", "Point tour", {"effect": "move_points", "kind": "tour", "hold_s": 4, "travel_s": 1.5,
+                                              "dark_travel": True}, {"heads": 1, "points": 2}, 0.4, "mid", MOODS, "heads"),
     # ---- Colour FX
     _c("static", "Static palette", {"effect": "palette", "colours": "$palette"}, 0.05, "still", MOODS),
     _c("rainbow", "Rainbow", {"effect": "rainbow", "period_s": 10, "spread": 1}, 0.5, "mid", ("mid", "high"), {"colour": 2}),
@@ -172,6 +177,16 @@ def lookup(x: str | None) -> Item | None:
     return BY_ID.get(m["of"]) if m else None
 
 
+def _points_ok(item: Item, ar: AutoRig, need: int) -> bool:
+    """v8 Position / Point tour: the points it names are on this rig (at least one), or it has enough of its own."""
+    lay = item.layer
+    named = ([lay["point"]] if lay.get("point") else []) + list(lay.get("points") or [])
+    named += [n for v in (lay.get("head_points") or {}).values() for n in (v if isinstance(v, list) else [v])]
+    if named:
+        return any(n in ar.point_names for n in named)
+    return len(ar.point_names) >= need
+
+
 def can_run(item: Item, ar: AutoRig) -> bool:
     """Rig size scaling: does this rig have what the item needs?"""
     n = item.needs
@@ -182,6 +197,8 @@ def can_run(item: Item, ar: AutoRig) -> bool:
     if n.get("pixels", 0) > ar.pixels:
         return False
     if n.get("layout", 0) and not ar.has_layout:
+        return False
+    if item.layer.get("effect") == "move_points" and not _points_ok(item, ar, n.get("points", 0)):
         return False
     return n.get("lights", 0) <= sum(len(v) for c, v in ar.classes.items() if c != "kick")
 
@@ -253,7 +270,11 @@ def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[s
         key = "rate_hz"
         base = float(out.get(key, {"sparkle": 8, "fire": 6, "police": 2, "random_flash": 6}[out["effect"]]))
         out[key] = round(min(25.0, max(0.1, base * ride.speed)), 3)
-    if item.bank == "move":
+    if item.bank == "move" and out.get("effect") == "move_points":  # v8: points, not shapes: speed only
+        for k in ("hold_s", "travel_s"):
+            if k in out:
+                out[k] = round(max(0.0, float(out[k]) / ride.speed), 3)
+    elif item.bank == "move":
         out["size"] = round(min(0.5, float(out.get("size", 0.2)) * (0.4 + 1.2 * ride.size)), 4)
         if "spread" not in out:
             out["spread"] = round(ride.fan, 3)

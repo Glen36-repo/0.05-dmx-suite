@@ -58,7 +58,7 @@ def editable_params(item: Any) -> list[Any]:
     eff = get(str(item.layer.get("effect", "")))
     if eff is None:
         return []
-    fixed = FIXED_PARAMS | ({"pattern"} if item.bank == "move" else set())  # a Move FX's pattern is what it is
+    fixed = FIXED_PARAMS | ({"pattern", "kind"} if item.bank == "move" else set())  # a Move FX's pattern / kind is what it is
     return [p for p in eff.params if p.key not in fixed and p.kind not in FIXED_KINDS]
 
 
