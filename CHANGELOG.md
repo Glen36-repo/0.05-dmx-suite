@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v8 Part E: Flash FX Hit / Hold)
+
+### Changed
+- **Flash FX in two rows**: **Hit** (colour hit, flash and decay, and the new **blinder hit**) plays through once from a press, whatever the button does; **Hold** (blinder, strobe, blackout, freeze) runs while held and stops on release. Each tile is marked. MIDI pads and pedals follow the type.
+
 ## Unreleased (v8 Part D: new Colour FX)
 
 ### Added

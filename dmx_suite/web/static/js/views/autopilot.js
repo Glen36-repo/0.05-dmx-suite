@@ -330,16 +330,22 @@ function setExcluding(on) {
   if (on) toast(t("autopilot.exclude_help"));
 }
 
+// v8: a Hit plays through from the press (letting go changes nothing); a Hold runs while held
 function flashButton(item) {
-  const b = el("button", { class: "ride-fx flash", "data-flash": item.id }, item.label);
+  const hit = item.flash_type === "hit";
+  const b = el("button", { class: "ride-fx flash " + (hit ? "hit" : "hold"), "data-flash": item.id,
+                           "data-mark": hit ? t("autopilot.flash_hit") : t("autopilot.flash_hold"),
+                           "aria-description": hit ? t("autopilot.flash_hit_tip") : t("autopilot.flash_hold_tip"),
+                           title: hit ? t("autopilot.flash_hit_tip") : t("autopilot.flash_hold_tip") }, item.label);
   const down = (e) => {
     e.preventDefault();
     if (learning) return act("flash_fx", { fx: item.id });
     b.classList.add("on");
     api("POST", "/api/flashfx", { fx: item.id, down: true, colour: "show" }).catch((err) => toast(err.message, true));
+    if (hit) setTimeout(() => b.classList.remove("on"), 250);
   };
   const up = () => {
-    if (!b.classList.contains("on")) return;
+    if (!b.classList.contains("on") || hit) return;
     b.classList.remove("on");
     api("POST", "/api/flashfx", { fx: item.id, down: false }).catch(() => {});
   };
@@ -373,7 +379,9 @@ function render() {
     el("button", { class: "ride-fx" + (!pick.move ? " sel" : ""), "data-fx": "", onclick: () => act("autopilot_fx", { bank: "move", item: "" }) }, t("autopilot.no_move")),
     ...byBank("move").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "move", item: i.id }))));
   $("#ride-colour").replaceChildren(...byBank("colour").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "colour", item: i.id }))));
-  $("#ride-flash").replaceChildren(...byBank("flash").map(flashButton));
+  const flashRow = (typ, label) => el("div", { class: "flash-row", "data-type": typ }, el("h3", { text: label }),
+    el("div", { class: "ride-col" }, ...byBank("flash").filter((i) => i.flash_type === typ).map(flashButton)));
+  $("#ride-flash").replaceChildren(flashRow("hit", t("autopilot.flash_hit")), flashRow("hold", t("autopilot.flash_hold")));
   $("#ride-drum").replaceChildren(
     el("button", { class: "ride-fx" + (!pick.drum ? " sel" : ""), "data-fx": "", onclick: () => act("autopilot_fx", { bank: "drum", item: "" }) }, t("autopilot.no_drum")),
     ...byBank("drum").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "drum", item: i.id }))));

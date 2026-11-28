@@ -7,8 +7,11 @@
     blackout     every light dark while held / for the length (not the BLACKOUT button: haze runs on)
     freeze       hold the look as it is now
     flash_decay  a white hit that fades out
+    blinder_hit  full white, one short burst (v8)
 
 v8: Chase hit and Rig split hit are gone; maps that used them were moved to colour_hit (format 8).
+v8 Hit / Hold: a Hit plays through once from a press (holding or letting go changes nothing); a Hold runs
+while the button / pedal is down and stops when it's let go.
 
 They only touch colour (and freeze also holds head positions): no dimmer, so MASTER still owns
 on/off (rule 1); never haze (rule 5); never the MASTER-exempt lights such as the kick light
@@ -25,7 +28,13 @@ from typing import Any
 from .busk import Override
 from .look import Colour, FixtureLook, Look
 
-KINDS = ("blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay")
+KINDS = ("blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay", "blinder_hit")
+HITS: dict[str, float] = {"colour_hit": 0.6, "flash_decay": 0.8, "blinder_hit": 0.15}  # one-shot: their length (s)
+HOLDS = ("blinder", "strobe", "blackout", "freeze")  # while held
+
+
+def is_hit(kind: str) -> bool:
+    return kind in HITS
 WHITE: Colour = {"red": 1.0, "green": 1.0, "blue": 1.0, "white": 1.0}
 
 
@@ -50,7 +59,7 @@ def make(kind: str, lights: list[str], start: float, colour: Colour | None = Non
 
     def fn(look: Look, now: float) -> Look:
         t = max(0.0, now - start)
-        if kind == "blinder":
+        if kind in ("blinder", "blinder_hit"):
             return paint(look, order, WHITE)
         if kind == "colour_hit":
             return paint(look, order, scaled(col, 1 - t / max(0.05, length_s) * 0.6))

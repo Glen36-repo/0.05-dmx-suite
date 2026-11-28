@@ -389,7 +389,7 @@ def emit(app, fid):
     return [app.engine.frames[fx.universe][fx.slot(c)] for c in fx.type.channels if c.role in EMITTERS]
 
 
-FLASH_KINDS = ["blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay"]  # v8: chase / split hit gone
+FLASH_KINDS = ["blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay", "blinder_hit"]  # v8
 
 
 @pytest.mark.parametrize("kind", FLASH_KINDS)
@@ -515,7 +515,8 @@ def test_drum_bus_fed_from_named_inputs(app):
 
 
 def test_flash_items_listed():
-    assert {i.id for i in FLASH_ITEMS} == {"blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay"}
+    assert {i.id for i in FLASH_ITEMS} == {"blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay",
+                                           "blinder_hit"}
 
 
 # ------------------------------------------------------------------ v7 A1: the kick light follows the look

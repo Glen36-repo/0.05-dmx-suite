@@ -2038,7 +2038,12 @@ class App:
         from . import flashfx
 
         key = f"flashfx/{kind}"
+        hit = flashfx.is_hit(kind)
+        if hit and length_ms is None:  # v8: a Hit plays through from the press, whatever happens to the button
+            length_ms = int(flashfx.HITS[kind] * 1000)
         if not down:
+            if hit:
+                return f"{kind} plays through"
             if length_ms is None:  # control priority: releasing fades back to the level below
                 self.engine.release(key, self.engine.rig.release_fade_s)
             return f"{kind} off"
@@ -2057,9 +2062,14 @@ class App:
 
     def flash_fx_input(self, p: dict[str, Any], pressed: bool, one_shot: bool) -> str:
         """MIDI / OSC flash_fx: a pad or pedal holds it; a program change (no release) is timed."""
+        from .flashfx import is_hit
+
         length = p.get("length_ms")
-        if one_shot and length is None:
-            length = 400
+        if is_hit(str(p.get("fx"))):  # v8 Hit: fires on press, plays through; the release does nothing
+            if not pressed:
+                return "release"
+        elif one_shot and length is None:
+            length = 400  # a Hold from a program change (no release): a short burst
         if not pressed and length is not None:
             return "release"
         return self.flash_fx(str(p["fx"]), pressed, p.get("colour"), str(p.get("side", "left")),

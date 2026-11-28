@@ -174,6 +174,11 @@ MIDI maps and `inputs.yaml` kit zones: `flash_fx {fx: chase_hit | split_hit}` �
 6. A pre-existing edge case surfaced with the larger bank: a palette-only change under a locked layer whose combo broke the new mood's rules refused every candidate and fell back to the same look. The fallback now picks a look that still changes.
 7. The review-list test's limit went from 1000 to 5000 looks (the bank grew).
 
+## Changes on build (Part E, 28/11/2026)
+1. Hit lengths: colour hit 0.6 s, flash and decay 0.8 s, blinder hit 0.15 s (a `length_ms` on a mapping still wins). A Hold from a program change (no release) keeps its 400 ms burst, as before.
+2. Chase hit / Rig split hit were already removed in Part A with the format 8 migration; Part E only adds the Hit / Hold split and Blinder hit.
+3. Each tile is marked by its edge (Hit solid accent, Hold dashed amber) with the row heading and tooltip saying which; a text mark squeezed the labels in the narrow columns.
+
 ## Delivery
 - `v8`: brief, this plan (old base, kept for reference; `v8-a-foundation` carries the same docs).
 - Stacked branches, one per part: `v8-a-foundation` (from `v7-e-files` + the v8 doc commits) → `v8-b-heads-move` → `v8-c-palette-darkness` → `v8-d-colour-fx` → `v8-e-flash`.

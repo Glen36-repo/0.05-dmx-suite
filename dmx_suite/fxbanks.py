@@ -48,7 +48,8 @@ class Item:
     def to_json(self) -> dict[str, Any]:
         return {"id": self.id, "bank": self.bank, "label": self.label, "needs": self.needs, "busy": self.busy,
                 "speed": self.speed, "moods": list(self.moods), "targets": self.targets,
-                "effect": self.layer.get("effect"), "priority": self.priority, "darkness": self.darkness,
+                "effect": self.layer.get("effect"), "flash_type": self.layer.get("type"),
+                "priority": self.priority, "darkness": self.darkness,
                 "min_s": self.min_s, "max_s": self.max_s, "of": self.of, "overridden": self.overridden}
 
 
@@ -197,10 +198,14 @@ ITEMS: list[Item] = [
          0.25, "mid", MOODS),
 ]
 # Flash FX are momentary (flashfx.py); listed here so the Ride page and rig scaling see them too
+# v8: Hit (one-shot) first, then Hold (while held); `type` drives the bank's two rows and MIDI behaviour
 FLASH_ITEMS: list[Item] = [
-    Item(k, "flash", label, {"flash": k}, {"colour": 1} if k not in ("blackout", "freeze") else {}, busy, "fast", MOODS, "all")
-    for k, label, busy in (("blinder", "Blinder", 1.0), ("colour_hit", "Colour hit", 0.8), ("strobe", "Strobe", 1.0),
-                           ("blackout", "Blackout", 0.6), ("freeze", "Freeze", 0.2), ("flash_decay", "Flash and decay", 0.8))
+    Item(k, "flash", label, {"flash": k, "type": typ}, {"colour": 1} if k not in ("blackout", "freeze") else {}, busy,
+         "fast", MOODS, "all")
+    for k, label, busy, typ in (("colour_hit", "Colour hit", 0.8, "hit"), ("flash_decay", "Flash and decay", 0.8, "hit"),
+                                ("blinder_hit", "Blinder hit", 1.0, "hit"),
+                                ("blinder", "Blinder", 1.0, "hold"), ("strobe", "Strobe", 1.0, "hold"),
+                                ("blackout", "Blackout", 0.6, "hold"), ("freeze", "Freeze", 0.2, "hold"))
 ]
 BY_ID: dict[str, Item] = {i.id: i for i in [*ITEMS, *FLASH_ITEMS]}
 

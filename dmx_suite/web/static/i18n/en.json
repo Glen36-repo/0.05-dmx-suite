@@ -1042,7 +1042,7 @@
  "autopilot.fader_fan": "Fan",
  "autopilot.fader_size": "Size",
  "autopilot.fader_shift": "Shift",
- "autopilot.flash_fx": "Flash FX (hold)",
+ "autopilot.flash_fx": "Flash FX",
  "autopilot.haze": "Haze (its own controls: the auto show never touches it)",
  "autopilot.hold": "Hold",
  "autopilot.learn": "Learn",
@@ -1641,5 +1641,9 @@
  "fxp.add_point": "+ point",
  "fxp.up": "Earlier",
  "fxp.remove": "Remove",
- "fxp.none": "none"
+ "fxp.none": "none",
+ "autopilot.flash_hit": "Hit",
+ "autopilot.flash_hold": "Hold",
+ "autopilot.flash_hit_tip": "Hit: plays through once from a press; holding changes nothing",
+ "autopilot.flash_hold_tip": "Hold: runs while you hold it, stops when you let go"
 }

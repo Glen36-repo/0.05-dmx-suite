@@ -452,6 +452,10 @@ button.big { min-height: var(--perform-h); padding: 0 18px; font-size: 16px; fon
 button.ride-fx.sel { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 34%, var(--panel)); }
 /* v8: priority badge (its own touch target, 32 px) and the "settings changed" dot */
 button.ride-fx { position: relative; }
+/* v8 Flash FX: Hit and Hold rows; a corner mark on each tile */
+.flash-row h3 { margin: 4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+button.ride-fx.flash.hit { border-left: 4px solid var(--accent); }  /* marked: Hit solid, Hold dashed */
+button.ride-fx.flash.hold { border-left: 4px dashed var(--warn, #e9a400); }
 button.ride-fx:has(> .prio) { padding-right: 30px; }
 button.ride-fx .prio { position: absolute; top: 0; right: 0; width: 28px; min-height: 32px; height: 100%; max-height: 44px;
   display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--muted);

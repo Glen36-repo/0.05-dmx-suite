@@ -199,7 +199,11 @@ v8 adds these Colour FX, all on the palette and all darkening with black that mo
 
 **Drum-reactive** (from your named inputs' roles, MIDI only): kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour.
 
-**Flash FX** (momentary): blinder, colour hit, strobe, blackout, freeze, flash and decay (v8: chase hit and rig split hit are gone; pads that used them fire colour hit). Map them to a pad or pedal with the MIDI action `flash_fx` (e.g. `{input: crash, action: flash_fx, fx: blinder}`): held while pressed, or for `length_ms`. They never touch the kick light or the haze, and the Flash FX blackout is not the BLACKOUT button: MASTER and haze carry on.
+**Flash FX** (momentary), in two rows from v8:
+- **Hit** (one-shot: a press plays it through; holding or letting go changes nothing): colour hit, flash and decay, **blinder hit** (full white, one short burst).
+- **Hold** (runs while the button or pedal is held, stops when you let go): blinder, strobe, blackout, freeze.
+
+MIDI pads and pedals follow the type: a Hit fires on the press, a Hold runs from press to release (a program change, which has no release, gives a Hold a short burst). Chase hit and rig split hit are gone; pads that used them fire colour hit. Map them to a pad or pedal with the MIDI action `flash_fx` (e.g. `{input: crash, action: flash_fx, fx: blinder}`): held while pressed, or for `length_ms`. They never touch the kick light or the haze, and the Flash FX blackout is not the BLACKOUT button: MASTER and haze carry on.
 
 There's no strobe rate limit: strobe and lightning run at the rate set.
 
