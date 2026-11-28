@@ -52,6 +52,7 @@ class Palettes:
     sets: dict[str, dict[str, Any]] = field(default_factory=dict)
     point_info: dict[str, dict[str, Any]] = field(default_factory=dict)  # head points: description, tags, stage
     warnings: set[str] = field(default_factory=set)  # e.g. a point a head doesn't have
+    stage: Any = None  # v9: stagepoints.StageGeo (calibrated heads, stage points in metres), None = no calibration
 
     def with_points(self, points: dict[str, Any], also: dict[str, Any] | None = None) -> Palettes:
         """These palettes with a rig's head points laid over the (legacy) palette positions.

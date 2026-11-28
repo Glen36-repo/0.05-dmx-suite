@@ -9,9 +9,39 @@ too) reloads, so the values follow the calibration.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from . import stagegeo as g
+
+DEFAULT_STAGE = (6.0, 4.0)  # width, depth (m) when the calibration doesn't say
+
+
+@dataclass
+class StageGeo:
+    """What stage-space effects need (v9 D), carried on the palettes: calibrated heads, their limits, stage
+    points in metres, the stage size, and a live Follow target (set from the API / Claude)."""
+
+    poses: dict[str, g.HeadPose]
+    limits: dict[str, g.Limits]
+    at: dict[str, g.Vec3] = field(default_factory=dict)
+    size: tuple[float, float] = DEFAULT_STAGE
+    follow: g.Vec3 | None = None
+
+    @property
+    def centre(self) -> g.Vec3:
+        return (0.0, self.size[1] / 2, 0.0)
+
+
+def stage_geo(rig: Any) -> StageGeo | None:
+    if rig.calibration is None or not rig.calibration.heads:
+        return None
+    poses = {f.id: rig.pose(f.id) for f in rig.fixtures if rig.pose(f.id) is not None}
+    if not poses:
+        return None
+    return StageGeo(poses, {f: _limits(rig, f) for f in poses},
+                    {n: pt.at for n, pt in rig.points.items() if pt.at is not None},
+                    rig.calibration.stage or DEFAULT_STAGE)
 
 
 def _limits(rig: Any, fid: str) -> g.Limits:
@@ -45,6 +75,7 @@ def with_stage_points(pal: Any, rig: Any) -> Any:
     for name, per in aims.items():
         pal.positions.setdefault(name, {}).update(per)
     pal.warnings.update(warn)
+    pal.stage = stage_geo(rig)
     return pal
 
 
@@ -138,3 +169,14 @@ def points_view(rig: Any) -> dict[str, Any]:
     aims, _ = stage_aims(rig)
     return {name: {"at": list(pt.at) if pt.at is not None else None, "stage_heads": aims.get(name, {})}
             for name, pt in rig.points.items()}
+
+
+def set_follow(app: Any, at: g.Vec3 | None) -> dict[str, Any]:
+    """v9 D: the live target the Follow Move FX tracks (metres), or None to go back to its path."""
+    if app.gig_lock:
+        raise ValueError("the Follow target is off under gig lock")
+    geo = getattr(app.files.palettes, "stage", None)
+    if geo is None:
+        raise ValueError("no calibrated heads: calibrate them first (Heads > Calibrate heads)")
+    geo.follow = None if at is None else (float(at[0]), float(at[1]), float(at[2]))
+    return {"follow": list(geo.follow) if geo.follow else None}

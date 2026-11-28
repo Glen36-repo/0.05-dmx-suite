@@ -12,6 +12,7 @@ import random
 from typing import Any
 
 from ..look import Colour
+from . import stagemove
 from .base import (
     BLACK,
     SPREAD_PARAMS,
@@ -37,7 +38,9 @@ MOVE_PATTERNS = ("pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", 
                  "crossfire", "audience", "ballyhoo",
                  # v8 (item 11)
                  "fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
-                 "contrast")
+                 "contrast",
+                 # v9 (Part D): heads track a stage target (a path through stage points, or a live target)
+                 "follow")
 SHAPES = ("square", "triangle", "star")
 # v8 role points: where a Move FX looks for the kit, the singer and the audience sides. A setting names
 # one; else a saved point with one of these names; else one tagged with the role; else a default spot
@@ -154,10 +157,21 @@ class Move(Effect):
         Param("singer_point", "point", help="the singer (default: a point called singer, or tagged singer)"),
         Param("left_point", "point", help="audience / stage left (default: audience_l, stage_l, or tagged left)"),
         Param("right_point", "point", help="audience / stage right (default: audience_r, stage_r, or tagged right)"),
+        # v9 (Part D): stage space - shapes and directions in metres, the same on every calibrated head
+        Param("space", "choice", "auto", choices=("auto", "head", "stage"),
+              help="stage: shapes in metres in the room on calibrated heads; head: in pan / tilt; auto: stage when calibrated"),
+        Param("plane", "choice", "floor", choices=("floor", "wall", "height"), help="stage space: where the shape is drawn"),
+        Param("height", "number", 0.0, lo=0, hi=20, label="height (m)", help="stage space: the plane's height"),
+        Param("size_m", "number", 1.5, lo=0.05, hi=20, label="size (m)", help="stage space: how big the shape is"),
+        Param("centre_point", "point", help="stage space: a stage point the shape goes round (default: mid-stage)"),
+        Param("floor_speed", "number", 0.0, lo=0, hi=20, label="floor speed (m/s)",
+              help="stage space: circle / figure 8 / shape at this speed on the plane (0 = by the period)"),
+        Param("points", "points", [], help="follow: the stage points it travels between (default: all of them)"),
         *SPREAD_PARAMS,
     ]
 
     def check(self, p: dict[str, Any], ctx: ParseCtx) -> None:
+        p["_geo"] = getattr(ctx.pal, "stage", None)  # v9: calibrated heads (None = head space only)
         tags = [x.strip() for x in str(p.get("tags") or "").split(",") if x.strip()]
         p["_points"] = {}
         if p["pattern"] in ROLE_PATTERNS:  # v8: kit / singer / audience sides
@@ -188,6 +202,13 @@ class Move(Effect):
             a = 2 * math.pi * ph
             cp, ct = self._centre(p, un.fid)
             side = -1.0 if p["mirror"] and un.fid in right else 1.0
+            if stagemove.in_stage(p, un.fid):  # v9: in metres in the room
+                tgt = stagemove.target(p, un, ph, a, n, un.fid in right, run)
+                if tgt is not None:
+                    run.aim(un, *stagemove.aim_head(p, un, tgt))
+                    continue
+            if pat == "follow":
+                continue  # follow needs calibrated heads: the others stay where they are
             dp = dt = 0.0
             if pat == "pan_sweep":
                 dp = math.sin(a)
