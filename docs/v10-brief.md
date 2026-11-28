@@ -2,7 +2,7 @@
 
 Repo: Glen36-repo/0.05-dmx-suite. Saved as `docs/v10-brief.md` on branch `v10` (from `v9`). Builds on v9 — start once v9 is merged.
 
-Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, and make Autopilot darkness work in perceived brightness. Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
+Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, and set fixture size and shape on the layout (item 10). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
 
 Background (28/11):
 - On the rig, fades and dull parts look much brighter on the real lights than in the simulator.
@@ -65,6 +65,17 @@ Background (28/11):
 - `fade_test {fixture | type, mode: ramp | steps, seconds}`.
 - `match_start {type}`, `match_set {step, value}`, `match_save`.
 
+## 10. Layout — fixture size and shape
+- Each fixture on the layout gets **Size** and **Shape** settings, used wherever the layout is drawn (layout editor, Stage view, simulator, Heads page map).
+- **Size**: scale 0.5–3× (default 1×), slider plus drag handle on the selected fixture in the layout editor.
+- **Shape**: Circle / Square.
+- Default per fixture type (Rig page → type row), with a per-fixture override; multi-select on the layout sets several at once.
+- Bars (e.g. LCB803): size scales the whole bar; shape applies to each segment cell, bar stays in a line.
+- Glow (item 5) follows the shape and size.
+- Saved per rig: `layout: {<fixture>: {..., size, shape}}`; missing = 1× and the type default (existing layouts look unchanged).
+- Under gig lock: read-only.
+- MCP / API: `set_fixture_look {fixture | type, size?, shape?}`.
+
 ## Acceptance (on the rig)
 - Simulator vs real at 10 / 25 / 50 / 75 %: after the match wizard, each step judged a close match by eye in a dark room, for LCB803 and MHL36.
 - Autopilot fades and dull passages look about as bright in the simulator as on the rig.
@@ -72,6 +83,7 @@ Background (28/11):
 - Square law on the LCB803 with the fade test ramp: fade looks even top to bottom, no dead travel above 50 %, no flicker or step at the bottom; reaches true black.
 - Darkness slider at 25 / 50 / 75 % reads as roughly ¾ / ½ / ¼ brightness on the rig.
 - Colour fade on an RGB fixture holds its hue to black.
+- Layout: resize and change shape on one fixture, a multi-selection and a fixture type; change shows in the layout editor, Stage view and simulator, survives a restart; a v9 rig file opens unchanged.
 
 ## Open items
 1. Simulator mapping: confirm in code how DMX is currently drawn (plan step 1).
