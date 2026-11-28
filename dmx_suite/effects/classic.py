@@ -142,8 +142,7 @@ class Sweep(Effect):
             phase = (run.t / p["period_s"] + off) % 1.0
             x = 0.5 - 0.5 * math.cos(2 * math.pi * phase)  # smooth there and back
             (p0, t0), (p1, t1) = p["from"][f], p["to"][f]
-            fl = run.fl(f)
-            fl.pan, fl.tilt = p0 + (p1 - p0) * x, t0 + (t1 - t0) * x
+            run.aim(f, p0 + (p1 - p0) * x, t0 + (t1 - t0) * x)
 
 
 class RandomMove(Effect):
@@ -171,9 +170,8 @@ class RandomMove(Effect):
             slot = math.floor((run.t + offset) / period)
             first = math.floor(offset / period)
             rng = random.Random(seed(p["seed"], f, slot))
-            fl = run.fl(f)
-            fl.pan = rng.uniform(*p["pan"])
-            fl.tilt = rng.uniform(*p["tilt"])
+            pan = rng.uniform(*p["pan"])
+            run.aim(f, pan, rng.uniform(*p["tilt"]))
             # dark for dark_move_s after each new position (not at scene start)
             if p["dark_move_s"] and slot > first and (run.t + offset) - slot * period < p["dark_move_s"]:
                 run.dark.add(f)

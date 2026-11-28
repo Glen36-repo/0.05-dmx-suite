@@ -102,22 +102,19 @@ class Move(Effect):
             elif pat in ("point", "random_points"):
                 self._points(p, run, un)
                 continue
-            fl = run.fl(un.fid)
-            fl.pan = min(1.0, max(0.0, cp + side * r * dp))
-            fl.tilt = min(1.0, max(0.0, ct + r * dt))
+            run.aim(un, cp + side * r * dp, ct + r * dt)
 
     def _points(self, p: dict[str, Any], run: Run, un: Unit) -> None:
         names = [n for n, v in p["_points"].items() if un.fid in v]
         if not names:
             return  # a head no tagged point covers stays where it is
-        fl = run.fl(un.fid)
         if p["pattern"] == "point":
-            fl.pan, fl.tilt = p["_points"][names[0]][un.fid]
+            run.aim(un, *p["_points"][names[0]][un.fid])
             return
         period = p["period_s"]
         slot = math.floor(run.t / period)
         rng = random.Random(seed(p["seed"], un.fid if p["spread"] else "", slot))
-        fl.pan, fl.tilt = p["_points"][rng.choice(names)][un.fid]
+        run.aim(un, *p["_points"][rng.choice(names)][un.fid])
         if slot > 0 and run.t - slot * period < p["dark_move_s"]:  # heads move between points dark
             run.dark.add(un.fid)
 

@@ -125,9 +125,7 @@ class Circle(Effect):
                 dp, dt = math.sin(a), math.sin(2 * a) / 2
             else:
                 dp, dt = math.cos(a), math.sin(a)
-            fl = run.fl(un.fid)
-            fl.pan = min(1.0, max(0.0, cp + r * dp))
-            fl.tilt = min(1.0, max(0.0, ct + r * dt))
+            run.aim(un, cp + r * dp, ct + r * dt)
 
 
 class FigureEight(Circle):

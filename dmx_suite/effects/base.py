@@ -388,6 +388,15 @@ class Run:
     def fl(self, fid: str) -> FixtureLook:
         return self.look.fixtures.setdefault(fid, FixtureLook())
 
+    def aim(self, un: Unit | str, pan: float, tilt: float) -> None:
+        """v8: where a Move FX points a head (pan / tilt 0-1 of its range, clamped). Every Move FX writes
+        through here, so v9's stage space (calibrated heads, points in metres) has one place to go in.
+        Head limits and exclusion zones are still applied after, in the rule layer (rule 8)."""
+        fid = un if isinstance(un, str) else un.fid
+        fl = self.fl(fid)
+        fl.pan = min(1.0, max(0.0, pan))
+        fl.tilt = min(1.0, max(0.0, tilt))
+
     # colour out, mixed with what lower layers set (blend + level)
     def set_colour(self, fid: str, c: Colour) -> None:
         if self.auto_gate and self.gating():
