@@ -157,6 +157,14 @@ MIDI maps and `inputs.yaml` kit zones: `flash_fx {fx: chase_hit | split_hit}` �
 8. Position / Point tour are one effect `move_points` with `kind`. Random tour order is shuffled rounds with no repeat across rounds (constant time per frame). A tour with no points named tours every saved point (needs 2 to run).
 9. The v6 seeded replay test now leaves the v8 types out (priority 0) and still replays draw for draw; new items got goldens (existing frames unchanged).
 
+## Changes on build (Part C, 28/11/2026)
+1. Police follows the palette too (user, 28/11): every Colour FX tile is palette-driven and a test enforces it.
+2. One helper, `pulse_colour`, gives each pulse of a colour + background effect the next palette-with-black entry; at Darkness 0 the effects render exactly as before (only Rainbow, Lightning, Fire, Police and Twinkle goldens changed, each in its own commit).
+3. Fire and Plasma blend between colours, so plain black slots would only be black for an instant: `blend_dark` makes them black for a black slot's share of the blend.
+4. Colour chase, Carousel, Colour fade, Split, Bars, Gradient, Radial, Directional wave (the v6 lit-aware effects) are unchanged, as the brief says; their cross-fades pass through black rather than holding it, so the 35-65 % share test covers only the effects Part C changed (v6 tests cover the rest).
+5. Sparkle and Twinkle spark at random, so even at Darkness 0 a unit can stay dark for many cycles; at 50 % they spark half as often. Their test checks every unit still sparks and the typical dark gap is at most 2.5× Darkness 0, not a fixed "2 cycles".
+6. Random flash keeps v6 behaviour (brief: looks right). The static pattern stays for plain still colours (the strobe-class whites), Strobe, Pixel chase, Flash and drum overlays.
+
 ## Delivery
 - `v8`: brief, this plan (old base, kept for reference; `v8-a-foundation` carries the same docs).
 - Stacked branches, one per part: `v8-a-foundation` (from `v7-e-files` + the v8 doc commits) → `v8-b-heads-move` → `v8-c-palette-darkness` → `v8-d-colour-fx` → `v8-e-flash`.

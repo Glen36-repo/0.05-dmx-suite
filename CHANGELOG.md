@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v8 Part C: palette and Darkness)
+
+### Changed
+- **Every Autopilot Colour FX takes the palette**: Rainbow goes round the palette's colours, Lightning flashes a palette colour each burst, Fire flickers between the palette's colours (darkest to brightest), Police swaps the palette's first two. In the scene builder they keep their own colours unless given `colours`.
+- **Darkness moves with the effect**: Wave, Comet, Bounce, Fill, Sparkle, Twinkle, Pulse, Fire, Lightning, Police and Plasma put black into the effect itself (black background, each pulse a palette colour or black) instead of the same lights or bar segments staying off for the whole look.
+- **Twinkle** is a starfield: palette-coloured points fading in and out on black.
+
 ## Unreleased (v8 Part B: Heads page and Move FX)
 
 ### Added
