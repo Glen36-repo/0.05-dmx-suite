@@ -38,6 +38,7 @@ class Point:
     description: str = ""
     tags: list[str] = field(default_factory=list)
     stage: dict[str, str] = field(default_factory=dict)  # rough place: x left/centre/right, y, z
+    at: tuple[float, float, float] | None = None  # v9: stage point in metres; calibrated heads aim here
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {}
@@ -47,6 +48,8 @@ class Point:
             d["tags"] = list(self.tags)
         if self.stage:
             d["stage"] = dict(self.stage)
+        if self.at is not None:
+            d["at"] = [round(v, 4) for v in self.at]
         d["heads"] = {f: {"pan": round(p, 5), "tilt": round(t, 5)} for f, (p, t) in self.heads.items()}
         return d
 
@@ -153,6 +156,18 @@ class Rig:
     autopilot: dict[str, Any] = field(default_factory=dict)  # autopilot settings over the defaults (v3.4)
     head_zones: dict[str, Any] = field(default_factory=dict)  # v7: head id -> [zones.Zone] (rule 8)
     zone_speed: float = 1.0  # v7: range a second a head moves at while going round a zone
+    calibration: Any = None  # v9: stagecal.Calibration (where each head is in the room), or None
+    room_zones: list[Any] = field(default_factory=list)  # v9: stagegeo.Box - no beam passes through (rule 8)
+    mount: dict[str, str] = field(default_factory=dict)  # v9: manual mount per head (no calibration)
+
+    def pose(self, fid: str) -> Any:
+        """v9: the head's calibrated pose (stagegeo.HeadPose), or None when it isn't calibrated."""
+        return self.calibration.pose(fid) if self.calibration is not None else None
+
+    def head_mount(self, fid: str) -> str | None:
+        """v9: upright / hung / side_l / side_r - from calibration, else the manual setting, else None."""
+        p = self.pose(fid)
+        return p.mount if p is not None else self.mount.get(fid)
 
     def layout_centre(self) -> tuple[float, float]:
         """v8 stage centrelines in grid cells: (x of the vertical line, y of the horizontal line). Set on the
@@ -296,7 +311,18 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         autopilot=_autopilot(data.get("autopilot")),
         head_zones=_zones(data.get("head_zones"), patch, present),
         zone_speed=_zone_speed(data.get("zone_speed", 100)),
+        **_stage_space(data, patch, present),
     )
+
+
+def _stage_space(data: dict, patch: Patch, present: list[str]) -> dict[str, Any]:
+    from .stagecal import parse_calibration, parse_mounts, parse_room_zones
+
+    heads = {f: patch.fixtures[f] for f in present
+             if patch.fixtures[f].type.has("pan") and not patch.fixtures[f].type.colour_only}
+    return {"calibration": parse_calibration(data.get("calibration"), heads),
+            "room_zones": parse_room_zones(data.get("room_zones")),
+            "mount": parse_mounts(data.get("mount"), heads)}
 
 
 def _zones(d: Any, patch: Patch, present: list[str]) -> dict[str, Any]:
@@ -341,8 +367,8 @@ def parse_point(name: str, v: Any, patch: Patch) -> Point:
     what = f"position {name}"
     if not re.match(r"^[a-z0-9][a-z0-9_-]{0,39}$", str(name)):
         raise ConfigError(f"{what}: names use lower case letters, digits, _ or -")
-    if not isinstance(v, dict) or set(v) - {"description", "tags", "stage", "heads"}:
-        raise ConfigError(f"{what}: description, tags, stage and heads: {{head: {{pan, tilt}}}}")
+    if not isinstance(v, dict) or set(v) - {"description", "tags", "stage", "heads", "at"}:
+        raise ConfigError(f"{what}: description, tags, stage, at: [x, y, z] (metres) and heads: {{head: {{pan, tilt}}}}")
     heads: dict[str, tuple[float, float]] = {}
     for fid, pv in (v.get("heads") or {}).items():
         if fid == "*":  # v8: every head without its own entry (Palettes.position reads it)
@@ -373,8 +399,13 @@ def parse_point(name: str, v: Any, patch: Patch) -> Point:
             raise ConfigError(f"{what}: stage {k} is one of {', '.join(allowed)}")
     if set(stage) - {"x", "y", "z"}:
         raise ConfigError(f"{what}: stage is {{x, y, z}}")
+    at = None
+    if v.get("at") is not None:
+        from .stagecal import vec3
+
+        at = vec3(v["at"], f"{what} at")
     return Point(str(name), heads, str(v.get("description") or ""), [str(x).strip() for x in tags],
-                 {k: str(x) for k, x in stage.items()})
+                 {k: str(x) for k, x in stage.items()}, at)
 
 
 def parse_points(d: Any, patch: Patch) -> dict[str, Point]:
