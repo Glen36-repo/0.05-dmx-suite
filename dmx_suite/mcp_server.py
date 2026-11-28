@@ -304,8 +304,28 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def save_point(rig: str, name: str, value_yaml: str) -> str:
         """Add or replace a head point in a rig, e.g. '{description: Lead singer mic, tags: [band, safe],
         stage: {x: centre, y: front, z: mid}, heads: {mh_a: {pan: 0.45, tilt: 0.4}}}'. A head outside its
-        head limits is refused (rule 8)."""
+        head limits is refused (rule 8). v9: `at: [x, y, z]` (metres from front-centre at floor level; x left ->
+        right, y downstage -> upstage, z up) makes it a stage point every calibrated head aims at."""
         return t.save_point(rig, name, value_yaml)
+
+    @tool
+    def aim(fixture: str, x: float, y: float, z: float = 0.0) -> str:
+        """v9: point calibrated moving heads (a fixture, a group or 'all') at a spot in metres now (x left -> right,
+        y downstage -> upstage, z up from the stage floor). Held like the Heads page (release_positions lets go).
+        Heads that aren't calibrated don't move. Not under gig lock or while a show / the Autopilot runs."""
+        return t.aim(fixture, x, y, z)
+
+    @tool
+    def convert_point(name: str) -> str:
+        """v9: turn a head point into a stage point: where the calibrated heads' beams for it meet (shows how far
+        apart they were). The per-head values stay for heads that aren't calibrated."""
+        return t.point_action("convert", name)
+
+    @tool
+    def point_from_beam(name: str, fixture: str, height: float = 0.0) -> str:
+        """v9: save a stage point where a calibrated head's beam (as it's held now) meets the floor, or a level
+        `height` metres up (e.g. 1.6 for a singer's face)."""
+        return t.point_action("from_beam", name, fixture=fixture, height=height)
 
     @tool
     def validate_scene(scene_yaml: str) -> str:

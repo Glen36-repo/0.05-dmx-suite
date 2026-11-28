@@ -57,6 +57,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/kits",  # v5 / v6
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
+                 "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
@@ -425,9 +426,13 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.zones_view())
             if path == "/api/points":  # head points of the running rig, plus what each is used by
                 rig = app.engine.rig
+                from ..stagepoints import points_view
+
+                sp = points_view(rig)  # v9: stage points (at) and the heads that aim from them
                 return self._json(200, {"rig": app.names[0], "points": [
                     {"name": pt.name, "description": pt.description, "tags": pt.tags, "stage": pt.stage,
-                     "heads": {f: {"pan": v[0], "tilt": v[1]} for f, v in pt.heads.items()},
+                     "at": sp[pt.name]["at"], "stage_heads": sorted(sp[pt.name]["stage_heads"]),
+                     "heads": {f: {"pan": v[0], "tilt": v[1]} for f, v in {**pt.heads, **sp[pt.name]["stage_heads"]}.items()},
                      "missing": [f.id for f in rig.fixtures if f.type.has("pan") and not f.type.colour_only
                                  and f.id not in pt.heads and "*" not in pt.heads]} for pt in rig.points.values()],
                     "problems": rig.point_problems()})
@@ -818,6 +823,12 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 else:
                     done = app.store.undo("claude" if path.endswith("/claude") else None)
                 return self._json(200, {"ok": True, "change": done, "notes": app.reload(), **app.store.history()})
+            if path == "/api/aim" and method == "POST":  # v9: calibrated heads to a spot in metres (refused under gig lock)
+                from ..stagepoints import aim_at
+
+                t = body.get("fixture") or body.get("fixtures") or "all"
+                return self._json(200, {"ok": True, **aim_at(app, [t] if isinstance(t, str) else list(t),
+                                                              float(body["x"]), float(body["y"]), float(body.get("z", 0)))})
             if path == "/api/calibration" and method == "POST":  # v9 calibration wizard (refused under gig lock)
                 return self._json(200, app.calibration.action(body))
             if path == "/api/control" and method == "POST":
@@ -1195,8 +1206,14 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     bid = s.rename_point(str(b["name"]), str(b["new_name"]))
                 elif a == "delete":
                     bid = s.delete_point(rig, str(b["name"]))
+                elif a in ("convert", "from_beam"):  # v9 stage points (the running rig's calibration)
+                    from ..stagepoints import convert_point, point_from_beam
+
+                    res = (convert_point(app, str(b["name"])) if a == "convert"
+                           else point_from_beam(app, str(b["name"]), str(b["fixture"]), float(b.get("height", 0))))
+                    return {"ok": True, **res}
                 else:
-                    raise ApiError(400, "point action: put, store, rename or delete")
+                    raise ApiError(400, "point action: put, store, rename, delete, convert or from_beam")
             elif parts == ["preset"] and method == "POST":  # presets (v3.5)
                 try:
                     if b.get("action", "put") == "delete":

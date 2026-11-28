@@ -17,6 +17,7 @@ from .presets import load_presets, load_ratings, preset_scenes
 from .rig import Rig, load_rig, routing_problems
 from .scenes import Scene, load_scenes
 from .shows import Setlist, Show, load_setlists, load_shows, parse_setlist, parse_show
+from .stagepoints import with_stage_points
 from .versions import read_doc
 
 # what a broken show file can raise while loading; all reported as show file problems
@@ -150,6 +151,7 @@ def load_show(root: str | Path, rig: str = "full", look: str = "default", midi: 
             patch.resolve(m.params["fixtures"])
     pal = _load("palettes.yaml", load_palettes, root / "palettes.yaml", patch)
     pal = pal.with_points(r.points, _other_points(root, rig))  # this rig's head points (v3)
+    pal = with_stage_points(pal, r)  # v9: stage points on the calibrated heads
     scenes = _load("scenes", load_scenes, root / "scenes", patch, pal)
     check_step_inputs(scenes, inputs)
     presets = _load("presets.yaml", load_presets, root, set(pal.sets))
@@ -225,6 +227,8 @@ def check_all(root: str | Path) -> list[str]:
         for rig in reversed(list(rigs.values())):  # every rig's points; the first rig's values win
             union.update(rig.points)
         pal = pal.with_points(union)
+        for rig in reversed(list(rigs.values())):  # v9: stage points on each rig's calibrated heads (warnings too)
+            with_stage_points(pal, rig)
     except FILE_ERRORS as e:
         problems.append(f"palettes.yaml: {e}")
         pal = None

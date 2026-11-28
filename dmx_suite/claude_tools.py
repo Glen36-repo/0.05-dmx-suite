@@ -172,7 +172,9 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   move a head onto a mark (Heads page pad, or pan / tilt here), then calibration_aim {fixture, mark}; 3+ marks per
   head (4+ to check the error, 5+ to catch a mis-aimed mark); calibration_solve shows each head's position, mount
   and error (cm); calibration_save keeps it. calibration_quick re-anchors a calibrated rig in a new room from aims
-  at 2 marks. Needs the app running, the show stopped and no gig lock.
+  at 2 marks. Needs the app running, the show stopped and no gig lock. Stage points: a point's `at: [x, y, z]`
+  (save_point) is hit by every calibrated head; convert_point / point_from_beam make one; aim {fixture | group,
+  x, y, z} points calibrated heads at a spot now.
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -773,6 +775,26 @@ class DmxTools:
         heads = {h["id"]: {"mount": h["mount"], "calibrated": h["saved"] is not None,
                            **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
         return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})
+
+    def aim(self, fixture: str, x: float, y: float, z: float = 0.0) -> str:
+        try:
+            r = self._call("POST", "/api/aim", {"fixture": fixture, "x": x, "y": y, "z": z})
+        except Offline:
+            return "the app isn't running: aiming needs the heads"
+        out = f"moved {', '.join(r['moved']) or 'nothing'}"
+        if r["not_calibrated"]:
+            out += f"; not calibrated (didn't move): {', '.join(r['not_calibrated'])}"
+        if r["out_of_reach"]:
+            out += f"; held at the nearest they can reach: {', '.join(r['out_of_reach'])}"
+        return out
+
+    def point_action(self, action: str, name: str, **kw: Any) -> str:
+        try:
+            r = self._call("POST", "/api/store/point", {"action": action, "name": name, **kw})
+        except Offline:
+            return "the app isn't running: this needs the calibrated heads"
+        spread = f", beams {r['spread_cm']} cm apart" if "spread_cm" in r else ""
+        return f"point {name} at {r['at']} m{spread} (backup {r['backup']})"
 
     def save_point(self, rig: str, name: str, value_yaml: str) -> str:
         value = _yaml(value_yaml, "point")
