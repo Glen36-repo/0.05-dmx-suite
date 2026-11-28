@@ -21,6 +21,8 @@ Rules unchanged unless stated below. Every hard rule keeps its tests under both 
 6. Uncalibrated heads and Space = Head stay bit-identical to v8 (golden frames).
 
 ## Parallel with v8 (28/11/2026, revised against `docs/v8-plan.md`)
+
+**Base update (28/11/2026, late):** v8 is finished (A to E pushed) and v7 is in `main`. The v9 stack was rebased onto `v8-e-flash` (4ff9f23) in one go, branch pointers kept; full suite 2004 passed on the tip. PR chain: v9-a → `v8-e-flash` until v8 merges, then `main`; each later v9 PR → the part before it. Merge order: #16 → v7 (done) → v8 A–E → v9 A–F.
 v8 and v9 are built at the same time. v8's plan orders its parts for v9 and fixes the interfaces v9 builds on in v8 Part A (`v8-a-foundation`) and Part B (`v8-b-heads-move`). This section overrides anything below that says otherwise.
 
 **v8 interfaces used**
