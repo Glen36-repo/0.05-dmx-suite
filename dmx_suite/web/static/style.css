@@ -872,3 +872,6 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .cal-pad .area { aspect-ratio: 2 / 1; }
 .cal-result { padding: 4px 0; border-top: 1px solid var(--line); }
 .cal-mark-err.bad { border-color: var(--bad, #e55); color: var(--bad, #e55); }
+.pad .xh.stage::before, .pad .xh.stage::after { background: var(--ok, #2a6); } /* v9: aimed from a stage point */
+.pad .xh.stage { cursor: pointer; }
+.cal-points td, .cal-points th { padding: 2px 8px 2px 0; text-align: left; }

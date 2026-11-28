@@ -7,13 +7,13 @@ import { $, el, svg } from "../dom.js";
 import { t } from "../i18n.js";
 
 let st = null; // last status from the app
-let step = "stage"; // stage | marks | aim | solve | quick
+let step = "stage"; // stage | marks | aim | solve | points | quick
 let head = null; // head being aimed
 let mark = null; // mark being aimed at
 let fine = false;
 let pos = {}; // head id -> [pan, tilt] as sent
 let draft = null; // marks being edited: [{name, x, y, z}]
-const STEPS = ["stage", "marks", "aim", "solve", "quick"];
+const STEPS = ["stage", "marks", "aim", "solve", "points", "quick"];
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 async function call(action, args = {}) {
@@ -48,7 +48,7 @@ function render() {
   $$steps();
   const parts = [];
   if (st.blocked) parts.push(el("p", { class: "warn", text: st.blocked }));
-  parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, quick: quickStep }[step]());
+  parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, points: pointsStep, quick: quickStep }[step]());
   box.replaceChildren(...parts);
 }
 
@@ -241,18 +241,69 @@ function solveStep() {
         `${m}: ${cm} cm${bad ? ` · ${t("cal.reaim")}` : ""}`);
       })),
       ...r.warnings.map((w) => el("p", { class: "muted", text: w }))));
+  const mounts = st.heads.filter((h) => !h.saved && !solved[h.id]?.pose).map((h) => el("label", { class: "ap-field" },
+    el("span", { text: t("cal.mount_manual", { head: h.id }) }),
+    el("select", { "data-mount": h.id, onchange: (e) => call("mount", { fixture: h.id, mount: e.target.value }) },
+      ...["", "upright", "hung", "side_l", "side_r"].map((m) => el("option", { value: m, selected: (st.manual_mount?.[h.id] || "") === m,
+        text: m ? t(`cal.mount_${m}`) : t("cal.mount_unknown") })))));
   const marks = Object.keys(st.marks);
   const chk = el("select", { id: "cal-check-mark" }, ...marks.map((m) => el("option", { value: m, text: m })));
   return el("div", {},
     el("div", { class: "row wrap" },
       el("button", { class: "primary", id: "cal-solve", onclick: () => call("solve") }, t("cal.solve"))),
     ...rows,
+    mounts.length ? el("div", { class: "row wrap" }, ...mounts) : null,
     frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, st.marks, poses),
     el("div", { class: "row wrap" },
       el("span", { text: t("cal.check") }), chk,
       el("button", { onclick: () => call("check", { mark: chk.value }) }, t("cal.check_go")),
       el("button", { class: "primary", id: "cal-save", disabled: !Object.values(solved).some((r) => r.pose),
         onclick: async () => { if (await call("save")) toast(t("cal.saved")); } }, t("common.save"))));
+}
+
+// ---------------------------------------------------------------- stage points
+
+async function pointAction(action, args) {
+  try {
+    const r = await api("POST", "/api/store/point", { action, ...args });
+    toast(r.spread_cm !== undefined ? t("cal.converted", { at: r.at.join(", "), cm: r.spread_cm }) : t("cal.point_saved", { at: r.at.join(", ") }));
+    await call("status");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function pointsStep() {
+  const calibrated = st.heads.filter((h) => h.saved).map((h) => h.id);
+  if (!calibrated.length) return el("p", { class: "warn", text: t("cal.points_need") });
+  const list = el("table", { class: "cal-points" }, el("tbody", {}, ...st.points.map((p) => el("tr", { "data-point": p.name },
+    el("th", { text: p.name }),
+    el("td", { text: p.at ? t("cal.point_at", { at: p.at.join(", ") }) : t("cal.point_heads") }),
+    el("td", {}, p.heads.length ? el("button", { "data-convert": p.name, onclick: () => pointAction("convert", { name: p.name }) },
+      t(p.at ? "cal.reconvert" : "cal.convert")) : null)))));
+  head = calibrated.includes(head) ? head : calibrated[0];
+  const pick = el("select", { id: "cal-beam-head", onchange: (e) => { head = e.target.value; call("select", { fixture: head }); } },
+    ...calibrated.map((h) => el("option", { value: h, selected: h === head, text: h })));
+  const p = pos[head] || [0.5, 0.5];
+  const dot = el("div", { class: "pt", style: `left:${p[0] * 100}%;top:${(1 - p[1]) * 100}%` });
+  const area = el("div", { class: "area", id: "cal-pad", tabindex: "0", role: "slider", "aria-label": t("cal.beam_pad", { head }) }, dot);
+  padEvents(area, dot);
+  const name = el("input", { id: "cal-point-name", maxlength: "40", placeholder: t("cal.point_name") });
+  const height = el("input", { id: "cal-point-height", type: "number", step: "0.1", value: "0" });
+  return el("div", {},
+    el("p", { class: "muted", text: t("cal.points_help") }),
+    list,
+    el("h3", { text: t("cal.from_beam") }),
+    el("div", { class: "row wrap" }, pick,
+      el("button", { onclick: () => call("select", { fixture: head }) }, t("cal.light_head"))),
+    el("div", { class: "pad cal-pad" }, el("div", { class: "head-row" }, el("b", { text: head }),
+      el("span", { class: "muted", id: "cal-pos", text: `${(p[0] * 100).toFixed(2)} % / ${(p[1] * 100).toFixed(2)} %` })), area),
+    el("div", { class: "row wrap" }, name,
+      el("label", { class: "ap-field" }, el("span", { text: t("cal.height") }), height),
+      el("button", { class: "primary", id: "cal-from-beam", onclick: () => {
+        if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name.value)) return toast(t("cal.point_name_bad"), true);
+        pointAction("from_beam", { name: name.value, fixture: head, height: +height.value });
+      } }, t("cal.save_point"))));
 }
 
 // ---------------------------------------------------------------- quick re-cal

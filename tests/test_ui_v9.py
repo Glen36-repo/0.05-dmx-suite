@@ -45,3 +45,38 @@ def test_calibration_wizard(ui):
     page.click("#cal-close")
     page.wait_for_selector("#calibrate.hidden", state="attached")
     assert not app.engine.position_override  # the wizard let go of the heads
+
+
+def test_stage_points_step_and_crosshairs(ui):
+    """v9 C: Convert in the wizard's Stage points step; on the Heads pad a stage point's crosshair goes but
+    doesn't drag."""
+    page, app, root, _errors = ui
+    data = app.store.read("rig", app.names[0])
+    data["calibration"] = {"heads": {f: p.to_dict() for f, p in TRUE.items()}}
+    spot = (0.4, 2.0, 0.0)
+    data.setdefault("positions", {})["spot"] = {"heads": {f: {"pan": round(g.aim(p, spot).pan, 5),
+                                                             "tilt": round(g.aim(p, spot).tilt, 5)} for f, p in TRUE.items()}}
+    app.store.put("rig", app.names[0], data, "test")
+    app.reload()
+    go(page, "heads")
+    page.click("#cal-open")
+    page.click("[data-step='points']")
+    page.click("[data-convert='spot']")
+    page.wait_for_function("document.querySelector(\"[data-point='spot']\")?.innerText.includes('at 0.4')")
+    page.click("#cal-close")
+    rig = lambda: yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))  # noqa: E731
+    before = rig()["positions"]["spot"]
+    page.evaluate("location.reload()")
+    page.wait_for_selector("body.ready", timeout=10000)
+    go(page, "heads")
+    xh = "[data-pad='mh_a'] .xh.stage[data-xh='spot']"
+    page.wait_for_selector(xh)
+    page.wait_for_timeout(300)  # the pads redraw once the points arrive
+    page.locator(xh).scroll_into_view_if_needed()
+    box = page.locator(xh).bounding_box()
+    page.mouse.move(box["x"] + 11, box["y"] + 11)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 80, box["y"] + 60, steps=5)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    assert rig()["positions"]["spot"] == before  # not dragged: the stage point decides it

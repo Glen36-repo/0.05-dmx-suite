@@ -117,6 +117,9 @@ class Calibrator:
             "quick": {"aims": self.quick_aims, "result": self.quick_result},
             "lit": self.lit,
             "held": {f: list(v) for f, v in self.engine.position_override.items()},
+            "points": [{"name": pt.name, "at": list(pt.at) if pt.at is not None else None,
+                        "heads": sorted(pt.heads), "description": pt.description} for pt in rig.points.values()],
+            "manual_mount": dict(rig.mount),
             "blocked": self._blocked(),
         }
 
@@ -140,10 +143,10 @@ class Calibrator:
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
               "skip": self.skip, "solve": self.solve, "check": self.check, "save": self.save,
               "quick_aim": self.quick_aim, "quick_solve": self.quick_solve, "quick_save": self.quick_save,
-              "clear": self.clear}.get(a)
+              "clear": self.clear, "mount": self.set_mount}.get(a)
         if fn is None:
             raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
-                             "quick_aim, quick_solve, quick_save, clear or close")
+                             "quick_aim, quick_solve, quick_save, clear, mount or close")
         fn(b)
         return self.status()
 
@@ -203,6 +206,24 @@ class Calibrator:
                 del cal["aims"]
             self.solved.pop(fid, None)
             self._write(cal, f"calibration: {fid} skips {mark}")
+
+    def set_mount(self, b: dict[str, Any]) -> None:
+        """Manual mount for a head (used when it isn't calibrated): floor / upright, hung, side_l, side_r, or ""
+        to clear it."""
+        fid = self._head(b["fixture"]).id
+        m = str(b.get("mount") or "")
+        data = self._data()
+        mounts = dict(data.get("mount") or {})
+        if m:
+            mounts[fid] = m
+        else:
+            mounts.pop(fid, None)
+        if mounts:
+            data["mount"] = mounts
+        else:
+            data.pop("mount", None)
+        self.app.store.put("rig", self.app.names[0], data, f"mount {fid}: {m or 'cleared'}")
+        self.app.reload()
 
     def clear(self, b: dict[str, Any]) -> None:
         """Start again: drop the aims (marks and stage kept). The saved calibration stays until Save."""

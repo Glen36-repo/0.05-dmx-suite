@@ -192,7 +192,7 @@ function drawCrosshairs(only = null) {
     const host = pad.querySelector(".crosshairs");
     if (!host) continue;
     host.replaceChildren(...points.map((p) => [p, pointFor(p, fid)]).filter(([, x]) => x).map(([p, { v, star }]) => {
-      const x = el("div", { class: "xh" + (problem(fid, v) ? " bad" : "") + (star ? " star" : ""), tabindex: 0, role: "button",
+      const x = el("div", { class: "xh" + (problem(fid, v) ? " bad" : "") + (star ? " star" : "") + (fromStage(p, fid) ? " stage" : ""), tabindex: 0, role: "button",
         "data-xh": p.name, title: `${p.name}${p.description ? ` · ${p.description}` : ""}`, "aria-label": t("heads.xh_tip", { name: p.name }),
         style: `left:${v.pan * 100}%;top:${(1 - v.tilt) * 100}%` }, el("span", { text: p.name }));
       crosshairEvents(x, fid, p, { ...v }, star, pad.querySelector(".area"));
@@ -200,6 +200,10 @@ function drawCrosshairs(only = null) {
     }));
   }
 }
+
+// v9: a head that aims from a stage point (calibrated, point has `at`): its crosshair shows where it goes but
+// can't be dragged - the stage point decides it (move the point itself, or re-calibrate)
+const fromStage = (p, fid) => (p.stage_heads || []).includes(fid);
 
 function crosshairEvents(x, fid, p, v, star, area) {
   let drag = null;
@@ -218,7 +222,7 @@ function crosshairEvents(x, fid, p, v, star, area) {
     sel = { fid, point: p.name };
     if (locked() && running()) return toast(t("heads.xh_locked"), true); // mid-show: hands off the heads
     cmd("position", { fixture: fid, pan: v.pan, tilt: v.tilt }); // click: the head goes there
-    if (locked()) return; // gig lock: look, don't move points
+    if (locked() || fromStage(p, fid)) return; // gig lock: look, don't move points (v9: nor stage points)
     drag = { at: [ev.clientX, ev.clientY], moved: false };
     x.setPointerCapture(ev.pointerId);
   });
@@ -232,7 +236,7 @@ function crosshairEvents(x, fid, p, v, star, area) {
   x.addEventListener("pointerup", () => { if (drag?.moved) savePoint(fid, p, v, star); drag = null; });
   x.addEventListener("keydown", (ev) => {
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
-    if (!d || locked()) return;
+    if (!d || locked() || fromStage(p, fid)) return;
     ev.preventDefault();
     const k = ev.shiftKey ? 0.001 : 0.005; // Shift = fine
     move({ pan: v.pan + d[0] * k, tilt: v.tilt + d[1] * k });
