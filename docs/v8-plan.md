@@ -165,6 +165,15 @@ MIDI maps and `inputs.yaml` kit zones: `flash_fx {fx: chase_hit | split_hit}` �
 5. Sparkle and Twinkle spark at random, so even at Darkness 0 a unit can stay dark for many cycles; at 50 % they spark half as often. Their test checks every unit still sparks and the typical dark gap is at most 2.5× Darkness 0, not a fixed "2 cycles".
 6. Random flash keeps v6 behaviour (brief: looks right). The static pattern stays for plain still colours (the strobe-class whites), Strobe, Pixel chase, Flash and drum overlays.
 
+## Changes on build (Part D, 28/11/2026)
+1. "Down" is over the whole rig (user, 28/11): Rain, Stack and Collide (vertical) run down the Layout grid over every light and pixel, not along each bar.
+2. New effects live in `effects/v8colour.py`. Settings renamed where they clashed with layer keys every effect has: `step_beats` / `pop_beats` (not `beats`, which turns into a period) and `through` for Collide blend (not `blend`, the layer blend mode).
+3. Directional sweep's clear mode adds `over` (default): the next colour wipes over with no black between, as the brief says; wipe / back / all clear to black first.
+4. Darkness on the new effects is shaped so the black share is the Darkness: Rain splits it between fewer drops and shorter tails; Random fill stretches time empty and shortens time full; Aurora drifts dark curtains; Theatre chase, Alternate and Collide take a pulse per time each light / side comes round (a fixed parity would leave some always black — the Part C test caught it).
+5. Random flash (mixed) keeps flashes on one light apart by looking back a few flashes (stable from frame to frame).
+6. A pre-existing edge case surfaced with the larger bank: a palette-only change under a locked layer whose combo broke the new mood's rules refused every candidate and fell back to the same look. The fallback now picks a look that still changes.
+7. The review-list test's limit went from 1000 to 5000 looks (the bank grew).
+
 ## Delivery
 - `v8`: brief, this plan (old base, kept for reference; `v8-a-foundation` carries the same docs).
 - Stacked branches, one per part: `v8-a-foundation` (from `v7-e-files` + the v8 doc commits) → `v8-b-heads-move` → `v8-c-palette-darkness` → `v8-d-colour-fx` → `v8-e-flash`.

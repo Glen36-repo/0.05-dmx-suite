@@ -2,6 +2,15 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v8 Part D: new Colour FX)
+
+### Added
+- **Nineteen Colour FX tiles**: Rain, Stack, Random fill, Random fill (mixed), Directional sweep (fill-style), Random flash (mixed), Bounce (mixed), Wave (mixed), Ripple, Sparkle dark, Glitter, Aurora / ocean, Candle, Theatre chase, Alternate, Collide (vertical / horizontal), Collide blend (vertical / horizontal). All on the palette; Darkness puts moving black into them.
+- Rain, Stack and Collide run over the whole rig by where each light and pixel is on the Layout grid (top of the grid = top).
+
+### Fixed
+- When every look is refused (a locked layer whose combination breaks the new mood's rules), the Autopilot still changes something instead of playing the same look again.
+
 ## Unreleased (v8 Part C: palette and Darkness)
 
 ### Changed

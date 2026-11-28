@@ -187,6 +187,16 @@ The kit, singer and audience sides come from your saved points: a point picked i
 
 v8: every Colour FX takes its colours from the playing **palette**: rainbow goes round the palette's colours (blending smoothly), lightning flashes a palette colour each burst, fire flickers between the palette's colours from darkest to brightest, police swaps the palette's first two. **Twinkle** is a starfield: palette-coloured points fading in and out on black. In the scene builder they keep their own colours (full rainbow, white lightning, fire colours) unless you give `colours`.
 
+v8 adds these Colour FX, all on the palette and all darkening with black that moves with them. "Down" and "across" are over the whole rig, by where each light and pixel is on the Layout grid (top of the grid = top), so a drop runs over every light in its path:
+- **Rain**: drops fall down the rig at random with fading tails (brightest colour at the head); Darkness: fewer drops, shorter tails.
+- **Stack**: blocks drop one at a time and pile up from the bottom until the rig is full, hold, clear; each block the next colour.
+- **Random fill** and **Random fill (mixed)**: lights or pixels pop on in random order until all are lit, then off again; one colour a fill, or mixed (a patchwork, never the same colour next to each other). Settings: scope, fill time, holds, pop, unfill, a pop per beat.
+- **Directional sweep**: a colour sweeps across (left / right, centre out / in, up / down) and everything behind it stays lit; the next sweep brings the next colour over it. (The old "Directional sweep" is now Directional wave.)
+- **Random flash (mixed)**, **Bounce (mixed)**, **Wave (mixed)**: a new palette colour every flash, every turn, every crest. Not picked when the palette has only one colour.
+- **Ripple**: rings of colour spread from random spots. **Sparkle dark**: everything lit, random bits blink off. **Glitter**: a slow palette base with white sparkles. **Aurora / ocean**: slow curtains of colour (LOW). **Candle**: a gentle flicker per light (LOW).
+- **Theatre chase** (one on, two off, crawling on the beat) and **Alternate** (odd / even swap two colours on the beat; the pair moves every 8 beats): they follow the e-drum or tap tempo.
+- **Collide** (vertical / horizontal): two colours run in from opposite ends of the rig, meet at the centreline and pull back. **Collide blend**: they run through each other and the overlap shows the two mixed as light (red + blue = magenta), until the whole rig is the mix.
+
 **Drum-reactive** (from your named inputs' roles, MIDI only): kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour.
 
 **Flash FX** (momentary): blinder, colour hit, strobe, blackout, freeze, flash and decay (v8: chase hit and rig split hit are gone; pads that used them fire colour hit). Map them to a pad or pedal with the MIDI action `flash_fx` (e.g. `{input: crash, action: flash_fx, fx: blinder}`): held while pressed, or for `length_ms`. They never touch the kick light or the haze, and the Flash FX blackout is not the BLACKOUT button: MASTER and haze carry on.
