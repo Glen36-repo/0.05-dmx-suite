@@ -66,7 +66,11 @@ def test_bad_layer_settings(bad, msg):
 
 
 V8_TYPES = ("fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
-            "contrast", "position", "point_tour")
+            "contrast", "position", "point_tour",
+            # Part D Colour FX
+            "rain", "random_fill", "random_fill_mixed", "dir_fill", "random_flash_mixed", "bounce_mixed", "wave_mixed",
+            "ripple", "stack", "sparkle_dark", "theatre_chase", "collide_v", "collide_h", "collide_blend_v",
+            "collide_blend_h", "glitter", "aurora", "candle", "alternate")
 
 
 def test_together_replays_the_v6_decisions(app):

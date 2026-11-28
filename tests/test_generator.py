@@ -164,10 +164,10 @@ def test_ratings_file_and_clear(app):
 
 
 def test_review_list_covers_what_the_rig_can_do(app):
-    r = app.review_looks(palette="warm", limit=1000)
+    r = app.review_looks(palette="warm", limit=5000)
     assert r["total"] == len(r["looks"]) > 50
     assert {lk["colour"] for lk in r["looks"]} >= {"static", "comet"}
-    moves = app.review_looks(bank="move", mood="high", palette="fire", limit=1000)["looks"]
+    moves = app.review_looks(bank="move", mood="high", palette="fire", limit=5000)["looks"]
     assert {lk["colour"] for lk in moves} == {"static"} and "ballyhoo" in {lk["move"] for lk in moves}
     app.rate_look(r["looks"][0], -1)
     assert app.review_looks(palette="warm")["looks"][0]["rating"] == -1

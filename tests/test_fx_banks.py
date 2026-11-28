@@ -254,7 +254,9 @@ def test_golden_frames_for_every_item():
     still = sorted(k for k, v in now.items() if len(set(v)) == 1)
     # v8: Position holds; Point tour's first move is after hold + travel (5.5 s), past these frames
     assert set(still) <= {"ref|static", "small|static", "ref|kit", "ref|split", "small|split", "ref|random_points",
-                          "ref|position", "ref|point_tour"}, still
+                          "ref|position", "ref|point_tour",
+                          # v8 Part D: three rows on the reference rig; they meet after these frames (period 4 s)
+                          "ref|collide_v"}, still
 
 
 # ------------------------------------------------------------------ drum-reactive

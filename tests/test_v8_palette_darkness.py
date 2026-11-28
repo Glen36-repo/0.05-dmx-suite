@@ -97,8 +97,11 @@ def test_fire_runs_darkest_to_brightest():
 # ---------------------------------------------------------------- Darkness: black moves with the effect (item 2)
 
 # effects Part C made shape their own black (the v6 lit-aware ones are unchanged and tested in test_v6_darkness)
-PART_C = {"sparkle", "wave", "pulse", "twinkle", "comet", "bounce", "fill", "fire", "lightning", "police", "noise", "rainbow"}
-RANDOM = {"sparkle", "twinkle", "lightning"}  # pulses at random: longer runs, limits by the random reference
+PART_C = {"sparkle", "wave", "pulse", "twinkle", "comet", "bounce", "fill", "fire", "lightning", "police", "noise", "rainbow",
+          # v8 Part D: the new Colour FX
+          "rain", "stack", "random_fill", "dir_fill", "ripple", "sparkle_dark", "glitter", "aurora", "candle",
+          "theatre_chase", "alternate", "collide"}
+RANDOM = {"sparkle", "twinkle", "lightning", "rain", "ripple"}  # pulses at random: longer runs, limits by the random reference
 
 
 def unit_lit(look, fids):
@@ -170,7 +173,7 @@ def test_darkness_50_black_moves_with_the_effect(files, item):
 
 
 def test_every_colour_fx_shapes_its_own_black():
-    bad = [i.id for i in COLOUR_ITEMS if not get(i.layer["effect"]).lit_aware and i.id != "random_flash"]
+    bad = [i.id for i in COLOUR_ITEMS if not get(i.layer["effect"]).lit_aware and i.layer["effect"] != "random_flash"]
     assert bad == []
 
 

@@ -1,9 +1,21 @@
 {
+ "ref|alternate": [
+  "6c942e4d62d5",
+  "6c942e4d62d5",
+  "6c942e4d62d5",
+  "e81091c330a6"
+ ],
  "ref|audience": [
   "3aba72a2f029",
   "834e2c80caee",
   "21838c05d396",
   "92b6584d4d32"
+ ],
+ "ref|aurora": [
+  "a00080436e04",
+  "8a575d1bfbed",
+  "776bcdfcff4d",
+  "4ff0fd1ea4e1"
  ],
  "ref|ballyhoo": [
   "719c98a49476",
@@ -29,6 +41,18 @@
   "5ebf79f9a255",
   "38a28950f356"
  ],
+ "ref|bounce_mixed": [
+  "60a500ee2be6",
+  "f8003af23f10",
+  "a118abfc55d6",
+  "875ca5acba06"
+ ],
+ "ref|candle": [
+  "d194e6ab3a38",
+  "ee7dd1712700",
+  "017f23dcd5b1",
+  "ac360cd3e7e9"
+ ],
  "ref|carousel": [
   "80835e67f223",
   "b89a21730887",
@@ -52,6 +76,30 @@
   "f0aa68a2451c",
   "6bf07e1fe3a9",
   "5ad84e9294ae"
+ ],
+ "ref|collide_blend_h": [
+  "90d7637c715d",
+  "c370b469e2a0",
+  "05cb45e8ff17",
+  "0cb223799fee"
+ ],
+ "ref|collide_blend_v": [
+  "90d7637c715d",
+  "18b7778edca0",
+  "753fd844f274",
+  "753fd844f274"
+ ],
+ "ref|collide_h": [
+  "7bbdc3f09d1f",
+  "618cb9b495d8",
+  "eb7f4f7deb93",
+  "fa7799596cec"
+ ],
+ "ref|collide_v": [
+  "18b7778edca0",
+  "18b7778edca0",
+  "18b7778edca0",
+  "18b7778edca0"
  ],
  "ref|colour_chase": [
   "80835e67f223",
@@ -94,6 +142,12 @@
   "98167067b349",
   "e1da652b329d",
   "9039da3bd8df"
+ ],
+ "ref|dir_fill": [
+  "709f3f481fe1",
+  "27e6339007e6",
+  "8777dacdcc06",
+  "d694a94ebd65"
  ],
  "ref|dir_wave": [
   "77061fdca0b2",
@@ -148,6 +202,12 @@
   "515a0bbd8416",
   "019e4e54ddf8",
   "1f4be8f27940"
+ ],
+ "ref|glitter": [
+  "bfd29e71c69c",
+  "3935a0636427",
+  "e052b73c0b90",
+  "df027c7bd35b"
  ],
  "ref|gradient": [
   "b62b1e303e90",
@@ -233,11 +293,29 @@
   "82d218df355d",
   "468daff4bb5b"
  ],
+ "ref|rain": [
+  "f65498cc69d5",
+  "0167793a2de4",
+  "5438c430758a",
+  "bec7884542c7"
+ ],
  "ref|rainbow": [
   "975c228fbb2d",
   "cf6ee0f4b13e",
   "d9094e658968",
   "3308c41c138b"
+ ],
+ "ref|random_fill": [
+  "226443670c9b",
+  "4d2caf68c7cb",
+  "33a34bd85c47",
+  "65c4b2c9dab2"
+ ],
+ "ref|random_fill_mixed": [
+  "caf5fb7ccb25",
+  "8b46f56f454b",
+  "73339faef3c1",
+  "7f02c83c1d6d"
  ],
  "ref|random_flash": [
   "53dc5b4bc203",
@@ -245,11 +323,23 @@
   "ee92c8997823",
   "192d4fd373c4"
  ],
+ "ref|random_flash_mixed": [
+  "2f0b0dae8e97",
+  "d5306c2d3db6",
+  "e8a99bf32da7",
+  "5b34ab6a1985"
+ ],
  "ref|random_points": [
   "9039da3bd8df",
   "9039da3bd8df",
   "9039da3bd8df",
   "9039da3bd8df"
+ ],
+ "ref|ripple": [
+  "a70e0c97ad18",
+  "55cb5e27d0c5",
+  "fa7776bd2440",
+  "64fbb9dc355f"
  ],
  "ref|shape": [
   "42fd7c6fdf86",
@@ -275,6 +365,12 @@
   "bcefe851e15f",
   "75df9cb5feaf"
  ],
+ "ref|sparkle_dark": [
+  "94a69597b799",
+  "ddeb76bd6e8e",
+  "383708a5cb70",
+  "d45a39eb0610"
+ ],
  "ref|spiral": [
   "c6b7886a2480",
   "8ae79691fead",
@@ -287,6 +383,12 @@
   "bcaabcb760c1",
   "bcaabcb760c1"
  ],
+ "ref|stack": [
+  "84a42ef62369",
+  "10426b0abe25",
+  "03b192fe597c",
+  "94e525b6cab2"
+ ],
  "ref|static": [
   "9039da3bd8df",
   "9039da3bd8df",
@@ -298,6 +400,12 @@
   "6978e7ae71b1",
   "7417647b91d7",
   "e536f6880428"
+ ],
+ "ref|theatre_chase": [
+  "435ea6903c3b",
+  "435ea6903c3b",
+  "f3d083f90a7b",
+  "79c9f5b3a67f"
  ],
  "ref|tilt_nod": [
   "7989939c137e",
@@ -335,6 +443,24 @@
   "595058ea345a",
   "95775d26b75c"
  ],
+ "ref|wave_mixed": [
+  "be09ffb415c3",
+  "611ef9f4415e",
+  "348f7c054c95",
+  "274a0ff9330d"
+ ],
+ "small|alternate": [
+  "bd23f814f7c8",
+  "bd23f814f7c8",
+  "bd23f814f7c8",
+  "a186175ce5af"
+ ],
+ "small|candle": [
+  "2e5af299a296",
+  "71fb7fd6a6e1",
+  "c19c50bba61c",
+  "d6b852417e71"
+ ],
  "small|carousel": [
   "bd23f814f7c8",
   "45600e1884aa",
@@ -370,6 +496,12 @@
   "53c1c5f462b4",
   "9e2f81a41082",
   "39779910aeda"
+ ],
+ "small|glitter": [
+  "0b3f94f9d424",
+  "a2fbb0a4a435",
+  "ef39feae0ee3",
+  "0e6c8a51d6ff"
  ],
  "small|kick_pump": [
   "1aa7c08cc468",
@@ -413,6 +545,12 @@
   "55a4ede8dd69",
   "661ecc772c41"
  ],
+ "small|sparkle_dark": [
+  "8ae7498b01f4",
+  "1557e2a9ebf4",
+  "79e7b929c1ef",
+  "e9f23fa12755"
+ ],
  "small|split": [
   "bd23f814f7c8",
   "bd23f814f7c8",
@@ -442,5 +580,11 @@
   "0a266a5e8ebe",
   "ee826c38743f",
   "d71f3f6d659b"
+ ],
+ "small|wave_mixed": [
+  "8ae7498b01f4",
+  "a16ae02c451c",
+  "280376b44725",
+  "c88975f44c78"
  ]
 }

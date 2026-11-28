@@ -92,6 +92,7 @@ class Wave(Effect):
         Param("waveform", "choice", "sine", choices=WAVEFORMS),
         Param("width", "number", 0.5, lo=0.01, hi=1, help="lit part of each wave (square, pulse)"),
         Param("colours", "colours", min_items=1, help="v8 Darkness: each pulse a colour of these (the palette) or black"),
+        Param("mixed", "bool", False, help="v8: each crest a different palette colour"),
         *SPREAD_PARAMS,
     ]
     lit_aware = True  # v8: under Darkness each crest a palette colour or black, on black
@@ -102,7 +103,10 @@ class Wave(Effect):
             level = wave(p["waveform"], x, p["width"])
             lit = run.lit_of(un.fid)
             if lit >= 1.0:
-                run.put(un, mix(p["background"], p["colour"], level))
+                col = p["colour"]
+                if p.get("mixed") and p.get("colours"):  # v8 mixed: each crest the next palette colour
+                    col = p["colours"][math.floor(x) % len(p["colours"])]
+                run.put(un, mix(p["background"], col, level))
                 continue
             c = pulse_colour(p, lit, math.floor(x))
             run.put(un, mix(BLACK, c, level) if c and level > 0 else run.black(un.fid, un.pixel))

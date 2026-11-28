@@ -498,6 +498,7 @@ class Bounce(Effect):
         Param("period_s", "number", 2.0, lo=0.1, label="there and back (s)"),
         Param("width", "number", 0.12, lo=0.01, hi=1),
         COLOURS,
+        Param("mixed", "bool", False, help="v8: the next palette colour each time it turns"),
         *SPREAD_PARAMS,
     ]
     lit_aware = True  # v8: under Darkness each pass a palette colour or black, on black
@@ -510,7 +511,8 @@ class Bounce(Effect):
             lv = max(0.0, 1 - abs(un.u - pos) / p["width"])
             lit = run.lit_of(un.fid)
             if lit >= 1.0:
-                run.put(un, mix(p["background"], p["colour"], lv))
+                col = p["colours"][k % len(p["colours"])] if p.get("mixed") and p.get("colours") else p["colour"]
+                run.put(un, mix(p["background"], col, lv))  # v8 mixed: the next palette colour at each end
                 continue
             c = pulse_colour(p, lit, k)
             run.put(un, mix(BLACK, c, lv) if c and lv > 0 else run.black(un.fid, un.pixel))
@@ -855,6 +857,8 @@ class RandomFlash(Effect):
         Param("tail_s", "number", 0.8, lo=0.05, hi=4, label="tail (s)", help="how long a flash takes to fade out"),
         Param("bit", "int", 3, lo=1, hi=64, help="pixels in one flash on a pixel bar"),
         Param("seed", "text", lambda ctx: ctx.what),
+        COLOURS,
+        Param("mixed", "bool", False, help="v8: each flash a random palette colour, never the light's last one"),
     ]
 
     def period(self, p: dict[str, Any]) -> float | None:
@@ -869,6 +873,8 @@ class RandomFlash(Effect):
         now = math.floor(run.t / dt)
         back = math.ceil(p["tail_s"] / dt) + 1
         lit: dict[tuple[str, int | None], float] = {}
+        tint: dict[tuple[str, int | None], Colour] = {}
+        mixed = p.get("mixed") and len(p.get("colours") or []) > 1
         for k in range(max(0, now - back), now + 1):
             age = run.t - k * dt
             if age < 0 or age > p["tail_s"]:
@@ -877,6 +883,7 @@ class RandomFlash(Effect):
             for j in range(p["count"]):
                 rng = random.Random(seed(p["seed"], k, j))
                 fid = fids[rng.randrange(len(fids))]
+                col = _flash_colour(p, fids, k, j) if mixed else None
                 n = run.pixels(fid)
                 if n > 1:
                     b = min(p["bit"], n)
@@ -885,11 +892,35 @@ class RandomFlash(Effect):
                 else:
                     keys = [(fid, None)]
                 for key in keys:
-                    lit[key] = max(lit.get(key, 0.0), lv)
+                    if lv >= lit.get(key, 0.0):
+                        lit[key] = lv
+                        if col is not None:
+                            tint[key] = col
         for un in units:
-            lv = lit.get((un.fid, un.pixel), lit.get((un.fid, None), 0.0))
-            run.put(un, mix(p["background"], p["colour"], lv))
+            key = (un.fid, un.pixel) if (un.fid, un.pixel) in lit else (un.fid, None)
+            lv = lit.get(key, 0.0)
+            run.put(un, mix(p["background"], tint.get(key, p["colour"]), lv))
         run.flush()
+
+
+def _flash_colour(p: dict[str, Any], fids: list[str], k: int, j: int, depth: int = 3) -> Colour:
+    """v8 Random flash (mixed): a random palette colour, never the one that light's previous flash had
+    (looked back a few flashes; enough to keep two in a row on one light apart)."""
+    cols = p["colours"]
+    rng = random.Random(seed(p["seed"], k, j))
+    fid = fids[rng.randrange(len(fids))]
+    ci = random.Random(seed(p["seed"], k, j, "mix")).randrange(len(cols))
+    if depth > 0:
+        for kk in range(k, k - 40, -1):
+            for jj in range(p["count"] - 1 if kk == k else p["count"] - 1, -1, -1):
+                if (kk, jj) >= (k, j):
+                    continue
+                if fids[random.Random(seed(p["seed"], kk, jj)).randrange(len(fids))] == fid:
+                    prev = _flash_colour(p, fids, kk, jj, depth - 1)
+                    if cols[ci] == prev:
+                        ci = (ci + 1) % len(cols)
+                    return cols[ci]
+    return cols[ci]
 
 
 RIDE = [Move, Palette, ColourFade, Split, Pulse, Twinkle, Comet, Bounce, Fill, Fire, Lightning, Police,

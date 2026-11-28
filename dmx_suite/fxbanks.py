@@ -63,6 +63,11 @@ def _c(id_: str, label: str, layer: dict[str, Any], busy: float, speed: str, moo
     return Item(id_, "colour", label, layer, {"colour": 1, **(needs or {})}, busy, speed, moods, targets)
 
 
+def _p(id_: str, label: str, layer: dict[str, Any], *a: Any) -> Item:
+    """A v8 Colour FX on the palette."""
+    return _c(id_, label, {**layer, "colours": "$palette"}, *a)
+
+
 ITEMS: list[Item] = [
     # ---- Move FX (heads stay inside the head limits; jumps between points are dark)
     _m("pan_sweep", "Pan sweep", "pan_sweep", 0.4, "mid", MOODS, 8, 0.25),
@@ -145,6 +150,38 @@ ITEMS: list[Item] = [
     _c("fire", "Fire", {"effect": "fire", "colours": "$palette", "order": "dark_to_bright"}, 0.45, "mid", ("mid", "high")),
     _c("lightning", "Lightning", {"effect": "lightning", "colours": "$palette"}, 0.7, "fast", ("high",)),
     _c("police", "Police", {"effect": "police", "colours": "$palette"}, 0.75, "fast", ("high",), {"colour": 2}),
+    # v8 (items 4, 5, 7, 8, 10): over the whole rig by where each light and pixel is; mixed = a new palette
+    # colour every pulse (skipped when the palette has one colour). _p adds colours: $palette
+    _p("rain", "Rain", {"effect": "rain", "rate_hz": 5}, 0.55, "mid", MOODS, {"colour": 3, "layout": 1}),
+    _p("random_fill", "Random fill", {"effect": "random_fill"}, 0.5, "mid", ("mid", "high"), {"colour": 3}),
+    _p("random_fill_mixed", "Random fill (mixed)", {"effect": "random_fill", "mixed": True}, 0.55, "mid",
+       ("mid", "high"), {"colour": 3}),
+    _p("dir_fill", "Directional sweep", {"effect": "dir_fill", "direction": "left_right"}, 0.5, "mid", ("mid", "high"),
+       {"colour": 3, "layout": 1}),
+    _p("random_flash_mixed", "Random flash (mixed)", {"effect": "random_flash", "colour": "$colour", "mixed": True,
+                                                      "rate_hz": 6, "count": 2, "tail_s": 0.8},
+       0.65, "fast", ("mid", "high"), {"colour": 3}),
+    _p("bounce_mixed", "Bounce (mixed)", {"effect": "bounce", "colour": "$colour", "mixed": True, "period_s": 2},
+       0.55, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
+    _p("wave_mixed", "Wave (mixed)", {"effect": "wave", "colour": "$colour", "mixed": True, "period_s": 3}, 0.45,
+       "mid", ("mid", "high"), {"colour": 2}),
+    _p("ripple", "Ripple", {"effect": "ripple"}, 0.5, "mid", ("mid", "high"), {"colour": 4, "layout": 1}),
+    _p("stack", "Stack", {"effect": "stack"}, 0.5, "mid", ("mid", "high"), {"colour": 4, "layout": 1}),
+    _p("sparkle_dark", "Sparkle dark", {"effect": "sparkle_dark"}, 0.35, "mid", ("low", "mid"), {"colour": 2}),
+    _p("theatre_chase", "Theatre chase", {"effect": "theatre_chase", "step_beats": 1}, 0.55, "mid", ("mid", "high"),
+       {"colour": 4}),
+    _p("collide_v", "Collide (vertical)", {"effect": "collide", "axis": "vertical"}, 0.55, "mid", ("mid", "high"),
+       {"colour": 3, "layout": 1}),
+    _p("collide_h", "Collide (horizontal)", {"effect": "collide", "axis": "horizontal"}, 0.55, "mid",
+       ("mid", "high"), {"colour": 3, "layout": 1}),
+    _p("collide_blend_v", "Collide blend (vertical)", {"effect": "collide", "axis": "vertical", "through": True},
+       0.5, "mid", ("mid", "high"), {"colour": 3, "layout": 1}),
+    _p("collide_blend_h", "Collide blend (horizontal)", {"effect": "collide", "axis": "horizontal", "through": True},
+       0.5, "mid", ("mid", "high"), {"colour": 3, "layout": 1}),
+    _p("glitter", "Glitter", {"effect": "glitter"}, 0.4, "slow", ("low", "mid"), {"colour": 2}),
+    _p("aurora", "Aurora / ocean", {"effect": "aurora"}, 0.2, "slow", ("low",), {"colour": 3, "layout": 1}),
+    _p("candle", "Candle", {"effect": "candle"}, 0.1, "slow", ("low",)),
+    _p("alternate", "Alternate", {"effect": "alternate", "step_beats": 1}, 0.45, "mid", ("mid", "high"), {"colour": 2}),
     # ---- drum-reactive (laid over the colour, MIDI only)
     Item("kick_pump", "drum", "Kick pump", {"effect": "kick_pump", "colour": "$colour", "blend": "max"}, {"colour": 1},
          0.3, "fast", ("mid", "high")),
@@ -270,9 +307,10 @@ def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[s
     out = dict(layer)
     if "period_s" in out:
         out["period_s"] = round(max(0.2, float(out["period_s"]) / ride.speed), 3)
-    elif out.get("effect") in ("sparkle", "fire", "police", "random_flash"):
+    elif out.get("effect") in ("sparkle", "fire", "police", "random_flash", "rain", "ripple"):
         key = "rate_hz"
-        base = float(out.get(key, {"sparkle": 8, "fire": 6, "police": 2, "random_flash": 6}[out["effect"]]))
+        base = float(out.get(key, {"sparkle": 8, "fire": 6, "police": 2, "random_flash": 6, "rain": 5,
+                                   "ripple": 0.8}[out["effect"]]))
         out[key] = round(min(25.0, max(0.1, base * ride.speed)), 3)
     if item.bank == "move" and out.get("effect") == "move_points":  # v8: points, not shapes: speed only
         for k in ("hold_s", "travel_s"):

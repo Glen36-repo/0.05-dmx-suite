@@ -14,8 +14,9 @@ from .matrix import MATRIX
 from .more import MORE
 from .move import MOVE
 from .ride import RIDE
+from .v8colour import V8COLOUR
 
-REGISTRY: dict[str, Effect] = {cls.name: cls() for cls in (*CLASSIC, *MORE, *MATRIX, *RIDE, *MOVE)}
+REGISTRY: dict[str, Effect] = {cls.name: cls() for cls in (*CLASSIC, *MORE, *MATRIX, *RIDE, *MOVE, *V8COLOUR)}
 
 
 def get(name: str) -> Effect | None:

@@ -781,6 +781,9 @@ class Autopilot:
             if p.key() in recent and not self.st.allowed:
                 rejected += 1
                 continue
+            if not self.st.allowed and self._mixed_one_colour(ar, p, pal_data):
+                rejected += 1  # v8: a "mixed" tile on a one-colour palette is its original again
+                continue
             if last is not None and not self.st.allowed and self._sibling(ar, last, p):
                 rejected += 1  # v8: a variant and its original count as one type: never back to back
                 continue
@@ -798,8 +801,10 @@ class Autopilot:
                 best, best_score = p, score
         if weighted and passing:
             best, best_score = self._by_priority(passing, weighted, prio)
-        if best is None:  # everything refused (tiny rig, long no-repeat): the least-bad option
-            best = cands[0] if cands else Pick(colour="static", ride=ride)
+        if best is None:  # everything refused (tiny rig, long no-repeat): the least-bad option, but still a change
+            fresh = [p for p in cands if p.key() not in recent and q.contrast_ok(last, p, pal_data)]
+            fresh = fresh or [p for p in cands if q.contrast_ok(last, p, pal_data)]  # a recent one, not the same
+            best = fresh[0] if fresh else cands[0] if cands else Pick(colour="static", ride=ride)
         return best, seen, rejected, best_score
 
     def _by_priority(self, passing: list[tuple[Any, float]], layers: list[str],
@@ -817,6 +822,12 @@ class Autopilot:
                 pickt = self.rng.choices(types, wts)[0]
                 passing = [(p, sc) for p, sc in passing if getattr(p, k) == pickt]
         return max(passing, key=lambda x: x[1])
+
+    @staticmethod
+    def _mixed_one_colour(ar: Any, p: Any, pal_data: dict[str, Any]) -> bool:
+        it = ar.item(p.colour)
+        cols = [c for c in pal_data.get(p.palette) or [] if c]
+        return bool(it is not None and it.layer.get("mixed") and len(cols) < 2)
 
     @staticmethod
     def _sibling(ar: Any, last: Any, p: Any) -> bool:
