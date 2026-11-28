@@ -1,0 +1,328 @@
+"""v9 Part B: the moving-head calibration wizard (Heads page > Calibrate heads), as a session over the app.
+
+Steps (brief item 2): stage size, tape marks, aim each head at each mark, solve, check, save; plus a quick re-cal
+(2 marks) for the same rig in a new room. The maths is in `stagegeo.py`, the rig file data in `stagecal.py`.
+
+- Marks, stage and aims are written to the rig's `calibration:` as they're taken (through the store, with its
+  backups and undo), so leaving the wizard and coming back keeps them.
+- A solve is kept here until Save; Save writes `calibration: heads` (the previous calibration stays in the
+  backups: restore it from Files > Backups).
+- While aiming, the head being aimed is the only light on: white (colour only, rule 1: MASTER still owns
+  on/off), its gobo `open` slot when the type names one. Nothing touches haze (rule 5). It's held through the
+  engine's position override, like the Heads page, and released when the wizard closes.
+- Refused under gig lock (the store refuses writes then too) and while a show or the Autopilot runs.
+"""
+
+from __future__ import annotations
+
+import datetime
+from typing import Any
+
+from . import stagegeo as g
+from .look import FixtureLook, Look
+
+STANDARD = {"M1": (-1.0, 1.0, 0.0), "M2": (1.0, 1.0, 0.0), "M3": (1.0, 3.0, 0.0), "M4": (-1.0, 3.0, 0.0)}
+STANDARD_M5 = (0.0, 3.5, 0.0)
+WHITE = {e: 1.0 for e in ("red", "green", "blue", "white")}
+
+
+class Calibrator:
+    def __init__(self, app: Any) -> None:
+        self.app = app
+        self.lit: list[str] = []  # heads the wizard has lit (released on close)
+        self.solved: dict[str, dict[str, Any]] = {}  # head -> solve result, until Save
+        self.quick_aims: dict[str, dict[str, tuple[float, float]]] = {}
+        self.quick_result: dict[str, Any] | None = None
+
+    # ------------------------------------------------------------------ helpers
+
+    @property
+    def engine(self) -> Any:
+        return self.app.engine
+
+    @property
+    def rig(self) -> Any:
+        return self.app.engine.rig
+
+    def heads(self) -> list[Any]:
+        return [f for f in self.rig.fixtures if f.type.has("pan") and not f.type.colour_only]
+
+    def _head(self, fid: Any) -> Any:
+        for f in self.heads():
+            if f.id == fid:
+                return f
+        raise ValueError(f"{fid!r} isn't a moving head in this rig")
+
+    def _guard(self) -> None:
+        if self.app.gig_lock:
+            raise ValueError("calibration is off under gig lock")
+        if getattr(self.app.autopilot.st, "on", False) or self.app.ctl.now().mode == "show":
+            raise ValueError("stop the show and the Autopilot first: calibration moves and lights the heads")
+
+    def _data(self) -> dict[str, Any]:
+        return self.app.store.read("rig", self.app.names[0])
+
+    def _write(self, cal: dict[str, Any] | None, note: str) -> None:
+        data = self._data()
+        if cal:
+            data["calibration"] = cal
+        else:
+            data.pop("calibration", None)
+        self.app.store.put("rig", self.app.names[0], data, note)
+        self.app.reload()
+
+    def _cal(self) -> dict[str, Any]:
+        return dict(self._data().get("calibration") or {})
+
+    def _marks(self, cal: dict[str, Any] | None = None) -> dict[str, g.Vec3]:
+        cal = self._cal() if cal is None else cal
+        return {k: (float(v[0]), float(v[1]), float(v[2])) for k, v in (cal.get("marks") or {}).items()}
+
+    def _current(self, fid: str) -> tuple[float, float]:
+        cur = self.engine.position_override.get(fid)
+        if cur is None:
+            raise ValueError(f"move {fid} onto the mark first (drag its pad)")
+        return (float(cur[0]), float(cur[1]))
+
+    def _light(self, fids: list[str]) -> None:
+        """Only these heads on, white with the gobo open; everything else off. Positions stay as held."""
+        fixtures = {}
+        for fid in fids:
+            fx = self._head(fid)
+            gobo = fx.type.gobo_value("open") if "open" in fx.type.gobos else None
+            fixtures[fid] = FixtureLook(colour=dict(WHITE), gobo=gobo)
+        self.engine.set_look(Look(fixtures=fixtures))
+        self.lit = list(fids)
+
+    # ------------------------------------------------------------------ status
+
+    def status(self) -> dict[str, Any]:
+        cal = self._cal()
+        rig = self.rig
+        marks = self._marks(cal)
+        saved = rig.calibration.heads if rig.calibration is not None else {}
+        return {
+            "stage": cal.get("stage"),
+            "marks": {k: list(v) for k, v in marks.items()},
+            "standard": {k: list(v) for k, v in STANDARD.items()},
+            "can_refine": g.can_refine(marks),
+            "aims": cal.get("aims") or {},
+            "heads": [{"id": f.id, "pan_range": f.type.pan_range, "tilt_range": f.type.tilt_range,
+                       "fine": f.type.has("pan_fine") and f.type.has("tilt_fine"),
+                       "saved": saved[f.id].to_dict() if f.id in saved else None,
+                       "mount": rig.head_mount(f.id)} for f in self.heads()],
+            "solved": self.solved,
+            "quick": {"aims": self.quick_aims, "result": self.quick_result},
+            "lit": self.lit,
+            "blocked": self._blocked(),
+        }
+
+    def _blocked(self) -> str | None:
+        try:
+            self._guard()
+        except ValueError as e:
+            return str(e)
+        return None
+
+    # ------------------------------------------------------------------ actions
+
+    def action(self, b: dict[str, Any]) -> dict[str, Any]:
+        a = str(b.get("action", "status"))
+        if a == "status":
+            return self.status()
+        if a == "close":
+            self.close()
+            return self.status()
+        self._guard()
+        fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
+              "skip": self.skip, "solve": self.solve, "check": self.check, "save": self.save,
+              "quick_aim": self.quick_aim, "quick_solve": self.quick_solve, "quick_save": self.quick_save,
+              "clear": self.clear}.get(a)
+        if fn is None:
+            raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
+                             "quick_aim, quick_solve, quick_save, clear or close")
+        fn(b)
+        return self.status()
+
+    def set_stage(self, b: dict[str, Any]) -> None:
+        cal = self._cal()
+        cal["stage"] = {"width": float(b["width"]), "depth": float(b["depth"])}
+        self._write(cal, "calibration: stage size")
+
+    def set_marks(self, b: dict[str, Any]) -> None:
+        if b.get("standard"):
+            marks: dict[str, Any] = dict(STANDARD)
+            if b.get("m5"):
+                marks["M5"] = STANDARD_M5
+        else:
+            marks = dict(b.get("marks") or {})
+        cal = self._cal()
+        before = self._marks(cal)
+        cal["marks"] = {str(k): [float(v[0]), float(v[1]), float(v[2]) if len(v) > 2 else 0.0] for k, v in marks.items()}
+        # aims at marks that moved or went are no longer true
+        same = {k for k, v in cal["marks"].items() if before.get(k) == (v[0], v[1], v[2])}
+        keep = {f: {k: a for k, a in per.items() if k in same} for f, per in (cal.get("aims") or {}).items()}
+        cal["aims"] = {f: per for f, per in keep.items() if per}
+        if not cal["aims"]:
+            cal.pop("aims")
+        self.solved = {}
+        self._write(cal, "calibration: marks")
+
+    def select(self, b: dict[str, Any]) -> None:
+        """Light only this head (white), held where it is (or mid-range) for aiming."""
+        fid = self._head(b["fixture"]).id
+        if fid not in self.engine.position_override:
+            self.engine.override_position(fid, float(b.get("pan", 0.5)), float(b.get("tilt", 0.5)))
+        self._light([fid])
+
+    def aim(self, b: dict[str, Any]) -> None:
+        """Store where this head points now (its held pan / tilt, full 16-bit precision) as aimed at `mark`."""
+        fid = self._head(b["fixture"]).id
+        mark = str(b["mark"])
+        cal = self._cal()
+        if mark not in (cal.get("marks") or {}):
+            raise ValueError(f"no mark {mark!r}: set the marks first")
+        pan, tilt = (float(b["pan"]), float(b["tilt"])) if "pan" in b and "tilt" in b else self._current(fid)
+        aims = cal.setdefault("aims", {})
+        aims.setdefault(fid, {})[mark] = [round(pan, 6), round(tilt, 6)]
+        self.solved.pop(fid, None)
+        self._write(cal, f"calibration: {fid} aimed at {mark}")
+
+    def skip(self, b: dict[str, Any]) -> None:
+        fid, mark = self._head(b["fixture"]).id, str(b["mark"])
+        cal = self._cal()
+        per = (cal.get("aims") or {}).get(fid) or {}
+        if mark in per:
+            del per[mark]
+            if not per:
+                del cal["aims"][fid]
+            if not cal["aims"]:
+                del cal["aims"]
+            self.solved.pop(fid, None)
+            self._write(cal, f"calibration: {fid} skips {mark}")
+
+    def clear(self, b: dict[str, Any]) -> None:
+        """Start again: drop the aims (marks and stage kept). The saved calibration stays until Save."""
+        cal = self._cal()
+        cal.pop("aims", None)
+        self.solved = {}
+        self._write(cal, "calibration: aims cleared")
+
+    def solve(self, b: dict[str, Any]) -> None:
+        cal = self._cal()
+        marks = self._marks(cal)
+        out: dict[str, dict[str, Any]] = {}
+        for fid, per in (cal.get("aims") or {}).items():
+            fx = self._head(fid)
+            aims = {k: (float(v[0]), float(v[1])) for k, v in per.items()}
+            if len(aims) < 3:
+                out[fid] = {"error": f"aim {fid} at {3 - len(aims)} more mark(s) (needs 3, 4 or more to check)"}
+                continue
+            try:
+                s = g.solve(marks, aims, pan_range=fx.type.pan_range, tilt_range=fx.type.tilt_range,
+                            refine=b.get("refine"))
+            except g.CalibrationError as e:
+                out[fid] = {"error": str(e)}
+                continue
+            warn = list(s.warnings)
+            if not (fx.type.has("pan_fine") and fx.type.has("tilt_fine")):
+                warn.append("no fine pan / tilt channels: aims are 8-bit, so the result is rougher")
+            out[fid] = {"pose": s.pose.to_dict(), "mount": s.mount, "error_cm": round(s.error_cm, 1),
+                        "marks": {k: round(v, 1) for k, v in s.mark_error_cm.items()}, "flagged": s.flagged,
+                        "marks_used": s.marks_used, "refined": s.refined_ranges, "warnings": warn}
+        self.solved = out
+        if not out:
+            raise ValueError("no aims yet: aim each head at the marks first")
+
+    def _poses(self) -> dict[str, g.HeadPose]:
+        """Solved (not yet saved) poses over the saved ones."""
+        out: dict[str, g.HeadPose] = {}
+        if self.rig.calibration is not None:
+            out.update({f: h.pose for f, h in self.rig.calibration.heads.items()})
+        for fid, r in self.solved.items():
+            if "pose" in r:
+                out[fid] = g.HeadPose.from_dict(r["pose"])
+        if self.quick_result:
+            out.update({f: g.HeadPose.from_dict(p) for f, p in self.quick_result["poses"].items()})
+        return out
+
+    def check(self, b: dict[str, Any]) -> None:
+        """Every calibrated head to one mark (or a point in metres): their beams should meet there."""
+        if "at" in b:
+            v = b["at"]
+            target = (float(v[0]), float(v[1]), float(v[2]))
+        else:
+            marks = self._marks()
+            mk = str(b.get("mark") or next(iter(marks), ""))
+            if mk not in marks:
+                raise ValueError(f"no mark {mk!r}")
+            target = marks[mk]
+        poses = self._poses()
+        if not poses:
+            raise ValueError("solve first: no head is calibrated yet")
+        for fid, pose in poses.items():
+            lim = self.rig.limit(fid)
+            a = g.aim(pose, target, self.engine.position_override.get(fid), (lim.pan, lim.tilt))
+            self.engine.override_position(fid, a.pan, a.tilt)
+        self._light(list(poses))
+
+    def save(self, b: dict[str, Any]) -> None:
+        good = {f: r for f, r in self.solved.items() if "pose" in r}
+        if not good:
+            raise ValueError("nothing to save: solve first")
+        cal = self._cal()
+        heads = dict(cal.get("heads") or {})
+        today = datetime.date.today().strftime("%d/%m/%Y")
+        for fid, r in good.items():
+            heads[fid] = {**r["pose"], "error_cm": r["error_cm"], "marks_used": r["marks_used"], "date": today}
+        cal["heads"] = heads
+        self._write(cal, f"calibration saved: {', '.join(sorted(good))}")
+        self.solved = {}
+
+    # quick re-cal: same rig, new room, 2 marks
+    def quick_aim(self, b: dict[str, Any]) -> None:
+        fid = self._head(b["fixture"]).id
+        if self.rig.pose(fid) is None:
+            raise ValueError(f"{fid} isn't calibrated yet: a quick re-cal needs a full calibration first")
+        mark = str(b["mark"])
+        if mark not in self._marks():
+            raise ValueError(f"no mark {mark!r}")
+        pan, tilt = (float(b["pan"]), float(b["tilt"])) if "pan" in b and "tilt" in b else self._current(fid)
+        self.quick_aims.setdefault(fid, {})[mark] = (pan, tilt)
+        self.quick_result = None
+
+    def quick_solve(self, b: dict[str, Any]) -> None:
+        cal = self.rig.calibration
+        if cal is None or not cal.heads:
+            raise ValueError("a quick re-cal needs a full calibration first")
+        poses = {f: h.pose for f, h in cal.heads.items()}
+        try:
+            moved, (dx, dy, yaw), rms = g.quick_recal(poses, self._marks(), self.quick_aims)
+        except g.CalibrationError as e:
+            raise ValueError(str(e)) from e
+        import math
+
+        self.quick_result = {"poses": {f: p.to_dict() for f, p in moved.items()},
+                             "moved": {"x": round(dx, 3), "y": round(dy, 3), "turn": round(math.degrees(yaw), 1)},
+                             "error_cm": round(rms, 1)}
+
+    def quick_save(self, b: dict[str, Any]) -> None:
+        if not self.quick_result:
+            raise ValueError("nothing to save: solve the quick re-cal first")
+        cal = self._cal()
+        heads = dict(cal.get("heads") or {})
+        today = datetime.date.today().strftime("%d/%m/%Y")
+        for fid, p in self.quick_result["poses"].items():
+            heads[fid] = {**dict(heads.get(fid) or {}), **p, "date": today}
+        cal["heads"] = heads
+        self._write(cal, "calibration: quick re-cal saved")
+        self.quick_aims, self.quick_result = {}, None
+
+    def close(self) -> None:
+        """Leave the wizard: release the heads and turn the wizard's light off."""
+        for fid in self.lit:
+            if fid in self.engine.position_override:
+                self.engine.override_position(fid)
+        if self.lit:
+            self.engine.set_look(Look())
+        self.lit = []

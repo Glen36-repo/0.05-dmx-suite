@@ -167,6 +167,12 @@ HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the H
   "*" entry for every head. Move FX fly_out, converge, beat_stabs, pendulum, spiral, shape, lissajous, tilt_nod,
   sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
   params point / points / head_points (names of saved points) via save_fx.
+CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 2 m square or marks_yaml} sets the
+  stage and tape marks (metres: x left -> right, y downstage -> upstage, z up, origin front-centre at floor level);
+  move a head onto a mark (Heads page pad, or pan / tilt here), then calibration_aim {fixture, mark}; 3+ marks per
+  head (4+ to check the error, 5+ to catch a mis-aimed mark); calibration_solve shows each head's position, mount
+  and error (cm); calibration_save keeps it. calibration_quick re-anchors a calibrated rig in a new room from aims
+  at 2 marks. Needs the app running, the show stopped and no gig lock.
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -756,6 +762,17 @@ class DmxTools:
         body = {"rig": rig or None, "fixture": fixture, "pan": pan, "tilt": tilt}  # none: the running rig
         return self._write("POST", "/api/store/head_limits", body,
                            lambda: self.local.put_head_limits(self._rig_name(rig), fixture, pan, tilt))
+
+    def calibration(self, action: str, **kw: Any) -> str:
+        """v9 calibration wizard, on the running app only (it moves and lights the heads)."""
+        try:
+            r = self._call("POST", "/api/calibration", {"action": action, **{k: v for k, v in kw.items() if v is not None}})
+        except Offline:
+            return "the app isn't running: calibration needs the heads (start the app, then try again)"
+        keep = ("stage", "marks", "aims", "solved", "quick", "blocked")
+        heads = {h["id"]: {"mount": h["mount"], "calibrated": h["saved"] is not None,
+                           **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
+        return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})
 
     def save_point(self, rig: str, name: str, value_yaml: str) -> str:
         value = _yaml(value_yaml, "point")

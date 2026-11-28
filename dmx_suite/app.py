@@ -92,6 +92,9 @@ class App:
         self.launch_notes: list[str] = []  # v7: e.g. the last show file wasn't found
         self.on_restart: Any = None  # restart the app on another show file (set by the cli)
         self.store = ShowStore(files.root, self._store_locked)
+        from .calibration import Calibrator
+
+        self.calibration = Calibrator(self)  # v9 calibration wizard
         self.log_dir = log_dir
         self.alerts: list[dict[str, Any]] = []  # node dropped / weak, newest last
         self.show_problem: dict[str, str] | None = None  # running the last good show files (cli start-up)

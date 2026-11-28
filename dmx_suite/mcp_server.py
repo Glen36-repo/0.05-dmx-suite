@@ -435,6 +435,62 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_head_limits(fixture, pan, tilt, rig)
 
     @tool
+    def calibration_status() -> str:
+        """v9 moving-head calibration: stage, tape marks, aims taken, solved and saved heads (position, mount,
+        error in cm), and why it's blocked if it is (gig lock, a show or the Autopilot running)."""
+        return t.calibration("status")
+
+    @tool
+    def calibration_start(width: float, depth: float, standard: bool = True, m5: bool = False,
+                          marks_yaml: str = "") -> str:
+        """Start calibrating: stage width / depth in metres and the tape marks. standard = the 2 m square 1 m
+        downstage (M1 front-left, M2 front-right, M3 back-right, M4 back-left; m5 adds one at the back centre);
+        or marks_yaml e.g. '{M1: [-3, 0.5, 0], M2: [3, 0.5, 0], ...}' (x left -> right, y downstage -> upstage,
+        z up, metres from front-centre at floor level). Marks that move drop the aims taken at them."""
+        t.calibration("stage", width=width, depth=depth)
+        if marks_yaml:
+            import yaml
+
+            return t.calibration("marks", marks=yaml.safe_load(marks_yaml))
+        return t.calibration("marks", standard=standard, m5=m5)
+
+    @tool
+    def calibration_aim(fixture: str, mark: str, pan: float | None = None, tilt: float | None = None,
+                        skip: bool = False) -> str:
+        """Store where a moving head points as aimed at a tape mark: its held position (move it with the Heads
+        page pad first), or pan / tilt 0-1 given here. skip = forget that aim (a mark the head can't reach)."""
+        if skip:
+            return t.calibration("skip", fixture=fixture, mark=mark)
+        if pan is None or tilt is None:
+            t.calibration("select", fixture=fixture)
+        return t.calibration("aim", fixture=fixture, mark=mark, pan=pan, tilt=tilt)
+
+    @tool
+    def calibration_solve(refine: bool | None = None, check_mark: str = "") -> str:
+        """Work out each aimed head's position and mount from its aims (3+ marks). refine: also measure tilt zero
+        and the pan / tilt ranges (needs 6+ marks spread wide, one 1 m+ up; default = when the marks allow it).
+        check_mark: then send every calibrated head to that mark: their beams should meet on it."""
+        out = t.calibration("solve", refine=refine)
+        if check_mark:
+            out = t.calibration("check", mark=check_mark)
+        return out
+
+    @tool
+    def calibration_save() -> str:
+        """Keep the solved calibration in the rig file (the previous one stays in the backups)."""
+        return t.calibration("save")
+
+    @tool
+    def calibration_quick(action: str, fixture: str = "", mark: str = "", pan: float | None = None,
+                          tilt: float | None = None) -> str:
+        """Quick re-cal (same rig on the same stands / truss, new room): action aim {fixture, mark} for 2 marks
+        (pan / tilt 0-1, or the head's held position), then solve (shows how far the rig moved and turned), then
+        save."""
+        if action not in ("aim", "solve", "save"):
+            return "action: aim, solve or save"
+        return t.calibration(f"quick_{action}", fixture=fixture or None, mark=mark or None, pan=pan, tilt=tilt)
+
+    @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:
         """Delete an exclusion zone from a head (scope type: from every head of its type)."""
         return t.delete_head_zone(rig, head, name, scope)
