@@ -2,6 +2,15 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v9 Part B: calibration wizard)
+
+### Added
+- **Calibrate heads** on the Heads page: give the stage size, put down tape marks (or use the standard 2 m square), aim each moving head at each mark with its own pad (Fine, arrow keys), then **Solve** to see where each head is, how it's mounted (upright, hung, side-mounted) and how far its beams miss the marks in cm. A badly aimed mark is shown in red with **re-aim** (5 or more marks). **Check** sends every head to one mark; **Save** keeps it in the rig (the old one stays in the backups). Leaving part-way keeps the marks and aims.
+- **Quick re-cal**: same rig, new room: aim each head at 2 marks and the app works out how far the rig moved and turned.
+- While aiming, only the head being aimed is lit (white, gobo open; MASTER still owns on / off, haze untouched). Off under gig lock and while a show or the Autopilot runs.
+- Claude: `calibration_status`, `calibration_start`, `calibration_aim`, `calibration_solve`, `calibration_save`, `calibration_quick`.
+- Manual: [Calibrating moving heads](docs/manual/calibration.md).
+
 ## Unreleased (v9 Part A: stage geometry and calibration data)
 
 ### Added

@@ -1,0 +1,69 @@
+# Calibrating moving heads
+
+Calibration teaches the app where each moving head is in the room and how it's mounted (upright on a stand, hung from a truss, or on its side). You aim every head at a few tape marks on the stage; the app works out the rest. It takes about five minutes at load-in.
+
+What it's for: later in v9, points, movement effects and "never into the audience" zones can be set once in metres on the stage and work on every head, whatever way it's mounted. Until then a calibration is saved and checked but nothing else uses it yet, so it changes nothing in a show.
+
+A calibration is saved in the rig, so it belongs to the venue. The previous one is kept in the backups (Files > Backups) whenever you save a new one.
+
+## Before you start
+
+- Stop the show and the Autopilot. Calibration is off under gig lock.
+- Turn **MASTER** on: the wizard lights the head you're aiming (white, gobo open) and MASTER still owns on and off (rule 1). Nothing else is lit, and haze is never touched (rule 5).
+- You need a tape measure and some gaffer tape.
+
+## The stage and where things are measured from
+
+Everything is measured in metres from the **front edge of the stage at its centre, at floor level**:
+
+- **Across**: to the right as the audience sees it is positive, to the left negative.
+- **Back**: towards the drums (upstage).
+- **Up**: height above the stage floor (0 for a mark on the floor).
+
+Open **Heads > Calibrate heads** and type the stage's width and depth.
+
+## Tape marks
+
+You need at least 4 marks. **Use the standard square** puts them 2 m apart, with the front pair 1 m back from the front edge:
+
+| Mark | Across | Back |
+|---|---|---|
+| M1 | -1 m (front left) | 1 m |
+| M2 | 1 m (front right) | 1 m |
+| M3 | 1 m (back right) | 3 m |
+| M4 | -1 m (back left) | 3 m |
+
+Tick **Add a fifth mark** for M5 at the back centre (3.5 m back). With 5 or more marks the app can tell you which mark was aimed badly.
+
+Or type your own marks. A mark can be off the floor (on a riser or the back wall): give its height under **Up**.
+
+### Measuring the heads' real ranges
+
+The app normally takes each head's pan and tilt range from its fixture type (the BeamZ MHL36 uses 540° and 270° unless the type says otherwise). To measure the real ranges too, use **6 or more marks spread at least 4 m across, with one at least 1 m up** (for example the four stage corners, the front centre and a mark 2.5 m up the back wall). The wizard says when your marks are spread wide enough. With the standard square the ranges can't be measured reliably, so they're left as the type says.
+
+## Aiming
+
+The grid shows each head against each mark (✓ = aimed). Tap a square to aim that head at that mark: only that head lights up.
+
+- Drag the pad until the spot sits on the tape. **Fine** makes a drag move a tenth as far.
+- Arrow keys nudge it; **Shift** with an arrow key is the smallest step.
+- **Aim here** stores the head's position and moves on to the next mark.
+- **Skip this mark** if a head can't reach a mark (its limits, or something in the way). Each head needs at least 3 marks; 4 or more lets the app check the result.
+
+Heads with fine (16-bit) pan / tilt channels give the best result; the wizard warns when a head has none.
+
+## Solve, check and save
+
+**Solve** shows each head's mount, where it is (on the picture of the stage), and its **error**: how far, in centimetres, the beams would miss the marks. Under 5 cm is good; over 10 cm, look for a mis-aimed or mis-measured mark.
+
+- A mark shown in red with **re-aim** doesn't fit with the others: tap it to aim at it again.
+- **Check** sends every calibrated head to one mark: the beams should land on the same spot.
+- **Save** keeps it. You can close the wizard part-way: the marks and aims are kept, and it carries on where you left off.
+
+## Quick re-cal in a new room
+
+Same rig on the same stands or truss, in a new room: use **Quick re-cal**. Put down at least 2 of the same marks, aim each head at 2 of them, **Solve**, then **Save**. The app works out how far the rig has moved and turned, and keeps how the heads sit relative to each other. A quick re-cal needs a full calibration first.
+
+## With Claude
+
+Claude can run the same steps (`calibration_status`, `calibration_start`, `calibration_aim`, `calibration_solve`, `calibration_save`, `calibration_quick`), with the app running and the show stopped. Someone still has to look at where the spot lands.

@@ -142,6 +142,13 @@ Built first and fully tested without any UI (synthetic data).
 7. Manual mount accepts `floor` (the dropdown's word) and stores it as `upright`.
 8. Format 9 also restamps the shipped `shows/` files; v8's `test_format_is_8` now checks `FORMAT >= 8`.
 
+## Changes on build (Part B, 29/11/2026)
+1. **Own aim pad in `calibrate.js`** (drag, Fine, arrow keys, Shift = 4 16-bit steps): the v8 Heads pad is built inline in `heads.js`, and pulling it out would rewrite v8 code still in review. The wizard sends the same `position` control command, so the head is held exactly as from the Heads page.
+2. **Aim light through the rule layer**, not Find mode: `engine.set_look` with only the aimed head white (gobo `open` slot when the type names one) over its position override. So MASTER must be on to see it (rule 1), nothing else glows (rule 4), haze is untouched (rule 5); rule-matrix test under both profiles. Zoom / focus are left as they are (no fixture type names "narrow" yet): the operator narrows the beam on the head if it has a zoom.
+3. **One endpoint** `GET / POST /api/calibration` with `action` (status, stage, marks, select, aim, skip, clear, solve, check, save, quick_aim, quick_solve, quick_save, close), like v8's `/api/autopilot/fx`. Claude may call it (in `CLAUDE_WRITES`); the gig lock refuses it.
+4. Marks that move or go drop the aims taken at them. Close releases every head the wizard held and blanks its light.
+5. The ⓘ for the wizard links to the new manual page; `test_info` opens the wizard to check it.
+
 ## Delivery
 - `v9`: brief, this plan (docs only). Both are also carried on `v9-a-solver` so they travel with the code.
 - Stacked branches, one per part, per the timeline above. One PR per part: Part A targets `v8-b-heads-move` (or `v8-a-foundation` if B isn't pushed yet); each later PR targets the part before it.

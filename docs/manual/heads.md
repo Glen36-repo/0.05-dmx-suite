@@ -84,3 +84,7 @@ head_zones:
 ```
 
 Claude: `list_head_zones`, `save_head_zone` (scope `head` or `type`), `delete_head_zone`.
+
+## Calibrating heads
+
+**Calibrate heads** (above the pads) teaches the app where each head is in the room and how it's mounted, from a few tape marks. See [Calibrating moving heads](calibration.md).
