@@ -146,6 +146,17 @@ MIDI maps and `inputs.yaml` kit zones: `flash_fx {fx: chase_hit | split_hit}` �
 10. The panel uses one endpoint, `POST /api/autopilot/fx` with `action` (get, save, reset, priority, duplicate, delete, preview).
 11. Python Playwright isn't in the cloud image; installed `playwright==1.63.0` against the preinstalled Chromium (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`) so the browser tests run here too.
 
+## Changes on build (Part B, 28/11/2026)
+1. Pushed after each step so v9 could rebase early; `Run.aim` landed first (`78c018c`), refactor only, goldens unchanged.
+2. Mirror / Crossfire (and the new fly_out, pendulum, sky_scan) split heads at the centreline, but by their own middle when every head is on one side of it: the shipped rigs' default layout puts both MHL36 left of centre, and Mirror must still mirror. Goldens unchanged.
+3. Head limits get their own store call (`put_head_limits`, moving heads only, full range clears the entry) rather than going through the whole-rig save.
+4. Rig points accept a `*` entry (every head without its own) — the brief's "points that apply to all heads" needed it; `Palettes.position` already read it. Point checks and `/api/points` understand it.
+5. Crosshairs use `data-xh` (not `data-point`, which the points list uses) and step aside while drawing zones.
+6. New Param kinds `point`, `points`, `head_points` (B5) for the panel's point pickers; `kind` and `pattern` stay hidden in the panel (a tile's identity).
+7. The ten Move FX are `move` patterns; role points resolve setting → name → tag → default spot. Beat-based ones use `beats` × `BEAT_S` (the scene timebase follows the tempo).
+8. Position / Point tour are one effect `move_points` with `kind`. Random tour order is shuffled rounds with no repeat across rounds (constant time per frame). A tour with no points named tours every saved point (needs 2 to run).
+9. The v6 seeded replay test now leaves the v8 types out (priority 0) and still replays draw for draw; new items got goldens (existing frames unchanged).
+
 ## Delivery
 - `v8`: brief, this plan (old base, kept for reference; `v8-a-foundation` carries the same docs).
 - Stacked branches, one per part: `v8-a-foundation` (from `v7-e-files` + the v8 doc commits) → `v8-b-heads-move` → `v8-c-palette-darkness` → `v8-d-colour-fx` → `v8-e-flash`.

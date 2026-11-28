@@ -4,7 +4,28 @@ Each head needs different pan/tilt values to hit the same spot, so aim points ar
 
 ## Aiming
 
-On the **Heads** page, drag on a head's pad to hold it at a spot. Head limits still apply. **Fine** makes a drag move the head a tenth as far, for small adjustments. Where a head type has its pan/tilt range set, the pad shows degrees. **Release** hands the head back to the show.
+On the **Heads** page, drag on a head's pad to hold it at a spot. **Fine** makes a drag move the head a tenth as far, for small adjustments. Where a head type has its pan/tilt range set, the pad shows degrees. **Release** hands the head back to the show.
+
+The pads are big (v8): full width on a phone, two across on a wide screen. On each pad, from the bottom up: the area outside the head's limits (shaded), exclusion zones (red hatch), your saved points (crosshairs) and the head itself (the dot).
+
+## Head limits (v8)
+
+Under each pad are two sliders, **Pan** and **Tilt**, each with two arrows: the lowest and highest the head may go, in % and degrees. The head can never go outside them (rule 8): not from a scene, the Autopilot, a test or Claude. A drag on the pad stops at them.
+
+- **Drag or click an arrow** and the head goes straight to that limit (the other axis stays where it is), so you can see exactly where the edge lands in the room and fine-tune it.
+- **Arrow keys** move the selected arrow 1 % (**Shift**: 0.1 %).
+- Saved to the rig file as soon as you let go (`head_limits`, the same data as before). The Fixtures page no longer has number fields for them: the Heads page is the one place.
+- Claude: `set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]}`.
+
+## Points on the pad (v8)
+
+Every saved point is a labelled **crosshair** on the pad of each head it covers. Red means it's outside the head's limits or inside a zone (the head would be held at the edge there).
+
+- **Tap a crosshair**: the head goes there (handy for checking at load-in).
+- **Drag it** (or select it and use the **arrow keys**; **Shift** = finer): the head follows so you see where it lands; let go and the point is saved for that head. The toast has **Undo**.
+- A point stored **for every head** (`*`) shows on every pad; moving it asks whether to move it for all heads or give this head its own.
+- Under **gig lock** you can look but not change limits or points; tapping a crosshair still moves the head unless a show or the Autopilot is running.
+- While drawing **Zones** the crosshairs step out of the way.
 
 ## Storing a point
 
@@ -12,7 +33,7 @@ Hold the heads where you want them, type a name (e.g. `singer`), a description (
 
 A point doesn't need every head. A scene that asks for a point a head doesn't have leaves that head where it is, and the show check says so.
 
-A point can't be stored inside a head's no-go zone (its head limits). If limits change later, points outside them are listed in yellow; they're held at the limit until you re-aim them.
+If limits change later, points outside them are listed in yellow and their crosshairs turn red; they're held at the limit until you re-aim them.
 
 ## Focus mode and the re-focus walk
 
@@ -29,6 +50,11 @@ positions:
     heads:
       mh_a: {pan: 0.42, tilt: 0.30}
       mh_b: {pan: 0.58, tilt: 0.30}
+  ceiling:
+    heads:
+      "*": {pan: 0.5, tilt: 0.95}       # v8: every head without its own entry
+head_limits:
+  mh_a: {pan: [10, 90], tilt: [0, 75]}  # %, set with the sliders on the Heads page
 ```
 
 pan and tilt are 0-1 of the head's range, sent at 16-bit on heads with fine channels. Tags let the auto show (from v3.3) pick only some points, e.g. `band` and `safe`. Claude reads the descriptions and tags to know where to aim.

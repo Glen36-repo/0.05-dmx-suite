@@ -169,7 +169,19 @@ FX types the autopilot never picks are priority 0 in `autopilot: fx` (v8; the Ex
 
 ## The banks
 
-**Move FX** (heads, inside the head limits): pan sweep, tilt sweep, circle, figure 8, fan out/in, swim, float, centre/kit (a head point tagged `band`), random positions (head points tagged `safe`, moving dark), crossfire, audience sweep, ballyhoo, mirror sweep.
+**Move FX** (heads, inside the head limits and outside their zones): pan sweep, tilt sweep, circle, figure 8, fan out/in, swim, float, centre/kit (a head point tagged `band`), random positions (head points tagged `safe`, moving dark), crossfire, audience sweep, ballyhoo, mirror sweep (crossfire and mirror split the heads at the stage centreline, v8; if every head is on one side of it, by their own middle).
+
+v8 adds:
+- **Fly-out**: from the kit out to the audience (left heads left, right heads right), hold, back.
+- **Converge / split**: the heads meet on the kit (then the singer, alternately), hold, split to the sides, hold.
+- **Beat stabs**: a new spot on every beat (or every snare hit: setting **on**).
+- **Pendulum**: pan swings, the beam rises at each end, fastest through the middle; mirrored.
+- **Spiral**, **Square / triangle / star** (setting **shape**), **Lissajous search** (a slow wander that never quite repeats: LOW, between songs).
+- **Tilt nod**: quick tilt dips on the beat while pan drifts. **Sky scan**: up into the ceiling, sweeping wide and crossing. **Contrast**: one head a circle, the next a figure 8 at another speed.
+- **Position**: hold on a saved point (one for all heads, or one each), with optional drift.
+- **Point tour**: round a list of saved points: in order, ping-pong or random (no repeats); hold (seconds, or beats with a tempo) and eased travel; **dark while travelling**; heads **together**, **offset** (each a step behind), **mirrored** (points named `…_l` / `…_r` swap sides at the centreline; no partner = together) or **per head** (own lists); **stagger**.
+
+The kit, singer and audience sides come from your saved points: a point picked in the FX settings, else one called `kit` / `drum_kit`, `singer`, `audience_l` / `stage_l`, `audience_r` / `stage_r`, else one tagged `kit`, `singer`, `left`, `right`, else a default spot. Beat-based moves follow the e-drum or tap tempo. Set up Position and Point tour in the FX settings panel (point dropdowns and lists) and **Duplicate** for more versions ("Position: singer", "Tour: audience sweep"). A Position or Point tour whose points aren't on this rig is greyed out; a missing point in a list is skipped (the show check says so).
 
 **Colour FX:** static palette, rainbow, colour chase, chase in, chase out, carousel, sparkle, twinkle, colour fade, split, wave, pulse, random flash (pulses of light through random bits of the rig, several at once, each fading out); pixel bars: bounce, comet, fill/unfill; across the layout: gradient sweep, radial (from the stage centre, v8), plasma, bars, directional wave (v8: was "directional sweep"; a band of colour crossing the rig, one direction per pass: left to right, right to left, top to bottom, bottom to top), directional wave, dark between (the same over black, with the rig dark between passes); themed: fire, lightning, police.
 

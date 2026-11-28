@@ -53,7 +53,7 @@ A rig (`rigs/`) says which lights are there tonight and how they're run. On the 
 
 - rule profile, master levels and fades
 - which lights are in this rig
-- moving-head limits
+- (moving-head limits are on the [Heads](heads.md#head-limits-v8) page from v8)
 - haze, tempo source
 - DMX outputs, MIDI inputs, OSC port
 

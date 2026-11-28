@@ -2,6 +2,19 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v8 Part B: Heads page and Move FX)
+
+### Added
+- **Heads page**: pads at least twice the size. **Pan / Tilt limit sliders** under each pad: drag or click an arrow and the head goes to that limit; arrow keys nudge. **Saved points as crosshairs** on each pad: tap to send the head there, drag (or arrow keys) to move and save the point, with Undo; red when outside the limits or in a zone. Read-only under gig lock.
+- **Ten Move FX**: Fly-out, Converge / split, Beat stabs, Pendulum, Spiral, Square / triangle / star, Lissajous search, Tilt nod, Sky scan, Contrast.
+- **Position** and **Point tour** on your saved points, for any number of heads (together, offset, mirrored, per head; hold, travel, dark while travelling, stagger), set up in the FX settings panel with point pickers.
+- Head points can have an entry for every head (`*`).
+- Claude: `set_head_limits`.
+
+### Changed
+- Head limits are set on the Heads page only; the Fixtures page's number fields are gone (same `head_limits` data).
+- Mirror sweep and Crossfire split the heads at the stage centreline (by their own middle when they're all on one side).
+
 ## Unreleased (v8 Part A: FX settings and stage centrelines)
 
 ### Added

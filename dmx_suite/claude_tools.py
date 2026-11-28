@@ -163,6 +163,10 @@ AUTOPILOT (v3.4): changes looks on a timer per mood (rig `autopilot:` moods {low
   Layer timing (v7): save_autopilot_settings timing together | staggered, layers {move, colour, palette,
   darkness: {every_s | every_looks | on: song|set, spread, locked}}. Palette bank (v7): play_palette plays one
   now; exclude_palette leaves one out of the autopilot's picks (v8: priority 0), like FX types.
+HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the Heads page sliders). Points can have a
+  "*" entry for every head. Move FX fly_out, converge, beat_stabs, pendulum, spiral, shape, lissajous, tilt_nod,
+  sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
+  params point / points / head_points (names of saved points) via save_fx.
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
