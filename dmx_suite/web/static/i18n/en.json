@@ -683,9 +683,7 @@
  "fixtures.fade_s": "Master fade (s)",
  "fixtures.change_fade_s": "Fade when picking a scene or show (s)",
  "fixtures.in_rig": "Lights in this rig",
- "fixtures.head_limits": "Moving head limits (%)",
- "fixtures.pan": "pan",
- "fixtures.tilt": "tilt",
+ "fixtures.head_limits": "Moving head limits",
  "fixtures.haze": "Haze",
  "fixtures.haze_enabled": "Haze machine in use",
  "fixtures.haze_mode": "At start",
@@ -1626,5 +1624,6 @@
  "fxp.deleted": "{name} deleted",
  "fxp.delete_confirm": "Delete {name}? Its settings go with it.",
  "info.autopilot.fx_settings.title": "FX settings",
- "info.autopilot.fx_settings.text": "This type's settings on this rig; only changes are saved. Darkness: Follow, Exempt (always fully lit) or Reduced (part of it). Settings: the effect's own; empty = default. Priority 0-5: a 5 is picked about five times as often as a 1; 0 leaves it out. Duplicate makes a variant with its own tile, never picked straight after its original."
+ "info.autopilot.fx_settings.text": "This type's settings on this rig; only changes are saved. Darkness: Follow, Exempt (always fully lit) or Reduced (part of it). Settings: the effect's own; empty = default. Priority 0-5: a 5 is picked about five times as often as a 1; 0 leaves it out. Duplicate makes a variant with its own tile, never picked straight after its original.",
+ "fixtures.head_limits_moved": "Set on the Heads page: the sliders under each head's pad, where you can see the head go to each limit."
 }

@@ -138,3 +138,12 @@ def test_panel_params_duplicate_and_gig_lock(ui):
     page.wait_for_selector("#fx-panel[open] #fxp-save")
     assert page.is_disabled("#fxp-save") and page.is_disabled("#fxp-preview") and page.is_disabled("#fxp-p-period_s")
     page.click("#fxp-close")
+
+
+def test_fixtures_rig_tab_has_no_limit_fields(ui):
+    page, app, root, _ = ui
+    go(page, "fixtures")
+    page.click("#fx-tabs [data-tab=rig]")
+    page.wait_for_selector("#fx-rig h3")
+    assert "Heads page" in page.text_content("#fx-rig")
+    assert page.locator("#fx-rig table.grid-table td:has-text('mh_a')").count() == 0

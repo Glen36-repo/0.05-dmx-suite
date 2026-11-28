@@ -354,12 +354,10 @@ function renderRig() {
   const field = (label, control) => el("label", { class: "field" }, el("span", { text: label }), control);
   const ids = doc ? doc.fixtures.map((f) => f.id) : [];
   const inRig = new Set(rig.fixtures && !rig.fixtures.includes("all") ? rig.fixtures : ids);
-  const heads = doc ? doc.fixtures.filter((f) => (doc.types[f.type]?.channels || []).some((c) => (c.role || c) === "pan") && !doc.types[f.type]?.colour_only) : [];
   rig.haze ||= {};
   rig.tempo ||= {};
   rig.osc ||= {};
   rig.sub_masters ||= {};
-  rig.head_limits ||= {};
   const profile = typeof rig.profile === "string" ? rig.profile : "custom";
   $("#fx-rig").replaceChildren(
     el("div", { class: "form" },
@@ -379,18 +377,7 @@ function renderRig() {
         rigDirty();
       } }), el("span", { text: id })))),
     el("h3", { text: t("fixtures.head_limits") }),
-    el("table", { class: "grid-table" }, el("tbody", {}, ...heads.map((f) => {
-      const lim = rig.head_limits[f.id] || {};
-      const edge = (axis, end) => num((lim[axis] || [0, 100])[end], (v) => {
-        const cur = rig.head_limits[f.id] || {};
-        const pair = [...(cur[axis] || [0, 100])];
-        pair[end] = v ?? (end ? 100 : 0);
-        rig.head_limits[f.id] = { ...cur, [axis]: pair };
-        rigDirty();
-      }, { min: 0, max: 100 });
-      return el("tr", {}, el("td", { text: f.id }), el("td", { class: "muted", text: t("fixtures.pan") }), el("td", {}, edge("pan", 0)), el("td", {}, edge("pan", 1)),
-        el("td", { class: "muted", text: t("fixtures.tilt") }), el("td", {}, edge("tilt", 0)), el("td", {}, edge("tilt", 1)));
-    }))),
+    el("p", { class: "muted", text: t("fixtures.head_limits_moved") }), // v8: one place for limits, the Heads page
     el("h3", { text: t("fixtures.haze") }),
     el("div", { class: "form" },
       field(t("fixtures.haze_enabled"), el("input", { type: "checkbox", checked: rig.haze.enabled !== false, onchange: (e) => { rig.haze.enabled = e.target.checked; rigDirty(); } })),
@@ -434,7 +421,7 @@ function rigDirty() {
 }
 
 function clean(obj) {
-  for (const k of ["haze", "tempo", "osc", "sub_masters", "head_limits"]) if (obj[k] && !Object.keys(obj[k]).length) delete obj[k];
+  for (const k of ["haze", "tempo", "osc", "sub_masters"]) if (obj[k] && !Object.keys(obj[k]).length) delete obj[k];
   return obj;
 }
 
