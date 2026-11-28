@@ -22,7 +22,7 @@ import yaml
 
 from .fixtures import ConfigError
 
-FORMAT = 8
+FORMAT = 9
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
@@ -256,6 +256,11 @@ def _inputs_7_to_8(d: dict[str, Any]) -> dict[str, Any]:
                 if isinstance(t, dict) and "flash_fx" in t:
                     t["flash_fx"] = _flash_kind_8(t["flash_fx"], f"kit {kid} {pid} {zid}")
     return d
+
+
+# Format 8 -> 9 (v9): calibration and stage space. All new and optional in rig files - `calibration:`,
+# `room_zones:`, `mount:` and a point's `at: [x, y, z]` (stagecal.py) - so there's no step. The bump is so an
+# older app refuses a calibrated rig instead of quietly ignoring its room zones (rule 8).
 
 
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {

@@ -37,7 +37,7 @@ def v7_folder(tmp_path: Path) -> Path:
 
 
 def test_format_is_8():
-    assert FORMAT == 8
+    assert FORMAT >= 8  # v9: 9
 
 
 def test_rig_exclude_lists_become_priority_0():
@@ -107,7 +107,7 @@ def test_v7_folder_upgrades_once_with_backup_and_comments(tmp_path):
     assert (root / ".backups" / bid / "rigs" / "full.yaml").exists()
     text = (root / "rigs" / "full.yaml").read_text(encoding="utf-8")
     rig = yaml.safe_load(text)
-    assert rig["version"] == 8 and "auto" not in rig
+    assert rig["version"] == FORMAT and "auto" not in rig
     assert rig["autopilot"]["fx"] == {"static": {"priority": 0}, "police": {"priority": 0}, "dir_wave": {"priority": 0}}
     assert rig["autopilot"]["palette_settings"] == {"ice": {"priority": 0}}
     assert rig["autopilot"]["walk_on"]["colour"] == "dir_wave_dark"
