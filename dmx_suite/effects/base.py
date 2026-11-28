@@ -61,6 +61,20 @@ def hue(h: float, sat: float = 1.0) -> Colour:
     return {k: 1 - sat + sat * v for k, v in zip(("red", "green", "blue"), rgb)}
 
 
+def cycle(cols: list[Colour], pos: float) -> Colour:
+    """Smoothly round a list of colours (pos 0-1 = once round)."""
+    k = len(cols)
+    x = (pos % 1.0) * k
+    i = int(x) % k
+    return mix(cols[i], cols[(i + 1) % k], x - int(x))
+
+
+def brightness(c: Colour) -> float:
+    """How bright a colour looks (rough luminance; white and amber count), for darkest-to-brightest orders."""
+    return (0.3 * c.get("red", 0.0) + 0.59 * c.get("green", 0.0) + 0.11 * c.get("blue", 0.0)
+            + 0.8 * c.get("white", 0.0) + 0.5 * c.get("amber", 0.0))
+
+
 WAVEFORMS = ("sine", "square", "saw", "triangle", "pulse")
 
 

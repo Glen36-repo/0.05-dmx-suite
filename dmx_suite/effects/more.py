@@ -8,15 +8,17 @@ import random
 from typing import Any
 
 from ..look import LookError
-from .base import SPREAD_PARAMS, WAVEFORMS, Effect, Param, ParseCtx, Run, gapped, hue, mix, seed, wave
+from .base import SPREAD_PARAMS, WAVEFORMS, Effect, Param, ParseCtx, Run, cycle, gapped, hue, mix, seed, wave
 
 
 class Rainbow(Effect):
     name = "rainbow"
     label = "Rainbow"
-    help = "Colours go round the colour wheel; spread lays the rainbow across the lights."
+    help = ("Colours go round the colour wheel (or, v8, round a palette's colours); spread lays the rainbow "
+            "across the lights.")
     per_pixel = True
     params = [
+        Param("colours", "colours", min_items=1, help="v8: go round these (the Autopilot's palette) instead of the wheel"),
         Param("period_s", "number", 8.0, lo=0.05, label="period (s)", help="once round the wheel"),
         Param("spread", "number", 1.0, lo=0, hi=4, help="how much of the rainbow is across the lights at once"),
         Param("saturation", "number", 1.0, lo=0, hi=1, help="1 = full colour, lower = paler"),
@@ -27,15 +29,25 @@ class Rainbow(Effect):
     SEGMENTS = 6  # with lit < 1: red, yellow, green, cyan, blue, magenta with black gaps between
 
     def render(self, p: dict[str, Any], run: Run) -> None:
+        cols = p.get("colours")
+        sat = p["saturation"]
+        white = {"red": 1.0, "green": 1.0, "blue": 1.0}
         for un in run.units(True):
             x = run.t / p["period_s"] - p["spread"] * un.u
             lit = run.lit_of(un.fid)
+            if cols:  # v8: round the palette, blending smoothly; saturation pales it toward white
+                if lit >= 1.0:
+                    run.put(un, mix(white, cycle(cols, x), sat))
+                    continue
+                pseg = gapped(x, len(cols), lit)
+                run.put(un, run.black(un.fid, un.pixel) if pseg is None else mix(white, cols[pseg[0]], sat))
+                continue
             if lit >= 1.0:
-                run.put(un, hue(x, p["saturation"]))
+                run.put(un, hue(x, sat))
                 continue
             seg = gapped(x, self.SEGMENTS, lit)
             run.put(un, run.black(un.fid, un.pixel) if seg is None
-                    else hue((seg[0] + seg[1]) / self.SEGMENTS, p["saturation"]))
+                    else hue((seg[0] + seg[1]) / self.SEGMENTS, sat))
         run.flush()
 
 

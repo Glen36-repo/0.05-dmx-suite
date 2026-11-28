@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .base import DIRECTIONS, MAPPINGS, WAVEFORMS, Effect, Param, Run, gapped, mix, scale, wave, window
+from .base import DIRECTIONS, MAPPINGS, WAVEFORMS, Effect, Param, Run, cycle, gapped, mix, scale, wave, window
 
 SPATIAL = [
     Param("mapping", "choice", "spatial", choices=MAPPINGS,
@@ -19,11 +19,7 @@ SPATIAL = [
 
 
 def _cycle(cols: list[dict[str, float]], pos: float) -> dict[str, float]:
-    """Smoothly round a list of colours (pos 0-1 = once round)."""
-    k = len(cols)
-    x = (pos % 1.0) * k
-    i = int(x) % k
-    return mix(cols[i], cols[(i + 1) % k], x - int(x))
+    return cycle(cols, pos)
 
 
 class LinearWave(Effect):

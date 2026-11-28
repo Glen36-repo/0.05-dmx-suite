@@ -97,7 +97,8 @@ ITEMS: list[Item] = [
                                               "dark_travel": True}, {"heads": 1, "points": 2}, 0.4, "mid", MOODS, "heads"),
     # ---- Colour FX
     _c("static", "Static palette", {"effect": "palette", "colours": "$palette"}, 0.05, "still", MOODS),
-    _c("rainbow", "Rainbow", {"effect": "rainbow", "period_s": 10, "spread": 1}, 0.5, "mid", ("mid", "high"), {"colour": 2}),
+    _c("rainbow", "Rainbow", {"effect": "rainbow", "colours": "$palette", "period_s": 10, "spread": 1}, 0.5, "mid",
+       ("mid", "high"), {"colour": 2}),
     _c("colour_chase", "Colour chase", {"effect": "colour_chase", "colours": "$palette", "period_s": 4, "spread": 1},
        0.6, "mid", ("mid", "high"), {"colour": 2}),
     _c("chase_in", "Chase in", {"effect": "colour_chase", "colours": "$palette", "period_s": 3, "spread": 1,
@@ -138,9 +139,10 @@ ITEMS: list[Item] = [
        {"colour": 3, "layout": 1}),
     _c("random_flash", "Random flash", {"effect": "random_flash", "colour": "$colour", "rate_hz": 6, "count": 2,
                                         "tail_s": 0.8}, 0.65, "fast", ("mid", "high"), {"colour": 3}),
-    _c("fire", "Fire", {"effect": "fire"}, 0.45, "mid", ("mid", "high")),
-    _c("lightning", "Lightning", {"effect": "lightning", "colour": "white"}, 0.7, "fast", ("high",)),
-    _c("police", "Police", {"effect": "police"}, 0.75, "fast", ("high",), {"colour": 2}),
+    # v8: every Colour FX takes the palette (fire darkest to brightest; lightning a palette colour a burst)
+    _c("fire", "Fire", {"effect": "fire", "colours": "$palette", "order": "dark_to_bright"}, 0.45, "mid", ("mid", "high")),
+    _c("lightning", "Lightning", {"effect": "lightning", "colours": "$palette"}, 0.7, "fast", ("high",)),
+    _c("police", "Police", {"effect": "police", "colours": "$palette"}, 0.75, "fast", ("high",), {"colour": 2}),
     # ---- drum-reactive (laid over the colour, MIDI only)
     Item("kick_pump", "drum", "Kick pump", {"effect": "kick_pump", "colour": "$colour", "blend": "max"}, {"colour": 1},
          0.3, "fast", ("mid", "high")),

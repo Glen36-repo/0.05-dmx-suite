@@ -12,7 +12,22 @@ import random
 from typing import Any
 
 from ..look import Colour
-from .base import BLACK, SPREAD_PARAMS, Effect, Param, ParseCtx, Run, Unit, mix, scale, seed, static_on, wave, with_black
+from .base import (
+    BLACK,
+    SPREAD_PARAMS,
+    Effect,
+    Param,
+    ParseCtx,
+    Run,
+    Unit,
+    brightness,
+    mix,
+    scale,
+    seed,
+    static_on,
+    wave,
+    with_black,
+)
 
 # ---------------------------------------------------------------------- Move FX
 
@@ -482,16 +497,22 @@ class Fill(Effect):
 class Fire(Effect):
     name = "fire"
     label = "Fire"
-    help = "Flickering reds and oranges."
+    help = "Flickering reds and oranges (or, v8, a palette's colours, darkest to brightest)."
     per_pixel = True
     params = [
-        Param("colours", "colours", ["#ff1000", "#ff5a00", "#ffa000"], min_items=2),
+        Param("colours", "colours", ["#ff1000", "#ff5a00", "#ffa000"], min_items=1),
         Param("rate_hz", "number", 6.0, lo=0.5, hi=25, label="flicker (Hz)"),
+        Param("order", "choice", "as_given", choices=("as_given", "dark_to_bright"),
+              help="dark_to_bright: sort the colours so the flicker runs from the darkest to the brightest"),
         Param("seed", "text", lambda ctx: ctx.what),
     ]
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        cols = p["colours"]
+        cols = list(p["colours"])
+        if p["order"] == "dark_to_bright":
+            cols.sort(key=brightness)
+        if len(cols) == 1:
+            cols = [scale(cols[0], 0.5), cols[0]]  # one colour: flicker between half and full
         for un in run.units(True):
             x = run.t * p["rate_hz"]
             i = math.floor(x)
@@ -510,9 +531,10 @@ class Fire(Effect):
 class Lightning(Effect):
     name = "lightning"
     label = "Lightning"
-    help = "Sparse white bursts with a quick fade, now and then (no rate limit: it's as set)."
+    help = "Sparse bursts (white, or v8 a random palette colour each) with a quick fade, now and then (no rate limit)."
     params = [
         Param("colour", "colour", "white"),
+        Param("colours", "colours", min_items=1, help="v8: each burst one of these (the Autopilot's palette)"),
         Param("rate_hz", "number", 0.6, lo=0.05, hi=10, label="bursts a second"),
         Param("decay_s", "number", 0.25, lo=0.02, hi=2),
         Param("seed", "text", lambda ctx: ctx.what),
@@ -523,11 +545,18 @@ class Lightning(Effect):
         level = 0.0
         k = math.floor(run.t / slot_len)
         chance = p["rate_hz"] * slot_len
+        burst = None
         for back in range(int(p["decay_s"] / slot_len) + 2):
             if random.Random(seed(p["seed"], k - back)).random() < chance:
-                level = max(level, math.exp(-(run.t - (k - back) * slot_len) / max(0.02, p["decay_s"] / 3)))
+                lv = math.exp(-(run.t - (k - back) * slot_len) / max(0.02, p["decay_s"] / 3))
+                if lv > level:
+                    level, burst = lv, k - back
+        cols = p.get("colours")
+        colour = p["colour"]
+        if cols and burst is not None:  # v8: each burst a palette colour
+            colour = cols[random.Random(seed(p["seed"], burst, "colour")).randrange(len(cols))]
         for f in run.fids:
-            run.set_colour(f, scale(p["colour"], min(1.0, level)))
+            run.set_colour(f, scale(colour, min(1.0, level)))
 
 
 class Police(Effect):
