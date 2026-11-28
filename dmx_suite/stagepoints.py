@@ -75,6 +75,10 @@ def with_stage_points(pal: Any, rig: Any) -> Any:
     for name, per in aims.items():
         pal.positions.setdefault(name, {}).update(per)
     pal.warnings.update(warn)
+    if rig.room_zones:  # v9 E: room zones need to know where a head is
+        for f in rig.fixtures:
+            if f.type.has("pan") and not f.type.colour_only and rig.pose(f.id) is None:
+                pal.warnings.add(f"room zones only guard calibrated heads: {f.id} isn't calibrated (Heads > Calibrate heads)")
     pal.stage = stage_geo(rig)
     return pal
 

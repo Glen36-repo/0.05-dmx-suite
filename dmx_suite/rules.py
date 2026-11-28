@@ -80,6 +80,10 @@ class RuleLayer:
         from .zones import ZoneFollower
 
         self.zones = {fid: ZoneFollower(zs, rig.zone_speed) for fid, zs in rig.head_zones.items()}
+        from .roomzones import followers
+
+        self.room = followers(rig)  # v9: room zones on calibrated heads (rule 8, after the pad zones)
+        self.blackout = False
         self.zone_black: set[str] = set()
         self.out_position: dict[str, tuple[float, float]] = dict(self.position)  # where heads really point (zones)
         self.now = 0.0
@@ -87,6 +91,7 @@ class RuleLayer:
     def render(self, look: Look, state: ControlState, masters: Masters) -> dict[int, bytearray]:
         frames = {u: bytearray(DMX_CHANNELS) for u in self.rig.universes}
         self.now = state.now
+        self.blackout = state.blackout
         self.zone_black = set()
         for fx in self.rig.fixtures:
             self._fixture(fx, look.fixtures.get(fx.id), state, masters, frames[fx.universe])
@@ -184,6 +189,19 @@ class RuleLayer:
                 if v is not None and t.has(role):
                     _write(fx, frame, role, v)
 
+    def _safe_park(self, fid: str) -> tuple[float, float] | None:
+        """v9: under blackout with `calibration: safe_park: true`, a calibrated head points at the floor half a
+        metre downstage of itself (inside its limits); room zones still apply after."""
+        cal = self.rig.calibration
+        if not self.blackout or cal is None or not cal.safe_park or fid not in cal.heads:
+            return None
+        from .stagegeo import aim
+
+        pose = cal.heads[fid].pose
+        lim = self.rig.limit(fid)
+        a = aim(pose, (pose.pos[0], pose.pos[1] - 0.5, 0.0), self.position.get(fid), (lim.pan, lim.tilt))
+        return a.pan, a.tilt
+
     def _position(self, fx: Fixture, fl: FixtureLook | None, frame: bytearray) -> None:
         t = fx.type
         if not (t.has("pan") or t.has("tilt") or t.has("pt_speed")):
@@ -198,11 +216,19 @@ class RuleLayer:
             lim = self.rig.limit(fx.id)  # rule 8
             pan, tilt = lim.clamp("pan", pan), lim.clamp("tilt", tilt)
             self.position[fx.id] = (pan, tilt)
+            park = self._safe_park(fx.id)
+            if park is not None:  # v9: blackout with safe park on: the floor just in front of the head (the
+                pan, tilt = park  # look's position is kept, so the head goes back when blackout ends)
             zf = self.zones.get(fx.id)
             if zf is not None:  # v7, rule 8: exclusion zones (the held position stays the target, so the
                 if zf.black((pan, tilt)):  # head comes back out the way it went round)
                     self.zone_black.add(fx.id)
                 pan, tilt = zf.step((pan, tilt), self.now)
+            rf = self.room.get(fx.id)
+            if rf is not None:  # v9, rule 8: room zones (no beam through them; black ones turn the colour off)
+                pan, tilt = rf.step((pan, tilt), self.now)
+                if rf.black((pan, tilt)):
+                    self.zone_black.add(fx.id)
         self.out_position[fx.id] = (pan, tilt)
         speed = fl.speed if (fl is not None and fl.speed is not None and not t.colour_only) else 1.0
         _write(fx, frame, "pan", pan)
