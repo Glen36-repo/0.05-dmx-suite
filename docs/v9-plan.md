@@ -163,6 +163,15 @@ Built first and fully tested without any UI (synthetic data).
 5. **Follow**: path through stage points or a live target (`/api/follow`, MCP `follow`). Drag on the stage view and a MIDI CC pair move to Part F with the stage view. `classic.py` RandomMove stays in pan / tilt.
 6. New bank item `follow` needs a calibrated head (`AutoRig.calibrated`, `can_run`); its golden on the uncalibrated reference rig holds still.
 
+## Changes on build (Part E, 29/11/2026)
+1. **The follower works in pan / tilt and checks the real beam**, rather than moving the target along a plane: `RoomFollower` steps toward the target, turned 15-165 degrees to a kept side when blocked, and only takes steps that get closer while the target is inside a zone (holds at the edge). It's the v7 behaviour (entry side, no flip, zone speed) with the beam test in place of a pad polygon.
+2. **Clear moves are instant and unlimited** (as without zones); only moves something blocks are held to `zone_speed`.
+3. **Room zone edits don't need the show stopped** (they're rig edits; the store's gig lock still refuses them); the other wizard actions still do.
+4. **Room zones guard calibrated heads only**; a moving head that isn't calibrated gets a load warning (shown when the show files are checked).
+5. **Safe park keeps the look's position** (`RuleLayer.position`), so the head goes back when blackout ends. An upright head that can't point at its own feet parks at the nearest spot it can reach.
+6. **Editing is in the wizard (step 7)**; drawing / dragging boxes on the Layout stage view is Part F with the other views.
+7. Test: every Move FX bank item in stage and head space, 60 s at 20 fps on a hung and an upright head; 13 of the item / space pairs push into the audience box, and none gets a beam (or a move between frames) through it.
+
 ## Delivery
 - `v9`: brief, this plan (docs only). Both are also carried on `v9-a-solver` so they travel with the code.
 - Stacked branches, one per part, per the timeline above. One PR per part: Part A targets `v8-b-heads-move` (or `v8-a-foundation` if B isn't pushed yet); each later PR targets the part before it.

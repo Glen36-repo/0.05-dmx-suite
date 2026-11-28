@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v9 Part E: room zones and safe park)
+
+### Added
+- **Room zones** (safety rule 8): boxes in the room in metres that no calibrated head's beam passes through, such as the audience at eye height, a mirror or the bar. A head heading into one goes round it, never faster than the zone speed and never flipping across, and waits at the edge while its target is inside. **Colour off** zones turn the head dark instead. Calibrate heads > **Room zones**: a table, an **audience box** preset, and the zones drawn on the stage picture.
+- **Safe park**: on BLACKOUT, calibrated heads point at the floor just in front of them, never through a room zone (off unless turned on).
+- Claude: `save_room_zone`, `delete_room_zone`, `list_room_zones`.
+
 ## Unreleased (v9 Part D: Move FX in stage space)
 
 ### Added

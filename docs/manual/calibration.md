@@ -86,6 +86,24 @@ Once heads are calibrated, the Move FX draw in metres on the stage instead of in
 
 Moves that use points (Centre / kit, Random positions, Fly-out, Converge, Beat stabs, Position, Point tour) use stage points directly when the points have them. Head limits and exclusion zones still hold every head at output.
 
+## Room zones
+
+Room zones are boxes in the room that no head's beam may pass through: the audience at eye height, a mirror, the bar, a doorway. They're part of the always-on safety rules (rule 8), like the head limits, so every scene, effect, Override button and Claude obeys them.
+
+In the wizard, **Room zones** (step 7):
+
+- **Add audience box (eye height)** adds a box the width of the stage plus 2 m each side, from the stage edge 10 m out, 1.0 to 2.0 m up. Change the numbers to suit the room.
+- **Add a zone** adds a small box to edit: across, back (negative = in front of the stage) and up, in metres, then **Save**.
+- **Colour off**: the head isn't steered round this box; it goes dark while its beam crosses it.
+
+A head heading into a zone goes round it (never faster than the zone speed, and always the same way round, so it doesn't flip across), and while what it's aiming at is inside a zone it waits at the edge it came from. The zones are drawn on the stage picture.
+
+Room zones guard **calibrated heads only**: checking the show files warns about a moving head that isn't calibrated. Head limits and the exclusion zones drawn on each head's pad still apply to every head.
+
+## Safe park
+
+Tick **Safe park** (step 7) and, on **BLACKOUT**, each calibrated head points at the floor half a metre in front of itself (or the nearest spot it can reach), never through a room zone. When blackout ends it goes back to what it was doing. It's off unless you turn it on.
+
 ## Mount without calibration
 
 For a head that isn't calibrated, the **Solve** step has a **Mount** setting (Floor, Hung, Side-mounted left or right). It's kept in the rig. A calibrated head's mount comes from the calibration instead.

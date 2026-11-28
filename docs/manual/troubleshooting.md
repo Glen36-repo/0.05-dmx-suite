@@ -5,7 +5,7 @@
 - **No background glow:** a light that isn't part of the current look is fully off.
 - **Haze** only comes from the Haze controls, never from scenes or shows.
 - **Grand master** changes brightness only, never position or colour choice.
-- **Moving-head limits** from the rig file are always kept to.
+- **Moving-head limits**, exclusion zones and **room zones** (no calibrated head's beam passes through them, e.g. the audience at eye height) from the rig file are always kept to.
 
 ## Alerts and banners
 

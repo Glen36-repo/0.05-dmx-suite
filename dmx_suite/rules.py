@@ -8,7 +8,9 @@ Safety rules, always on:
 5. Haze channel comes only from the haze controller.
 6. Grand/sub-masters scale intensity only (dimmer, or RGB when there's no dimmer).
 8. Pan/tilt clamped to the rig's head limits, then kept out of its exclusion zones (v7, zones.py):
-   held at a zone's edge on the side the head came from, or colour off inside a `black` zone.
+   held at a zone's edge on the side the head came from, or colour off inside a `black` zone; then
+   (v9, roomzones.py) a calibrated head's beam never passes through a room zone. Safe park (v9): under
+   blackout, calibrated heads point at the floor just in front of them.
 Profile rules, per the rig's profile:
 1. `master_gate`: MASTER owns on/off; dimmers are written here only and any `intensity` in the
    look is ignored. Without it, a fixture lights when its look does, at the look's intensity.
