@@ -2,6 +2,17 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v9 Part C: stage points and aiming)
+
+### Added
+- **Stage points**: a head point can be a spot on the stage in metres (`at: [x, y, z]`). Every calibrated head works out how to hit it, so it's saved once for all heads and stays right after a re-calibration. Scenes, Move FX, Position and Point tour use it like any point. Heads that aren't calibrated keep their own pan / tilt for the point.
+- Calibrate heads > **Stage points**: **Convert** turns a point aimed head by head into a stage point (shows how far apart the beams were); **New stage point from a head's beam** saves where a head's spot lands (on the floor, or at a height such as a singer's face).
+- A manual **Mount** (Floor / Hung / Side-mounted) for heads that aren't calibrated, in the wizard's Solve step.
+- Claude: `aim` points calibrated heads (a light, a group or all) at a spot in metres; `convert_point`, `point_from_beam`; `save_point` takes `at`.
+
+### Changed
+- On the Heads page, a crosshair for a head that aims from a stage point is green and can be tapped (the head goes there) but not dragged: move the stage point, or re-calibrate.
+
 ## Unreleased (v9 Part B: calibration wizard)
 
 ### Added

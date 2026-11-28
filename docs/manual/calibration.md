@@ -60,6 +60,23 @@ Heads with fine (16-bit) pan / tilt channels give the best result; the wizard wa
 - **Check** sends every calibrated head to one mark: the beams should land on the same spot.
 - **Save** keeps it. You can close the wizard part-way: the marks and aims are kept, and it carries on where you left off.
 
+## Stage points
+
+A stage point is a spot on the stage in metres, saved once for every head: each calibrated head works out how to hit it. Use them like any head point (scenes, Move FX, Position, Point tour). If you move a head and re-calibrate, its stage points follow; heads that aren't calibrated keep the pan / tilt you stored for them.
+
+In the wizard, **Stage points** lists the rig's points:
+
+- **Convert** turns a point you aimed head by head into a stage point: where the calibrated heads' beams meet. It shows how far apart they were; a few cm is fine, more means one head was aimed at a different spot.
+- **New stage point from a head's beam**: pick a calibrated head, aim its spot with the pad, type a name and the **height** of the spot (0 for the floor, about 1.6 for a singer's face), then **Save here**.
+
+On the Heads page, a head that aims from a stage point shows that point's crosshair in green. Tap it to send the head there; it can't be dragged (move the stage point, or re-calibrate the head).
+
+A spot a head can't reach inside its limits holds it at the nearest it can; checking the show files (Files page) warns about it.
+
+## Mount without calibration
+
+For a head that isn't calibrated, the **Solve** step has a **Mount** setting (Floor, Hung, Side-mounted left or right). It's kept in the rig. A calibrated head's mount comes from the calibration instead.
+
 ## Quick re-cal in a new room
 
 Same rig on the same stands or truss, in a new room: use **Quick re-cal**. Put down at least 2 of the same marks, aim each head at 2 of them, **Solve**, then **Save**. The app works out how far the rig has moved and turned, and keeps how the heads sit relative to each other. A quick re-cal needs a full calibration first.

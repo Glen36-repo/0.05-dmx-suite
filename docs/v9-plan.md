@@ -149,6 +149,12 @@ Built first and fully tested without any UI (synthetic data).
 4. Marks that move or go drop the aims taken at them. Close releases every head the wizard held and blanks its light.
 5. The ⓘ for the wizard links to the new manual page; `test_info` opens the wizard to check it.
 
+## Changes on build (Part C, 29/11/2026)
+1. **Stage points are worked out at load**, not per frame: `stagepoints.with_stage_points` after `with_points` (`showfiles.py`) lays each calibrated head's pan / tilt into the palettes' point table, so `Palettes.position` and every effect use it unchanged (scenes, Move `point`, v8 Position / Point tour, role points). A store write reloads, so saving a calibration or a point updates it. The candidate choice uses the head's middle as "current" (`stagegeo.aim(..., None, limits)`).
+2. **Convert and From beam live in the wizard** (new step 6, Stage points), not as Heads page buttons, so the v8 Heads page only gets the crosshair guard (stage-point crosshairs are green, tap = go, no drag / nudge).
+3. **Mount dropdown in the wizard's Solve step** (heads not calibrated); action `mount` writes rig `mount:`. **Mount-aware pad drag moves to Part F**: for a hung or side-mounted head "up in the room" isn't one pan / tilt axis flip, so it needs the calibrated geometry and the Part F views.
+4. `/api/aim` is its own endpoint (in `CLAUDE_WRITES`), refused under gig lock and while a show / the Autopilot runs, like the wizard. Point actions `convert` / `from_beam` go through the store's point route.
+
 ## Delivery
 - `v9`: brief, this plan (docs only). Both are also carried on `v9-a-solver` so they travel with the code.
 - Stacked branches, one per part, per the timeline above. One PR per part: Part A targets `v8-b-heads-move` (or `v8-a-foundation` if B isn't pushed yet); each later PR targets the part before it.
