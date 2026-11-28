@@ -85,7 +85,44 @@ def check_params(item: Any, params: Any, where: str) -> dict[str, Any]:
         elif p.kind == "choice":
             if p.choices and v not in p.choices:
                 raise ConfigError(f"{where} params {k}: one of {', '.join(p.choices)}")
+        elif p.kind in ("point", "points", "head_points"):  # v8: saved head points by name
+            v = _point_names(p.kind, v, f"{where} params {k}")
         out[str(k)] = v
+    return out
+
+
+def _point_names(kind: str, v: Any, where: str) -> Any:
+    from .effects.base import POINT_NAME
+
+    def one(x: Any) -> str:
+        if not isinstance(x, str) or not POINT_NAME.match(x):
+            raise ConfigError(f"{where}: {x!r} isn't a point name")
+        return x
+
+    if kind == "point":
+        return one(v)
+    if kind == "points":
+        if not isinstance(v, list) or not v:
+            raise ConfigError(f"{where}: a list of point names")
+        return [one(x) for x in v]
+    if not isinstance(v, dict) or not v:
+        raise ConfigError(f"{where}: {{head: [points]}}")
+    return {str(h): [one(x) for x in (pts if isinstance(pts, list) else [pts])] for h, pts in v.items()}
+
+
+def point_names(item: Any, params: dict[str, Any]) -> set[str]:
+    """Every point name an item's params use (to check them against the rig's points)."""
+    kinds = {p.key: p.kind for p in editable_params(item)}
+    out: set[str] = set()
+    for k, v in (params or {}).items():
+        kind = kinds.get(k)
+        if kind == "point":
+            out.add(v)
+        elif kind == "points":
+            out.update(v)
+        elif kind == "head_points":
+            for pts in v.values():
+                out.update(pts)
     return out
 
 

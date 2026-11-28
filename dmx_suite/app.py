@@ -1524,6 +1524,15 @@ class App:
         bad = set(ov) - set(fo.VARIANT_KEYS if it.of else fo.KEYS)
         if bad:
             raise ValueError(f"FX settings are {', '.join(fo.KEYS)}")
+        if isinstance(ov.get("params"), dict):  # v8: points must be on this rig when they're picked
+            try:
+                names = fo.point_names(it, fo.check_params(it, ov["params"], f"{it.label}"))
+            except Exception as e:  # noqa: BLE001 - shown as the save's error
+                raise ValueError(str(e)) from e
+            have = set(self.engine.rig.points) | set(self.files.palettes.positions)
+            missing = sorted(names - have)
+            if missing:
+                raise ValueError(f"{it.label}: no point {', '.join(missing)} on this rig (save it on the Heads page first)")
         what = "reset" if not overrides else "settings"
         return {**self._edit_fx(item, lambda _: ov, f"autopilot: {it.label} {what}"), "item": self.fx_item(item)}
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -150,7 +151,46 @@ def parse_value(prm: Param, v: Any, ctx: ParseCtx) -> Any:
         return num(v, what) % 360
     if k == "text":
         return str(v)
+    # v8: saved head points by name (resolved per head when the effect is checked, through
+    # Palettes.position; a name this rig doesn't have is skipped with a warning, see known_points)
+    if k == "point":
+        return _point_name(v, what)
+    if k == "points":
+        if isinstance(v, str):
+            v = [x.strip() for x in v.split(",") if x.strip()]
+        if not isinstance(v, list):
+            raise LookError(f"{what}: a list of point names")
+        return [_point_name(x, what) for x in v]
+    if k == "head_points":
+        if not isinstance(v, dict):
+            raise LookError(f"{what}: {{head: point or [points]}}")
+        out: dict[str, list[str]] = {}
+        for h, x in v.items():
+            if h not in ctx.targets:
+                raise LookError(f"{what}: {h!r} isn't one of this layer's heads")
+            out[str(h)] = [_point_name(y, what) for y in (x if isinstance(x, list) else [x])]
+        return out
     raise LookError(f"{what}: unknown setting type {k}")
+
+
+POINT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+
+
+def _point_name(v: Any, what: str) -> str:
+    if not isinstance(v, str) or not POINT_NAME.match(v):
+        raise LookError(f"{what}: {v!r} isn't a point name")
+    return v
+
+
+def known_points(ctx: ParseCtx, names: list[str], what: str) -> list[str]:
+    """The names this rig has (as head points or palette positions); the rest are noted and skipped."""
+    out = []
+    for n in names:
+        if n in ctx.pal.positions:
+            out.append(n)
+        else:
+            ctx.pal.warnings.add(f"{what}: point {n!r} isn't on this rig; skipped")
+    return out
 
 
 # --------------------------------------------------------------------------- where each light sits along an effect

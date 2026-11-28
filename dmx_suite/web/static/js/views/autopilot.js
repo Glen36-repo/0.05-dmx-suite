@@ -88,8 +88,57 @@ function fxButton(item, onClick, b = null, toggle = toggleExcluded, key = { item
 
 const num0 = (v) => (v === "" || v === null || v === undefined ? null : +v);
 
+let panelPoints = []; // v8: the rig's saved points, for point settings
+
+// an ordered list of points: add from a dropdown, move up / down, remove (Point tour, per head lists)
+function pointList(value, onChange, max = 0) {
+  const box = el("div", { class: "fxp-plist" });
+  let list = [...(value || [])];
+  const draw = () => {
+    const add = el("select", { "aria-label": t("fxp.add_point") }, el("option", { value: "" }, t("fxp.add_point")),
+      ...panelPoints.map((n) => el("option", { value: n }, n)));
+    add.onchange = () => { if (add.value) { list = max === 1 ? [add.value] : [...list, add.value]; onChange(list); draw(); } };
+    box.replaceChildren(...list.map((n, i) => el("span", { class: "chip", "data-name": n }, n,
+      el("button", { type: "button", class: "link", title: t("fxp.up"), disabled: i === 0 || undefined,
+                     onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; onChange(list); draw(); } }, "▲"),
+      el("button", { type: "button", class: "link", title: t("fxp.remove"),
+                     onclick: () => { list.splice(i, 1); onChange(list); draw(); } }, "✕"))),
+    max && list.length >= max ? null : add);
+  };
+  draw();
+  return box;
+}
+
+function pointsInput(p, id) { // point (one), points (ordered list) or head_points (a list per moving head)
+  const has = p.value !== undefined && p.value !== null && JSON.stringify(p.value) !== JSON.stringify(p.default);
+  const box = el("div", { id, class: "fxp-points", "data-key": p.key, "data-kind": p.kind });
+  let val = has ? JSON.parse(JSON.stringify(p.value)) : null;
+  const put = () => { box.dataset.value = val === null || (Array.isArray(val) && !val.length) || (val && typeof val === "object" && !Array.isArray(val) && !Object.keys(val).length) ? "" : JSON.stringify(val); };
+  if (p.kind === "point") {
+    const sel = el("select", {}, el("option", { value: "" }, t("fxp.default", { v: p.default ?? t("fxp.none") })),
+      ...panelPoints.map((n) => el("option", { value: n }, n)));
+    sel.value = val || "";
+    sel.onchange = () => { val = sel.value || null; put(); };
+    box.append(sel);
+  } else if (p.kind === "points") {
+    box.append(pointList(val || [], (l) => { val = l; put(); }));
+  } else {
+    val = val || {};
+    const heads = (live.cat?.fixtures || []).filter((f) => f.moves).map((f) => f.id);
+    for (const h of heads) {
+      box.append(el("div", { class: "fxp-head-row" }, el("span", { class: "muted", text: h }),
+        pointList(val[h] || [], (l) => { if (l.length) val[h] = l; else delete val[h]; put(); })));
+    }
+  }
+  put();
+  return box;
+}
+
 function paramInput(p) {
   const id = `fxp-p-${p.key}`;
+  if (["point", "points", "head_points"].includes(p.kind)) {
+    return el("div", { class: "fxp-field wide", title: p.help || "" }, el("span", { text: p.label }), pointsInput(p, id));
+  }
   const has = p.value !== undefined && JSON.stringify(p.value) !== JSON.stringify(p.default);
   let inp;
   if (p.kind === "bool") {
@@ -116,6 +165,10 @@ function paramInput(p) {
 function readParams(d) {
   const out = {};
   for (const inp of d.querySelectorAll("[data-key]")) {
+    if (inp.classList.contains("fxp-points")) { // v8 point settings keep their value as JSON
+      if (inp.dataset.value) out[inp.dataset.key] = JSON.parse(inp.dataset.value);
+      continue;
+    }
     const v = inp.value;
     if (v === "") continue;
     const k = inp.dataset.kind;
@@ -128,7 +181,10 @@ let panelKey = null;
 
 async function openPanel(key) {
   let it;
-  try { it = await api("POST", "/api/autopilot/fx", { action: "get", ...key }); } catch (err) { return toast(err.message, true); }
+  try {
+    [it, panelPoints] = await Promise.all([api("POST", "/api/autopilot/fx", { action: "get", ...key }),
+      get("/api/points").then((r) => r.points.map((x) => x.name)).catch(() => [])]);
+  } catch (err) { return toast(err.message, true); }
   panelKey = key;
   const d = $("#fx-panel");
   const locked = !!live.state?.gig_lock;
@@ -205,7 +261,7 @@ async function openPanel(key) {
   d.replaceChildren(...children);
   showVal();
   if (locked) { // gig lock: read-only, no Preview
-    d.querySelectorAll("input, select").forEach((x) => (x.disabled = true));
+    d.querySelectorAll("input, select, .fxp-plist button").forEach((x) => (x.disabled = true));
     for (const id of ["fxp-save", "fxp-preview", "fxp-reset", "fxp-dup", "fxp-delete"]) { const b = d.querySelector("#" + id); if (b) b.disabled = true; }
   }
   if (!d.open) d.showModal();

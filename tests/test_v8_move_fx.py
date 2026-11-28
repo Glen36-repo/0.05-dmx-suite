@@ -32,3 +32,30 @@ def test_mirror_and_crossfire_split_at_the_centreline():
     assert _right_side(one_side) == {"c"}
     no_rig = [Unit(u.fid, None, u.index, u.x, 0.5) for u in us]
     assert _right_side(no_rig) == {"c"}
+
+
+def test_point_setting_kinds():
+    import pytest
+
+    from dmx_suite.effects.base import Param, ParseCtx, known_points, parse_value
+    from dmx_suite.fixtures import ConfigError
+    from dmx_suite.fxoverrides import _point_names
+    from dmx_suite.look import LookError
+    from dmx_suite.showfiles import load_show
+
+    files = load_show(Path(__file__).resolve().parents[1] / "shows")
+    ctx = ParseCtx(files.patch, files.palettes, ["mh_a", "mh_b"], "t")
+    assert parse_value(Param("p", "point"), "kit", ctx) == "kit"
+    assert parse_value(Param("p", "points"), "kit, singer", ctx) == ["kit", "singer"]
+    got = parse_value(Param("p", "head_points"), {"mh_a": "kit", "mh_b": ["a", "b"]}, ctx)
+    assert got == {"mh_a": ["kit"], "mh_b": ["a", "b"]}
+    for kind, bad, msg in (("point", "Kit!", "isn't a point name"), ("points", 3, "list"),
+                           ("head_points", {"uking_l": "kit"}, "isn't one of this layer's heads")):
+        with pytest.raises(LookError, match=msg):
+            parse_value(Param("p", kind), bad, ctx)
+    first = sorted(files.palettes.positions)[0]
+    assert known_points(ctx, [first, "nowhere"], "t") == [first]
+    assert any("nowhere" in w for w in files.palettes.warnings)
+    assert _point_names("head_points", {"mh_a": "kit"}, "x") == {"mh_a": ["kit"]}
+    with pytest.raises(ConfigError):
+        _point_names("points", [], "x")

@@ -1637,5 +1637,9 @@
  "heads.xh_saved": "{name} saved for {id}",
  "heads.all_heads": "all heads",
  "heads.undo": "Undo",
- "heads.undone": "Undone"
+ "heads.undone": "Undone",
+ "fxp.add_point": "+ point",
+ "fxp.up": "Earlier",
+ "fxp.remove": "Remove",
+ "fxp.none": "none"
 }
