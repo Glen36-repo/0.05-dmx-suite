@@ -96,6 +96,8 @@ ITEMS: list[Item] = [
     _m("tilt_nod", "Tilt nod", "tilt_nod", 0.35, "mid", ("mid", "high"), 6, 0.15, beats=1),
     _m("sky_scan", "Sky scan", "sky_scan", 0.7, "mid", ("high",), 5, 0.4, {"heads": 2}),
     _m("contrast", "Contrast", "contrast", 0.6, "mid", ("mid", "high"), 6, 0.18, {"heads": 2}),
+    # v9 (Part D): heads track a path through the stage points together (calibrated heads only)
+    _m("follow", "Follow", "follow", 0.4, "slow", ("low", "mid"), 8, 0.2, {"calibrated": 1}, beats=8),
     # v8 (item 15): on the rig's saved points; set up in the FX settings panel, Duplicate for more versions
     Item("position", "move", "Position", {"effect": "move_points", "kind": "position"}, {"heads": 1}, 0.05, "still",
          MOODS, "heads"),
@@ -237,6 +239,8 @@ def can_run(item: Item, ar: AutoRig) -> bool:
     """Rig size scaling: does this rig have what the item needs?"""
     n = item.needs
     if n.get("heads", 0) > ar.count("head"):
+        return False
+    if n.get("calibrated", 0) > ar.calibrated:  # v9: stage-space items
         return False
     if n.get("colour", 0) > len(ar.colour_lights):
         return False

@@ -316,6 +316,13 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.aim(fixture, x, y, z)
 
     @tool
+    def follow(x: float | None = None, y: float | None = None, z: float = 0.0) -> str:
+        """v9: where the Follow Move FX's heads go (metres: x left -> right, y downstage -> upstage, z up), e.g. the
+        singer's spot; leave x / y out to send them back along their path through the stage points. Only while a
+        look with Follow plays; not under gig lock."""
+        return t.follow(x, y, z)
+
+    @tool
     def convert_point(name: str) -> str:
         """v9: turn a head point into a stage point: where the calibrated heads' beams for it meet (shows how far
         apart they were). The per-head values stay for heads that aren't calibrated."""

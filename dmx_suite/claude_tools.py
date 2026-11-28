@@ -174,7 +174,10 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   and error (cm); calibration_save keeps it. calibration_quick re-anchors a calibrated rig in a new room from aims
   at 2 marks. Needs the app running, the show stopped and no gig lock. Stage points: a point's `at: [x, y, z]`
   (save_point) is hit by every calibrated head; convert_point / point_from_beam make one; aim {fixture | group,
-  x, y, z} points calibrated heads at a spot now.
+  x, y, z} points calibrated heads at a spot now. Move FX (v9): params space auto | head | stage (auto = stage on
+  calibrated heads: shapes and directions in metres, the same on every head), plane floor | wall | height,
+  height, size_m, centre_point, floor_speed (m/s); pattern follow tracks a path through stage points (points,
+  beats per leg) or the live target set with follow {x, y, z}.
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -787,6 +790,14 @@ class DmxTools:
         if r["out_of_reach"]:
             out += f"; held at the nearest they can reach: {', '.join(r['out_of_reach'])}"
         return out
+
+    def follow(self, x: float | None, y: float | None, z: float = 0.0) -> str:
+        body: dict[str, Any] = {"clear": True} if x is None or y is None else {"x": x, "y": y, "z": z}
+        try:
+            r = self._call("POST", "/api/follow", body)
+        except Offline:
+            return "the app isn't running: Follow needs the heads"
+        return f"Follow target {r['follow']} m" if r["follow"] else "Follow back on its path through the stage points"
 
     def point_action(self, action: str, name: str, **kw: Any) -> str:
         try:

@@ -57,6 +57,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/kits",  # v5 / v6
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
+                 "/api/follow",  # v9 D: the Follow target (refused under gig lock)
                  "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
@@ -829,6 +830,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 t = body.get("fixture") or body.get("fixtures") or "all"
                 return self._json(200, {"ok": True, **aim_at(app, [t] if isinstance(t, str) else list(t),
                                                               float(body["x"]), float(body["y"]), float(body.get("z", 0)))})
+            if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
+                from ..stagepoints import set_follow
+
+                at = None if body.get("clear") else (body["x"], body["y"], body.get("z", 0))
+                return self._json(200, {"ok": True, **set_follow(app, at)})
             if path == "/api/calibration" and method == "POST":  # v9 calibration wizard (refused under gig lock)
                 return self._json(200, app.calibration.action(body))
             if path == "/api/control" and method == "POST":

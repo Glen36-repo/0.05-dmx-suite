@@ -256,7 +256,8 @@ def test_golden_frames_for_every_item():
     assert set(still) <= {"ref|static", "small|static", "ref|kit", "ref|split", "small|split", "ref|random_points",
                           "ref|position", "ref|point_tour",
                           # v8 Part D: three rows on the reference rig; they meet after these frames (period 4 s)
-                          "ref|collide_v"}, still
+                          "ref|collide_v",
+                          "ref|follow"}, still  # v9: Follow needs calibrated heads; the reference rig has none
 
 
 # ------------------------------------------------------------------ drum-reactive
