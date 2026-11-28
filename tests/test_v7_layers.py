@@ -65,7 +65,17 @@ def test_bad_layer_settings(bad, msg):
 # ------------------------------------------------------------------ together (v6)
 
 
+V8_TYPES = ("fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
+            "contrast", "position", "point_tour")
+
+
 def test_together_replays_the_v6_decisions(app):
+    """With the v6 bank (the v8 types left out, priority 0) the autopilot picks draw for draw as v6."""
+    from dmx_suite.fxbanks import BY_ID
+
+    for k in V8_TYPES:
+        if k in BY_ID:
+            app.exclude_fx(k, True)
     want = json.loads((DATA / "v6_autopilot_decisions.json").read_text(encoding="utf-8"))
     got = [{"t": round(d.time - 1000.0, 2), "trigger": d.trigger, "mood": d.mood, "look": d.look} for d in session(app)]
     t0 = got and want and (got[0]["t"] - want[0]["t"])

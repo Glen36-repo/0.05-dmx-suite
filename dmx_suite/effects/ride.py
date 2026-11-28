@@ -17,7 +17,77 @@ from .base import BLACK, SPREAD_PARAMS, Effect, Param, ParseCtx, Run, Unit, mix,
 # ---------------------------------------------------------------------- Move FX
 
 MOVE_PATTERNS = ("pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", "float", "point", "random_points",
-                 "crossfire", "audience", "ballyhoo")
+                 "crossfire", "audience", "ballyhoo",
+                 # v8 (item 11)
+                 "fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
+                 "contrast")
+SHAPES = ("square", "triangle", "star")
+# v8 role points: where a Move FX looks for the kit, the singer and the audience sides. A setting names
+# one; else a saved point with one of these names; else one tagged with the role; else a default spot
+ROLES: dict[str, tuple[tuple[str, ...], tuple[float, float]]] = {
+    "kit": (("kit", "drum_kit", "drums"), (0.5, 0.35)),
+    "singer": (("singer", "vocal", "lead"), (0.5, 0.25)),
+    "left": (("audience_l", "audience_left", "stage_l", "stage_left"), (0.3, 0.3)),
+    "right": (("audience_r", "audience_right", "stage_r", "stage_right"), (0.7, 0.3)),
+}
+ROLE_PATTERNS = {"fly_out": ("kit", "left", "right"), "converge": ("kit", "singer", "left", "right"),
+                 "beat_stabs": ("kit", "singer", "left", "right")}
+
+
+def _role_points(ctx: ParseCtx, p: dict[str, Any], roles: tuple[str, ...]) -> dict[str, dict[str, tuple[float, float]]]:
+    """{role: {head: (pan, tilt)}} for these roles, through Palettes.position (one place for v9's stage points)."""
+    from .base import known_points
+
+    info = getattr(ctx.pal, "point_info", {}) or {}
+    out: dict[str, dict[str, tuple[float, float]]] = {}
+    for role in roles:
+        names, default = ROLES[role]
+        pick = p.get(f"{role}_point")
+        cands = known_points(ctx, [pick], ctx.what) if pick else []
+        cands += [n for n in names if n in ctx.pal.positions]
+        cands += sorted(n for n in ctx.pal.positions if role in ((info.get(n) or {}).get("tags") or []))
+        got: dict[str, tuple[float, float]] = {}
+        for n in cands:
+            for f, v in ctx.pal.positions_for(n, ctx.targets, ctx.what).items():
+                got.setdefault(f, v)
+        out[role] = {f: got.get(f, default) for f in ctx.targets}
+    return out
+
+
+def _ease(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return 0.5 - 0.5 * math.cos(math.pi * x)
+
+
+def _trip(f: float, there: float, hold: float, back: float) -> float:
+    """0 -> 1 by `there` (eased), held to `hold`, back to 0 by `back`, held to the end of the cycle."""
+    if f < there:
+        return _ease(f / there)
+    if f < hold:
+        return 1.0
+    if f < back:
+        return 1 - _ease((f - hold) / (back - hold))
+    return 0.0
+
+
+def _towards(a: tuple[float, float], b: tuple[float, float], k: float) -> tuple[float, float]:
+    return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+
+
+def _polygon(shape: str, ph: float) -> tuple[float, float]:
+    """A point along a square / triangle / star outline (radius 1), ph 0-1 round it; sharp corners."""
+    if shape == "square":
+        vs = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+    else:
+        n = 3 if shape == "triangle" else 10
+        vs = []
+        for i in range(n):
+            r = 1.0 if shape == "triangle" or i % 2 == 0 else 0.4
+            a = math.pi / 2 + 2 * math.pi * i / n
+            vs.append((r * math.cos(a), r * math.sin(a)))
+    x = (ph % 1.0) * len(vs)
+    i = int(x)
+    return _towards(vs[i], vs[(i + 1) % len(vs)], x - i)
 
 
 def _tagged(ctx: ParseCtx, tags: list[str]) -> list[str]:
@@ -27,6 +97,10 @@ def _tagged(ctx: ParseCtx, tags: list[str]) -> list[str]:
     if not tags:
         return names
     return [n for n in names if set(tags) & set((info.get(n) or {}).get("tags") or [])]
+
+
+V8_MOVES = {"fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
+            "contrast"}
 
 
 def _right_side(units: list[Unit]) -> set[str]:
@@ -55,13 +129,23 @@ class Move(Effect):
         Param("tags", "text", "", help="points to use, by tag (e.g. band,safe): point, random_points, crossfire"),
         Param("dark_move_s", "number", 0.6, lo=0, label="dark move (s)", help="random_points: dark while moving"),
         Param("seed", "text", lambda ctx: ctx.what),
+        # v8 (item 11)
+        Param("beats", "number", 0.0, lo=0, hi=64, help="beat_stabs / tilt_nod: beats per move (0 = the period)"),
+        Param("on", "choice", "beat", choices=("beat", "snare"), help="beat_stabs: jump on the beat or on snare hits"),
+        Param("shape", "choice", "square", choices=SHAPES, help="shape: the outline it traces"),
+        Param("kit_point", "point", help="the kit (default: a point called kit / drum_kit, or tagged kit)"),
+        Param("singer_point", "point", help="the singer (default: a point called singer, or tagged singer)"),
+        Param("left_point", "point", help="audience / stage left (default: audience_l, stage_l, or tagged left)"),
+        Param("right_point", "point", help="audience / stage right (default: audience_r, stage_r, or tagged right)"),
         *SPREAD_PARAMS,
     ]
 
     def check(self, p: dict[str, Any], ctx: ParseCtx) -> None:
         tags = [x.strip() for x in str(p.get("tags") or "").split(",") if x.strip()]
         p["_points"] = {}
-        if p["pattern"] in ("point", "random_points", "crossfire"):
+        if p["pattern"] in ROLE_PATTERNS:  # v8: kit / singer / audience sides
+            p["_roles"] = _role_points(ctx, p, ROLE_PATTERNS[p["pattern"]])
+        if p["pattern"] in ("point", "random_points", "crossfire", "beat_stabs"):
             for names in (_tagged(ctx, tags), _tagged(ctx, [])):  # by tag; else any point (a rig not tagged yet)
                 pts = {n: ctx.pal.positions_for(n, ctx.targets, ctx.what) for n in names}
                 p["_points"] = {n: v for n, v in pts.items() if v}
@@ -113,7 +197,69 @@ class Move(Effect):
             elif pat in ("point", "random_points"):
                 self._points(p, run, un)
                 continue
+            elif pat in V8_MOVES:
+                aim = self._v8(p, run, un, ph, a, n, un.fid in right)
+                if aim is not None:
+                    run.aim(un, *aim)
+                continue
             run.aim(un, cp + side * r * dp, ct + r * dt)
+
+    def _beat_s(self, p: dict[str, Any]) -> float:
+        from ..tempo import BEAT_S
+
+        return p["beats"] * BEAT_S if p["beats"] else p["period_s"]
+
+    def _v8(self, p: dict[str, Any], run: Run, un: Unit, ph: float, a: float, n: int,
+            right: bool) -> tuple[float, float] | None:
+        """The v8 Move FX (item 11): where this head points now. Pan / tilt 0-1; limits and zones after (rule 8)."""
+        pat, r = p["pattern"], p["size"]
+        cp, ct = self._centre(p, un.fid)
+        roles = p.get("_roles") or {}
+        frac = ph % 1.0
+        if pat == "fly_out":  # kit -> out to the audience (left heads left, right heads right) -> hold -> back -> hold
+            home, out = roles["kit"][un.fid], roles["right" if right else "left"][un.fid]
+            return _towards(home, out, _trip(frac, 0.3, 0.5, 0.8))
+        if pat == "converge":  # meet on the kit (then the singer, alternately), hold, split to the sides, hold
+            cyc = math.floor(ph)
+            meet = roles["kit" if cyc % 2 == 0 else "singer"][un.fid]
+            side_pt = roles["right" if right else "left"][un.fid]
+            return _towards(side_pt, meet, _trip(frac, 0.25, 0.5, 0.75))
+        if pat == "beat_stabs":  # a new spot every beat (or snare hit): quick move, short hold
+            spots = [roles[x][un.fid] for x in ("kit", "singer", "left", "right")]
+            spots += [v[un.fid] for v in p["_points"].values() if un.fid in v]
+            if p["on"] == "snare":
+                h = _bus(run).last("snare", run.now)
+                slot = round(h.time * 1000) if h else 0
+            else:
+                slot = math.floor(run.t / self._beat_s(p))
+            rng = random.Random(seed(p["seed"], un.fid if p["spread"] else "", slot))
+            return rng.choice(spots)
+        if pat == "pendulum":  # pan swings, the beam rises at each end, fastest through the middle; mirrored
+            sw = math.sin(a)
+            return cp + (-1.0 if right else 1.0) * r * sw, ct + r * 0.6 * sw * sw
+        if pat == "spiral":  # a circle growing from the centre to full size and back
+            k = 0.5 - 0.5 * math.cos(a)
+            b = 2 * math.pi * ph * 4
+            return cp + r * k * math.cos(b), ct + r * k * math.sin(b)
+        if pat == "shape":
+            x, y = _polygon(p["shape"], ph)
+            return cp + r * x, ct + r * y
+        if pat == "lissajous":  # a slow wander that never quite repeats
+            d = 2 * math.pi * ph * 0.137
+            return cp + r * math.sin(3 * a + d), ct + r * math.sin(2 * a)
+        if pat == "tilt_nod":  # small quick tilt dips on the beat while pan drifts slowly
+            beat = self._beat_s(p)
+            f = (run.t / beat) % 1.0 if beat > 0 else 0.0
+            dip = max(0.0, 1 - f / 0.3)
+            return cp + r * math.sin(a / 8), ct - r * 0.5 * dip
+        if pat == "sky_scan":  # heads up into the ceiling, sweeping wide and crossing
+            return 0.5 + (-1.0 if right else 1.0) * max(r, 0.35) * math.sin(a), min(1.0, max(ct, 0.85))
+        if pat == "contrast":  # one head a circle, the next a figure 8 at another speed
+            if un.index % 2 == 0:
+                return cp + r * math.cos(a), ct + r * math.sin(a)
+            b = a / 1.5
+            return cp + r * math.sin(b), ct + r * math.sin(2 * b) / 2
+        return None
 
     def _points(self, p: dict[str, Any], run: Run, un: Unit) -> None:
         names = [n for n, v in p["_points"].items() if un.fid in v]

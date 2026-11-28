@@ -79,6 +79,17 @@ ITEMS: list[Item] = [
     _m("audience", "Audience sweep", "audience", 0.6, "mid", ("high",), 6, 0.3),
     _m("ballyhoo", "Ballyhoo", "ballyhoo", 0.95, "fast", ("high",), 3, 0.4),
     _m("mirror", "Mirror sweep", "pan_sweep", 0.45, "mid", ("mid", "high"), 7, 0.25, {"heads": 2}, mirror=True),
+    # v8 (item 11): kit / singer / audience from the rig's saved points (else default spots), limits and zones after
+    _m("fly_out", "Fly-out", "fly_out", 0.55, "mid", ("mid", "high"), 8, 0.0, {"heads": 2}),
+    _m("converge", "Converge / split", "converge", 0.5, "mid", ("mid", "high"), 10, 0.0, {"heads": 2}),
+    _m("beat_stabs", "Beat stabs", "beat_stabs", 0.8, "fast", ("high",), 2, 0.0, beats=1, spread=1.0),
+    _m("pendulum", "Pendulum", "pendulum", 0.45, "mid", ("mid", "high"), 6, 0.3, {"heads": 2}),
+    _m("spiral", "Spiral", "spiral", 0.5, "mid", ("mid", "high"), 10, 0.25),
+    _m("shape", "Square / triangle / star", "shape", 0.55, "mid", ("mid", "high"), 8, 0.2, shape="square"),
+    _m("lissajous", "Lissajous search", "lissajous", 0.2, "slow", ("low",), 30, 0.2),
+    _m("tilt_nod", "Tilt nod", "tilt_nod", 0.35, "mid", ("mid", "high"), 6, 0.15, beats=1),
+    _m("sky_scan", "Sky scan", "sky_scan", 0.7, "mid", ("high",), 5, 0.4, {"heads": 2}),
+    _m("contrast", "Contrast", "contrast", 0.6, "mid", ("mid", "high"), 6, 0.18, {"heads": 2}),
     # ---- Colour FX
     _c("static", "Static palette", {"effect": "palette", "colours": "$palette"}, 0.05, "still", MOODS),
     _c("rainbow", "Rainbow", {"effect": "rainbow", "period_s": 10, "spread": 1}, 0.5, "mid", ("mid", "high"), {"colour": 2}),
