@@ -2,6 +2,15 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v9 Part D: Move FX in stage space)
+
+### Added
+- Move FX **Space** setting (FX settings panel): **auto** (stage on calibrated heads), **head** (pan / tilt, as before) or **stage**: circles, figure 8s, sweeps, fans, spirals, shapes, Pendulum, Tilt nod, Sky scan, Crossfire and the rest are drawn in metres in the room, the same on every head whatever its mount. **Plane** (floor / back wall / a height), **size** in metres, **centre point**, and **floor speed** (constant speed on the plane).
+- **Follow** Move FX: the heads travel together along the stage points, or track a live target from Claude (`follow`). Needs a calibrated head.
+
+### Changed
+- On a calibrated rig the Move FX use stage space unless set to **head**. A rig without a calibration plays exactly as before.
+
 ## Unreleased (v9 Part C: stage points and aiming)
 
 ### Added

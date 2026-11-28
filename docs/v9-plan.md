@@ -155,6 +155,14 @@ Built first and fully tested without any UI (synthetic data).
 3. **Mount dropdown in the wizard's Solve step** (heads not calibrated); action `mount` writes rig `mount:`. **Mount-aware pad drag moves to Part F**: for a hung or side-mounted head "up in the room" isn't one pan / tilt axis flip, so it needs the calibrated geometry and the Part F views.
 4. `/api/aim` is its own endpoint (in `CLAUDE_WRITES`), refused under gig lock and while a show / the Autopilot runs, like the wizard. Point actions `convert` / `from_beam` go through the store's point route.
 
+## Changes on build (Part D, 29/11/2026)
+1. **The stage branch is in `Move.render`, not `Run.aim`**: `Run.aim` only gets pan / tilt. The effect asks `effects/stagemove.target` for a point in metres and aims it with `stagegeo.aim` (inside the limits, nearest the head's last pan / tilt).
+2. **Geometry rides on the palettes** (`Palettes.stage`, a `StageGeo` set by `with_stage_points`): effects only see `ParseCtx(patch, pal, ...)`, and the palettes are built once per rig load.
+3. **Space `auto` is the default** (stage on calibrated heads): a calibrated rig's Move FX change; uncalibrated rigs and `space: head` are unchanged (goldens; a test compares them).
+4. **Floor speed** applies to the closed shapes (circle, figure 8, square / triangle / star); other patterns keep their period.
+5. **Follow**: path through stage points or a live target (`/api/follow`, MCP `follow`). Drag on the stage view and a MIDI CC pair move to Part F with the stage view. `classic.py` RandomMove stays in pan / tilt.
+6. New bank item `follow` needs a calibrated head (`AutoRig.calibrated`, `can_run`); its golden on the uncalibrated reference rig holds still.
+
 ## Delivery
 - `v9`: brief, this plan (docs only). Both are also carried on `v9-a-solver` so they travel with the code.
 - Stacked branches, one per part, per the timeline above. One PR per part: Part A targets `v8-b-heads-move` (or `v8-a-foundation` if B isn't pushed yet); each later PR targets the part before it.

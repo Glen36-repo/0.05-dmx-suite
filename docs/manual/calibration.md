@@ -73,6 +73,19 @@ On the Heads page, a head that aims from a stage point shows that point's crossh
 
 A spot a head can't reach inside its limits holds it at the nearest it can; checking the show files (Files page) warns about it.
 
+## Effects in stage space
+
+Once heads are calibrated, the Move FX draw in metres on the stage instead of in pan / tilt: a hung head and one on a stand draw the same circle on the same spot, "left" is stage left on every head, Sky scan always goes up into the ceiling and Tilt nod always dips down. Set it per effect in its FX settings (hold the tile):
+
+- **Space**: **auto** (the default: stage on calibrated heads, pan / tilt on the others), **head** (pan / tilt, as before calibration) or **stage**.
+- **Plane**: where shapes are drawn: the **floor**, the **back wall**, or a level **height** up.
+- **Height** and **size** in metres; **centre point**: a stage point the shape goes round (default: the middle of the stage).
+- **Floor speed** (m/s): circles, figure 8s and shapes move along at that speed on the plane, so near and far heads move their spots at the same speed (0 = by the period as before).
+
+**Follow** moves the heads together along a path through the stage points (or the ones you pick), a leg every few beats. Claude can also give it a live target (`follow`), e.g. the singer's spot, and send it back to the path.
+
+Moves that use points (Centre / kit, Random positions, Fly-out, Converge, Beat stabs, Position, Point tour) use stage points directly when the points have them. Head limits and exclusion zones still hold every head at output.
+
 ## Mount without calibration
 
 For a head that isn't calibrated, the **Solve** step has a **Mount** setting (Floor, Hung, Side-mounted left or right). It's kept in the rig. A calibrated head's mount comes from the calibration instead.
