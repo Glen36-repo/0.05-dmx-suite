@@ -2,6 +2,14 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v9 Part A: stage geometry and calibration data)
+
+### Added
+- Groundwork for **moving-head calibration** (the wizard comes in v9 Part B): rig files can hold where each moving head is in the room (`calibration:`), **room zones** no beam may pass through (`room_zones:`), a manual **mount** per head (Floor / Hung / Side-L / Side-R) and **stage points** in metres (`at: [x, y, z]` on a point). Nothing uses them at output yet; a rig without them works exactly as before.
+
+### Changed
+- Show file **format 9**. Nothing is rewritten when a show opens (the new settings are all optional); an older 0.05 DMX Suite refuses a format 9 file instead of ignoring its room zones.
+
 ## Unreleased (v8 Part E: Flash FX Hit / Hold)
 
 ### Changed

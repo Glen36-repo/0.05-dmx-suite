@@ -79,4 +79,6 @@ v7 (brief `docs/v7-brief.md`, plan `docs/v7-plan.md`; one branch and PR per part
 
 v8 (brief `docs/v8-brief.md`, plan `docs/v8-plan.md`; on main after v7, one branch and PR per part, stacked, built in parallel with v9): A foundation (format 8, FX settings panel / priority / variants, stage centrelines), B Heads + Move FX, C palette + Darkness, D new Colour FX, E Flash Hit / Hold. Show file format 8.
 
+v9 (brief `docs/v9-brief.md`, plan `docs/v9-plan.md`; stacked on the v8 parts, built in parallel with v8): A stage geometry + calibration data (`stagegeo.py`, `stagecal.py`), B calibration wizard, C stage points / aim / mount, D stage-space Move FX, E room zones + safe park, F views. Show file format 9.
+
 Haze is never touched by the autopilot, presets, generator or Flash FX. Every v3 feature gets rule tests under both profiles (`tests/rulecheck.py`).

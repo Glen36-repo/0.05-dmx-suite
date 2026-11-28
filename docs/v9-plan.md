@@ -132,6 +132,16 @@ Built first and fully tested without any UI (synthetic data).
 1. Layout stage view: heads at solved positions, beams to targets, stage points, room zones. Heads page: mini top / side view per head.
 2. Docs: new `docs/manual/calibration.md` (with the mark diagram), `heads.md`, `layout.md`, `auto-show.md` (Space setting), CHANGELOG, SCOPE rows, CLAUDE.md rule 8, `get_guide` CALIBRATION section, ⓘ texts.
 
+## Changes on build (Part A, 28/11/2026)
+1. **Solve fits the pose only by default** (decision 2, revised): tilt zero and the ranges come from the fixture type; they're refined only from wide marks (`stagegeo.can_refine`). See decision 2 and the Maths section.
+2. **Mis-aimed mark check needs 5+ marks** (leave one out); with 4 only an error far above the rest is flagged.
+3. **Rig key is `positions`**, not `points` (the v3 name): stage points are `positions: <name>: {at: [x, y, z]}`.
+4. **A point may have both `at` and `heads`** (the plan said one or the other): calibrated heads use `at`, the rest their own pan / tilt. Mixed rigs keep working and Convert can keep the old values as the fallback.
+5. **Parsing lives in `dmx_suite/stagecal.py`**; `rig.py` only gains `calibration`, `room_zones`, `mount`, `Rig.pose()`, `Rig.head_mount()` and `Point.at`, to keep conflicts with v8 Part B small.
+6. **Dates** in `calibration: heads` are written DD/MM/YYYY (YAML dates and YYYY-MM-DD are read too). A head's `mount` there is written for people; it's worked out from `rot` on load.
+7. Manual mount accepts `floor` (the dropdown's word) and stores it as `upright`.
+8. Format 9 also restamps the shipped `shows/` files; v8's `test_format_is_8` now checks `FORMAT >= 8`.
+
 ## Delivery
 - `v9`: brief, this plan (docs only). Both are also carried on `v9-a-solver` so they travel with the code.
 - Stacked branches, one per part, per the timeline above. One PR per part: Part A targets `v8-b-heads-move` (or `v8-a-foundation` if B isn't pushed yet); each later PR targets the part before it.
