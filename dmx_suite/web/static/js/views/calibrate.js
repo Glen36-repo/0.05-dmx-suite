@@ -1,0 +1,274 @@
+// v9: calibrate moving heads (Heads page > Calibrate heads). Stage, tape marks, aim each head at each mark,
+// solve (where each head is and how it's mounted), check (every head to one mark), save; plus a quick re-cal
+// from 2 marks. The maths runs in the app (/api/calibration); this page only steps through it.
+// The aim pad here is its own small pad (drag, Fine, arrow keys) so the Heads page code stays as it is.
+import { api, cmd, toast } from "../api.js";
+import { $, el, svg } from "../dom.js";
+import { t } from "../i18n.js";
+
+let st = null; // last status from the app
+let step = "stage"; // stage | marks | aim | solve | quick
+let head = null; // head being aimed
+let mark = null; // mark being aimed at
+let fine = false;
+let pos = {}; // head id -> [pan, tilt] as sent
+let draft = null; // marks being edited: [{name, x, y, z}]
+const STEPS = ["stage", "marks", "aim", "solve", "quick"];
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+async function call(action, args = {}) {
+  try {
+    st = await api("POST", "/api/calibration", { action, ...args });
+    pos = { ...pos, ...Object.fromEntries(Object.entries(st.held || {}).map(([k, v]) => [k, [...v]])) };
+    render();
+    return st;
+  } catch (e) {
+    toast(e.message, true);
+    return null;
+  }
+}
+
+async function open() {
+  $("#calibrate").classList.remove("hidden");
+  $("#cal-open").classList.add("hidden");
+  draft = null;
+  await call("status");
+  if (st && !Object.keys(st.marks).length) step = st.stage ? "marks" : "stage";
+}
+
+async function close() {
+  await call("close");
+  $("#calibrate").classList.add("hidden");
+  $("#cal-open").classList.remove("hidden");
+}
+
+function render() {
+  const box = $("#cal-body");
+  if (!st || !box) return;
+  $$steps();
+  const parts = [];
+  if (st.blocked) parts.push(el("p", { class: "warn", text: st.blocked }));
+  parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, quick: quickStep }[step]());
+  box.replaceChildren(...parts);
+}
+
+function $$steps() {
+  const bar = $("#cal-steps");
+  bar.replaceChildren(...STEPS.map((s, i) => el("button", {
+    class: s === step ? "toggle on" : "toggle", "data-step": s, "aria-pressed": String(s === step),
+    onclick: () => { step = s; render(); } }, `${i + 1}. ${t(`cal.step_${s}`)}`)));
+}
+
+// ---------------------------------------------------------------- 1. stage
+
+function stageStep() {
+  const w = el("input", { type: "number", step: "0.1", min: "0.5", id: "cal-width", value: st.stage?.width ?? 6 });
+  const d = el("input", { type: "number", step: "0.1", min: "0.5", id: "cal-depth", value: st.stage?.depth ?? 4 });
+  return el("div", {},
+    el("p", { class: "muted", text: t("cal.stage_help") }),
+    frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, st.marks),
+    el("div", { class: "row wrap" },
+      el("label", { class: "ap-field" }, el("span", { text: t("cal.width") }), w),
+      el("label", { class: "ap-field" }, el("span", { text: t("cal.depth") }), d),
+      el("button", { class: "primary", onclick: async () => {
+        if (await call("stage", { width: +w.value, depth: +d.value })) { step = "marks"; render(); }
+      } }, t("cal.next"))));
+}
+
+// top view of the stage: origin front-centre, x across, y upstage (drawn up the screen)
+function frame(w, d, marks, heads = {}) {
+  const pad = 0.6, W = w + 2 * pad, H = d + 2 * pad + 1.5;
+  const X = (x) => x + w / 2 + pad, Y = (y) => d + pad - y;
+  const kids = [
+    svg("rect", { x: pad, y: pad, width: w, height: d, class: "cal-stage" }),
+    svg("line", { x1: X(0), y1: Y(0) + 0.25, x2: X(0), y2: Y(0) - 0.25, class: "cal-origin" }),
+    svg("text", { x: X(0), y: Y(0) + 0.55, class: "cal-label", "text-anchor": "middle" }, t("cal.front")),
+  ];
+  for (const [k, m] of Object.entries(marks || {})) {
+    kids.push(svg("circle", { cx: X(m[0]), cy: Y(m[1]), r: 0.12, class: "cal-mark" }),
+      svg("text", { x: X(m[0]) + 0.18, y: Y(m[1]) - 0.12, class: "cal-label" }, k));
+  }
+  for (const [k, p] of Object.entries(heads)) {
+    kids.push(svg("rect", { x: X(p.pos[0]) - 0.15, y: Y(p.pos[1]) - 0.15, width: 0.3, height: 0.3, class: "cal-head" }),
+      svg("text", { x: X(p.pos[0]) + 0.2, y: Y(p.pos[1]) + 0.1, class: "cal-label" }, `${k} ${p.pos[2].toFixed(1)} m`));
+  }
+  return svg("svg", { class: "cal-frame", viewBox: `0 ${-0.5} ${W} ${H}`, role: "img", "aria-label": t("cal.frame_label") }, ...kids);
+}
+
+// ---------------------------------------------------------------- 2. marks
+
+function marksStep() {
+  draft ||= Object.entries(st.marks).map(([name, m]) => ({ name, x: m[0], y: m[1], z: m[2] }));
+  const m5 = el("input", { type: "checkbox", id: "cal-m5" });
+  const rows = draft.map((m, i) => el("tr", {},
+    el("td", {}, el("input", { value: m.name, maxlength: "16", size: "4", oninput: (e) => { m.name = e.target.value; } })),
+    ...["x", "y", "z"].map((k) => el("td", {}, el("input", { type: "number", step: "0.05", value: m[k],
+      oninput: (e) => { m[k] = +e.target.value; } }))),
+    el("td", {}, el("button", { "aria-label": t("cal.remove"), onclick: () => { draft.splice(i, 1); render(); } }, "×"))));
+  return el("div", {},
+    el("p", { class: "muted", text: t("cal.marks_help") }),
+    frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, Object.fromEntries(draft.map((m) => [m.name, [m.x, m.y, m.z]]))),
+    el("div", { class: "row wrap" },
+      el("button", { id: "cal-standard", onclick: async () => {
+        draft = null;
+        if (await call("marks", { standard: true, m5: m5.checked })) { step = "aim"; render(); }
+      } }, t("cal.standard")),
+      el("label", { class: "chip" }, m5, el("span", { text: t("cal.m5") }))),
+    el("table", { class: "cal-marks" },
+      el("thead", {}, el("tr", {}, ...["name", "x", "y", "z", ""].map((h) => el("th", { text: h ? t(`cal.col_${h}`) : "" })))),
+      el("tbody", {}, ...rows)),
+    el("div", { class: "row wrap" },
+      el("button", { onclick: () => { draft.push({ name: `M${draft.length + 1}`, x: 0, y: 1, z: 0 }); render(); } }, t("cal.add_mark")),
+      el("button", { class: "primary", onclick: async () => {
+        const marks = Object.fromEntries(draft.map((m) => [m.name, [m.x, m.y, m.z]]));
+        if (await call("marks", { marks })) { draft = null; step = "aim"; render(); }
+      } }, t("cal.save_marks"))),
+    st.can_refine ? el("p", { class: "muted", text: t("cal.refine_ok") }) : null);
+}
+
+// ---------------------------------------------------------------- 3. aim
+
+function aimStep(action = "aim") {
+  const heads = st.heads.map((h) => h.id);
+  const marks = Object.keys(st.marks);
+  if (!marks.length) return el("p", { class: "warn", text: t("cal.no_marks") });
+  head ||= heads[0];
+  mark = marks.includes(mark) ? mark : marks[0];
+  const aims = action === "quick_aim" ? (st.quick?.aims || {}) : (st.aims || {});
+  const grid = el("table", { class: "cal-grid" },
+    el("thead", {}, el("tr", {}, el("th"), ...marks.map((m) => el("th", { text: m })))),
+    el("tbody", {}, ...heads.map((h) => el("tr", {}, el("th", { text: h }), ...marks.map((m) => {
+      const done = !!aims[h]?.[m];
+      return el("td", {}, el("button", {
+        class: `cal-cell${done ? " done" : ""}${h === head && m === mark ? " on" : ""}`, "data-cell": `${h}|${m}`,
+        "aria-label": t(done ? "cal.cell_done" : "cal.cell_todo", { head: h, mark: m }),
+        onclick: () => pick(h, m) }, done ? "✓" : "·"));
+    })))));
+  const p = pos[head] || [0.5, 0.5];
+  const dot = el("div", { class: "pt", style: `left:${p[0] * 100}%;top:${(1 - p[1]) * 100}%` });
+  const area = el("div", { class: "area", id: "cal-pad", tabindex: "0", role: "slider",
+    "aria-label": t("cal.pad_label", { head, mark }) }, dot);
+  padEvents(area, dot);
+  const fineBtn = el("button", { class: fine ? "toggle on" : "toggle", "aria-pressed": String(fine),
+    onclick: () => { fine = !fine; render(); } }, t("heads.fine"));
+  const fx = st.heads.find((h) => h.id === head);
+  return el("div", {},
+    el("p", { class: "muted", text: t(action === "quick_aim" ? "cal.quick_help" : "cal.aim_help") }),
+    fx && !fx.fine ? el("p", { class: "warn", text: t("cal.no_fine", { head }) }) : null,
+    grid,
+    el("div", { class: "pad cal-pad" },
+      el("div", { class: "head-row" }, el("b", { text: `${head} → ${mark}` }), fineBtn,
+        el("span", { class: "muted", id: "cal-pos", text: `${(p[0] * 100).toFixed(2)} % / ${(p[1] * 100).toFixed(2)} %` })),
+      area),
+    el("div", { class: "row wrap" },
+      el("button", { class: "primary", id: "cal-aim", onclick: async () => {
+        if (await call(action, { fixture: head, mark })) next(heads, marks, aims);
+      } }, t("cal.aim_here")),
+      action === "aim" ? el("button", { onclick: () => call("skip", { fixture: head, mark }) }, t("cal.skip")) : null,
+      action === "aim" ? el("button", { class: "primary", onclick: () => { step = "solve"; call("solve"); } }, t("cal.to_solve")) : null));
+}
+
+function pick(h, m) {
+  head = h;
+  mark = m;
+  call("select", { fixture: h, ...(pos[h] ? { pan: pos[h][0], tilt: pos[h][1] } : {}) });
+}
+
+function next(heads, marks, aims) {
+  // the next mark this head hasn't aimed at, else the next head
+  const todo = marks.find((m) => !aims[head]?.[m] && m !== mark);
+  if (todo) { mark = todo; render(); return; }
+  const h = heads[heads.indexOf(head) + 1];
+  if (h) pick(h, marks[0]);
+}
+
+function padEvents(area, dot) {
+  let start = null, last = 0;
+  const send = (p, force = false) => {
+    pos[head] = p;
+    dot.style.left = `${p[0] * 100}%`;
+    dot.style.top = `${(1 - p[1]) * 100}%`;
+    const out = $("#cal-pos");
+    if (out) out.textContent = `${(p[0] * 100).toFixed(2)} % / ${(p[1] * 100).toFixed(2)} %`;
+    const now = performance.now();
+    if (!force && now - last < 40) return;
+    last = now;
+    cmd("position", { fixture: head, pan: p[0], tilt: p[1] });
+  };
+  const at = (ev) => {
+    const r = area.getBoundingClientRect();
+    let pan = (ev.clientX - r.left) / r.width, tilt = 1 - (ev.clientY - r.top) / r.height;
+    if (fine && start) { // a tenth of the movement from where the drag began
+      pan = start.p[0] + (pan - start.x) / 10;
+      tilt = start.p[1] + (tilt - start.y) / 10;
+    }
+    return [clamp01(pan), clamp01(tilt)];
+  };
+  area.addEventListener("pointerdown", (ev) => {
+    area.setPointerCapture(ev.pointerId);
+    const r = area.getBoundingClientRect();
+    start = { x: (ev.clientX - r.left) / r.width, y: 1 - (ev.clientY - r.top) / r.height, p: pos[head] || [0.5, 0.5] };
+    if (!fine) send(at(ev));
+  });
+  area.addEventListener("pointermove", (ev) => { if (start) send(at(ev)); });
+  area.addEventListener("pointerup", (ev) => { if (start) send(at(ev), true); start = null; });
+  area.addEventListener("keydown", (ev) => { // arrow keys nudge (Shift = finer)
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+    if (!k) return;
+    ev.preventDefault();
+    const stepSize = ev.shiftKey ? 1 / 65535 * 4 : (fine ? 0.0005 : 0.003);
+    const p = pos[head] || [0.5, 0.5];
+    send([clamp01(p[0] + k[0] * stepSize), clamp01(p[1] + k[1] * stepSize)], true);
+  });
+}
+
+// ---------------------------------------------------------------- 4. solve, check, save
+
+function solveStep() {
+  const solved = st.solved || {};
+  const poses = Object.fromEntries(Object.entries(solved).filter(([, r]) => r.pose).map(([k, r]) => [k, r.pose]));
+  for (const h of st.heads) if (!poses[h.id] && h.saved) poses[h.id] = h.saved;
+  const rows = Object.entries(solved).map(([fid, r]) => r.error
+    ? el("div", { class: "cal-result warn", "data-head": fid }, el("b", { text: fid }), " ", r.error)
+    : el("div", { class: "cal-result", "data-head": fid },
+      el("b", { text: fid }), " ",
+      el("span", { text: t("cal.result", { mount: t(`cal.mount_${r.mount}`), cm: r.error_cm, n: r.marks_used }) }),
+      r.refined ? el("span", { class: "muted", text: ` ${t("cal.refined")}` }) : null,
+      el("div", { class: "row wrap" }, ...Object.entries(r.marks).map(([m, cm]) => {
+        const bad = r.flagged.includes(m);
+        return el("button", { class: bad ? "cal-mark-err bad" : "cal-mark-err",
+          title: bad ? t("cal.reaim_tip") : "", onclick: () => { step = "aim"; pick(fid, m); } },
+        `${m}: ${cm} cm${bad ? ` · ${t("cal.reaim")}` : ""}`);
+      })),
+      ...r.warnings.map((w) => el("p", { class: "muted", text: w }))));
+  const marks = Object.keys(st.marks);
+  const chk = el("select", { id: "cal-check-mark" }, ...marks.map((m) => el("option", { value: m, text: m })));
+  return el("div", {},
+    el("div", { class: "row wrap" },
+      el("button", { class: "primary", id: "cal-solve", onclick: () => call("solve") }, t("cal.solve"))),
+    ...rows,
+    frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, st.marks, poses),
+    el("div", { class: "row wrap" },
+      el("span", { text: t("cal.check") }), chk,
+      el("button", { onclick: () => call("check", { mark: chk.value }) }, t("cal.check_go")),
+      el("button", { class: "primary", id: "cal-save", disabled: !Object.values(solved).some((r) => r.pose),
+        onclick: async () => { if (await call("save")) toast(t("cal.saved")); } }, t("common.save"))));
+}
+
+// ---------------------------------------------------------------- quick re-cal
+
+function quickStep() {
+  if (!st.heads.some((h) => h.saved)) return el("p", { class: "warn", text: t("cal.quick_needs") });
+  const r = st.quick?.result;
+  return el("div", {},
+    aimStep("quick_aim"),
+    el("div", { class: "row wrap" },
+      el("button", { id: "cal-quick-solve", onclick: () => call("quick_solve") }, t("cal.solve")),
+      r ? el("span", { text: t("cal.quick_result", { x: r.moved.x, y: r.moved.y, turn: r.moved.turn, cm: r.error_cm }) }) : null,
+      r ? el("button", { class: "primary", onclick: async () => { if (await call("quick_save")) toast(t("cal.saved")); } }, t("common.save")) : null));
+}
+
+export function init() {
+  $("#cal-open")?.addEventListener("click", open);
+  $("#cal-close")?.addEventListener("click", close);
+}

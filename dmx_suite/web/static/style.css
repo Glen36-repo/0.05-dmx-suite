@@ -854,3 +854,21 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 /* v7 unsaved changes */
 #unsaved-dialog { max-width: 420px; border: 1px solid var(--accent); }
 #unsaved-dialog::backdrop { background: rgba(0, 0, 0, .5); }
+
+/* v9 calibration wizard (Heads page) */
+.calibrate { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; margin: 8px 0; display: grid; gap: 8px; }
+.calibrate h2 { margin: 0; }
+.calibrate .warn { color: var(--bad, #e55); }
+.cal-frame { width: 100%; max-width: 520px; height: auto; background: #000; border-radius: 6px; }
+.cal-stage { fill: rgb(255 255 255 / 8%); stroke: rgb(255 255 255 / 50%); stroke-width: 0.03; }
+.cal-origin { stroke: var(--accent); stroke-width: 0.05; }
+.cal-mark { fill: var(--accent); }
+.cal-head { fill: #fff; }
+.cal-label { fill: #ddd; font-size: 0.3px; }
+.cal-marks input { width: 5.5em; }
+.cal-grid .cal-cell { min-width: 44px; min-height: 44px; }
+.cal-grid .cal-cell.done { background: var(--ok, #2a6); color: #fff; }
+.cal-grid .cal-cell.on { outline: 2px solid var(--accent); }
+.cal-pad .area { aspect-ratio: 2 / 1; }
+.cal-result { padding: 4px 0; border-top: 1px solid var(--line); }
+.cal-mark-err.bad { border-color: var(--bad, #e55); color: var(--bad, #e55); }

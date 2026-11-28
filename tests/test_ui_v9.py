@@ -1,0 +1,47 @@
+# ruff: noqa: F811 - pytest fixtures imported from other tests are used as arguments
+"""v9 Part B in the browser: Heads > Calibrate heads - standard square, aim each head (pad and Aim here),
+solve, see each head's mount and error, save."""
+
+import math
+
+import yaml
+from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+
+from dmx_suite import stagegeo as g
+from dmx_suite.calibration import STANDARD
+
+TRUE = {"mh_a": g.HeadPose((-2.0, 3.5, 3.0), (math.pi, 0.0, 0.2)),
+        "mh_b": g.HeadPose((2.2, 3.8, 3.2), (math.pi, 0.0, -0.3))}
+
+
+def test_calibration_wizard(ui):
+    page, app, root, _errors = ui
+    go(page, "heads")
+    page.click("#cal-open")
+    page.wait_for_selector("#calibrate:not(.hidden) #cal-width")
+    page.fill("#cal-width", "6")
+    page.fill("#cal-depth", "4")
+    page.click("#cal-body button.primary")
+    page.wait_for_selector("#cal-standard")
+    page.click("#cal-standard")
+    page.wait_for_selector("#cal-pad")
+    for fid, pose in TRUE.items():
+        for mk, m in STANDARD.items():
+            page.click(f"[data-cell='{fid}|{mk}']")
+            page.wait_for_function(f"document.querySelector(\"[data-cell='{fid}|{mk}']\").classList.contains('on')")
+            a = g.aim(pose, m)
+            app.engine.override_position(fid, a.pan, a.tilt)  # the person dragging the pad onto the mark
+            page.click("#cal-aim")
+            page.wait_for_selector(f"[data-cell='{fid}|{mk}'].done")
+    page.click("[data-step='solve']")
+    page.click("#cal-solve")
+    page.wait_for_selector(".cal-result[data-head='mh_b']")
+    text = page.inner_text("#cal-body")
+    assert "hung" in text and "error" in text
+    page.click("#cal-save")
+    page.wait_for_function("!document.querySelector('#cal-save') || document.querySelector('#cal-save').disabled")
+    cal = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))["calibration"]
+    assert set(cal["heads"]) == {"mh_a", "mh_b"} and cal["heads"]["mh_a"]["mount"] == "hung"
+    page.click("#cal-close")
+    page.wait_for_selector("#calibrate.hidden", state="attached")
+    assert not app.engine.position_override  # the wizard let go of the heads

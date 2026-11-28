@@ -23,6 +23,7 @@ import * as setup from "./views/setup.js";
 import * as shows from "./views/shows.js";
 import * as top from "./views/top.js";
 import * as wizard from "./views/wizard.js";
+import * as calibrate from "./views/calibrate.js";
 
 // any button with data-cmd sends that control command, with its other data-* as arguments
 document.addEventListener("click", (ev) => {
@@ -45,7 +46,7 @@ document.addEventListener("visibilitychange", wakeLock);
   wakeLock();
   await load("en");
   apply();
-  for (const view of [top, liveView, autopilot, review, layout, scenes, shows, override, fixtures, heads, palettes, midi, monitor, setup, claude, files, wizard]) view.init();
+  for (const view of [top, liveView, autopilot, review, layout, scenes, shows, override, fixtures, heads, palettes, midi, monitor, setup, claude, files, wizard, calibrate]) view.init();
   nav.init();
   initInfo();
   initA11y();

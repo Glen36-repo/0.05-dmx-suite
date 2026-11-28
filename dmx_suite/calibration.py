@@ -29,7 +29,8 @@ WHITE = {e: 1.0 for e in ("red", "green", "blue", "white")}
 class Calibrator:
     def __init__(self, app: Any) -> None:
         self.app = app
-        self.lit: list[str] = []  # heads the wizard has lit (released on close)
+        self.lit: list[str] = []  # heads the wizard has lit now
+        self.moved: set[str] = set()  # heads the wizard has held (all released on close)
         self.solved: dict[str, dict[str, Any]] = {}  # head -> solve result, until Save
         self.quick_aims: dict[str, dict[str, tuple[float, float]]] = {}
         self.quick_result: dict[str, Any] | None = None
@@ -93,6 +94,7 @@ class Calibrator:
             fixtures[fid] = FixtureLook(colour=dict(WHITE), gobo=gobo)
         self.engine.set_look(Look(fixtures=fixtures))
         self.lit = list(fids)
+        self.moved |= set(fids)
 
     # ------------------------------------------------------------------ status
 
@@ -114,6 +116,7 @@ class Calibrator:
             "solved": self.solved,
             "quick": {"aims": self.quick_aims, "result": self.quick_result},
             "lit": self.lit,
+            "held": {f: list(v) for f, v in self.engine.position_override.items()},
             "blocked": self._blocked(),
         }
 
@@ -320,9 +323,9 @@ class Calibrator:
 
     def close(self) -> None:
         """Leave the wizard: release the heads and turn the wizard's light off."""
-        for fid in self.lit:
+        for fid in self.moved:
             if fid in self.engine.position_override:
                 self.engine.override_position(fid)
-        if self.lit:
+        if self.moved:
             self.engine.set_look(Look())
-        self.lit = []
+        self.lit, self.moved = [], set()

@@ -459,6 +459,14 @@
         <select id="zone-shape" data-i18n-title="zones.shape"><option value="rect" data-i18n="zones.rect"></option><option value="ellipse" data-i18n="zones.ellipse"></option></select>
         <button type="button" class="info" data-info="heads.zones" aria-expanded="false">ⓘ</button>
       </div>
+      <div class="row wrap"><button id="cal-open" data-i18n="cal.open"></button></div>
+      <div class="calibrate hidden" id="calibrate" aria-labelledby="cal-title">
+        <div class="row wrap"><h2 id="cal-title" data-i18n="cal.title"></h2>
+          <button type="button" class="info" data-info="heads.calibrate" aria-expanded="false">ⓘ</button>
+          <button id="cal-close" data-i18n="cal.close"></button></div>
+        <div class="row wrap" id="cal-steps"></div>
+        <div id="cal-body"></div>
+      </div>
       <div class="focus-bar row wrap hidden" id="focus"></div>
       <div class="heads" id="heads"></div>
       <div class="zone-editor row wrap hidden" id="zone-editor">
