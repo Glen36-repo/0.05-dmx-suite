@@ -17,3 +17,18 @@ def test_every_move_fx_aims_through_run_aim():
                     and line.strip().startswith(("fl.pan = min", "fl.tilt = min"))):
                 bad.append(f"{f.name}:{i}: {line.strip()}")
     assert bad == []
+
+
+def test_mirror_and_crossfire_split_at_the_centreline():
+    from dmx_suite.effects.base import Unit
+    from dmx_suite.effects.ride import _right_side
+
+    # three heads, stage centre left of their own middle: two on the right of the line
+    us = [Unit("a", None, 0, 0.0, 0.5, cx=0.3, cy=0.5), Unit("b", None, 1, 0.4, 0.5, cx=0.3, cy=0.5),
+          Unit("c", None, 2, 1.0, 0.5, cx=0.3, cy=0.5)]
+    assert _right_side(us) == {"b", "c"}
+    # every head on one side of the line: split by their own middle (so Mirror still mirrors)
+    one_side = [Unit(u.fid, None, u.index, u.x, 0.5, cx=1.5, cy=0.5) for u in us]
+    assert _right_side(one_side) == {"c"}
+    no_rig = [Unit(u.fid, None, u.index, u.x, 0.5) for u in us]
+    assert _right_side(no_rig) == {"c"}

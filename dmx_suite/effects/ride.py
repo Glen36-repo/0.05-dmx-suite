@@ -29,6 +29,16 @@ def _tagged(ctx: ParseCtx, tags: list[str]) -> list[str]:
     return [n for n in names if set(tags) & set((info.get(n) or {}).get("tags") or [])]
 
 
+def _right_side(units: list[Unit]) -> set[str]:
+    """Heads on the right of the stage's vertical centreline (v8), for mirrored and crossing moves. When
+    every head is on one side of the line, they're split by their own middle instead (as before v8), so
+    a mirrored move still mirrors."""
+    on = {un.fid for un in units if un.cx is not None and un.x > un.cx}
+    if on and len(on) < len({un.fid for un in units}):
+        return on
+    return {un.fid for un in units if un.x > 0.5}
+
+
 class Move(Effect):
     name = "move"
     label = "Move FX"
@@ -71,11 +81,12 @@ class Move(Effect):
         pat, r, period = p["pattern"], p["size"], p["period_s"]
         units = run.units(False)
         n = max(1, len(units))
+        right = _right_side(units)
         for un in units:
             ph = run.t / period + p["spread"] * un.u
             a = 2 * math.pi * ph
             cp, ct = self._centre(p, un.fid)
-            side = -1.0 if p["mirror"] and un.x > 0.5 else 1.0
+            side = -1.0 if p["mirror"] and un.fid in right else 1.0
             dp = dt = 0.0
             if pat == "pan_sweep":
                 dp = math.sin(a)
@@ -98,7 +109,7 @@ class Move(Effect):
             elif pat == "audience":  # side to side across the audience, held low (limits still clamp)
                 dp, dt = math.sin(a), -0.6
             elif pat == "crossfire":  # beams cross: left heads sweep right, right heads sweep left
-                dp = math.sin(a) * (1.0 if un.x <= 0.5 else -1.0)
+                dp = math.sin(a) * (-1.0 if un.fid in right else 1.0)
             elif pat in ("point", "random_points"):
                 self._points(p, run, un)
                 continue
