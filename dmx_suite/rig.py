@@ -173,8 +173,13 @@ class Rig:
         """Points with a head outside this rig's head limits or inside an exclusion zone (v7); they're
         still held at the limit / the zone's edge at output (rule 8)."""
         out = []
+        movers = [f.id for f in self.fixtures if f.type.has("pan") and not f.type.colour_only]
         for pt in self.points.values():
-            for fid, (pan, tilt) in pt.heads.items():
+            each = dict(pt.heads)
+            if "*" in each:  # v8: the all-heads entry, checked on every head without its own
+                star = each.pop("*")
+                each.update({f: star for f in movers if f not in each})
+            for fid, (pan, tilt) in each.items():
                 lim = self.limit(fid)
                 if not (lim.pan[0] <= pan <= lim.pan[1] and lim.tilt[0] <= tilt <= lim.tilt[1]):
                     out.append(f"point {pt.name}: {fid} is outside its head limits (pan {pan:.0%}, tilt {tilt:.0%}); "
@@ -340,6 +345,11 @@ def parse_point(name: str, v: Any, patch: Patch) -> Point:
         raise ConfigError(f"{what}: description, tags, stage and heads: {{head: {{pan, tilt}}}}")
     heads: dict[str, tuple[float, float]] = {}
     for fid, pv in (v.get("heads") or {}).items():
+        if fid == "*":  # v8: every head without its own entry (Palettes.position reads it)
+            if not isinstance(pv, dict) or set(pv) != {"pan", "tilt"}:
+                raise ConfigError(f"{what} *: needs pan and tilt (0-1)")
+            heads["*"] = (_unit(pv["pan"], f"{what} * pan"), _unit(pv["tilt"], f"{what} * tilt"))
+            continue
         if fid not in patch.fixtures:
             raise ConfigError(f"{what}: unknown fixture {fid!r}")
         t = patch.fixtures[fid].type

@@ -219,10 +219,31 @@ body.space-held .grid-host.edit .lightgrid { cursor: grab; }
 .lightgrid .marquee { fill: color-mix(in srgb, var(--accent) 15%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
 
 /* ---------------------------------------------------------------- heads, tables, lists */
-.heads { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.heads { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 12px; } /* v8: big pads, two across when there's room */
 .pad { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
 .pad .area { position: relative; aspect-ratio: 2 / 1; background: #000; border-radius: 6px; touch-action: none; cursor: crosshair; }
-.pad .pt { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2px solid #fff; pointer-events: none; }
+.pad .pt { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2px solid #fff; pointer-events: none; z-index: 3; }
+/* v8 layers: limits shading, zones, crosshairs, live dot */
+.pad .area svg.limits { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pad svg.limits .out { fill: rgb(255 255 255 / 14%); }
+.pad .crosshairs { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pad .xh { position: absolute; width: 22px; height: 22px; margin: -11px; pointer-events: auto; cursor: grab; touch-action: none; }
+.pad .xh::before, .pad .xh::after { content: ""; position: absolute; background: var(--accent); }
+.pad .xh::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.pad .xh::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.pad .xh span { position: absolute; left: 16px; top: -14px; font-size: 11px; white-space: nowrap; color: var(--accent); text-shadow: 0 0 3px #000; }
+#heads.zoning .pad .xh { pointer-events: none; } /* drawing zones: crosshairs don't get in the way */
+.pad .xh.star::before, .pad .xh.star::after { opacity: .75; }
+.pad .xh.bad::before, .pad .xh.bad::after { background: var(--bad); }
+.pad .xh.bad span { color: var(--bad); }
+.pad .xh:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+.pad .range { margin-top: 8px; }
+.pad .range .range-label { display: block; font-size: 12px; margin-bottom: 2px; }
+.pad .range .track { position: relative; height: 32px; margin: 0 14px; }
+.pad .range .track::before { content: ""; position: absolute; left: 0; right: 0; top: 15px; height: 2px; background: var(--line); }
+.pad .range .fill { position: absolute; top: 14px; height: 4px; background: var(--accent); border-radius: 2px; }
+.pad .range .arrow { position: absolute; top: 0; width: 28px; height: 32px; margin-left: -14px; padding: 0; font-size: 14px; touch-action: none; }
+.pad .range .arrow:disabled { opacity: .5; }
 .pad .head-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 13px; }

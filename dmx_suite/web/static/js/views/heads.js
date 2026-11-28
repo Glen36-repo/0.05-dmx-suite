@@ -2,6 +2,9 @@
 // point as named head points for this rig (v3.1), with a description, tags and a rough stage place.
 // Focus mode steps through the heads one at a time for a point; the re-focus walk goes through
 // every point, head by head, at load-in.
+// v8: big pads; pan / tilt limit sliders under each (an arrow sends the head to that limit); saved points
+// as crosshairs on the pad. Pad layers, bottom to top: out-of-limits shading, v7 zones, crosshairs, the
+// live dot (v9 adds its own layers above).
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
 import { t } from "../i18n.js";
@@ -16,6 +19,13 @@ let edit = null; // {head, zone (draft, %), old: name or null}
 let focus = null; // {point, heads: [...], i, walk: [points...]}
 let fine = false;
 const NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+let limits = {}; // v8: head id -> {pan: [lo, hi], tilt: [lo, hi]} 0-1 (the rig's head_limits)
+let sel = null; // v8: the selected slider arrow {fid, axis, end} or crosshair {fid, point}, for arrow keys
+const locked = () => !!live.state?.gig_lock;
+const running = () => !!live.state?.autopilot?.on || live.state?.now?.mode === "show";
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const axisName = (axis) => (axis === "pan" ? t("heads.limit_pan") : t("heads.limit_tilt"));
+let lastLock = null;
 
 function degrees(fx, axis, v) {
   const range = fx[axis + "_range"];
@@ -25,16 +35,20 @@ function degrees(fx, axis, v) {
 function buildCatalogue(cat) {
   const heads = $("#heads");
   heads.replaceChildren();
+  limits = Object.fromEntries(Object.entries(cat.head_limits || {}).map(([k, v]) => [k, { pan: [...v.pan], tilt: [...v.tilt] }]));
   for (const fx of cat.fixtures.filter((x) => x.moves)) {
+    limits[fx.id] ||= { pan: [0, 1], tilt: [0, 1] };
     const pt = el("div", { class: "pt" });
-    const area = el("div", { class: "area", role: "slider", "aria-label": t("heads.pad_label", { id: fx.id }) }, pt);
-    const status = el("span", { class: "muted" });
+    // layers, bottom to top: out-of-limits shading, zones, crosshairs, the live dot
+    const lsvg = svg("svg", { class: "limits", viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" });
     const zsvg = svg("svg", { class: "zones", viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" });
-    area.append(zsvg);
+    const xh = el("div", { class: "crosshairs" });
+    const area = el("div", { class: "area", role: "slider", "aria-label": t("heads.pad_label", { id: fx.id }) }, lsvg, zsvg, xh, pt);
+    const status = el("span", { class: "muted" });
     heads.append(el("div", { class: "pad", "data-pad": fx.id },
       el("div", { class: "head-row" }, el("b", { text: fx.id }), status,
         el("button", { onclick: () => cmd("position", { fixture: fx.id, release: true }) }, t("heads.release"))),
-      area));
+      area, rangeSlider(fx, "pan"), rangeSlider(fx, "tilt")));
     zoneEvents(fx, area);
     let dragging = false, last = 0, start = null;
     const send = (ev, force = false) => {
@@ -47,10 +61,12 @@ function buildCatalogue(cat) {
         pan = start.pan + (pan - start.x) / 10;
         tilt = start.tilt + (tilt - start.y) / 10;
       }
-      cmd("position", { fixture: fx.id, pan: Math.min(1, Math.max(0, pan)), tilt: Math.min(1, Math.max(0, tilt)) });
+      const lim = limits[fx.id]; // the head can't be dragged outside its limits (the output clamps anyway, rule 8)
+      cmd("position", { fixture: fx.id, pan: Math.min(lim.pan[1], Math.max(lim.pan[0], pan)),
+                        tilt: Math.min(lim.tilt[1], Math.max(lim.tilt[0], tilt)) });
     };
     area.addEventListener("pointerdown", (ev) => {
-      if (zoning) return; // Zones mode: drawing, not aiming
+      if (zoning || ev.target.closest(".xh")) return; // Zones mode: drawing, not aiming; a crosshair has its own
       dragging = true;
       area.setPointerCapture(ev.pointerId);
       const r = area.getBoundingClientRect();
@@ -61,6 +77,188 @@ function buildCatalogue(cat) {
     area.addEventListener("pointermove", (ev) => dragging && send(ev));
     area.addEventListener("pointerup", (ev) => { if (dragging) send(ev, true); dragging = false; });
   }
+  drawLimits();
+  drawCrosshairs();
+}
+
+// ---------------------------------------------------------------- v8 limit sliders
+
+const liveOf = (fid) => live.state?.fixtures?.find((x) => x.id === fid) || { pan: 0.5, tilt: 0.5 };
+
+function rangeLabel(fx, axis) {
+  const [lo, hi] = limits[fx.id][axis], range = fx[axis + "_range"];
+  const deg = range ? ` · ${Math.round(lo * range)}–${Math.round(hi * range)}°` : "";
+  return `${axisName(axis)} ${Math.round(lo * 1000) / 10}–${Math.round(hi * 1000) / 10} %${deg}`;
+}
+
+// two arrows (min / max) on a track; drag or click an arrow and the head goes to that limit
+function rangeSlider(fx, axis) {
+  const label = el("span", { class: "muted range-label" });
+  const fill = el("div", { class: "fill" });
+  const arrows = [0, 1].map((end) => el("button", { type: "button", class: "arrow", role: "slider", "data-end": String(end),
+    "aria-label": t(end ? "heads.limit_max" : "heads.limit_min", { axis: axisName(axis), id: fx.id }),
+    "aria-valuemin": "0", "aria-valuemax": "100" }, end ? "◀" : "▶"));
+  const track = el("div", { class: "track" }, fill, ...arrows);
+  const wrap = el("div", { class: "range", "data-axis": axis }, label, track);
+  const show = () => {
+    const [lo, hi] = limits[fx.id][axis];
+    fill.style.left = lo * 100 + "%";
+    fill.style.width = (hi - lo) * 100 + "%";
+    arrows.forEach((a, i) => { const v = [lo, hi][i]; a.style.left = v * 100 + "%"; a.setAttribute("aria-valuenow", String(Math.round(v * 100))); });
+    label.textContent = rangeLabel(fx, axis);
+    arrows.forEach((a) => (a.disabled = locked()));
+  };
+  wrap.show = show;
+  const go = (end) => { // the head to this limit, the other axis where it is
+    const f = liveOf(fx.id), v = limits[fx.id][axis][end];
+    cmd("position", { fixture: fx.id, pan: axis === "pan" ? v : f.pan, tilt: axis === "tilt" ? v : f.tilt });
+  };
+  const set = (end, v) => {
+    const cur = limits[fx.id][axis], gap = 0.01;
+    cur[end] = end ? Math.max(cur[0] + gap, clamp01(v)) : Math.min(cur[1] - gap, clamp01(v));
+    show();
+    drawLimits(fx.id);
+    drawCrosshairs(fx.id);
+    go(end);
+  };
+  arrows.forEach((a, end) => {
+    let drag = false;
+    a.addEventListener("pointerdown", (ev) => {
+      if (locked()) return;
+      ev.preventDefault();
+      drag = true;
+      a.setPointerCapture(ev.pointerId);
+      a.focus();
+      sel = { fid: fx.id, axis, end };
+      go(end);
+    });
+    a.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      const r = track.getBoundingClientRect();
+      set(end, (ev.clientX - r.left) / r.width);
+    });
+    a.addEventListener("pointerup", () => { if (drag) { drag = false; saveLimits(fx.id); } });
+    a.addEventListener("focus", () => { sel = { fid: fx.id, axis, end }; });
+    a.addEventListener("keydown", (ev) => {
+      const k = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[ev.key];
+      if (!k || locked()) return;
+      ev.preventDefault();
+      set(end, limits[fx.id][axis][end] + k * (ev.shiftKey ? 0.001 : 0.01)); // Shift = fine
+      saveSoon(fx.id);
+    });
+  });
+  show();
+  return wrap;
+}
+
+let saveTimer = null;
+function saveSoon(fid) { clearTimeout(saveTimer); saveTimer = setTimeout(() => saveLimits(fid), 500); }
+
+async function saveLimits(fid) {
+  const lim = limits[fid], p = (v) => Math.round(v * 10000) / 100;
+  const r = await attempt(() => api("POST", "/api/store/head_limits", { fixture: fid, pan: lim.pan.map(p), tilt: lim.tilt.map(p) }),
+    t("heads.limits_saved", { id: fid }));
+  if (!r) await refreshCatalogue(); // refused (gig lock): back to what the rig has
+}
+
+// shade everything outside the limits on the pad (pan left to right, tilt bottom to top)
+function drawLimits(only = null) {
+  for (const pad of document.querySelectorAll("#heads [data-pad]")) {
+    const fid = pad.dataset.pad;
+    if (only && fid !== only) continue;
+    const lim = limits[fid];
+    if (!lim) continue;
+    const [p0, p1] = lim.pan.map((v) => v * 100), [t0, t1] = lim.tilt.map((v) => v * 100);
+    const r = (x, y, w, h) => svg("rect", { class: "out", x, y, width: Math.max(0, w), height: Math.max(0, h) });
+    pad.querySelector("svg.limits").replaceChildren(r(0, 0, p0, 100), r(p1, 0, 100 - p1, 100), r(p0, 0, p1 - p0, 100 - t1), r(p0, 100 - t0, p1 - p0, t0));
+    pad.querySelectorAll(".range").forEach((x) => x.show?.());
+  }
+}
+
+// ---------------------------------------------------------------- v8 points as crosshairs
+
+function pointFor(p, fid) { return p.heads[fid] ? { v: p.heads[fid], star: false } : p.heads["*"] ? { v: p.heads["*"], star: true } : null; }
+
+function problem(fid, v) { // outside the limits or inside a v7 zone: red, as in the points list
+  const lim = limits[fid];
+  if (lim && (v.pan < lim.pan[0] || v.pan > lim.pan[1] || v.tilt < lim.tilt[0] || v.tilt > lim.tilt[1])) return true;
+  return (zones[fid] || []).some((z) => inside(z, { pan: v.pan * 100, tilt: v.tilt * 100 }));
+}
+
+function drawCrosshairs(only = null) {
+  for (const pad of document.querySelectorAll("#heads [data-pad]")) {
+    const fid = pad.dataset.pad;
+    if (only && fid !== only) continue;
+    const host = pad.querySelector(".crosshairs");
+    if (!host) continue;
+    host.replaceChildren(...points.map((p) => [p, pointFor(p, fid)]).filter(([, x]) => x).map(([p, { v, star }]) => {
+      const x = el("div", { class: "xh" + (problem(fid, v) ? " bad" : "") + (star ? " star" : ""), tabindex: 0, role: "button",
+        "data-xh": p.name, title: `${p.name}${p.description ? ` · ${p.description}` : ""}`, "aria-label": t("heads.xh_tip", { name: p.name }),
+        style: `left:${v.pan * 100}%;top:${(1 - v.tilt) * 100}%` }, el("span", { text: p.name }));
+      crosshairEvents(x, fid, p, { ...v }, star, pad.querySelector(".area"));
+      return x;
+    }));
+  }
+}
+
+function crosshairEvents(x, fid, p, v, star, area) {
+  let drag = null;
+  const move = (nv) => {
+    v.pan = clamp01(nv.pan);
+    v.tilt = clamp01(nv.tilt);
+    x.style.left = v.pan * 100 + "%";
+    x.style.top = (1 - v.tilt) * 100 + "%";
+    x.classList.toggle("bad", problem(fid, v));
+    cmd("position", { fixture: fid, pan: v.pan, tilt: v.tilt }); // the head follows, so you see where it lands
+  };
+  x.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    x.focus();
+    sel = { fid, point: p.name };
+    if (locked() && running()) return toast(t("heads.xh_locked"), true); // mid-show: hands off the heads
+    cmd("position", { fixture: fid, pan: v.pan, tilt: v.tilt }); // click: the head goes there
+    if (locked()) return; // gig lock: look, don't move points
+    drag = { at: [ev.clientX, ev.clientY], moved: false };
+    x.setPointerCapture(ev.pointerId);
+  });
+  x.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(ev.clientX - drag.at[0], ev.clientY - drag.at[1]) < 4) return;
+    drag.moved = true;
+    const r = area.getBoundingClientRect();
+    move({ pan: (ev.clientX - r.left) / r.width, tilt: 1 - (ev.clientY - r.top) / r.height });
+  });
+  x.addEventListener("pointerup", () => { if (drag?.moved) savePoint(fid, p, v, star); drag = null; });
+  x.addEventListener("keydown", (ev) => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+    if (!d || locked()) return;
+    ev.preventDefault();
+    const k = ev.shiftKey ? 0.001 : 0.005; // Shift = fine
+    move({ pan: v.pan + d[0] * k, tilt: v.tilt + d[1] * k });
+    clearTimeout(x.saveTimer);
+    x.saveTimer = setTimeout(() => savePoint(fid, p, v, star), 600);
+  });
+}
+
+async function savePoint(fid, p, v, star) {
+  const val = { pan: +v.pan.toFixed(5), tilt: +v.tilt.toFixed(5) };
+  // a point for every head ("*"): change it for all of them, or give this head its own
+  const all = star && confirm(t("heads.xh_all_heads", { name: p.name, id: fid }));
+  const heads = all || !star ? { [all ? "*" : fid]: val } : { [fid]: val };
+  const r = await attempt(() => api("POST", "/api/store/point", { action: "store", name: p.name, value: { heads } }));
+  if (r) {
+    undoToast(t("heads.xh_saved", { name: p.name, id: all ? t("heads.all_heads") : fid }));
+    await done(r);
+  } else drawCrosshairs(fid);
+}
+
+function undoToast(msg) { // the toast with an Undo button (the store's undo: this change only)
+  toast(msg);
+  const box = $("#toast");
+  box.append(" ", el("button", { class: "link", onclick: async () => {
+    if (await attempt(() => api("POST", "/api/undo"), t("heads.undone"))) { await refreshCatalogue(); await loadPoints(); }
+  } }, t("heads.undo")));
 }
 
 // ---------------------------------------------------------------- v7 exclusion zones
@@ -116,6 +314,7 @@ function drawZones() {
     g.replaceChildren(...kids);
     g.querySelectorAll(".zone:not(.draft)").forEach((e) => e.setAttribute("fill", `url(#hatch-${fid})`));
   }
+  drawCrosshairs(); // red when inside a zone
 }
 
 function zoneEvents(fx, area) {
@@ -211,6 +410,7 @@ function setZoning(on) {
 async function loadPoints() {
   const r = await get("/api/points");
   points = r.points;
+  drawCrosshairs();
   $("#point-problems").replaceChildren(...r.problems.map((p) => el("div", { class: "chip warn", text: p })));
   $("#point-list").replaceChildren(...points.map((p) => el("li", { "data-point": p.name },
     el("div", { class: "row wrap grow" },
@@ -316,6 +516,7 @@ function next() {
 
 function render(s) {
   const cat = live.cat;
+  if (locked() !== lastLock) { lastLock = locked(); drawLimits(); } // gig lock: sliders off
   const held = s.zones_held || {};
   for (const f of s.fixtures) {
     const pad = document.querySelector(`[data-pad="${CSS.escape(f.id)}"]`);

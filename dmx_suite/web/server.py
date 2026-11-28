@@ -426,7 +426,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     {"name": pt.name, "description": pt.description, "tags": pt.tags, "stage": pt.stage,
                      "heads": {f: {"pan": v[0], "tilt": v[1]} for f, v in pt.heads.items()},
                      "missing": [f.id for f in rig.fixtures if f.type.has("pan") and not f.type.colour_only
-                                 and f.id not in pt.heads]} for pt in rig.points.values()],
+                                 and f.id not in pt.heads and "*" not in pt.heads]} for pt in rig.points.values()],
                     "problems": rig.point_problems()})
             if path == "/api/alerts":
                 return self._json(200, app.alerts_view())

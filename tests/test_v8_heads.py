@@ -45,3 +45,24 @@ def test_api_mcp_and_gig_lock(running):
     app.set_gig_lock(True)
     with pytest.raises(LockedError):
         app.store.put_head_limits("full", "mh_b", pan=[0, 50])
+
+
+def test_all_heads_points(running):
+    from dmx_suite.fixtures import ConfigError
+    from dmx_suite.rig import parse_point
+
+    app, url, root, claude = running
+    patch = app.files.patch
+    pt = parse_point("sky", {"heads": {"*": {"pan": 0.5, "tilt": 0.9}, "mh_b": {"pan": 0.4, "tilt": 0.8}}}, patch)
+    assert pt.heads["*"] == (0.5, 0.9)
+    with pytest.raises(ConfigError, match="needs pan and tilt"):
+        parse_point("sky", {"heads": {"*": {"pan": 0.5}}}, patch)
+    app.store.put_point("full", "sky", {"heads": {"*": {"pan": 0.5, "tilt": 0.9}}})
+    app.reload()
+    probs = app.engine.rig.point_problems()
+    assert any("point sky: mh_a is outside its head limits" in p for p in probs)  # mh_a tilt limit 75 %
+    assert not any("point sky: mh_b" in p for p in probs)
+    from test_web import call
+
+    pts = {p["name"]: p for p in call(f"{url}/api/points")[1]["points"]}
+    assert pts["sky"]["missing"] == [] and pts["sky"]["heads"]["*"] == {"pan": 0.5, "tilt": 0.9}

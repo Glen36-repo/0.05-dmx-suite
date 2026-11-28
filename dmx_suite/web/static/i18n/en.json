@@ -1625,5 +1625,17 @@
  "fxp.delete_confirm": "Delete {name}? Its settings go with it.",
  "info.autopilot.fx_settings.title": "FX settings",
  "info.autopilot.fx_settings.text": "This type's settings on this rig; only changes are saved. Darkness: Follow, Exempt (always fully lit) or Reduced (part of it). Settings: the effect's own; empty = default. Priority 0-5: a 5 is picked about five times as often as a 1; 0 leaves it out. Duplicate makes a variant with its own tile, never picked straight after its original.",
- "fixtures.head_limits_moved": "Set on the Heads page: the sliders under each head's pad, where you can see the head go to each limit."
+ "fixtures.head_limits_moved": "Set on the Heads page: the sliders under each head's pad, where you can see the head go to each limit.",
+ "heads.limit_pan": "Pan",
+ "heads.limit_tilt": "Tilt",
+ "heads.limit_min": "{axis} lowest limit for {id}",
+ "heads.limit_max": "{axis} highest limit for {id}",
+ "heads.limits_saved": "{id}: limits saved",
+ "heads.xh_tip": "Point {name}: tap to send the head there, drag to move the point",
+ "heads.xh_locked": "Gig lock is on and a show is running: the heads aren't moved from here",
+ "heads.xh_all_heads": "{name} is one point for every head. OK: move it for all heads. Cancel: give {id} its own.",
+ "heads.xh_saved": "{name} saved for {id}",
+ "heads.all_heads": "all heads",
+ "heads.undo": "Undo",
+ "heads.undone": "Undone"
 }
