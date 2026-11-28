@@ -154,3 +154,12 @@ def test_shipped_show_files_are_current_format():
     root = Path(__file__).resolve().parent.parent / "shows"
     for p in versions.show_files(root):
         assert yaml.safe_load(p.read_text(encoding="utf-8")).get("version") == FORMAT, p
+
+
+def test_stage_point_with_every_head_entry():
+    """v8's `*` (every head without its own entry) sits alongside v9's `at`."""
+    r = rig_with(positions={"kit": {"at": [0, 2.6, 0.8], "heads": {"*": {"pan": 0.5, "tilt": 0.6},
+                                                                     "mh_a": {"pan": 0.4, "tilt": 0.5}}}})
+    p = r.points["kit"]
+    assert p.at == (0.0, 2.6, 0.8) and p.heads == {"*": (0.5, 0.6), "mh_a": (0.4, 0.5)}
+    assert rig_with(positions={"kit": p.to_dict()}).points["kit"].to_dict() == p.to_dict()
