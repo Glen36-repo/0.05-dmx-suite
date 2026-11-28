@@ -20,8 +20,10 @@ from .base import (
     ParseCtx,
     Run,
     Unit,
+    blend_dark,
     brightness,
     mix,
+    pulse_colour,
     scale,
     seed,
     static_on,
@@ -293,6 +295,8 @@ class Move(Effect):
 
 # ---------------------------------------------------------------------- Colour FX
 
+COLOURS = Param("colours", "colours", min_items=1, help="v8 Darkness: each pulse a colour of these (the palette) or black")
+
 
 def _cols(p: dict[str, Any]) -> list[Colour]:
     return list(p.get("colours") or [p.get("colour") or {"red": 1.0, "green": 1.0, "blue": 1.0}])
@@ -400,13 +404,21 @@ class Pulse(Effect):
         Param("period_s", "number", 4.0, lo=0.1, label="period (s)"),
         Param("floor", "number", 0.15, lo=0, hi=1, help="lowest level"),
         Param("spread", "number", 0.0, lo=0, hi=1),
+        COLOURS,
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each breath a palette colour or black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         for un in run.units(False):
-            lv = p["floor"] + (1 - p["floor"]) * wave("sine", run.t / p["period_s"] + p["spread"] * un.u)
-            run.put(un, scale(p["colour"], lv))
+            x = run.t / p["period_s"] + p["spread"] * un.u
+            lv = p["floor"] + (1 - p["floor"]) * wave("sine", x)
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, scale(p["colour"], lv))
+                continue
+            c = pulse_colour(p, lit, math.floor(x))
+            run.put(un, scale(c, lv) if c else run.black(un.fid))
         run.flush()
 
 
@@ -421,15 +433,22 @@ class Twinkle(Effect):
         Param("period_s", "number", 3.0, lo=0.2, label="twinkle (s)"),
         Param("density", "number", 0.3, lo=0, hi=1),
         Param("seed", "text", lambda ctx: ctx.what),
+        COLOURS,
     ]
+    lit_aware = True  # v8: under Darkness each point a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         for un in run.units(True):
             off = (seed(p["seed"], un.fid, un.pixel) % 1000) / 1000
             x = run.t / p["period_s"] + off
             cycle = math.floor(x)
-            lit = random.Random(seed(p["seed"], un.fid, un.pixel, cycle)).random() < p["density"]
-            run.put(un, mix(p["background"], p["colour"], wave("sine", x) if lit else 0.0))
+            on = random.Random(seed(p["seed"], un.fid, un.pixel, cycle)).random() < p["density"]
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, mix(p["background"], p["colour"], wave("sine", x) if on else 0.0))
+                continue
+            c = pulse_colour(p, lit, cycle, un.fid, un.pixel) if on else BLACK
+            run.put(un, mix(BLACK, c, wave("sine", x)) if c else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -443,15 +462,23 @@ class Comet(Effect):
         Param("background", "colour", "off"),
         Param("period_s", "number", 1.5, lo=0.1, label="period (s)"),
         Param("tail", "number", 0.3, lo=0.01, hi=1, help="tail length, share of the run"),
+        COLOURS,
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each lap a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        head = (run.t / p["period_s"]) % 1.0
+        x = run.t / p["period_s"]
+        head = x % 1.0
         for un in run.units(True):
             behind = (head - un.u) % 1.0
             lv = max(0.0, 1 - behind / p["tail"]) if behind <= p["tail"] else 0.0
-            run.put(un, mix(p["background"], p["colour"], lv))
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, mix(p["background"], p["colour"], lv))
+                continue
+            c = pulse_colour(p, lit, math.floor(x - un.u))  # the lap that last passed this unit
+            run.put(un, mix(BLACK, c, lv) if c and lv > 0 else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -465,13 +492,23 @@ class Bounce(Effect):
         Param("background", "colour", "off"),
         Param("period_s", "number", 2.0, lo=0.1, label="there and back (s)"),
         Param("width", "number", 0.12, lo=0.01, hi=1),
+        COLOURS,
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each pass a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        pos = wave("triangle", run.t / p["period_s"])
+        x = run.t / p["period_s"]
+        pos = wave("triangle", x)
+        k = math.floor(2 * x)  # a pass each way
         for un in run.units(True):
-            run.put(un, mix(p["background"], p["colour"], max(0.0, 1 - abs(un.u - pos) / p["width"])))
+            lv = max(0.0, 1 - abs(un.u - pos) / p["width"])
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, mix(p["background"], p["colour"], lv))
+                continue
+            c = pulse_colour(p, lit, k)
+            run.put(un, mix(BLACK, c, lv) if c and lv > 0 else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -484,17 +521,26 @@ class Fill(Effect):
         Param("colour", "colour", "white"),
         Param("background", "colour", "off"),
         Param("period_s", "number", 3.0, lo=0.1, label="fill and empty (s)"),
+        COLOURS,
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each fill a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        level = wave("triangle", run.t / p["period_s"])
+        x = run.t / p["period_s"]
+        level = wave("triangle", x)
         for un in run.units(True):
-            run.put(un, p["colour"] if un.u < level else p["background"])
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, p["colour"] if un.u < level else p["background"])
+                continue
+            c = pulse_colour(p, lit, math.floor(x), un.fid)  # each bar its own sequence
+            run.put(un, c if c and un.u < level else run.black(un.fid, un.pixel))
         run.flush()
 
 
 class Fire(Effect):
+    lit_aware = True  # v8: black slots in the flicker, so dark embers move about
     name = "fire"
     label = "Fire"
     help = "Flickering reds and oranges (or, v8, a palette's colours, darkest to brightest)."
@@ -513,6 +559,7 @@ class Fire(Effect):
             cols.sort(key=brightness)
         if len(cols) == 1:
             cols = [scale(cols[0], 0.5), cols[0]]  # one colour: flicker between half and full
+        base = cols
         for un in run.units(True):
             x = run.t * p["rate_hz"]
             i = math.floor(x)
@@ -522,6 +569,12 @@ class Fire(Effect):
 
             a, b = at(i), at(i + 1)
             v = a + (b - a) * (x - i)
+            lit = run.lit_of(un.fid)
+            if lit < 1.0:  # v8: black embers in the flicker, moving about
+                c = blend_dark(with_black(base, lit), v, cyclic=False)
+                run.put(un, scale(c, 0.55 + 0.45 * v) if c else run.black(un.fid, un.pixel))
+                continue
+            cols = base
             pos = v * (len(cols) - 1)
             j = min(len(cols) - 2, int(pos))
             run.put(un, scale(mix(cols[j], cols[j + 1], pos - j), 0.55 + 0.45 * v))
@@ -529,6 +582,7 @@ class Fire(Effect):
 
 
 class Lightning(Effect):
+    lit_aware = True
     name = "lightning"
     label = "Lightning"
     help = "Sparse bursts (white, or v8 a random palette colour each) with a quick fade, now and then (no rate limit)."
@@ -556,7 +610,11 @@ class Lightning(Effect):
         if cols and burst is not None:  # v8: each burst a palette colour
             colour = cols[random.Random(seed(p["seed"], burst, "colour")).randrange(len(cols))]
         for f in run.fids:
-            run.set_colour(f, scale(colour, min(1.0, level)))
+            lit = run.lit_of(f)
+            c = colour
+            if lit < 1.0 and burst is not None:  # v8 Darkness: some bursts land on black (fewer bursts)
+                c = pulse_colour({**p, "colours": cols or [colour]}, lit, burst)
+            run.set_colour(f, scale(c, min(1.0, level)) if c else run.black(f))
 
 
 class Police(Effect):
@@ -568,12 +626,21 @@ class Police(Effect):
         Param("rate_hz", "number", 2.0, lo=0.2, hi=20, label="swaps a second"),
     ]
 
+    lit_aware = True  # v8: under Darkness the swaps step through the two colours with black between
+
     def render(self, p: dict[str, Any], run: Run) -> None:
         a, b = p["colours"][0], p["colours"][1]
-        flip = int(run.t * p["rate_hz"]) % 2
+        k = int(run.t * p["rate_hz"])
+        flip = k % 2
         for un in run.units(False):
             left = un.x < 0.5 if len(run.fids) > 1 else True
-            run.put(un, a if left != bool(flip) else b)
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, a if left != bool(flip) else b)
+                continue
+            seq = with_black([a, b], lit)
+            c = seq[(k + (0 if left else len(seq) // 2)) % len(seq)]
+            run.put(un, c if c else run.black(un.fid))
         run.flush()
 
 

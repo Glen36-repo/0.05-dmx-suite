@@ -92,3 +92,96 @@ def test_fire_runs_darkest_to_brightest():
 
     cols = [{"red": 1.0, "green": 1.0, "blue": 1.0}, {"red": 0.2}, {"red": 1.0, "green": 0.5}]
     assert [brightness(c) for c in sorted(cols, key=brightness)] == sorted(brightness(c) for c in cols)
+
+
+# ---------------------------------------------------------------- Darkness: black moves with the effect (item 2)
+
+# effects Part C made shape their own black (the v6 lit-aware ones are unchanged and tested in test_v6_darkness)
+PART_C = {"sparkle", "wave", "pulse", "twinkle", "comet", "bounce", "fill", "fire", "lightning", "police", "noise", "rainbow"}
+RANDOM = {"sparkle", "twinkle", "lightning"}  # pulses at random: longer runs, limits by the random reference
+
+
+def unit_lit(look, fids):
+    """{(fid, pixel): lit?} for these lights."""
+    out = {}
+    for f in fids:
+        fl = look.fixtures.get(f)
+        cells = (fl.pixels if fl and fl.pixels else [fl.colour if fl else {}])
+        for i, c in enumerate(cells):
+            out[(f, i)] = bool(c) and any(v > 0.02 for v in c.values())
+    return out
+
+
+def period_of(layer):
+    if layer.get("period_s"):
+        return float(layer["period_s"])
+    if layer.get("rate_hz"):
+        return 1.0 / float(layer["rate_hz"])
+    return 4.0
+
+
+def run_item(files, item, darkness, background_off=False, seconds=None, dt=0.05):
+    cols = list(files.palettes.sets["band"]["colours"])
+    data = compose(Pick(colour=item, palette="band"), auto_rig(files.rig), cols, "t")
+    lay = next(ly for ly in data["layers"] if ly.get("effect") == next(i for i in ITEMS if i.id == item).layer["effect"])
+    if background_off and "background" in lay:
+        lay["background"] = "off"  # the reference: where the effect itself is lit
+    per = period_of(lay)
+    span = seconds or max(12.0, 8 * per, 60.0 if lay["effect"] in RANDOM else 0.0)
+    sc = parse_scene(data, files.patch, files.palettes, "t")
+    pl = ScenePlayer(sc, files.rig, 0.0, darkness=(lambda now: darkness))
+    fids = lay["fixtures"]
+    return [unit_lit(pl(i * dt), fids) for i in range(int(span / dt))], per, dt
+
+
+def longest_off(seq):
+    best = run = 0
+    for on in seq:
+        run = 0 if on else run + 1
+        best = max(best, run)
+    return best
+
+
+@pytest.mark.parametrize("item", [i.id for i in COLOUR_ITEMS if i.layer["effect"] in PART_C])
+def test_darkness_50_black_moves_with_the_effect(files, item):
+    """Brief tests at 50 %: black share about the Darkness; every unit still lit at times; no unit black for long;
+    never a fixed set of dead lights / segments."""
+    ref, per, dt = run_item(files, item, 0.0, background_off=True)
+    dark, _, _ = run_item(files, item, 0.5)
+    units = list(ref[0])
+    lit_ref = [(t, u) for t, fr in enumerate(ref) for u in units if fr[u]]
+    assert lit_ref, item
+    black = sum(1 for t, u in lit_ref if not dark[t][u]) / len(lit_ref)
+    assert 0.35 <= black <= 0.65, (item, round(black, 2))  # black share about the Darkness
+    was_lit = [u for u in units if any(fr[u] for fr in ref)]
+    still = [u for u in was_lit if any(fr[u] for fr in dark)]
+    assert len(still) >= (0.9 if item in RANDOM else 1.0) * len(was_lit), (item, "units never lit")
+    if item in RANDOM:
+        # sparks at random: even at Darkness 0 a unit can stay dark many cycles. Half the sparks about doubles a
+        # unit's typical dark gap (it never stays off for good: checked above)
+        ratios = sorted(longest_off([fr[u] for fr in dark]) / max(1, longest_off([fr[u] for fr in ref])) for u in still)
+        assert ratios[len(ratios) // 2] <= 2.5, (item, ratios[len(ratios) // 2])
+    else:
+        for u in still:
+            cap = longest_off([fr[u] for fr in ref]) + max(2 * per / dt, 1 / dt) + 2  # ~2 cycles (at least 1 s)
+            assert longest_off([fr[u] for fr in dark]) <= cap, (item, u, "black too long")
+    sets = {frozenset(u for u in units if not fr[u]) for fr in dark}  # which units are black keeps changing
+    assert len(sets) > 1, item
+
+
+def test_every_colour_fx_shapes_its_own_black():
+    bad = [i.id for i in COLOUR_ITEMS if not get(i.layer["effect"]).lit_aware and i.id != "random_flash"]
+    assert bad == []
+
+
+def test_darkness_0_unchanged_for_hand_scenes(files):
+    """lit = 1: the colour + background effects render exactly as before (golden frames check the bank)."""
+    for layer in ({"effect": "wave", "colour": "red", "background": "blue"}, {"effect": "comet", "colour": "red"},
+                  {"effect": "sparkle", "colour": "white", "density": 0.5}):
+        sc = parse_scene({"layers": [{"fixtures": ["bars"], **layer}]}, files.patch, files.palettes, "t")
+        with_cols = parse_scene({"layers": [{"fixtures": ["bars"], **layer, "colours": ["green"]}]}, files.patch,
+                                files.palettes, "t")
+        for t in (0.0, 0.7, 1.9):
+            a = ScenePlayer(sc, files.rig, 0.0)(t)
+            b = ScenePlayer(with_cols, files.rig, 0.0)(t)
+            assert [a.fixtures[f].pixels for f in ("bar_1", "bar_2")] == [b.fixtures[f].pixels for f in ("bar_1", "bar_2")]

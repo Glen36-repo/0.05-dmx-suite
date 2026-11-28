@@ -326,6 +326,35 @@ def with_black(cols: list[Any], lit: float) -> list[Any]:
     return out
 
 
+def pulse_colour(p: dict[str, Any], lit: float, k: int, *key: Any) -> Colour:
+    """v8 Darkness for colour + background effects: pulse `k` of the effect (a crest, a lap, a pass, a point's
+    cycle ...) takes the next entry of the palette with black slots in it (`with_black`), so black moves with
+    the effect and about (1 - lit) of the pulses are black. `colours` (the Autopilot's palette) else `colour`.
+    `key` offsets the sequence per light / pixel. BLACK = this pulse is dark."""
+    cols = p.get("colours") or [p.get("colour") or {"red": 1.0, "green": 1.0, "blue": 1.0}]
+    seq = with_black(cols, lit)
+    off = seed(str(p.get("seed", "")), *key) % len(seq) if key else 0
+    return seq[(k + off) % len(seq)]
+
+
+def blend_dark(seq: list[Colour], pos: float, cyclic: bool = True) -> Colour:
+    """v8: a blend along colours with black slots (`with_black`): black while `pos` is in the half of the span
+    nearest a black slot, else the colours blend as usual (black slots skipped). So the black share is the
+    slots' share, and black regions move with the effect. pos 0-1 (once round if cyclic, else end to end)."""
+    n = len(seq)
+    if n == 1:
+        return seq[0]
+    x = (pos % 1.0) * n if cyclic else min(max(pos, 0.0), 1.0) * (n - 1)
+    i = int(x) % n
+    j = (i + 1) % n if cyclic else min(i + 1, n - 1)
+    f = x - int(x)
+    near = seq[i] if f < 0.5 else seq[j]
+    if not near:
+        return BLACK
+    a, b = seq[i] or seq[j], seq[j] or seq[i]
+    return mix(a, b, f)
+
+
 def gapped(x: float, k: int, lit: float) -> tuple[int, float] | None:
     """`x` 0-1 round k colour segments, each squeezed into `lit` of its slot with black after it: the
     segment and where in it (0-1), or None in a gap. Total black = (1 - lit) of the span."""

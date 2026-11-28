@@ -7,7 +7,22 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .base import DIRECTIONS, MAPPINGS, WAVEFORMS, Effect, Param, Run, cycle, gapped, mix, scale, wave, window
+from .base import (
+    DIRECTIONS,
+    MAPPINGS,
+    WAVEFORMS,
+    Effect,
+    Param,
+    Run,
+    blend_dark,
+    cycle,
+    gapped,
+    mix,
+    scale,
+    wave,
+    window,
+    with_black,
+)
 
 SPATIAL = [
     Param("mapping", "choice", "spatial", choices=MAPPINGS,
@@ -118,6 +133,7 @@ class Bars(LinearWave):
 
 
 class Noise(Effect):
+    lit_aware = True
     name = "noise"
     label = "Noise / plasma"
     help = "Slowly drifting blobs of colour over the layout."
@@ -143,7 +159,13 @@ class Noise(Effect):
             x, y = un.x, un.y
             v = (math.sin(s * x + t * w) + math.sin(s * y * 1.3 - t * w * 0.8)
                  + math.sin(s * (x + y) * 0.7 + t * w * 0.6) + math.sin(s * math.hypot(x - 0.5, y - 0.5) * 1.6 - t * w))
-            run.put(un, _cycle(p["colours"], (v / 4 + 1) / 2 * 0.999))
+            lit = run.lit_of(un.fid)
+            pos = (v / 4 + 1) / 2 * 0.999
+            if lit >= 1.0:
+                run.put(un, _cycle(p["colours"], pos))
+                continue
+            c = blend_dark(with_black(p["colours"], lit), pos)  # v8: black blobs drift with the plasma
+            run.put(un, c if c else run.black(un.fid, un.pixel))
         run.flush()
 
 
