@@ -875,3 +875,6 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .pad .xh.stage::before, .pad .xh.stage::after { background: var(--ok, #2a6); } /* v9: aimed from a stage point */
 .pad .xh.stage { cursor: pointer; }
 .cal-points td, .cal-points th { padding: 2px 8px 2px 0; text-align: left; }
+.cal-zone { fill: rgb(229 85 85 / 25%); stroke: var(--bad, #e55); stroke-width: 0.03; } /* v9 room zones */
+.cal-zone.black { fill: rgb(0 0 0 / 60%); stroke-dasharray: 0.1 0.08; }
+.cal-zones input[type=number] { width: 4.5em; }

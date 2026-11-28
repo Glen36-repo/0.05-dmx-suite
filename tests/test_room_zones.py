@@ -231,3 +231,37 @@ def test_room_zones_keep_the_rules_under_both_profiles():
         assert not g.beam_crosses(HUNG, *e.rules.out_position["mh_a"], [BOX])
 
     rule_matrix(action, seconds=1.0, rig=rig, unused=("bar_1", "bar_2", "wash", "uk"), after=after)
+
+
+# ---------------------------------------------------------------- editing (wizard / Claude)
+
+def test_room_zone_editing_on_the_app(tmp_path):
+    import shutil
+
+    import yaml
+    from test_autopilot import SHOWS
+
+    from dmx_suite.app import App
+    from dmx_suite.showfiles import load_show
+    from dmx_suite.store import LockedError
+
+    root = tmp_path / "shows"
+    shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups"))
+    app = App(load_show(root), [LogDriver()], log_dir=tmp_path / "logs")
+    act = lambda **b: app.calibration.action(b)  # noqa: E731
+    s = act(action="room_zone", zone=AUDIENCE)
+    assert s["room_zones"] == [{"name": "Audience eyes", "x": [-4.0, 4.0], "y": [-6.0, 0.0], "z": [1.0, 2.0], "black": False}]
+    s = act(action="room_zone", old_name="Audience eyes", zone={**AUDIENCE, "name": "Front rows", "black": True})
+    assert [z["name"] for z in s["room_zones"]] == ["Front rows"] and s["room_zones"][0]["black"]
+    with pytest.raises(Exception, match="must be less than"):
+        act(action="room_zone", zone={**AUDIENCE, "x": [4, -4]})
+    s = act(action="safe_park", on=True)
+    assert s["safe_park"] is True  # stored; it parks calibrated heads only
+    rig = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
+    assert rig["calibration"]["safe_park"] is True and rig["room_zones"][0]["name"] == "Front rows"
+    app.autopilot.set_on(True, 0.0)  # rig edits are fine while a show runs ...
+    act(action="room_zone_delete", name="Front rows")
+    app.autopilot.set_on(False, 0.0)
+    app.set_gig_lock(True)  # ... but not under gig lock
+    with pytest.raises(LockedError):
+        act(action="room_zone", zone=AUDIENCE)

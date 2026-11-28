@@ -7,13 +7,13 @@ import { $, el, svg } from "../dom.js";
 import { t } from "../i18n.js";
 
 let st = null; // last status from the app
-let step = "stage"; // stage | marks | aim | solve | points | quick
+let step = "stage"; // stage | marks | aim | solve | points | zones | quick
 let head = null; // head being aimed
 let mark = null; // mark being aimed at
 let fine = false;
 let pos = {}; // head id -> [pan, tilt] as sent
 let draft = null; // marks being edited: [{name, x, y, z}]
-const STEPS = ["stage", "marks", "aim", "solve", "points", "quick"];
+const STEPS = ["stage", "marks", "aim", "solve", "points", "zones", "quick"];
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 async function call(action, args = {}) {
@@ -48,7 +48,7 @@ function render() {
   $$steps();
   const parts = [];
   if (st.blocked) parts.push(el("p", { class: "warn", text: st.blocked }));
-  parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, points: pointsStep, quick: quickStep }[step]());
+  parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, points: pointsStep, zones: zonesStep, quick: quickStep }[step]());
   box.replaceChildren(...parts);
 }
 
@@ -76,7 +76,7 @@ function stageStep() {
 }
 
 // top view of the stage: origin front-centre, x across, y upstage (drawn up the screen)
-function frame(w, d, marks, heads = {}) {
+function frame(w, d, marks, heads = {}, zones = []) {
   const pad = 0.6, W = w + 2 * pad, H = d + 2 * pad + 1.5;
   const X = (x) => x + w / 2 + pad, Y = (y) => d + pad - y;
   const kids = [
@@ -84,6 +84,12 @@ function frame(w, d, marks, heads = {}) {
     svg("line", { x1: X(0), y1: Y(0) + 0.25, x2: X(0), y2: Y(0) - 0.25, class: "cal-origin" }),
     svg("text", { x: X(0), y: Y(0) + 0.55, class: "cal-label", "text-anchor": "middle" }, t("cal.front")),
   ];
+  for (const z of zones) { // v9 E: room zones, drawn clipped to the picture (the audience runs off the bottom)
+    const y0 = Math.max(z.y[0], -1.4), y1 = Math.min(z.y[1], d + pad);
+    if (y1 <= y0) continue;
+    kids.push(svg("rect", { x: X(z.x[0]), y: Y(y1), width: z.x[1] - z.x[0], height: y1 - y0, class: `cal-zone${z.black ? " black" : ""}`, "data-zone": z.name }),
+      svg("text", { x: X(z.x[0]) + 0.1, y: Y(y1) + 0.35, class: "cal-label" }, z.name));
+  }
   for (const [k, m] of Object.entries(marks || {})) {
     kids.push(svg("circle", { cx: X(m[0]), cy: Y(m[1]), r: 0.12, class: "cal-mark" }),
       svg("text", { x: X(m[0]) + 0.18, y: Y(m[1]) - 0.12, class: "cal-label" }, k));
@@ -304,6 +310,39 @@ function pointsStep() {
         if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name.value)) return toast(t("cal.point_name_bad"), true);
         pointAction("from_beam", { name: name.value, fixture: head, height: +height.value });
       } }, t("cal.save_point"))));
+}
+
+// ---------------------------------------------------------------- room zones and safe park (v9 E)
+
+function zonesStep() {
+  const w = st.stage?.width ?? 6, d = st.stage?.depth ?? 4;
+  const rows = (st.room_zones || []).map((z) => {
+    const f = { name: z.name, x0: z.x[0], x1: z.x[1], y0: z.y[0], y1: z.y[1], z0: z.z[0], z1: z.z[1], black: z.black };
+    const num = (k) => el("td", {}, el("input", { type: "number", step: "0.1", value: f[k], oninput: (e) => { f[k] = +e.target.value; } }));
+    return el("tr", { "data-zone-row": z.name },
+      el("td", {}, el("input", { value: f.name, maxlength: "40", size: "10", oninput: (e) => { f.name = e.target.value; } })),
+      ...["x0", "x1", "y0", "y1", "z0", "z1"].map(num),
+      el("td", {}, el("input", { type: "checkbox", checked: f.black, onchange: (e) => { f.black = e.target.checked; },
+        "aria-label": t("cal.zone_black") })),
+      el("td", {}, el("button", { onclick: () => call("room_zone", { old_name: z.name, zone: {
+        name: f.name, x: [f.x0, f.x1], y: [f.y0, f.y1], z: [f.z0, f.z1], black: f.black } }) }, t("common.save")),
+      el("button", { "aria-label": t("cal.remove"), onclick: () => call("room_zone_delete", { name: z.name }) }, "×")));
+  });
+  const park = el("input", { type: "checkbox", id: "cal-safe-park", checked: !!st.safe_park,
+    onchange: (e) => call("safe_park", { on: e.target.checked }) });
+  return el("div", {},
+    el("p", { class: "muted", text: t("cal.zones_help") }),
+    frame(w, d, st.marks, {}, st.room_zones || []),
+    el("table", { class: "cal-marks cal-zones" },
+      el("thead", {}, el("tr", {}, ...["name", "x0", "x1", "y0", "y1", "z0", "z1", "black", ""].map((h) => el("th", { text: h ? t(`cal.zcol_${h}`) : "" })))),
+      el("tbody", {}, ...rows)),
+    el("div", { class: "row wrap" },
+      el("button", { id: "cal-audience", onclick: () => call("room_zone", { zone: {
+        name: t("cal.audience_name"), x: [-(w / 2 + 2), w / 2 + 2], y: [-10, 0], z: [1.0, 2.0] } }) }, t("cal.add_audience")),
+      el("button", { onclick: () => call("room_zone", { zone: { name: `${t("cal.zone_new")} ${(st.room_zones || []).length + 1}`,
+        x: [-0.5, 0.5], y: [-1, 0], z: [0, 2] } }) }, t("cal.add_zone"))),
+    el("label", { class: "chip" }, park, el("span", { text: t("cal.safe_park") })),
+    st.heads.some((h) => !h.saved) ? el("p", { class: "warn", text: t("cal.zones_uncal") }) : null);
 }
 
 // ---------------------------------------------------------------- quick re-cal

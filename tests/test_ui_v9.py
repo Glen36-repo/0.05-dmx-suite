@@ -80,3 +80,22 @@ def test_stage_points_step_and_crosshairs(ui):
     page.mouse.up()
     page.wait_for_timeout(300)
     assert rig()["positions"]["spot"] == before  # not dragged: the stage point decides it
+
+
+def test_room_zones_step(ui):
+    """v9 E: add the audience box and turn safe park on in the wizard's Room zones step."""
+    page, app, root, _errors = ui
+    go(page, "heads")
+    page.click("#cal-open")
+    page.click("[data-step='zones']")
+    page.click("#cal-audience")
+    page.wait_for_selector("[data-zone-row='Audience eyes']")
+    page.wait_for_selector(".cal-frame [data-zone='Audience eyes']", state="attached")
+    page.check("#cal-safe-park")
+    for _ in range(50):  # the save lands a moment after the tick
+        rig = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
+        if (rig.get("calibration") or {}).get("safe_park"):
+            break
+        page.wait_for_timeout(100)
+    assert rig["room_zones"][0]["z"] == [1.0, 2.0] and rig["calibration"]["safe_park"] is True
+    page.click("#cal-close")

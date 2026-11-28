@@ -177,7 +177,9 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   x, y, z} points calibrated heads at a spot now. Move FX (v9): params space auto | head | stage (auto = stage on
   calibrated heads: shapes and directions in metres, the same on every head), plane floor | wall | height,
   height, size_m, centre_point, floor_speed (m/s); pattern follow tracks a path through stage points (points,
-  beats per leg) or the live target set with follow {x, y, z}.
+  beats per leg) or the live target set with follow {x, y, z}. Room zones (rule 8): save_room_zone /
+  delete_room_zone / list_room_zones - boxes in metres no calibrated head's beam may pass through (e.g. the
+  audience at eye height, z 1-2 m); safe park (wizard) points heads at the floor in front of them under blackout.
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -774,7 +776,7 @@ class DmxTools:
             r = self._call("POST", "/api/calibration", {"action": action, **{k: v for k, v in kw.items() if v is not None}})
         except Offline:
             return "the app isn't running: calibration needs the heads (start the app, then try again)"
-        keep = ("stage", "marks", "aims", "solved", "quick", "blocked")
+        keep = ("stage", "marks", "aims", "solved", "quick", "blocked", "room_zones", "safe_park")
         heads = {h["id"]: {"mount": h["mount"], "calibrated": h["saved"] is not None,
                            **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
         return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})
@@ -790,6 +792,13 @@ class DmxTools:
         if r["out_of_reach"]:
             out += f"; held at the nearest they can reach: {', '.join(r['out_of_reach'])}"
         return out
+
+    def room_zones(self) -> str:
+        try:
+            r = self._call("GET", "/api/calibration")
+        except Offline:
+            return "the app isn't running"
+        return _dump({"room_zones": r.get("room_zones") or [], "safe_park": r.get("safe_park", False)})
 
     def follow(self, x: float | None, y: float | None, z: float = 0.0) -> str:
         body: dict[str, Any] = {"clear": True} if x is None or y is None else {"x": x, "y": y, "z": z}

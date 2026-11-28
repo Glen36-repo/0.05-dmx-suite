@@ -132,10 +132,11 @@ def test_every_ui_text_key_exists():
     # v3.1
     used |= {f"alerts.state_{s}" for s in ("active", "dismissed", "minimised", "snoozed", "muted", "cleared")}
     used |= {f"heads.stage_{k}" for k in "xyz"}
-    used |= {f"cal.step_{s}" for s in ("stage", "marks", "aim", "solve", "points", "quick")}  # v9 calibration wizard
+    used |= {f"cal.step_{s}" for s in ("stage", "marks", "aim", "solve", "points", "zones", "quick")}  # v9 calibration wizard
     used |= {f"cal.col_{c}" for c in ("name", "x", "y", "z")}
     used |= {f"cal.mount_{m}" for m in ("upright", "hung", "side_l", "side_r")}
     used |= {"cal.convert", "cal.reconvert"}
+    used |= {f"cal.zcol_{c}" for c in ("name", "x0", "x1", "y0", "y1", "z0", "z1", "black")}
     places = ("left", "centre", "right", "front", "middle", "back", "floor", "low", "mid", "high", "ceiling")
     used |= {f"heads.place_{p}" for p in places}
     used |= {f"midi.role_{r}" for r in ("kick", "snare", "tom", "cymbal", "count_in", "activity", "darkness")}

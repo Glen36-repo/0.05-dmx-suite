@@ -1714,5 +1714,22 @@
  "cal.point_name": "name, e.g. singer",
  "cal.point_name_bad": "Names are lower-case letters, digits, _ or -",
  "cal.height": "Height (m)",
- "cal.save_point": "Save here"
+ "cal.save_point": "Save here",
+ "cal.step_zones": "Room zones",
+ "cal.zones_help": "Room zones are boxes in the room no beam may pass through, like the audience at eye height, a mirror or the bar. A head heading into one goes round it, and waits at its edge while what it's aiming at is inside. With Colour off, the head goes there dark instead. They guard calibrated heads only.",
+ "cal.zcol_name": "Zone",
+ "cal.zcol_x0": "Across from",
+ "cal.zcol_x1": "to",
+ "cal.zcol_y0": "Back from",
+ "cal.zcol_y1": "to",
+ "cal.zcol_z0": "Up from",
+ "cal.zcol_z1": "to",
+ "cal.zcol_black": "Colour off",
+ "cal.zone_black": "Colour off inside this zone instead of going round it",
+ "cal.audience_name": "Audience eyes",
+ "cal.add_audience": "Add audience box (eye height)",
+ "cal.add_zone": "Add a zone",
+ "cal.zone_new": "Zone",
+ "cal.safe_park": "Safe park: on blackout, heads point at the floor just in front of them",
+ "cal.zones_uncal": "Some heads aren't calibrated: room zones can't guard them."
 }

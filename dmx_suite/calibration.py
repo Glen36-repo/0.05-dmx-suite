@@ -120,6 +120,9 @@ class Calibrator:
             "points": [{"name": pt.name, "at": list(pt.at) if pt.at is not None else None,
                         "heads": sorted(pt.heads), "description": pt.description} for pt in rig.points.values()],
             "manual_mount": dict(rig.mount),
+            "room_zones": [{"name": b.name, "x": list(b.x), "y": list(b.y), "z": list(b.z), "black": b.black}
+                           for b in rig.room_zones],
+            "safe_park": bool(rig.calibration.safe_park) if rig.calibration is not None else False,
             "blocked": self._blocked(),
         }
 
@@ -139,14 +142,17 @@ class Calibrator:
         if a == "close":
             self.close()
             return self.status()
-        self._guard()
+        if a not in ("room_zone", "room_zone_delete", "safe_park"):  # those are rig edits: the store's gig lock
+            self._guard()                                               # still refuses them; a show may run
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
               "skip": self.skip, "solve": self.solve, "check": self.check, "save": self.save,
               "quick_aim": self.quick_aim, "quick_solve": self.quick_solve, "quick_save": self.quick_save,
-              "clear": self.clear, "mount": self.set_mount}.get(a)
+              "clear": self.clear, "mount": self.set_mount, "room_zone": self.put_room_zone,
+              "room_zone_delete": self.delete_room_zone, "safe_park": self.set_safe_park}.get(a)
         if fn is None:
             raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
-                             "quick_aim, quick_solve, quick_save, clear, mount or close")
+                             "quick_aim, quick_solve, quick_save, clear, mount, room_zone, room_zone_delete, "
+                             "safe_park or close")
         fn(b)
         return self.status()
 
@@ -224,6 +230,41 @@ class Calibrator:
             data.pop("mount", None)
         self.app.store.put("rig", self.app.names[0], data, f"mount {fid}: {m or 'cleared'}")
         self.app.reload()
+
+    # v9 E: room zones (rule 8) and safe park - plain rig edits, so not tied to the show being stopped
+    def put_room_zone(self, b: dict[str, Any]) -> None:
+        """Add or replace a room zone by name (`old_name` renames)."""
+        from .stagecal import parse_room_zones, room_zone_dict
+
+        z = dict(b.get("zone") or {})
+        box = parse_room_zones([z])[0]  # a readable error before the rig check
+        data = self._data()
+        old = {box.name, str(b.get("old_name") or box.name)}
+        zones = [x for x in data.get("room_zones") or [] if isinstance(x, dict) and x.get("name") not in old]
+        data["room_zones"] = [*zones, room_zone_dict(box)]
+        self.app.store.put("rig", self.app.names[0], data, f"room zone {box.name}")
+        self.app.reload()
+
+    def delete_room_zone(self, b: dict[str, Any]) -> None:
+        name = str(b["name"])
+        data = self._data()
+        zones = [x for x in data.get("room_zones") or [] if isinstance(x, dict) and x.get("name") != name]
+        if len(zones) == len(data.get("room_zones") or []):
+            raise ValueError(f"no room zone {name!r}")
+        if zones:
+            data["room_zones"] = zones
+        else:
+            data.pop("room_zones", None)
+        self.app.store.put("rig", self.app.names[0], data, f"delete room zone {name}")
+        self.app.reload()
+
+    def set_safe_park(self, b: dict[str, Any]) -> None:
+        cal = self._cal()
+        if b.get("on"):
+            cal["safe_park"] = True
+        else:
+            cal.pop("safe_park", None)
+        self._write(cal, f"safe park {'on' if b.get('on') else 'off'}")
 
     def clear(self, b: dict[str, Any]) -> None:
         """Start again: drop the aims (marks and stage kept). The saved calibration stays until Save."""

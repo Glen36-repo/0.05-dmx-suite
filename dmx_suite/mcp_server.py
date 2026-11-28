@@ -323,6 +323,26 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.follow(x, y, z)
 
     @tool
+    def list_room_zones() -> str:
+        """v9 room zones (rule 8): boxes in the room (metres) no moving head's beam may pass through, e.g. the
+        audience at eye height; black ones turn a head's colour off instead. And whether safe park is on."""
+        return t.room_zones()
+
+    @tool
+    def save_room_zone(zone_yaml: str, old_name: str = "") -> str:
+        """Add or replace a room zone, e.g. '{name: Audience eyes, x: [-5, 5], y: [-10, 0], z: [1.0, 2.0]}'
+        (metres: x left -> right, y downstage -> upstage from the stage edge, z up; black: true = colour off
+        instead of steering round). Only calibrated heads are guarded. Not under gig lock."""
+        import yaml
+
+        return t.calibration("room_zone", zone=yaml.safe_load(zone_yaml), old_name=old_name or None)
+
+    @tool
+    def delete_room_zone(name: str) -> str:
+        """Delete a room zone by name."""
+        return t.calibration("room_zone_delete", name=name)
+
+    @tool
     def convert_point(name: str) -> str:
         """v9: turn a head point into a stage point: where the calibrated heads' beams for it meet (shows how far
         apart they were). The per-head values stay for heads that aren't calibrated."""
