@@ -425,7 +425,8 @@ class Pulse(Effect):
 class Twinkle(Effect):
     name = "twinkle"
     label = "Twinkle"
-    help = "Softer sparkle: lights fade in and out at random."
+    help = ("Softer sparkle: lights fade in and out at random. With colours (v8, the Autopilot's palette) each point "
+            "takes one of them: a starfield on the background.")
     per_pixel = True
     params = [
         Param("colour", "colour", "white"),
@@ -445,7 +446,11 @@ class Twinkle(Effect):
             on = random.Random(seed(p["seed"], un.fid, un.pixel, cycle)).random() < p["density"]
             lit = run.lit_of(un.fid)
             if lit >= 1.0:
-                run.put(un, mix(p["background"], p["colour"], wave("sine", x) if on else 0.0))
+                col = p["colour"]
+                if p.get("colours"):  # v8 starfield: each point a palette colour, new each time it comes on
+                    cols = p["colours"]
+                    col = cols[random.Random(seed(p["seed"], un.fid, un.pixel, cycle, "c")).randrange(len(cols))]
+                run.put(un, mix(p["background"], col, wave("sine", x) if on else 0.0))
                 continue
             c = pulse_colour(p, lit, cycle, un.fid, un.pixel) if on else BLACK
             run.put(un, mix(BLACK, c, wave("sine", x)) if c else run.black(un.fid, un.pixel))

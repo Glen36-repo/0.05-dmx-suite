@@ -109,7 +109,8 @@ ITEMS: list[Item] = [
        0.35, "slow", MOODS, {"colour": 2}),
     _c("sparkle", "Sparkle", {"effect": "sparkle", "colour": "$colour", "colours": "$palette", "background": "$colour2",
                               "density": 0.15, "rate_hz": 8}, 0.7, "fast", ("mid", "high"), {"colour": 2}),
-    _c("twinkle", "Twinkle", {"effect": "twinkle", "colour": "$colour", "colours": "$palette", "background": "$colour2",
+    # v8: a starfield, palette-coloured points fading in and out on black
+    _c("twinkle", "Twinkle", {"effect": "twinkle", "colour": "$colour", "colours": "$palette", "background": "off",
                               "period_s": 3}, 0.3, "slow", ("low", "mid"), {"colour": 2}),
     _c("colour_fade", "Colour fade", {"effect": "colour_fade", "colours": "$palette", "period_s": 8}, 0.15, "slow",
        ("low", "mid")),

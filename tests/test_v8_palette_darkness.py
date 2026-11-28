@@ -185,3 +185,24 @@ def test_darkness_0_unchanged_for_hand_scenes(files):
             a = ScenePlayer(sc, files.rig, 0.0)(t)
             b = ScenePlayer(with_cols, files.rig, 0.0)(t)
             assert [a.fixtures[f].pixels for f in ("bar_1", "bar_2")] == [b.fixtures[f].pixels for f in ("bar_1", "bar_2")]
+
+
+# ---------------------------------------------------------------- Twinkle starfield (item 3)
+
+
+def test_twinkle_is_a_starfield_in_palette_colours(files):
+    looks = frames(files, "twinkle", "band", times=[i * 0.25 for i in range(120)])
+    bars = ["bar_1", "bar_2", "bar_3", "bar_4"]
+    dark = sum(1 for lk in looks for f in bars for c in lk.fixtures[f].pixels if not any(v > 0.02 for v in c.values()))
+    total = sum(len(lk.fixtures[f].pixels) for lk in looks for f in bars)
+    assert dark / total > 0.4  # mostly black between the stars
+    seen = colours_seen(looks, bars)
+    band = {c2key(c) for c in files.palettes.sets["band"]["resolved"]}
+    assert len({k for k in seen if k in band}) >= 2  # points in more than one palette colour
+
+
+def test_hand_twinkle_unchanged(files):
+    sc = parse_scene({"layers": [{"fixtures": ["bars"], "effect": "twinkle", "colour": "red", "background": "blue"}]},
+                     files.patch, files.palettes, "t")
+    lk = ScenePlayer(sc, files.rig, 0.0)(1.3)
+    assert all(c.get("blue", 0) > 0 or c.get("red", 0) > 0 for c in lk.fixtures["bar_1"].pixels)  # red over blue
