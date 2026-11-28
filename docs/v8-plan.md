@@ -5,12 +5,12 @@ Rules unchanged unless stated below. Every hard rule keeps its tests under both 
 
 v9 (`docs/v9-brief.md`, calibration / stage space) is planned to run **in parallel**. It needs v8 items 11–15 and 12, so the parts are ordered by what v9 sits on: Part A (format, centrelines, FX settings panel) and Part B (Heads page, Move FX) first, with fixed interfaces (see "v9 interfaces"); the colour-only parts (C–E) after.
 
-## Working on top of open v7 PRs
-- **Branch base (28/11):** `v8` is left as it is on GitHub (brief + plan on the old base; no force-push). `v8-a-foundation` is cut from `v7-e-files` with the v8 doc commits carried onto it, so Part A starts on v7's code. `v9` is not rebased: v9 work runs on `v9-a-solver`, already based on `v7-e-files`.
-- `v8` is rebased onto the tip of `v7-e-files`. When a v7 part changes on review, the v8 stack is rebased onto the new `v7-e-files` (`git rebase --onto`) and tests re-run. v7 never rebases onto v8.
-- v8 does not edit v7-only areas (Fixtures address editing, drum flash gate, save / start-up), so v7 review fixes rebase cleanly. Exception: Part B removes the head-limit number fields on Fixtures (item 13) — a small, separate commit so a conflict is easy to redo.
-- Part A's PR targets `v7-e-files` until v7 merges, then is retargeted to `main`.
-- If v7 adds another format step on review, it stays in 6 → 7; v8's 7 → 8 is unaffected.
+## Base: v7 is in main
+- **v7 merged (28/11):** PRs #17–#21 are in `main` as merge commits; `main` (`fac5ceb`) has the same files as `v7-e-files`.
+- `v8-a-foundation` is built on `v7-e-files` `1cb277d`, which `main` contains, so **no rebase**: a PR `v8-a-foundation → main` shows only the v8 commits. Rebasing would only rewrite the five v8 branches and the v9 branches built on them.
+- Changes to the plan's base go up the stack by merging A into B, B into C and so on (no force-pushes). v9 picks them up when it next rebases onto a v8 part; v8 never rebases onto v9.
+- `v8` (the old doc-only branch, `0792c83`) is superseded by `v8-a-foundation` and kept for reference.
+- v8's format step stays 7 → 8; v9 owns 8 → 9.
 
 ## Conflicts with SCOPE.md (brief wins; SCOPE updated in the same commit as the change)
 | SCOPE / code today | Brief | Change |
@@ -130,7 +130,7 @@ MIDI maps and `inputs.yaml` kit zones: `flash_fx {fx: chase_hit | split_hit}` �
 - v9 branches from `v8-b-heads-move` once Part B is pushed (not merged). It can start earlier from `v8-a-foundation` with pure logic (`stagegeo.py` solver, stage frame, `calibration:` rig block, room-zone geometry — no UI).
 - Parts C–E don't touch Heads, points, rules or Move FX. Shared files only: `en.json`, `CHANGELOG.md`, `SCOPE.md`, `mcp_server.py`, `claude_tools.py`, `fxbanks.py` (bank list). Rule: v9 rebases onto the latest v8 part before each v9 PR; v8 never rebases onto v9.
 - Format: v8 = 8 (frozen after Part A), v9 = 9.
-- Stack: `v7-e-files` → `v8` → `v8-a-foundation` → … → `v8-e-flash`; `v9` → `v9-*` from `v8-b-heads-move`. A v7 change ripples down by rebase only.
+- Stack: `main` (v7) → `v8-a-foundation` → … → `v8-e-flash`; `v9-*` from `v8-b-heads-move`.
 - Merge order: #16 → v7 A–E → v8 A–E → v9.
 
 ## Changes on build (Part A, 28/11/2026)
@@ -176,8 +176,8 @@ MIDI maps and `inputs.yaml` kit zones: `flash_fx {fx: chase_hit | split_hit}` �
 
 ## Delivery
 - `v8`: brief, this plan (old base, kept for reference; `v8-a-foundation` carries the same docs).
-- Stacked branches, one per part: `v8-a-foundation` (from `v7-e-files` + the v8 doc commits) → `v8-b-heads-move` → `v8-c-palette-darkness` → `v8-d-colour-fx` → `v8-e-flash`.
-- One PR per part. Part A targets `v7-e-files` (retargeted to `main` when v7 merges); each later PR targets the part before it.
+- Stacked branches, one per part: `v8-a-foundation` (on `v7-e-files` `1cb277d`, which `main` contains, + the v8 doc commits) → `v8-b-heads-move` → `v8-c-palette-darkness` → `v8-d-colour-fx` → `v8-e-flash`.
+- One PR per part: A → `main`, B → A, C → B, D → C, E → D.
 - Before each PR: `ruff check dmx_suite tests installer`, `mypy dmx_suite`, full `pytest` (incl. Playwright) green, `tests/rulecheck.py` both profiles, CI on ubuntu + windows.
 - Each part: small commits with tests, CHANGELOG, `docs/manual/`, SCOPE rows, `get_guide`, MCP tools, `en.json` (no hard-coded strings).
 
