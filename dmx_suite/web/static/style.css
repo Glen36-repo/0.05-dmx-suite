@@ -315,6 +315,10 @@ td.hit { color: var(--ok); }
 .steps-edit li, .songs-edit li, .widgets-edit li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
 .steps-edit li .tools, .songs-edit li .tools, .widgets-edit li .tools { margin-left: auto; display: inline-flex; gap: 2px; }
 .field-inline { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.widgets-edit .midi-part { flex-basis: 100%; display: grid; gap: 4px; padding: 4px 0 2px 8px; border-left: 2px solid var(--line); }
+.widgets-edit .midi-part p { margin: 0; font-size: 12px; }
+.widgets-edit .midi-msg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.widgets-edit .midi-warn { flex-basis: 100%; color: var(--warn); font-size: 12px; }
 .override-pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 10px 0 16px; }
 .pad-tile { min-height: 84px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; text-align: center; border-radius: 12px; touch-action: none; user-select: none; }
 .pad-tile .label { font-weight: 700; font-size: 15px; }
