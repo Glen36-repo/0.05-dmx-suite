@@ -284,14 +284,3 @@ def test_panel_point_pickers_for_a_point_tour(ui):
     assert wait_rig(page, root, lambda a: a["fx"]["point_tour"]["params"]["points"] == ["sky", "kit"])
 
 
-def test_flash_fx_hit_and_hold_rows(ui):
-    page, app, root, _ = ui
-    go(page, "autopilot")
-    page.wait_for_selector("#ride-flash .flash-row[data-type=hit] [data-flash=blinder_hit]")
-    hits = page.eval_on_selector_all("#ride-flash .flash-row[data-type=hit] [data-flash]", "bs => bs.map(b => b.dataset.flash)")
-    holds = page.eval_on_selector_all("#ride-flash .flash-row[data-type=hold] [data-flash]", "bs => bs.map(b => b.dataset.flash)")
-    assert hits == ["colour_hit", "flash_decay", "blinder_hit"] and holds == ["blinder", "strobe", "blackout", "freeze"]
-    assert page.get_attribute("[data-flash=strobe]", "data-mark") == "Hold"
-    page.click("[data-flash=colour_hit]")  # a quick tap still plays the whole hit
-    now = app.engine.clock()
-    assert any(o.key == "flashfx/colour_hit" and o.released_at and o.released_at > now for o in app.engine.overrides)

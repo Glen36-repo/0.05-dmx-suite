@@ -8,7 +8,8 @@ import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
 
-const TYPES = ["colour", "flash", "solo", "effect", "go", "fader", "haze", "midi"];
+const TYPES = ["colour", "flash", "solo", "effect", "go", "fader", "haze", "midi", "flashfx"];
+const FLASH_FX = ["colour_hit", "flash_decay", "blinder_hit", "blinder", "strobe", "blackout", "freeze"]; // v12.1: off the Autopilot page
 const MIDI_KINDS = ["note", "cc", "pc"];
 let panelKey = null;
 let ports = []; // MIDI outputs set up in Setup: [{alias, name, connected}]
@@ -253,6 +254,8 @@ function widgetFields(w) {
         ...["head", "bar", "wash", "kick"].map((k) => [`sub:${k}`, t("live.sub_" + k)])], w.target, (v) => (w.target = v))];
     case "haze":
       return [select(["off", "manual", "pulse", "boost"].map((a) => [a, t("override.haze_" + a)]), w.action, (v) => (w.action = v))];
+    case "flashfx":
+      return [select(FLASH_FX.map((k) => [k, t("override.fx_" + k)]), w.action, (v) => (w.action = v))];
     case "midi":
       return [select([["held", t("override.held")], ["latch", t("override.latch")]], w.mode || "held", (v) => (w.mode = v))];
     default:
@@ -272,6 +275,7 @@ function newWidget(type) {
   if (type === "go") w.show = Object.keys(live.cat.shows)[0];
   if (type === "fader") w.target = "grand";
   if (type === "haze") w.action = "boost";
+  if (type === "flashfx") w.action = "blinder";
   if (type === "midi") { w.mode = "held"; w.midi = [newMessage(w)]; }
   p.widgets.push(w);
   renderEditor();

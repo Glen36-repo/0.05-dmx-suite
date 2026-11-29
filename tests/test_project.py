@@ -120,7 +120,8 @@ def test_every_ui_text_key_exists():
     used |= {f"shows.mix_{m}" for m in ("matching", "white", "contrast")}
     used |= {f"shows.pattern_{p}" for p in ("all", "heads_only", "bars_only", "kit")}
     used |= {f"shows.move_{m}" for m in ("random", "sweep", "static")}
-    used |= {f"override.type_{k}" for k in ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi")}
+    used |= {f"override.type_{k}" for k in ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi", "flashfx")}
+    used |= {f"override.fx_{k}" for k in ("colour_hit", "flash_decay", "blinder_hit", "blinder", "strobe", "blackout", "freeze")}
     used |= {f"override.midi_{k}" for k in ("note", "cc", "pc")}  # v10: Override MIDI message types
     used |= {f"override.haze_{a}" for a in ("off", "manual", "pulse", "boost")}
     used |= {f"wizard.{s}_{x}" for s in ("interface", "lights", "profile", "starter", "pin") for x in ("title", "help")}

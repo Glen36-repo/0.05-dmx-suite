@@ -72,7 +72,6 @@ def test_midi_follows_the_type(app):
     assert "flashfx/blackout" not in held(app)
 
 
-def test_catalogue_marks_each_tile(app):
-    flash = [i for i in app.fx_catalogue()["items"] if i["bank"] == "flash"]
-    assert {i["id"]: i["flash_type"] for i in flash}["blinder_hit"] == "hit"
-    assert {i["id"]: i["flash_type"] for i in flash}["freeze"] == "hold"
+def test_catalogue_has_no_flash_bank(app):
+    """v12.1: Flash FX left the Autopilot (played by hand: Override Flash FX buttons, MIDI flash_fx)."""
+    assert not [i for i in app.fx_catalogue()["items"] if i["bank"] == "flash"]

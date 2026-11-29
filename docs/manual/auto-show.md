@@ -6,10 +6,10 @@ The auto show builds looks from **FX banks** for whatever rig you have, with no 
 
 - along the top: **Autopilot** on/off, mood **LOW / MID / HIGH** (or **Auto mood**: it follows the energy), **Hold**, **◀ Previous**, **Next look ▶**, and the energy bar
 - the layout strip shows what the lights are doing
-- **Move FX**, **Flash FX** (held while your finger is on them), **Colour FX** and the **Palette** bank across; tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
+- **Move FX**, **Colour FX** and the **Palette** bank across (v12.1: the Flash FX moved to Override buttons and MIDI; the page uses the whole width of the window, so a wider window shows more tiles per row, and the palettes sit in three rows that scroll sideways when there are more); tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
 - **Palette bank** (v7): a tile per palette (the seven built-ins and your own) with its colours and moods (LOW / MID / HIGH). Tap to play it now; it's excluded and kept just like FX types (below)
 - **Layers** (v7) under the energy bar: Move FX, Colour FX, Palette and Darkness, each with when it next changes. Tap one to **lock** it: it holds while the others keep changing (replaces Lock palette)
-- **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**, priority 0), then **Done excluding**. Tap a red type again in Exclude mode to put it back at the priority it had. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock. Flash FX are only played by hand, so they can't be excluded
+- **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**, priority 0), then **Done excluding**. Tap a red type again in Exclude mode to put it back at the priority it had. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock.
 - **Hold a type down** (about half a second) **or right-click it** for its **settings** (v8, below). The small number on the right of each tile is its **priority**: tap the number to step it 1 → 2 → 3 → 4 → 5 → 1 (it doesn't play the tile). A dot top left means the tile has settings changed from the defaults
 - **Feel controls**: speed, fade, fan, size, shift, for everything or per bank
 - the **Haze** controls are here too, but they're separate: the auto show never touches haze
@@ -208,7 +208,7 @@ v8 adds these Colour FX, all on the palette and all darkening with black that mo
 
 **Drum-reactive effects** (kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour) are no longer picked by the Autopilot (v11). They are still effects for scenes you build by hand (Scenes page); for drum hits lighting the rig use **DRUM** mode.
 
-**Flash FX** (momentary), in two rows from v8:
+**Flash FX** (momentary; v12.1: not on the Autopilot page and never played by the Autopilot - put them on an **Override** page as **Flash FX** buttons, or on a pad / pedal):
 - **Hit** (one-shot: a press plays it through; holding or letting go changes nothing): colour hit, flash and decay, **blinder hit** (full white, one short burst).
 - **Hold** (runs while the button or pedal is held, stops when you let go): blinder, strobe, blackout, freeze.
 

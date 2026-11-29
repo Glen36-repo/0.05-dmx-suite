@@ -200,7 +200,7 @@ FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
   never right after its original); delete_fx removes a variant. set_fx_priority sets 0-5 or steps 1-5.
-AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash), how the
+AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour; v12.1: Flash FX are hand-played only), how the
   lights are classified, and the palettes. v11: the Autopilot has no drum FX (DRUM mode is the only
   drum-driven lighting; the drum effects stay for hand-built scenes). preview_look tries a pick {move, colour, palette, feel:
   {speed, fade, fan, size, shift}, mood} and says what the look quality rules think (get_quality_rules,

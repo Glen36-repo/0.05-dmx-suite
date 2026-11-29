@@ -124,9 +124,9 @@ class AutoRig:
         return BY_ID.get(id_)
 
     def all_items(self) -> list[Any]:
-        from .fxbanks import FLASH_ITEMS, ITEMS
+        from .fxbanks import ITEMS
 
-        return list(self.items.values()) if self.items else [*ITEMS, *FLASH_ITEMS]
+        return list(self.items.values()) if self.items else list(ITEMS)  # v12.1: no Flash FX bank
 
     def ids(self, *classes: str) -> list[str]:
         out: list[str] = []

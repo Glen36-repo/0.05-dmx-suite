@@ -76,7 +76,7 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def list_fx() -> str:
-        """The FX banks (Move, Colour, Flash; v11: no drum bank) for the running rig: each item's busy score, speed,
+        """The FX banks (Move, Colour; no drum or Flash FX bank) for the running rig: each item's busy score, speed,
         moods and whether this rig can run it (rig size scaling); how the lights are classified; the palettes."""
         return t.list_fx()
 

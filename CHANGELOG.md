@@ -10,6 +10,9 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Seen list groups.** Deleting a group left the list frozen until the page was reopened; a new group with the same name as an existing one overwrote it; tagging a row as Kick (or another drum) kept it in its old group instead of the Kick sub-group; a note-range rule lost to a broader device rule. Fixed: the most specific rule wins, the editor stays open with the reason when a save is refused, group headers fold, and the group colour now also shows in the MIDI page's monitor, the MIDI map list and the Drum Kit rows.
 - **Live page stage view now looks the same as the Autopilot's.** Both pages draw the lights with one shared stage view (same sizing, glow, pixels, names and haze badge). The Live page keeps its own extras on top: centrelines, the stage in metres (points, zones, beams), Follow drag, lights held by Override marked, and Hide stage.
 
+### Changed
+- **Autopilot page: Flash FX bank removed, palettes in three rows, uses the window's width.** Colour hit, Flash and decay, Blinder hit, Blinder, Strobe, Blackout and Freeze are no longer on the Autopilot page, never picked or fired by the Autopilot (it used to fire Colour hit on a drum fill), and not in Claude's `list_fx`. Rig settings saved for them load and are dropped. They are still played by hand: a new **Flash FX** button type on Override pages, the MIDI action `flash_fx` (pads, pedals) and drum-kit triggers. The freed space holds the palette bank in three rows (scrolling sideways when there are more), and the page now fills the window: a wider window shows more Move FX, Colour FX and palette tiles per row. The stage view at the top is unchanged.
+
 ## Unreleased (UI polish: Perform pages)
 
 ### Changed

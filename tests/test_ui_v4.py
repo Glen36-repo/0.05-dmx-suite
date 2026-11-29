@@ -717,9 +717,7 @@ def test_exclude_mode_turns_types_red_and_keeps_them(ui):
     page.click("#ride-colour [data-fx=rainbow]")
     page.wait_for_selector("#ride-colour [data-fx=rainbow].excluded")
     assert rig_exclude_fx(app, ["rainbow"], page) == ["rainbow"] and app.ride_pick.colour == before  # not played
-    page.click("#ride-flash [data-flash=strobe]", force=True)  # Flash FX can't be excluded
-    page.wait_for_timeout(200)
-    assert rig_exclude_fx(app) == ["rainbow"]
+    assert rig_exclude_fx(app) == ["rainbow"]  # v12.1: no Flash FX on the page to try
     page.click("#ride-exclude")  # Done
     page.click("#ride-colour [data-fx=rainbow]")  # a tap plays it again, excluded or not
     page.wait_for_selector("#ride-colour [data-fx=rainbow].excluded.sel")

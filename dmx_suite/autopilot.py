@@ -474,7 +474,7 @@ class Autopilot:
 
     def __init__(self, play: Callable[[Any, float], Any], rig_auto: Callable[[], Any], palettes: Callable[[], dict[str, Any]],
                  quality: Callable[[], Any], bus: Any, cfg: dict[str, Any] | None = None, log_dir: Path | None = None,
-                 master_off: Callable[[], bool] | None = None, flash: Callable[[str], Any] | None = None,
+                 master_off: Callable[[], bool] | None = None,
                  ratings: Callable[[], dict[str, int]] | None = None,
                  presets: Callable[[], dict[str, Any]] | None = None,
                  darkness_step: Callable[[float, str], Any] | None = None,
@@ -490,7 +490,6 @@ class Autopilot:
         self.energy = Energy(bus, self.cfg)
         self.log_dir = log_dir
         self.master_off = master_off or (lambda: False)
-        self.flash = flash
         self.ratings = ratings or (lambda: {})  # look key -> +1 liked / -1 disliked / -2 banned (V3.5)
         self.presets = presets or (lambda: {})  # preset id -> pick dict (V3.5)
         self.darkness_step = darkness_step  # v7: the Darkness layer's change (Auto darkness moves on it)
@@ -638,13 +637,7 @@ class Autopilot:
             if st.hold or st.between:
                 return None
             if self.energy.fill_then_crash(now, since):
-                d = self.change(now, "fill_crash")
-                if self.flash is not None:
-                    try:
-                        self.flash("colour_hit")
-                    except Exception:  # a flash must never stop the autopilot
-                        log.exception("colour hit failed")
-                return d
+                return self.change(now, "fill_crash")  # v12.1: no Colour hit (Flash FX left the Autopilot)
             tr = self.energy.trend(now)
             if tr >= 0.35 and now - st.last_change > 6:
                 return self.change(now, "build", extra=f"energy up {tr:+.2f}")

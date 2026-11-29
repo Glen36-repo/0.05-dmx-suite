@@ -111,7 +111,6 @@ class App:
             palettes=lambda: self.files.palettes.sets,
             quality=self.quality, bus=self.bus, cfg=files.rig.autopilot, log_dir=log_dir,
             master_off=lambda: self.engine.rig.profile.master_gate and not self.engine.master,
-            flash=lambda kind: self.flash_fx(kind, True, "show", length_ms=500),
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
             darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
         self.router.ride = self.ride_action
@@ -3225,6 +3224,9 @@ class App:
             else:
                 e.hold(Override(key, "colour", present, colour=w.colour))
             return f"{w.label} on"
+        if w.type == "flashfx":  # v12.1: a Flash FX by hand (Hit plays through; Hold while held), in the show's colour
+            assert w.action is not None
+            return self.flash_fx(w.action, down, "show")
         if w.type == "effect":
             if not down:
                 return "release"

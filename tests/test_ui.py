@@ -886,24 +886,6 @@ def test_ride_page_autopilot_mood_and_fx(ui):
     page.wait_for_function("!document.querySelector('#ap-toggle').classList.contains('on')")
 
 
-def test_ride_flash_fx_held_while_pressed(ui):
-    page, app, *_ = ui
-    go(page, "autopilot")
-    page.wait_for_selector("#ride-flash [data-flash=blinder]")
-    b = page.locator("#ride-flash [data-flash=blinder]").bounding_box()
-    page.mouse.move(b["x"] + 10, b["y"] + 10)
-    page.mouse.down()
-    deadline = time.time() + 3
-    while not any(o.key == "flashfx/blinder" for o in app.engine.overrides) and time.time() < deadline:
-        time.sleep(0.05)
-    assert any(o.key == "flashfx/blinder" for o in app.engine.overrides)
-    page.mouse.up()
-    deadline = time.time() + 3
-    while any(o.key == "flashfx/blinder" for o in app.engine.overrides) and time.time() < deadline:
-        time.sleep(0.05)
-    assert not any(o.key == "flashfx/blinder" for o in app.engine.overrides)
-
-
 def test_ride_learn_maps_a_pad(ui):
     page, app, root, _ = ui
     from dmx_suite.midi.inputs import FakeMidiIn

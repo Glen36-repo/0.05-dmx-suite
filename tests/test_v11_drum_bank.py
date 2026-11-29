@@ -23,7 +23,7 @@ def _drum_effects(scene: dict) -> set[str]:
 
 
 def test_no_drum_bank():
-    assert BANKS == ("move", "colour", "flash")
+    assert BANKS == ("move", "colour")  # v12.1: the Flash FX bank went too
     assert not set(DRUM_FX) & set(BY_ID)
     assert "drum" not in Pick().to_dict()
 
