@@ -194,8 +194,8 @@ def test_theme_switch(ui):
     assert page.locator("link[href='/static/themes/005/theme.css']").count() == 1
 
 
-PAGES = ("live", "autopilot", "drum", "override", "scenes", "shows", "review", "palettes", "layout", "fixtures", "heads", "midi",
-         "monitor", "setup", "files")
+PAGES = ("live", "autopilot", "drum", "masters", "override", "scenes", "shows", "review", "palettes", "layout", "fixtures",
+         "heads", "midi", "monitor", "setup", "files")
 
 
 def test_phone_layout_has_bottom_menu(ui):
@@ -577,6 +577,7 @@ def test_lost_connection_overlay(ui):
 
 def test_fader_follows_the_state_after_a_finger_slides_off(ui):
     page, app, _, _ = ui
+    go(page, "masters")  # v12: the faders are on Perform › Masters
     f = page.locator("#faders input[data-key=grand]")
     box = f.bounding_box()
     page.mouse.move(box["x"] + 5, box["y"] + box["height"] / 2)

@@ -7,6 +7,7 @@ import { LightGrid, sim } from "../grid.js";
 import { attachStage } from "../stagelayer.js";
 import { initHazePanel, renderHazePanel } from "../hazepanel.js";
 import { t } from "../i18n.js";
+import { go } from "../nav.js";
 import { live, onCatalogue, onState } from "../state.js";
 
 let grid;
@@ -65,29 +66,7 @@ function buildCatalogue(cat) {
   $("#sets").dataset.sets = "";
   $("#setlist").replaceChildren(...Object.entries(cat.setlists).map(([k, s]) => el("option", { value: k }, s.name)));
 
-  const faders = $("#faders");
-  faders.replaceChildren();
-  const fader = (label, key, send) => {
-    const out = el("span");
-    const inp = el("input", { type: "range", min: 0, max: 100, step: 1, "data-key": key, "aria-label": label });
-    let last = 0;
-    inp.addEventListener("input", () => {
-      out.textContent = inp.value + "%";
-      const now = performance.now();
-      if (now - last > 40) { last = now; send(inp.value / 100); } // at most 25 a second
-    });
-    inp.addEventListener("change", () => send(inp.value / 100)); // and always the final value
-    inp.addEventListener("pointerdown", (e) => {
-      inp.dataset.busy = "1";
-      inp.setPointerCapture?.(e.pointerId); // the release comes here even if the finger slides off
-    });
-    for (const ev of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) inp.addEventListener(ev, () => delete inp.dataset.busy);
-    faders.append(el("div", { class: "fader" }, el("label", {}, el("span", { text: label }), out), inp));
-  };
-  fader(t("live.grand"), "grand", (v) => cmd("grand", { level: v }));
-  fader(t("live.speed"), "speed", (v) => cmd("speed", { value: 4 ** (2 * v - 1) })); // middle = as set
-  fader(t("live.flash_level"), "flash_level", (v) => cmd("flash_level", { level: v }));
-  for (const k of ["head", "bar", "wash", "kick"]) fader(t("live.sub_" + k), "sub:" + k, (v) => cmd("sub", { kind: k, level: v }));
+  // v12: the master faders moved to Perform › Masters (masters.js); Live keeps a Grand readout
 }
 
 function render(s) {
@@ -124,15 +103,7 @@ function render(s) {
   $("#songs").replaceChildren(...(sl ? sl.songs.map((n, i) =>
     el("li", { class: i === s.now.song ? "cur" : "" }, el("button", { class: "link", onclick: () => cmd("song", { song: i }) }, n))) : []));
 
-  $$("#faders input").forEach((inp) => {
-    if (inp.dataset.busy || document.activeElement === inp) return; // don't fight the finger
-    const k = inp.dataset.key;
-    const v = k === "speed" ? (Math.log(s.tempo?.speed || 1) / Math.log(4) + 1) / 2 : k.startsWith("sub:") ? s.subs[k.slice(4)] : s[k];
-    if (v !== undefined) {
-      inp.value = Math.round(v * 100);
-      inp.previousSibling.lastChild.textContent = k === "speed" ? `×${(s.tempo?.speed || 1).toFixed(2)}` : inp.value + "%";
-    }
-  });
+  if (s.grand !== undefined) $("#grand-readout").textContent = t("live.grand_readout", { n: Math.round(s.grand * 100) }); // v12
 
   const h = s.haze;
   const bits = [h.enabled ? t("haze.mode", { mode: t("haze." + h.mode) }) : t("haze.disabled"), t(h.on ? "haze.output_on" : "haze.output_off")];
@@ -153,6 +124,7 @@ function render(s) {
 export function init() {
   stageFold(remember.get("live.stage_folded", matchMedia("(max-width: 760px)").matches));
   $("#stage-fold").onclick = () => stageFold(!$("#live-grid").classList.contains("folded"));
+  $("#grand-readout").onclick = () => go("masters"); // v12: the faders are on Perform › Masters
   $("#tap").onclick = () => cmd("tap");
   $("#bpm-set").onclick = () => { const v = +$("#bpm").value; if (v) cmd("tempo", { bpm: v }); };
   $("#setlist-go").onclick = () => cmd("setlist", { setlist: $("#setlist").value });

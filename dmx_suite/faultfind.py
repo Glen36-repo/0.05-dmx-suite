@@ -69,6 +69,19 @@ class FaultFind:
     history: list[dict[str, Any]] = field(default_factory=list)
     outcome: str = ""
     by: str = "ui"
+    back: list[dict[str, Any]] = field(default_factory=list)  # v12 7.2: state before each answer, for Back
+
+    def snapshot(self) -> None:
+        self.back.append({"stage": self.stage, "branch": self.branch, "i": self.i, "fixture": self.fixture,
+                          "outcome": self.outcome, "history": len(self.history)})
+
+    def undo(self) -> bool:
+        if not self.back:
+            return False
+        s = self.back.pop()
+        self.stage, self.branch, self.i, self.fixture, self.outcome = s["stage"], s["branch"], s["i"], s["fixture"], s["outcome"]
+        del self.history[s["history"]:]
+        return True
 
     def record(self, step: str, result: str, detail: str = "") -> None:
         self.history.append({"step": step, "result": result, "detail": detail, "time": time.time()})
@@ -165,13 +178,26 @@ class FaultFinder:
         return self.view()
 
     def answer(self, answer: str, fixture: str | None = None) -> dict[str, Any]:
-        """yes / no (question), a fixture id (pick), pass / fail (steps), restart."""
+        """yes / no (question), a fixture id (pick), pass / fail / skip (steps), back, restart."""
         ff = self.ff
         if ff is None or answer == "restart":
             return self.start(ff.by if ff else "ui")
         a = answer.strip().lower()
+        if a == "back":  # v12 7.2: the previous step, its answer taken off the history
+            if not ff.undo():
+                raise ValueError("nothing to go back to")
+            return self.view()
         if ff.stage == "done":
             return self.view()
+        before = len(ff.back)
+        ff.snapshot()
+        try:
+            return self._answer(ff, a, answer, fixture)
+        except ValueError:
+            del ff.back[before:]  # a refused answer doesn't add a Back step
+            raise
+
+    def _answer(self, ff: FaultFind, a: str, answer: str, fixture: str | None) -> dict[str, Any]:
         if ff.stage == "question":
             if a not in ("yes", "no"):
                 raise ValueError("answer yes (lights in auto / sound / standalone mode) or no")
@@ -195,11 +221,11 @@ class FaultFinder:
                 self._log()
             return self.view()
         # steps
-        if a not in ("pass", "fail"):
-            raise ValueError("answer pass or fail")
+        if a not in ("pass", "fail", "skip"):
+            raise ValueError("answer pass, fail or skip")
         step = self._steps()[ff.i]
         text = step["text"].format(**self._fx_info())
-        ff.record(step["id"], a)
+        ff.record(step["id"], "skipped" if a == "skip" else a)  # v12 7.2: skip moves on, not counted as a fail
         if a == "pass":  # that fixed it / that's where it works
             ff.stage, ff.outcome = "done", step.get("pass_note") or f"found at '{step['id']}': {text}"
             self._log()
@@ -268,9 +294,10 @@ class FaultFinder:
         elif ff.stage == "steps":
             step = self._steps()[ff.i]
             out.update(step=step["id"], number=ff.i + 1, of=len([s for s in self._steps() if s.get("kind") != "end"]),
-                       instruction=step["text"].format(**self._fx_info()), answers=["pass", "fail"],
+                       instruction=step["text"].format(**self._fx_info()), answers=["pass", "fail", "skip"],
                        test=step.get("test"), test_allowed=bool(step.get("test")) and not locked,
                        flag=self._zero_flag() if ff.branch == "dmx_arrives" else "")
         elif ff.stage == "done":
             out.update(instruction=ff.outcome, answers=["restart"])
+        out["can_back"] = bool(ff.back)
         return out

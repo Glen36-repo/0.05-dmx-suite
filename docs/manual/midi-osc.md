@@ -113,3 +113,15 @@ Then make OSC inputs (`type: osc, address: /dmx/grand`) and map them like any ot
 On the MIDI page, pick an action and press **Learn**, then press the pedal, hit the pad, or move the OSC fader. If the message is already a named input, the mapping uses it; otherwise a new input is made in the **Learned** device. **Save MIDI map** writes the map and any new inputs, keeping the previous files in `.backups`.
 
 The monitor lists every MIDI and OSC message, the input it is ("Kick, vel 98") and what it did. OSC rows show the sender, e.g. `OSC 192.168.1.20`.
+
+## The Seen list (v12)
+
+**MIDI page › Seen** has one row for every different MIDI or OSC message the app has heard: the device, type, channel and number, when it was first and last heard, how many times, its last value, and what it's mapped to (or **unmapped**). A row flashes when its message arrives.
+
+- **Tag** a row to give it a name and a role (kick, snare, hat, tom, cymbal, tap tempo, pedal…) and, if you like, map it to an action in one step. It becomes a named input, the same as Learn makes.
+- **Clear** (✕) removes a row; **Clear unmapped** and **Clear all** remove many. Clearing never removes a mapping, a group or a tag, and a message comes back when it's heard again.
+- **Filter** by device, channel, type, group, or mapped / unmapped / tagged; **sort** by last seen, number or group.
+
+**Groups** colour-code the rows, e.g. Drums blue and FCB1010 amber. **+ New group** gives a group a name, colour and auto-group **rules** (`device=TD-25; channel=10 type=note low=35 high=59`): new messages land in the first group whose rule matches, the rest in Unknown. Tick rows and **Set group** to put them in a group by hand. A tagged drum pad gets its own sub-group (Kick, Snare…). Each group can be hidden (for noisy controls like a hi-hat pedal) or cleared. The group colour also shows on the Drum page's notes heard and in the MIDI monitor.
+
+The list is kept across restarts (up to 500 rows). Groups, rules and tags are saved in the show (`midi_seen.yaml`). Under gig lock the list keeps counting, but tags, groups and Clear are off.

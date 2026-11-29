@@ -1010,3 +1010,16 @@ svg.zones .zone-label { fill: #ddd; font-size: 12px; }
 .drum-tests .drum-hit.all { border-color: var(--drum); }
 .drum-heard { list-style: none; padding: 0; margin: 0; max-height: 14rem; overflow-y: auto; font-size: .9em; }
 .drum-heard li { display: flex; gap: .6em; flex-wrap: wrap; padding: 2px 0; border-bottom: 1px solid var(--line); }
+
+/* v12 MIDI page: the Seen list */
+.seen-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.seen-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 8px; background: var(--panel); }
+.seen-group-head { gap: 8px; margin: 4px 0; }
+.seen-chip { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+.seen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.seen-row.hit { animation: seen-hit .6s ease-out; }
+@keyframes seen-hit { from { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); } to { background: transparent; } }
+.seen-what { min-width: 220px; }
+.seen-to.unmapped { color: var(--warn); }
+.seen-tag-chip:empty { display: none; }
+.seen-tag-chip { padding: 0 6px; border-radius: 6px; background: var(--panel-2); }

@@ -418,11 +418,21 @@ function showFocus() {
     el("span", { class: "muted", text: p.description }),
     el("button", { class: "sel", onclick: async () => { if (await store([fid])) next(); } }, t("heads.focus_store")),
     el("button", { onclick: next }, t("heads.focus_skip")),
+    // v12 7.2: Back to the previous head (or the last head of the previous point)
+    el("button", { id: "focus-back", disabled: focus.p === 0 && focus.i === 0, onclick: back }, t("heads.focus_back")),
     el("button", { onclick: () => { focus = null; showFocus(); clearFocus(); } }, t("heads.focus_end")));
 }
 
 function clearFocus() {
   document.querySelectorAll(".pad.focus").forEach((x) => x.classList.remove("focus"));
+}
+
+function back() {
+  if (!focus) return;
+  if (focus.i > 0) focus.i -= 1;
+  else if (focus.p > 0) { focus.p -= 1; focus.i = focus.heads.length - 1; }
+  focus.list[focus.p] = points.find((x) => x.name === focus.list[focus.p].name) || focus.list[focus.p];
+  showFocus();
 }
 
 function next() {

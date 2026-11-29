@@ -45,7 +45,8 @@ Profile rules: each rig file has a `profile:` ("0.05_band", or "generic"); now_p
 2. "0.05 band" (v11): DRUM on = drum hits open their (non-excluded) lights onto the playing look (a gate, no
    colour of its own; level from the pad's min_level, default 0.6, to full), then cut / fade to black; MASTER
    off = no drum flash (a blackout but the kick light). Lights excluded from DRUM mode (rig `drum: exclude`)
-   keep the look. set_drum turns it on / off. "generic": no drum flash, no DRUM.
+   keep the look. set_drum turns it on / off; set_drum_exclude sets the lights left out (e.g. [kick] keeps the
+   kick logo light lit under DRUM). "generic": no drum flash, no DRUM.
 3. "0.05 band": MASTER never affects the kick-drum light (`master_exempt`); under DRUM it flashes like any
    other light unless excluded.
 Fixture definition:
@@ -204,6 +205,13 @@ AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash),
   drum-driven lighting; the drum effects stay for hand-built scenes). preview_look tries a pick {move, colour, palette, feel:
   {speed, fade, fan, size, shift}, mood} and says what the look quality rules think (get_quality_rules,
   save_quality_rules tune them: busy scores, one lead at a time, mood speeds, contrast, palettes).
+V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entry moods:); the Autopilot only
+  picks palettes for the current mood (none -> any, with a warning). Colour FX cycle their colour slots
+  through the whole palette (save_fx palette_cycle: {cycle, lock_primary, random_pct, every, every_n}; the rig
+  default is save_autopilot_settings palette_cycle) and can fade like PAR lamps (save_fx filament: {rise_ms,
+  fall_ms, warm_dim} or false). PAR chase / PAR bump are whole-fixture Colour FX that prefer the par_* palettes.
+  The MIDI Seen list (list_midi_seen, tag_midi_seen, clear_midi_seen, save_midi_group, delete_midi_group)
+  shows every message heard; tag turns one into a named input (and a mapping) in one step.
 NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td25: kick, snare,
   crash; fcb1010: pedals) with roles (kick, snare, tom, cymbal, count_in, activity). MIDI maps
   name them: `{input: snare, action: flash, fixtures: [bars]}`. To change a note, change the input.
@@ -370,7 +378,20 @@ class DmxTools:
         return _dump(out)
 
     def get_palettes(self) -> str:
-        return self.local.read_text("palettes")
+        """palettes.yaml, plus every palette set (built-ins too) with its moods (v12)."""
+        from .palettes import CURATED
+
+        text = self.local.read_text("palettes")
+        own = (self.local.read("palettes") or {}).get("palettes") or {}
+        moods = {k: list((own.get(k) or v).get("moods") or ["low", "mid", "high"]) for k, v in {**CURATED, **own}.items()}
+        return text + "\n# palette moods (built-ins included):\n" + yaml.safe_dump({"moods": moods}, sort_keys=True)
+
+    def set_palette_moods(self, palettes: Any, moods: Any) -> str:
+        if isinstance(moods, str):
+            moods = [m.strip() for m in moods.split(",") if m.strip()]
+        r = self._live("POST", "/api/palettes/moods", {"palettes": palettes, "moods": list(moods or [])})
+        each = "; ".join(f"{k}: {', '.join(v) or 'no mood'}" for k, v in r["palettes"].items())
+        return f"saved (backup {r['backup']}): {each}"
 
     def list(self, kind: str) -> str:
         names = self.local.names(kind)
@@ -483,10 +504,53 @@ class DmxTools:
 
     def set_drum(self, on: bool) -> str:
         """v11 DRUM mode (rule 2): on = drum lights dark but for drum hits, excluded lights keep the look."""
-        self._live("POST", "/api/control", {"cmd": "drum", "on": bool(on)})
-        s = self._live("GET", "/api/state")
-        tail = "" if s.get("master") else " (MASTER is off: no drum flash until it's back on)"
-        return f"DRUM {'on' if s.get('drum') else 'off'}{tail}"
+        v = self._live("POST", "/api/drum", {"action": "set", "on": bool(on)})  # v12: /api/control isn't Claude's
+        tail = "" if v.get("master") else " (MASTER is off: no drum flash until it's back on)"
+        return f"DRUM {'on' if v.get('drum') else 'off'}{tail}"
+
+    # v12: the MIDI Seen list
+    def list_midi_seen(self, filter: str = "", group: str = "") -> str:  # noqa: A002 - the API's word
+        q = {"group": group}
+        for part in [p.strip() for p in (filter or "").split(",") if p.strip()]:  # "device=TD-25, channel=10, unmapped"
+            k, _, v = part.partition("=")
+            if v:
+                q[k.strip()] = v.strip()
+            elif k in ("mapped", "unmapped", "tagged"):
+                q["state"] = k
+        from urllib.parse import urlencode
+
+        r = self._live("GET", "/api/midi/seen?" + urlencode({k: v for k, v in q.items() if v}))
+        keys = ("id", "port", "type", "channel", "number", "note", "count", "value", "to", "names", "group", "tag")
+        rows = [{k: x[k] for k in keys if x.get(k) not in (None, "", {})} for x in r["rows"][:200]]
+        return _dump({"rows": rows, "groups": {k: {"name": g["name"], "colour": g["colour"], "rules": g["rules"]}
+                                               for k, g in r["groups"].items()}, "total": r["total"]})
+
+    def tag_midi_seen(self, id: str, name: str = "", role: str = "", map: str = "", group: str = "") -> str:  # noqa: A002
+        body = {"action": "tag", "id": id, "name": name, "role": role, "map": map, "group": group}
+        r = self._live("POST", "/api/midi/seen", body)
+        made = (f": input {r['input']}" if r.get("input") else "") + (f" -> {r['action']}" if r.get("action") else "")
+        return f"tagged {id}{made}"
+
+    def clear_midi_seen(self, what: str = "row", id: str = "", group: str = "") -> str:  # noqa: A002
+        r = self._live("POST", "/api/midi/seen", {"action": "clear", "what": what, "id": id or None, "group": group or None})
+        return f"cleared {r['cleared']} row(s); {r['total']} left (mappings, groups and tags are kept)"
+
+    def save_midi_group(self, name: str, colour: str = "", rules: Any = None, label: str = "", mute: bool | None = None) -> str:
+        r = self._live("POST", "/api/midi/seen", {"action": "save_group", "group": name, "name": label, "colour": colour,
+                                                  "rules": rules, "mute": mute})
+        return f"saved group {r['group']} (backup {r['backup']})"
+
+    def delete_midi_group(self, name: str) -> str:
+        r = self._live("POST", "/api/midi/seen", {"action": "delete_group", "group": name})
+        return f"deleted group {name} (backup {r['backup']}); its rows go back to the rules"
+
+    def set_drum_exclude(self, fixtures: Any) -> str:
+        """v12 8: lights left out of DRUM mode (fixture ids / groups / kinds); [] = none."""
+        if isinstance(fixtures, str):
+            fixtures = [f.strip() for f in fixtures.split(",") if f.strip()]
+        r = self._live("POST", "/api/drum", {"action": "settings", "settings": {"exclude": list(fixtures or [])}})
+        return (f"saved (backup {r.get('backup')}): left out of DRUM mode: {', '.join(r['excluded']) or 'none'}; "
+                f"{len(r['drum_lights'])} drum lights")
 
     def set_autopilot(self, darkness: float) -> str:
         r = self._live("POST", "/api/darkness", {"value": darkness})
@@ -559,12 +623,36 @@ class DmxTools:
                 data[k] = v
         if not data:
             raise StoreError("no autopilot settings given")
+        if rig not in self.local.names("rig"):
+            raise StoreError(f"no rig {rig!r} (rigs: {', '.join(self.local.names('rig'))})")
         cur = self.local.read("rig", rig)
+        if "excluded_palettes" in data:  # v12 8: shorthand for palette_settings priority 0
+            data = self._palette_exclusions(data, cur.get("autopilot") or {})
         try:
             cur["autopilot"] = merge_settings(cur.get("autopilot"), data)
         except ConfigError as e:
             raise StoreError(str(e)) from e
         return self._write("PUT", f"/api/store/rig/{rig}", {"data": cur}, lambda: self.local.put("rig", rig, cur))
+
+    def _palette_exclusions(self, data: dict[str, Any], cur: dict[str, Any]) -> dict[str, Any]:
+        from .palettes import CURATED
+
+        names = data.pop("excluded_palettes")
+        if isinstance(names, str):
+            names = [names]
+        if not isinstance(names, list):
+            raise StoreError("excluded_palettes is a list of palette names, e.g. [gold, nrl_bears]")
+        known = set(CURATED) | set((self.local.read("palettes") or {}).get("palettes") or {})
+        unknown = [n for n in names if n not in known]
+        if unknown:
+            raise StoreError(f"no palette {', '.join(map(repr, unknown))} (palettes: {', '.join(sorted(known))})")
+        ps = {**(cur.get("palette_settings") or {}), **(data.get("palette_settings") or {})}
+        for n in names:
+            old = dict(ps.get(n) or {})
+            if old.get("priority", 3) != 0:
+                old.update(restore=old.get("priority", 3), priority=0)
+            ps[n] = old
+        return {**data, "palette_settings": ps}
 
     def generate(self, kind: str, settings_yaml: str) -> str:
         b = {**_yaml(settings_yaml or "{}", "generator settings"), "kind": kind}
@@ -817,7 +905,7 @@ class DmxTools:
             r = self._call("POST", "/api/calibration", {"action": action, **{k: v for k, v in kw.items() if v is not None}})
         except Offline:
             return "the app isn't running: calibration needs the heads (start the app, then try again)"
-        keep = ("stage", "marks", "aims", "solved", "quick", "blocked", "room_zones", "safe_park")
+        keep = ("stage", "marks", "aims", "skipped", "solved", "quick", "blocked", "room_zones", "safe_park")
         heads = {h["id"]: {"mount": h["mount"], "calibrated": h["saved"] is not None,
                            **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
         return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})

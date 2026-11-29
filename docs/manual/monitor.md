@@ -76,3 +76,8 @@ Give a device your own name (**Stage DMX**, **Pedalboard**) and say what it's fo
 **A device has gone missing** (amber notice): pick a plugged-in one under it, **Use this instead**. Its universe, name and settings move to the new one at once. This works under gig lock, for mid-gig recovery; nothing else about outputs and devices does.
 
 **A new device** (not used yet) raises a notice so you can assign it.
+
+## Skip and Back (v12)
+
+- **Rig not responding**: **Skip this step** moves on without counting it as a fail; **Back** goes to the previous step and takes its answer off the list.
+- **Cycle break methods**: **Skip** goes to the next method now; **Back** shows the previous one again for a full step.

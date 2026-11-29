@@ -5,11 +5,21 @@ import { api, attempt, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
+import { picker } from "../picker.js";
 import { refreshCatalogue } from "../state.js";
 
 let data = {}; // palettes.yaml as stored
 let fx = { colours: {}, palettes: {} }; // resolved hex for drawing
 let editing = null; // palette key being edited
+let moodFilter = ""; // v12: show only palettes that play in this mood ("" = all)
+const chosen = new Set(); // v12: palettes ticked for "Set moods"
+const MOODS = ["low", "mid", "high"];
+const moodItems = () => MOODS.map((m) => ({ id: m, label: t("autopilot.mood_" + m) }));
+
+// v12: which Autopilot moods palettes play in (saved at once; built-ins are copied into palettes.yaml)
+function setMoods(keys, moods) {
+  return attempt(() => api("POST", "/api/palettes/moods", { palettes: keys, moods }), t("palettes.moods_saved")).then(saved);
+}
 
 const NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const hexOf = (c) => (typeof c === "string" && c.startsWith("#") ? c : fx.colours[c] || (typeof c === "object" ? toHex(c) : "#000000"));
@@ -35,7 +45,7 @@ function current(key) {
   const own = (data.palettes || {})[key];
   if (own) return JSON.parse(JSON.stringify(own));
   const p = fx.palettes[key];
-  return { name: p.name, tags: [...p.tags], colours: [...p.colours] };
+  return { name: p.name, tags: [...p.tags], moods: [...(p.moods || MOODS)], colours: [...p.colours] };
 }
 
 function chip(c, i, p, key) {
@@ -59,6 +69,9 @@ function paletteCard(key) {
       ...(info.builtin ? [el("span", { class: "chip", text: t("palettes.builtin") })] : []),
       ...info.tags.map((tg) => el("span", { class: "chip", text: tg }))),
     el("div", { class: "row wrap pal-btns" },
+    el("label", { class: "check", title: t("palettes.select_tip") }, el("input", { type: "checkbox", class: "pal-select", "data-palette": key,
+      checked: chosen.has(key) || undefined, onchange: (e) => { if (e.target.checked) chosen.add(key); else chosen.delete(key); bulkLabel(); } })),
+    el("span", { class: "pal-moods", "data-palette": key }, moodPicker(key, info.moods || MOODS)),
     el("button", { onclick: () => attempt(() => api("POST", "/api/palette/preview", { palette: key, mode: "static", seconds: 8 }), (r) => r.message) }, t("palettes.preview_static")),
     el("button", { onclick: () => attempt(() => api("POST", "/api/palette/preview", { palette: key, mode: "chase", seconds: 8 }), (r) => r.message) }, t("palettes.preview_chase")),
     el("button", { class: open ? "sel" : "", onclick: () => { editing = open ? null : key; render(); } }, t("palettes.edit"))));
@@ -123,13 +136,38 @@ function colourRow([n, hx]) {
     } }, "✕"));
 }
 
+// saved when the drop-down closes (one save for several ticks, so the page doesn't redraw while ticking)
+function moodPicker(key, value) {
+  const p = picker({ items: moodItems(), value, label: t("palettes.moods"), all: t("palettes.moods_all") });
+  p.addEventListener("toggle", () => {
+    if (!p.open && p.value.join() !== value.join()) setMoods([key], p.value);
+  });
+  return p;
+}
+
+function bulkLabel() {
+  $("#pal-bulk-go").textContent = t("palettes.bulk_go", { n: chosen.size });
+  $("#pal-bulk-go").disabled = !chosen.size;
+}
+
 function render() {
-  $("#palette-list").replaceChildren(...Object.keys(fx.palettes).map(paletteCard));
+  const keys = Object.keys(fx.palettes).filter((k) => !moodFilter || (fx.palettes[k].moods || MOODS).includes(moodFilter));
+  $("#palette-list").replaceChildren(...keys.map(paletteCard));
+  for (const k of [...chosen]) if (!fx.palettes[k]) chosen.delete(k);
+  bulkLabel();
   const own = Object.keys(data.colours || {});
   $("#named-colours").replaceChildren(...Object.entries(fx.colours).filter(([n]) => own.includes(n)).map(colourRow));
 }
 
 export function init() {
+  // v12: mood filter and "Set moods" for the ticked palettes
+  $("#pal-mood-filter").replaceChildren(el("option", { value: "" }, t("palettes.filter_all")),
+    ...MOODS.map((m) => el("option", { value: m }, t("palettes.filter_mood", { mood: t("autopilot.mood_" + m) }))));
+  $("#pal-mood-filter").onchange = (e) => { moodFilter = e.target.value; render(); };
+  const bulk = picker({ items: moodItems(), value: MOODS, label: t("palettes.moods"), all: t("palettes.moods_all") });
+  bulk.id = "pal-bulk-moods";
+  $("#pal-bulk-moods-host").replaceChildren(bulk);
+  $("#pal-bulk-go").onclick = () => setMoods([...chosen], bulk.value).then((r) => { if (r) { chosen.clear(); render(); } });
   $("#palette-new").onclick = () => {
     const key = $("#palette-new-name").value.trim();
     if (!NAME.test(key)) return toast(t("palettes.bad_name"), true);

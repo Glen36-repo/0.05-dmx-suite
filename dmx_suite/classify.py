@@ -111,6 +111,7 @@ class AutoRig:
     palette_darkness: dict[str, Any] = field(default_factory=dict)  # v8: palette tiles not on Follow
     point_names: frozenset[str] = frozenset()  # v8: the rig's saved head points (Position / Point tour)
     calibrated: int = 0  # v9: moving heads with a calibration (stage-space Move FX, Follow)
+    palette_cycle: dict[str, Any] = field(default_factory=dict)  # v12: the rig's default palette cycling
 
     def item(self, id_: str | None) -> Any:
         """A bank item as this rig runs it (overrides applied; variants too). None if unknown."""
@@ -183,4 +184,5 @@ def auto_rig(rig: Any) -> AutoRig:
                    frozenset(k for k, i in items.items() if i.priority == 0 and i.bank != "flash"),
                    frozenset(k for k, v in pal_prio.items() if v == 0), items, pal_prio, pal_dark,
                    frozenset(getattr(rig, "points", None) or {}),
-                   sum(1 for f in rig.fixtures if getattr(rig, "calibration", None) is not None and rig.pose(f.id) is not None))
+                   sum(1 for f in rig.fixtures if getattr(rig, "calibration", None) is not None and rig.pose(f.id) is not None),
+                   dict(ap.get("palette_cycle") or {}))

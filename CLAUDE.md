@@ -85,4 +85,6 @@ v10 (brief `docs/v10-brief.md`, plan `docs/v10-plan.md`; one branch `v10-build` 
 
 v11 (brief `docs/v11-brief.md`, plan `docs/v11-plan.md`; one branch `v11` on `v10-build`): Drum FX bank removed from the Autopilot (live bug), DRUM button beside MASTER (rule 2 moves to DRUM on; MASTER off is a blackout but the kick light), Perform → Drum page, lights excluded from DRUM mode, the kick light under DRUM. Show file format 11.
 
+v12 (brief `docs/v12-brief.md`, plan `docs/v12-plan.md`; one branch `v12` on `main`): curves save at once (7.1), Skip / Back on every multi-step flow (7.2), MCP fixes (8), palette moods (Low / Mid / High per palette), palette cycling in every Colour FX (`palcycle.py`), filament lamp fades (`filament.py`) and the PAR chase / PAR bump Colour FX (`effects/par.py`), Perform → Masters, MIDI Seen list with groups (`midi/seen.py`, `midi_seen.yaml`). Show file format 12.
+
 Haze is never touched by the autopilot, presets, generator or Flash FX. Every v3 feature gets rule tests under both profiles (`tests/rulecheck.py`).

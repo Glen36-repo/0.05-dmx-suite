@@ -2,6 +2,34 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v12: PAR Colour FX, palette cycling, palette moods, Masters, MIDI Seen list)
+
+### Added
+- **Palette moods.** Each palette has its own **Low / Mid / High** setting for which Autopilot moods it plays in (all three by default), separate from its tags. Set it by long-pressing a palette tile on the Autopilot page (**Plays in**), or on the Palettes page: a **Plays in** drop-down per palette, a mood filter, and **Set moods** for several ticked palettes at once. The Autopilot only picks palettes enabled for the current mood; if none are, it plays any palette and says so on the Autopilot page. The decision log shows the picked palette's moods. Claude: `set_palette_moods`; `save_palette_entry` takes `moods`; `get_palettes` lists every palette's moods.
+- **PAR palettes** built in: PAR rock, PAR primaries, PAR congo, PAR pub, PAR glam, PAR cool (gel colours, open white = 3200 K tungsten).
+- **Palette cycling in every Colour FX.** Effects with fewer colours than the palette (Wave, Bounce, Comet, Fill, Bars, Split, Police, Pulse, Collide…) used to show only the palette's first one or two colours for the whole look. Now their colours move on through the palette at each change point (A+B, then B+C, C+D, D+A), so every colour gets used. FX settings panel › **Palette**: **Cycle**, **Lock primary** (colour 1 stays, the other cycles), **Random** % (some changes pick at random; never the same colour twice at once) and **Change every** (effect cycle, or N beats / bars). The rig default is in the Autopilot settings (`palette_cycle`); hand-built scene layers can use `palette_cycle:` too.
+- **Lamp fades (filament).** Any Colour FX or scene layer can fade like a PAR64 lamp: a fast-ish rise (120 ms) and a slow fall (450 ms), with optional **Warm dim** (the light reddens as it goes out). Done in colour only. FX settings panel › **Lamp fades**; scene layers `filament:` / `warm_dim:`.
+- **Perform › Masters**: every master fader in one place — Grand master, Drum flash, the Head / Bar / Wash / Kick sub-masters and Speed — each with its level and a reset, plus **All to 100 %**. They moved here from the Live page, which now shows a compact **Grand master %** readout (tap it to open Masters). MIDI and pedal mappings move the same faders as before, and like every Perform control they work under gig lock.
+- **MIDI page › Seen**: one row for every different MIDI / OSC message ever heard, with device, type, channel, number, first and last seen, hits, last value and what it's mapped to (or **unmapped**). Rows flash when the message arrives. **Tag** a row to name it, give it a role and map it to an action in one step (it becomes a named input, like Learn). **Clear** a row, **Clear unmapped** or **Clear all** (rows only: mappings stay, and a message comes back when it's heard again). Filter by device, channel, type, group and mapped / unmapped / tagged; sort by last seen, number or group. Kept across restarts (up to 500 rows).
+- **Seen list groups**: name and colour groups (e.g. Drums blue, FCB1010 amber), with auto-group rules by device, channel, type or note range; tick rows and **Set group** to override. Tagged drum pads get their own sub-group (Kick, Snare…). Each group can be hidden or cleared. The group colour shows on the Drum page's notes heard and in the MIDI monitor. Groups, rules and tags are saved in the show (`midi_seen.yaml`). The Drum Kit's unmapped notes now come from this list. Claude: `list_midi_seen`, `tag_midi_seen`, `clear_midi_seen`, `save_midi_group`, `delete_midi_group`.
+- **PAR chase** (slow / normal / fast) and **PAR bump** (normal / fast) Colour FX: an old-school tungsten PAR rig. Whole fixtures only (a pixel bar is one colour), on the beat, with lamp fades on. PAR chase steps each light through the palette (together, left / right alternate, odd / even or round the rig); PAR bump slams a group (left, right, centre, back) on in a palette colour each beat and lets it decay. The Autopilot prefers the PAR palettes for them.
+
+### Changed
+- Show file format 12: a palette's `low` / `mid` / `high` tags move into its `moods` (a palette with none gets all three); other tags stay.
+
+### Fixed
+- **Curves no longer go back to Linear.** On Fixtures › Rig (Intensity curves) and in the fixture type editor, the output curve, light curve and minimum on only changed the page until **Save rig** / **Save type** was pressed, so leaving the page lost them. They now save as soon as you pick them (backed up like every save), are applied to the output at once, and the page always shows what's saved. A curve picked for another rig than the running one is saved to that rig.
+- Two quick edits to the same show file (e.g. a curve and Save type together) can no longer undo each other.
+- **Skip and Back on every step-by-step flow.**
+  - **Match** (light curve): a **Skip** button leaves a step out (a light you can't judge at that level); the curve is fitted from the other steps. Claude: `match_set(skip=True)`.
+  - **Rig not responding**: **Skip this step** moves on without counting it as a fail; **Back** undoes the last answer.
+  - **Cycle break methods**: **Skip** goes to the next method now; **Back** shows the previous one again.
+  - **Calibrate heads**: **Back** and **Skip this step** on every step.
+  - **Heads focus walk**: **Back** to the previous head.
+  - **Drum Kit learn**: **Cancel** an armed learn.
+- Claude: `set_drum` works again (it was refused); new `set_drum_exclude` sets the lights left out of DRUM mode. `save_autopilot_settings` names an unknown setting and says how to leave palettes out, and accepts `excluded_palettes: [..]` (stored as priority 0; each palette must exist).
+- A palette with a black slot (`#000000`) no longer leaves the kick light black: it takes the first colour that isn't black. Black slots still play as colour off.
+
 ## Unreleased (v11: DRUM mode)
 
 ### Added

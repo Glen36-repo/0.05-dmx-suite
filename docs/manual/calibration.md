@@ -128,3 +128,7 @@ Same rig on the same stands or truss, in a new room: use **Quick re-cal**. Put d
 ## With Claude
 
 Claude can run the same steps (`calibration_status`, `calibration_start`, `calibration_aim`, `calibration_solve`, `calibration_save`, `calibration_quick`), with the app running and the show stopped. Someone still has to look at where the spot lands.
+
+## Back and Skip (v12)
+
+Every step of **Calibrate heads** has **Back** and **Skip this step** under it (the step tabs still jump anywhere). In the focus walk on the Heads page, **Back** returns to the previous head.

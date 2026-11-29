@@ -53,7 +53,19 @@ function render() {
   const parts = [];
   if (st.blocked) parts.push(el("p", { class: "warn", text: st.blocked }));
   parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, points: pointsStep, zones: zonesStep, quick: quickStep }[step]());
+  parts.push(stepNav());
   box.replaceChildren(...parts);
+}
+
+// v12 7.2: Back / Next on every step (the step tabs above still jump anywhere; a step's own Save / Solve
+// buttons still move on when they've done their work)
+function stepNav() {
+  const i = STEPS.indexOf(step);
+  const go = (j) => { step = STEPS[j]; render(); };
+  return el("div", { class: "row wizard-nav cal-nav" },
+    el("button", { type: "button", id: "cal-back", disabled: i <= 0, onclick: () => go(i - 1) }, t("cal.back")),
+    el("span", { class: "spacer" }),
+    el("button", { type: "button", id: "cal-skip", disabled: i >= STEPS.length - 1, title: t("cal.skip_step_tip"), onclick: () => go(i + 1) }, t("cal.skip_step")));
 }
 
 function $$steps() {
