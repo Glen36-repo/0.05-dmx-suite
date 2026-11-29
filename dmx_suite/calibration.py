@@ -214,10 +214,8 @@ class Calibrator:
                 others.append(f)
         if fid in at:
             self.engine.override_position(fid, float(at[fid][0]), float(at[fid][1]))
-        elif given is not None:
-            self.engine.override_position(fid, *given)
-        elif fid not in self.engine.position_override:
-            self.engine.override_position(fid, 0.5, 0.5)
+        elif fid not in self.engine.position_override:  # where it last was: a held head stays put (as v9), so
+            self.engine.override_position(fid, *(given or (0.5, 0.5)))  # a stale browser copy never moves it
         self._light([fid, *others])
 
     def aim(self, b: dict[str, Any]) -> None:

@@ -275,7 +275,7 @@ function aimStep(action = "aim") {
       const args = { head: h, mark: m };
       const label = done ? t("cal.cell_done", args) : skip ? t("cal.cell_skipped", args) : t("cal.cell_todo", args);
       return el("td", {}, el("button", {
-        class: `cal-cell${done ? " done" : ""}${skip ? " skipped" : ""}${h === head && m === mark ? " on" : ""}`,
+        class: `cal-cell${done ? " done" : ""}${skip ? " skipped" : ""}${selected === `${h}|${m}` ? " on" : ""}`,
         "data-cell": `${h}|${m}`, "aria-label": label, title: skip ? label : null,
         onclick: () => pick(h, m, quick) }, done ? "✓" : skip ? t("cal.skipped") : "·"));
     })))));
@@ -305,10 +305,21 @@ function aimStep(action = "aim") {
 
 // v10: picking a cell sends every head with a saved aim at that mark to it, lit (the app does it in one go);
 // the picked head goes to its own aim if it has one, else where it last was, and is the one the pad moves
+// selects run one after another, and a cell shows as picked only once the app has moved the heads (so a pad
+// drag or Aim here never races an earlier select that is still on its way)
+let selQ = Promise.resolve();
+let selected = null; // "head|mark" the app has confirmed
+let picks = 0; // only the latest pick's answer counts
+
 function pick(h, m, quick = false) {
   head = h;
   mark = m;
-  call("select", { fixture: h, mark: m, ...(quick ? { quick: true } : {}), ...(pos[h] ? { pan: pos[h][0], tilt: pos[h][1] } : {}) });
+  selected = null;
+  const n = ++picks;
+  selQ = selQ.then(() => (n === picks ? call("select", { fixture: h, mark: m, ...(quick ? { quick: true } : {}),
+    ...(pos[h] ? { pan: pos[h][0], tilt: pos[h][1] } : {}) }) : null)).then((r) => {
+    if (r && n === picks) { selected = `${h}|${m}`; render(); }
+  });
 }
 
 function next(heads, marks, aims, skipped = {}, quick = false) {
