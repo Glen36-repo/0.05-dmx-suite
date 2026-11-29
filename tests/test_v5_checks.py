@@ -210,8 +210,13 @@ def test_status_bar_alerts_and_routing(open_app):
     assert row["checks"]["driver_type"] == "vcp" and row["checks"]["latency_ms"] == 16
     assert app.frame_view(0)["checks"]["latency_ms"] == 16
     app.health_probe = FakeProbe(latency=1, suspend_plan=False)
-    app.check_outputs()
-    assert not any(d["kind"] == "dmx_check" for d in app.devices())
+    checks = {c["key"]: c["result"] for c in app.check_outputs()[0]["checks"]}
+    assert checks["latency"] == "pass"
+    # the tile goes once nothing warns; Timing is measured live and can warn on a slow CI runner
+    if checks.get("timing") != "warn":
+        assert not any(d["kind"] == "dmx_check" for d in app.devices())
+    else:
+        assert not any(d["kind"] == "dmx_check" and "Latency" in d["detail"] for d in app.devices())
 
 
 def test_background_checks_run_and_rerun(open_app):

@@ -36,7 +36,7 @@ def test_drum_page_settings_and_test_hits(ui):
     page, app, root, _ = ui
     go(page, "drum")
     page.wait_for_selector("#drum-tests [data-hit=snare]")
-    assert page.is_visible("#kit-rows tr[data-input=snare]")  # the Drum Kit is here now
+    page.wait_for_selector("#kit-rows tr[data-input=snare]")  # the Drum Kit is here now (it loads on its own)
     page.click("#drum-tests [data-hit=snare]")  # DRUM off: the hit is ignored
     page.wait_for_function("document.querySelector('#drum-test-result').textContent.includes('DRUM off')")
     page.click("#drum-toggle")
