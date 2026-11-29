@@ -1892,5 +1892,16 @@
  "info.drum.text": "DRUM on: each drum light is dark except when a drum hit flashes it, in the colour the look has on it then. Lights left out of DRUM keep the look and ignore hits. DRUM off: hits do nothing. MASTER off: blackout but the kick light, no flash. Flash time: how long a hit holds (a pad's own time wins). Fade tail: fade to black instead of cutting. A new hit restarts the flash.",
  "info.drum.test.title": "Test hits",
  "info.drum.test.text": "Each button is a hit on that pad at the velocity set, through the same route as the real pad (velocity curve, flash, tempo, energy, triggers), shown in the MIDI monitor as a test. All drum lights flashes every drum light. Needs DRUM on and MASTER on.",
- "drum.own_ms": "{n} pads keep their own flash time (shown on their test button); the rest use Flash time."
+ "drum.own_ms": "{n} pads keep their own flash time (shown on their test button); the rest use Flash time.",
+ "cal.wide": "Wide beam: aim the edges",
+ "cal.wide_help": "For a wide or soft beam whose middle is hard to judge: put one edge of the beam on the mark and press Edge here, then the opposite edge and Edge here again. Left and right edges are enough; add the front and back edges too for the best result. Aim at the middle stores the centre between them.",
+ "cal.edge_here": "Edge {n} here",
+ "cal.edge_aim": "Aim at the middle ({n} edges)",
+ "cal.edge_clear": "Clear edges",
+ "cal.mounts": "How each head is mounted",
+ "cal.mounts_help": "Set it before aiming (it's also on each pad on the Heads page). A hung head's pad turns upside down so up on the pad is up on the stage. After a solve, the mount the aims found is shown beside it; if they differ, Solve says so.",
+ "cal.mount_found": "calibration: {mount}",
+ "heads.mount": "Mount",
+ "heads.mount_is": "Mount: {mount} (calibrated)",
+ "heads.mount_cal_tip": "Found by the calibration. To change it, re-calibrate the head (Calibrate heads)."
 }

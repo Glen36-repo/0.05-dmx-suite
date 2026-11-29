@@ -13,6 +13,8 @@ let step = "stage"; // stage | marks | aim | solve | points | zones | quick
 let head = null; // head being aimed
 let mark = null; // mark being aimed at
 let fine = false;
+let wide = false; // wide beams: aim opposite edges of the beam, the app stores the middle
+let edges = {}; // "head|mark" -> [[pan, tilt], ...] edges taken so far
 let pos = {}; // head id -> [pan, tilt] as sent
 let draft = null; // marks being edited: [{name, x, y, z}]
 let raised = { of: null, up: "2", x: "0", h: "1.8", y: null }; // v10: the above-mark / back-wall boxes, kept across redraws
@@ -281,24 +283,40 @@ function aimStep(action = "aim") {
     })))));
   const p = pos[head] || [0.5, 0.5];
   const dot = el("div", { class: "pt", style: `left:${p[0] * 100}%;top:${(1 - p[1]) * 100}%` });
+  const key = `${head}|${mark}`, got = edges[key] || [];
+  const edgeDots = (wide ? got : []).map((e, i) => el("div", { class: "pt edge", "data-edge": String(i + 1),
+    style: `left:${e[0] * 100}%;top:${(1 - e[1]) * 100}%` }));
   const area = el("div", { class: "area", id: "cal-pad", tabindex: "0", role: "slider",
-    "aria-label": t("cal.pad_label", { head, mark }) }, dot);
+    "aria-label": t("cal.pad_label", { head, mark }) }, ...edgeDots, dot);
   padEvents(area, dot);
   const fineBtn = el("button", { class: fine ? "toggle on" : "toggle", "aria-pressed": String(fine),
     onclick: () => { fine = !fine; render(); } }, t("heads.fine"));
   const fx = st.heads.find((h) => h.id === head);
+  const wideBtn = el("button", { id: "cal-wide", class: wide ? "toggle on" : "toggle", "aria-pressed": String(wide),
+    onclick: () => { wide = !wide; render(); } }, t("cal.wide"));
+  const aimBtn = el("button", { class: "primary", id: "cal-aim", onclick: async () => {
+    if (await call(action, { fixture: head, mark })) { delete edges[key]; next(heads, marks, aims, skipped, quick); }
+  } }, t("cal.aim_here"));
+  const edgeBtns = wide && !quick ? [
+    el("button", { id: "cal-edge", onclick: () => { edges[key] = [...got, [...(pos[head] || [0.5, 0.5])]]; render(); } },
+      t("cal.edge_here", { n: got.length + 1 })),
+    el("button", { class: "primary", id: "cal-edge-aim", disabled: got.length < 2, onclick: async () => {
+      if (await call("aim", { fixture: head, mark, edges: got })) { delete edges[key]; next(heads, marks, aims, skipped, quick); }
+    } }, t("cal.edge_aim", { n: got.length })),
+    el("button", { id: "cal-edge-clear", disabled: !got.length, onclick: () => { delete edges[key]; render(); } }, t("cal.edge_clear")),
+  ] : [aimBtn];
   return el("div", {},
     el("p", { class: "muted", text: t(action === "quick_aim" ? "cal.quick_help" : "cal.aim_help") }),
+    quick ? null : mountRow(),
     fx && !fx.fine ? el("p", { class: "warn", text: t("cal.no_fine", { head }) }) : null,
     grid,
     el("div", { class: "pad cal-pad" },
-      el("div", { class: "head-row" }, el("b", { text: `${head} → ${mark}` }), fineBtn,
+      el("div", { class: "head-row" }, el("b", { text: `${head} → ${mark}` }), fineBtn, quick ? null : wideBtn,
         el("span", { class: "muted", id: "cal-pos", text: `${(p[0] * 100).toFixed(2)} % / ${(p[1] * 100).toFixed(2)} %` })),
       area),
+    wide && !quick ? el("p", { class: "muted", id: "cal-wide-help", text: t("cal.wide_help") }) : null,
     el("div", { class: "row wrap" },
-      el("button", { class: "primary", id: "cal-aim", onclick: async () => {
-        if (await call(action, { fixture: head, mark })) next(heads, marks, aims, skipped, quick);
-      } }, t("cal.aim_here")),
+      ...edgeBtns,
       action === "aim" ? el("button", { onclick: () => call("skip", { fixture: head, mark }) }, t("cal.skip")) : null,
       action === "aim" ? el("button", { class: "primary", onclick: () => { step = "solve"; call("solve"); } }, t("cal.to_solve")) : null));
 }
@@ -370,6 +388,24 @@ function padEvents(area, dot) {
   });
 }
 
+// how each head is mounted: set here (or on the Heads page) before aiming; a calibrated head shows the mount its
+// calibration found, and a solve that disagrees with the one set here says so
+function mountRow() {
+  return el("div", { class: "cal-mounts" },
+    el("b", { text: t("cal.mounts") }),
+    el("div", { class: "row wrap" }, ...st.heads.map((h) => {
+      const found = st.solved?.[h.id]?.mount || h.saved?.mount;
+      return el("label", { class: "ap-field" },
+        el("span", { text: h.id }),
+        el("select", { "data-mount": h.id, "aria-label": t("cal.mount_manual", { head: h.id }),
+          onchange: (e) => call("mount", { fixture: h.id, mount: e.target.value }) },
+        ...["", "upright", "hung", "side_l", "side_r"].map((m) => el("option", { value: m,
+          selected: (st.manual_mount?.[h.id] || "") === m, text: m ? t(`cal.mount_${m}`) : t("cal.mount_unknown") }))),
+        found ? el("span", { class: "muted", "data-mount-found": h.id, text: t("cal.mount_found", { mount: t(`cal.mount_${found}`) }) }) : null);
+    })),
+    el("p", { class: "muted", text: t("cal.mounts_help") }));
+}
+
 // ---------------------------------------------------------------- 4. solve, check, save
 
 function solveStep() {
@@ -389,18 +425,13 @@ function solveStep() {
         `${m}: ${cm} cm${bad ? ` · ${t("cal.reaim")}` : ""}`);
       })),
       ...r.warnings.map((w) => el("p", { class: "muted", text: w }))));
-  const mounts = st.heads.filter((h) => !h.saved && !solved[h.id]?.pose).map((h) => el("label", { class: "ap-field" },
-    el("span", { text: t("cal.mount_manual", { head: h.id }) }),
-    el("select", { "data-mount": h.id, onchange: (e) => call("mount", { fixture: h.id, mount: e.target.value }) },
-      ...["", "upright", "hung", "side_l", "side_r"].map((m) => el("option", { value: m, selected: (st.manual_mount?.[h.id] || "") === m,
-        text: m ? t(`cal.mount_${m}`) : t("cal.mount_unknown") })))));
   const marks = Object.keys(st.marks);
   const chk = el("select", { id: "cal-check-mark" }, ...marks.map((m) => el("option", { value: m, text: m })));
   return el("div", {},
     el("div", { class: "row wrap" },
       el("button", { class: "primary", id: "cal-solve", onclick: () => call("solve") }, t("cal.solve"))),
     ...rows,
-    mounts.length ? el("div", { class: "row wrap" }, ...mounts) : null,
+    mountRow(),
     frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, st.marks, poses),
     el("div", { class: "row wrap" },
       el("span", { text: t("cal.check") }), chk,

@@ -14,6 +14,8 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - Rig `drum:` settings: `flash_ms` (default 120 ms; a pad's own length still wins), `tail` / `tail_ms` (fade to black instead of cutting), `exclude` (lights left out of DRUM mode, e.g. the moving heads: they keep playing the Autopilot and ignore hits).
 
 ### Fixed
+- **Calibrating wide beams.** A wide or soft spot is hard to centre on a tape mark, so aims were off and Solve reported big errors or "re-aim". The Aim step has **Wide beam: aim the edges**: put one edge of the beam on the mark (**Edge here**), then the opposite edge (left / right, and front / back for the best result); **Aim at the middle** stores the centre between them and moves the head there. API: `aim` takes `edges`.
+- **Mount is easy to find and set.** Each head's pad on the Heads page shows its mount: a **Mount** menu (Floor / upright, Hung, Side left / right) for a head that isn't calibrated, or the mount its calibration found. The wizard shows every head's mount at the top of **Aim** and **Solve and check** (before, only uncalibrated heads, and only after Solve). Solve warns when the aims solve as a different mount from the one set. Setting a mount no longer needs the show stopped (still refused under gig lock).
 - **Colour FX no longer freeze on one colour with no drums.** The Autopilot used to add a Drum FX to most looks; **Velocity colour** held its first colour at full on every light when no drum was hit, so the Colour FX underneath looked stuck ("all lights the same colour", seen on Rainbow). The Autopilot no longer has a Drum FX layer.
 
 ### Removed

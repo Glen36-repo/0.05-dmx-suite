@@ -55,6 +55,7 @@ The grid shows each head against each mark (✓ = aimed). Tap a square to aim th
 - Drag the pad until the spot sits on the tape. **Fine** makes a drag move a tenth as far.
 - Arrow keys nudge it; **Shift** with an arrow key is the smallest step.
 - **Aim here** stores the head's position and moves on to the next mark.
+- **Wide beam: aim the edges** (for a wide or soft spot whose middle is hard to judge): put one edge of the beam on the tape and press **Edge here**, then the opposite edge and **Edge here** again. Left and right edges are enough; add the front and back edges too for the best result. The edges are shown on the pad as dashed dots. **Aim at the middle** stores the centre between them (and moves the head there, so you can see the spot land on the mark); **Clear edges** starts that mark again.
 - **Skip this mark** if a head can't reach a mark (its limits, or something in the way). Each head needs at least 3 marks; 4 or more lets the app check the result.
 
 Heads with fine (16-bit) pan / tilt channels give the best result; the wizard warns when a head has none.
@@ -117,9 +118,14 @@ Tick **Safe park** (step 7) and, on **BLACKOUT**, each calibrated head points at
 - **Heads**: a small top / side view per calibrated head, and a hung head's pad turned the right way up.
 - **Follow** by dragging on the Live stage view, or from a CC (`follow_x` / `follow_y`, see [MIDI and OSC](midi-osc.md)).
 
-## Mount without calibration
+## Mount
 
-For a head that isn't calibrated, the **Solve** step has a **Mount** setting (Floor, Hung, Side-mounted left or right). It's kept in the rig. A calibrated head's mount comes from the calibration instead.
+Each head's mount (Floor / upright, Hung, Side-mounted left or right) is shown and set in two places:
+
+- **Heads page**: on each head's pad, next to its name. A head that isn't calibrated has a **Mount** menu; a calibrated head shows the mount its calibration found (re-calibrate to change it). A hung head's pad is turned upside down, so up on the pad is up on the stage.
+- **Calibrate heads**: at the top of **Aim** and **Solve and check**, for every head. After a solve, the mount the aims found is shown beside it.
+
+Set it before aiming. If the aims solve as a different mount from the one set, Solve says so: usually a mark aimed badly (or the mount set wrong). The mount is kept in the rig; a calibrated head's mount comes from the calibration. Setting it doesn't need the show stopped (it's refused under gig lock).
 
 ## Quick re-cal in a new room
 

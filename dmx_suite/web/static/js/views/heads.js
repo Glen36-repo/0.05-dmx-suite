@@ -7,7 +7,7 @@
 // live dot (v9 adds its own layers above).
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
-import { applyFlip, flipped, miniView, up, updateMini } from "../headmount.js";
+import { applyFlip, flipped, miniView, mountControl, up, updateMini } from "../headmount.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
@@ -37,7 +37,7 @@ function degrees(fx, axis, v) {
 function buildCatalogue(cat) {
   const heads = $("#heads");
   limits = Object.fromEntries(Object.entries(cat.head_limits || {}).map(([k, v]) => [k, { pan: [...v.pan], tilt: [...v.tilt] }]));
-  const sig = JSON.stringify([cat.fixtures.filter((x) => x.moves).map((x) => [x.id, x.type_key, x.pan_range, x.tilt_range, flipped(x.id)]),
+  const sig = JSON.stringify([cat.fixtures.filter((x) => x.moves).map((x) => [x.id, x.type_key, x.pan_range, x.tilt_range, flipped(x.id), cat.mounts?.[x.id] || ""]),
     cat.stage?.heads || null]);
   if (sig === built && heads.childElementCount) { // same heads: keep the pads (a zone or limit save mid-edit)
     for (const fx of cat.fixtures.filter((x) => x.moves)) limits[fx.id] ||= { pan: [0, 1], tilt: [0, 1] };
@@ -58,7 +58,7 @@ function buildCatalogue(cat) {
     const status = el("span", { class: "muted" });
     const side = el("div", { class: "zone-side", "data-zone-side": fx.id }); // v10: the head's zone list beside the pad
     heads.append(el("div", { class: "pad", "data-pad": fx.id },
-      el("div", { class: "head-row" }, el("b", { text: fx.id }), status, miniView(fx.id), // v9: top / side view
+      el("div", { class: "head-row" }, el("b", { text: fx.id }), status, mountControl(fx.id, setMount), miniView(fx.id), // v9: top / side view
         el("button", { onclick: () => cmd("position", { fixture: fx.id, release: true }) }, t("heads.release"))),
       el("div", { class: "pad-body" }, el("div", { class: "pad-main" }, area, rangeSlider(fx, "pan"), rangeSlider(fx, "tilt")), side)));
     zoneSurface(fx, area, zsvg, side);
@@ -92,6 +92,11 @@ function buildCatalogue(cat) {
   }
   drawLimits();
   drawCrosshairs();
+}
+
+// how a head is mounted (not calibrated): kept in the rig; a hung head's pad turns upside down
+async function setMount(fid, mount) {
+  if (await attempt(() => api("POST", "/api/calibration", { action: "mount", fixture: fid, mount }))) refreshCatalogue();
 }
 
 // ---------------------------------------------------------------- v8 limit sliders

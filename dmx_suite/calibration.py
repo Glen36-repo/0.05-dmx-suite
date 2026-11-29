@@ -26,6 +26,22 @@ from .stagecal import room_zone_dict
 STANDARD = {"M1": (-1.0, 1.0, 0.0), "M2": (1.0, 1.0, 0.0), "M3": (1.0, 3.0, 0.0), "M4": (-1.0, 3.0, 0.0)}
 STANDARD_M5 = (0.0, 3.5, 0.0)
 WHITE = {e: 1.0 for e in ("red", "green", "blue", "white")}
+MOUNT_WORDS = {"upright": "upright", "hung": "hung", "side_l": "side-mounted (left)", "side_r": "side-mounted (right)"}
+
+
+def edge_centre(edges: Any) -> tuple[float, float]:
+    """The middle of 2+ [pan, tilt] edge aims (each 0-1)."""
+    if not isinstance(edges, list | tuple) or len(edges) < 2:
+        raise ValueError("edges: two or more [pan, tilt], opposite edges of the beam on the mark")
+    pts = []
+    for e in edges:
+        if not isinstance(e, list | tuple) or len(e) != 2:
+            raise ValueError("edges: each one [pan, tilt] (0-1)")
+        p, t = float(e[0]), float(e[1])
+        if not (0 <= p <= 1 and 0 <= t <= 1):
+            raise ValueError("edges: pan and tilt are 0-1")
+        pts.append((p, t))
+    return (sum(p for p, _ in pts) / len(pts), sum(t for _, t in pts) / len(pts))
 
 
 class Calibrator:
@@ -145,8 +161,8 @@ class Calibrator:
         if a == "close":
             self.close()
             return self.status()
-        if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park"):  # those are rig edits: the store's gig lock
-            self._guard()                                               # still refuses them; a show may run
+        if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "mount"):  # rig edits: the store's gig
+            self._guard()                                                         # lock still refuses them; a show may run
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
               "skip": self.skip, "solve": self.solve, "check": self.check, "save": self.save,
               "quick_aim": self.quick_aim, "quick_solve": self.quick_solve, "quick_save": self.quick_save,
@@ -219,13 +235,21 @@ class Calibrator:
         self._light([fid, *others])
 
     def aim(self, b: dict[str, Any]) -> None:
-        """Store where this head points now (its held pan / tilt, full 16-bit precision) as aimed at `mark`."""
+        """Store where this head points now (its held pan / tilt, full 16-bit precision) as aimed at `mark`.
+
+        `edges` (wide beams): two or more [pan, tilt] taken with opposite edges of the beam on the mark (left and
+        right, front and back); the aim is the middle of them, and the head is moved there so the spot shows it."""
         fid = self._head(b["fixture"]).id
         mark = str(b["mark"])
         cal = self._cal()
         if mark not in (cal.get("marks") or {}):
             raise ValueError(f"no mark {mark!r}: set the marks first")
-        pan, tilt = (float(b["pan"]), float(b["tilt"])) if "pan" in b and "tilt" in b else self._current(fid)
+        if b.get("edges") is not None:
+            pan, tilt = edge_centre(b["edges"])
+            self.engine.override_position(fid, pan, tilt)
+            self.moved.add(fid)
+        else:
+            pan, tilt = (float(b["pan"]), float(b["tilt"])) if "pan" in b and "tilt" in b else self._current(fid)
         aims = cal.setdefault("aims", {})
         aims.setdefault(fid, {})[mark] = [round(pan, 6), round(tilt, 6)]
         self.skipped.get(fid, set()).discard(mark)
@@ -342,6 +366,10 @@ class Calibrator:
                 out[fid] = {"error": str(e)}
                 continue
             warn = list(s.warnings)
+            said = self.rig.mount.get(fid)
+            if said and said != s.mount:
+                warn.append(f"the aims solve as {MOUNT_WORDS[s.mount]} but its mount is set to {MOUNT_WORDS[said]}: "
+                            "re-aim the marks (or change the mount if that's wrong)")
             if not (fx.type.has("pan_fine") and fx.type.has("tilt_fine")):
                 warn.append("no fine pan / tilt channels: aims are 8-bit, so the result is rougher")
             out[fid] = {"pose": s.pose.to_dict(), "mount": s.mount, "error_cm": round(s.error_cm, 1),
