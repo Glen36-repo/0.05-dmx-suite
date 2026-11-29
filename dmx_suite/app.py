@@ -2319,6 +2319,30 @@ class App:
         self.reload()
         return {"backup": bid, "config": self.autopilot.cfg}
 
+    def preview_between(self, which: str = "between", look: dict[str, Any] | None = None, seconds: float = 10) -> str:
+        """v10: the Between songs builder's Preview: the gap look (or walk-on / walk-off), as the page has it
+        (`look`, checked as it would be saved) or as saved, for a while; then back to what was running.
+        Colour and movement only (never haze: rule 5); rig scaling as when the autopilot plays it."""
+        from .autopilot import parse_config
+        from .fixtures import ConfigError
+        from .fxbanks import Pick
+
+        if which not in ("between", "walk_on", "walk_off"):
+            raise ValueError("which: between, walk_on or walk_off")
+        if look is None:
+            cfg = self.autopilot.cfg
+        else:
+            try:
+                cfg = parse_config({"between": {"look": look}} if which == "between" else {which: look})
+            except ConfigError as e:
+                raise ValueError(str(e)) from e
+        got = cfg["between"]["look"] if which == "between" else cfg[which]
+        if "scene" in got:
+            return self.preview_scene(str(got["scene"]), seconds)
+        label = {"between": "between songs", "walk_on": "walk-on", "walk_off": "walk-off"}[which]
+        _, data = self.compose(Pick.from_dict(got), f"Preview: {label}")
+        return self.preview_scene(data, seconds)
+
     def follow_axis(self, axis: str, v: float) -> str:
         """v9: the Follow target from a CC: x 0-1 = across the stage (left edge -> right edge), y 0-1 = back
         (front edge -> back); the other axis stays where it is (the middle of the stage to start)."""

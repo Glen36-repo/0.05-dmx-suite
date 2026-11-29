@@ -853,7 +853,15 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .ap-settings h3 { margin: 8px 0 0; font-size: 15px; }
 .ap-layer-row > b { min-width: 90px; }
 .ap-field { display: inline-flex; gap: 6px; align-items: center; }
-#ap-timing button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+#ap-timing button.on, .bt-build .seg-row button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+/* v10 Between songs builder: the bank tiles in a box under each look's dropdown */
+.bt-look-row { margin: 6px 0; }
+.bt-build { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; margin: 4px 0 10px; background: var(--panel-2, var(--panel)); }
+.bt-build > summary { cursor: pointer; padding: 2px 0; }
+.bt-build[open] > summary { margin-bottom: 6px; }
+.bt-build h4 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.bt-build .ride-faders { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.bt-build .bt-preview { margin-left: auto; }
 
 /* v7 Darkness Auto: Min / Max markers on the slider bar */
 .dk-track { position: relative; display: block; }

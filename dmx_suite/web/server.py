@@ -62,6 +62,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
                  "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
                  "/api/layout/look",  # v10 layout size / shape (a store edit)
+                 "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -1037,6 +1038,14 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return self._json(200, {"ok": True, **app.save_autopilot(body.get("changes") or {})})
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
+            if path == "/api/ride/between_preview" and method == "POST":  # v10: Between songs builder, 10 s
+                look = body.get("look")
+                try:
+                    msg = app.preview_between(str(body.get("which") or "between"), look if isinstance(look, dict) else None,
+                                              float(body.get("seconds", 10)))
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
+                return self._json(200, {"ok": True, "message": msg})
             if path == "/api/ride/palette" and method == "POST":  # v7 palette bank: play now and/or leave out
                 try:
                     pal = str(body.get("palette", ""))

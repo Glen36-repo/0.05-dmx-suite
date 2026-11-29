@@ -505,9 +505,108 @@ let apDefaults = null;
 let inputs = [];
 function lookSelect(id, look) {
   const scenes = Object.entries(live.cat?.scenes || {}).filter(([k]) => !k.startsWith("preset:"));
-  return el("select", { id, "aria-label": t("between." + id.replace("bt-", "")) },
+  const sel = el("select", { id, "aria-label": t("between." + id.replace("bt-", "")) },
     el("option", { value: "", selected: !look?.scene || undefined }, t("between.generated")),
     ...scenes.map(([k, name]) => el("option", { value: k, selected: look?.scene === k || undefined }, name)));
+  sel.addEventListener("change", () => { // Generated opens its builder; a scene puts it away
+    const box = $(`#bt-build-${id.slice(3)}`);
+    if (!box) return;
+    box.classList.toggle("hidden", !!sel.value);
+    box.open = !sel.value;
+  });
+  return sel;
+}
+
+// v10 Between songs builder: Generated opens a small builder from the bank tiles (Colour FX, Palette, Move FX,
+// Feel speed and fade) with a Static / Moving switch: Static = the Static palette Colour FX with the heads
+// parked on the kit; Moving = the chosen FX. Saved as the `look` pick; only FX this rig can run are offered.
+const built = {}; // which ("look" | "walk_on" | "walk_off") -> {pick, mode, dirty}
+const BETWEEN_WHICH = { look: "between", walk_on: "walk_on", walk_off: "walk_off" };
+const speedToV = (s) => (Math.log(s) / Math.log(4) + 1) / 2; // 0.25-4, the middle = x1 (as the Feel faders)
+const vToSpeed = (v) => Math.round(4 ** (2 * v - 1) * 100) / 100;
+
+function canRun(id) {
+  return !!fx?.items.some((i) => i.id === id && i.available && !i.of);
+}
+function staticMove() {
+  return canRun("kit") ? "kit" : null; // heads parked on the kit (a rig without heads: nothing to park)
+}
+function initBuilt(which, cur, def) {
+  const src = cur && !cur.scene ? cur : def || {};
+  const pick = { colour: src.colour ?? "static", palette: src.palette || "warm", move: src.move ?? null,
+    feel: { speed: src.feel?.speed ?? 1, fade: src.feel?.fade ?? 0.5 } };
+  if (src.drum) pick.drum = src.drum; // a drum FX set in the YAML is kept
+  const mode = pick.colour === "static" && pick.move === staticMove() ? "static" : "moving";
+  // what Moving starts from when the saved look is static: the FX the rig can run
+  const firstOk = (bank, want) => (canRun(want) ? want : fx?.items.find((i) => i.bank === bank && i.available && !i.of)?.id || null);
+  const moving = mode === "moving" ? { colour: pick.colour, move: pick.move }
+    : { colour: firstOk("colour", "colour_fade"), move: firstOk("move", "swim") };
+  built[which] = { pick, mode, moving, dirty: false };
+}
+
+function builtLook(which) {
+  const b = built[which];
+  const p = { ...b.pick, feel: { ...b.pick.feel } };
+  if (b.mode === "static") Object.assign(p, { colour: "static", move: staticMove() });
+  else Object.assign(p, b.moving);
+  return p;
+}
+
+function tile(label, on, attrs, onclick) {
+  return el("button", { type: "button", class: "ride-fx" + (on ? " sel" : ""), title: label, "aria-pressed": on ? "true" : "false", ...attrs, onclick },
+    el("span", { class: "lbl", text: label }));
+}
+
+function lookBuilder(which, look) {
+  const box = el("details", { class: "bt-build" + (look?.scene ? " hidden" : ""), id: `bt-build-${which}`, "data-which": which });
+  const label = (bank, id) => fx.items.find((i) => i.bank === bank && i.id === id)?.label || id;
+  const sumText = () => { // "Moving · Colour chase · Swim · Cool", the look in one line while the builder is folded
+    const p = builtLook(which);
+    const move = !p.move ? t("between.build_no_move") : p.move === "kit" ? t("between.build_kit") : label("move", p.move);
+    return [t(built[which].mode === "static" ? "between.build_static" : "between.build_moving"), ...(built[which].mode === "moving" ? [label("colour", p.colour), move] : []),
+      fx.palettes[p.palette]?.name || p.palette].join(" · ");
+  };
+  const draw = () => {
+    const b = built[which];
+    const touch = (fn) => () => { fn(); b.dirty = true; draw(); };
+    const items = (bank) => fx.items.filter((i) => i.bank === bank && i.available && !i.of);
+    const seg = el("span", { class: "seg-row", role: "group", "aria-label": t("between.build_mode") },
+      ...["static", "moving"].map((m) => el("button", { type: "button", class: b.mode === m ? "on" : "", "data-mode": m,
+        "aria-pressed": b.mode === m ? "true" : "false", onclick: touch(() => { b.mode = m; }) }, t(m === "static" ? "between.build_static" : "between.build_moving"))));
+    const colour = el("div", { class: "ride-col", "data-bank": "colour" }, ...items("colour").map((i) =>
+      tile(i.label, b.moving.colour === i.id, { "data-fx": i.id }, touch(() => { b.moving.colour = i.id; }))));
+    const kit = canRun("kit");
+    const move = el("div", { class: "ride-col", "data-bank": "move" },
+      tile(t("between.build_no_move"), !b.moving.move, { "data-fx": "" }, touch(() => { b.moving.move = null; })),
+      ...(kit ? [tile(t("between.build_kit"), b.moving.move === "kit", { "data-fx": "kit" }, touch(() => { b.moving.move = "kit"; }))] : []),
+      ...items("move").filter((i) => i.id !== "kit").map((i) =>
+        tile(i.label, b.moving.move === i.id, { "data-fx": i.id }, touch(() => { b.moving.move = i.id; }))));
+    const pals = el("div", { class: "ride-col ride-pals", "data-bank": "palette" }, ...Object.entries(fx.palettes).map(([k, p]) => {
+      const x = tile(p.name, b.pick.palette === k, { "data-palette": k }, touch(() => { b.pick.palette = k; }));
+      x.classList.add("ride-pal-tile");
+      x.prepend(el("span", { class: "pal-sw" }, ...p.swatches.map((c) => el("i", { style: `background:${c}` }))));
+      return x;
+    }));
+    const fader = (k, v, out) => {
+      const name = k === "speed" ? t("between.build_speed") : t("between.build_fade");
+      const inp = el("input", { type: "range", min: 0, max: 1, step: 0.01, value: v, "data-feel": k, "aria-label": name });
+      inp.addEventListener("input", () => { b.pick.feel[k] = out(+inp.value); b.dirty = true; });
+      return el("label", { class: "ride-fader" }, el("span", { text: name }), inp);
+    };
+    const preview = el("button", { type: "button", class: "bt-preview", onclick: () => attempt(() => api("POST", "/api/autopilot/between_preview",
+      { which: BETWEEN_WHICH[which], look: builtLook(which) }), (r) => r.message) }, t("between.build_preview"));
+    const moving = b.mode === "moving";
+    box.replaceChildren(
+      el("summary", { class: "bt-sum" }, el("span", { text: t("between.build_edit") }), " ", el("b", { text: sumText() })),
+      el("div", { class: "row wrap" }, seg, el("span", { class: "muted", text: t(moving ? "between.build_moving_help" : "between.build_static_help") }), preview),
+      moving ? el("h4", { text: t("between.build_colour") }) : null, moving ? colour : null,
+      el("h4", { text: t("between.build_palette") }), pals,
+      moving ? el("h4", { text: t("between.build_move") }) : null, moving ? move : null,
+      el("h4", { text: t("between.build_feel") }),
+      el("div", { class: "ride-faders" }, fader("speed", speedToV(b.pick.feel.speed), vToSpeed), fader("fade", b.pick.feel.fade, (v) => v)));
+  };
+  draw();
+  return box;
 }
 function betweenSection() {
   const b = apCfg.between;
@@ -531,11 +630,13 @@ function betweenSection() {
       fieldId(t("between.fade_out"), num(b.fade_out, 0, 30, 0.1, t("between.fade_out")), "bt-fade-out"),
       el("span", { class: "muted", text: t("between.fade_help") })),
     el("div", { class: "row wrap" }, field(t("between.ignore"), ignore)),
-    el("div", { class: "row wrap" },
-      field(t("between.look"), lookSelect("bt-look", b.look)),
-      field(t("between.walk_on"), lookSelect("bt-walk_on", apCfg.walk_on)),
-      field(t("between.walk_off"), lookSelect("bt-walk_off", apCfg.walk_off))),
     el("p", { class: "muted", text: t("between.scene_help") }),
+    ...[["look", t("between.look")], ["walk_on", t("between.walk_on")], ["walk_off", t("between.walk_off")]].map(([w, name]) => {
+      const cur = w === "look" ? b.look : apCfg[w];
+      initBuilt(w, cur, apDefaults?.[w]);
+      return el("div", { class: "bt-look-row" }, el("div", { class: "row wrap" }, field(name, lookSelect("bt-" + w, cur))),
+        lookBuilder(w, cur));
+    }),
   ];
 }
 function fieldId(label, input, id) {
@@ -545,15 +646,20 @@ function fieldId(label, input, id) {
 function readBetween() {
   const v = (id) => $(id).value;
   const opt = (id) => (v(id) === "" ? null : +v(id));
-  const look = (id, cur, def) => (v(id) ? { scene: v(id) } : cur?.scene ? def : undefined);
+  // a scene; or the builder's look when it was touched or the saved look was a scene (v10); else unchanged
+  const look = (id, cur) => {
+    const w = id.slice(4);
+    if (v(id)) return { scene: v(id) };
+    return built[w]?.dirty || cur?.scene ? builtLook(w) : undefined;
+  };
   const out = {
     between: { on: $("#bt-on").checked, gap_s: +v("#bt-gap"), min_song_s: +v("#bt-min-song"), start: v("#bt-start"),
       count_in: +v("#bt-count"), fade_in: opt("#bt-fade-in"), fade_out: opt("#bt-fade-out"), ignore: $("#bt-ignore").value },
   };
-  const bl = look("#bt-look", apCfg.between.look, apDefaults.look);
+  const bl = look("#bt-look", apCfg.between.look);
   if (bl) out.between.look = bl;
   for (const k of ["walk_on", "walk_off"]) {
-    const l = look(`#bt-${k}`, apCfg[k], apDefaults[k]);
+    const l = look(`#bt-${k}`, apCfg[k]);
     if (l) out[k] = l;
   }
   return out;

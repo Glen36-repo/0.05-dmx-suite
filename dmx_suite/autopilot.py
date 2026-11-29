@@ -243,7 +243,33 @@ def parse_config(d: Any) -> dict[str, Any]:
         for bank in ("move", "colour", "drum"):
             if p.get(bank) and p[bank] not in BY_ID:
                 raise ConfigError(f"autopilot {k}: unknown FX item {p[bank]!r}")
+            if p.get(bank) and BY_ID[p[bank]].bank != bank:  # v10: the builder's banks (never a Flash FX)
+                raise ConfigError(f"autopilot {k} {bank}: {p[bank]!r} is a {BY_ID[p[bank]].bank} FX, not a {bank} FX")
+        _check_look_pick(p, f"autopilot {k}")
     return out
+
+
+LOOK_KEYS = {"colour", "move", "drum", "palette", "feel", "bank_feel"}
+
+
+def _check_look_pick(p: dict[str, Any], where: str) -> None:
+    """v10: a generated between-songs / walk look (the Between songs builder): only pick keys, a palette
+    name, Feel values in range."""
+    from .fxbanks import RANGES
+
+    if set(p) - LOOK_KEYS:
+        raise ConfigError(f"{where}: a look has {', '.join(sorted(LOOK_KEYS))} (or {{scene: id}})")
+    if p.get("palette") is not None and (not isinstance(p["palette"], str) or not p["palette"]):
+        raise ConfigError(f"{where} palette: a palette name")
+    feel = p.get("feel")
+    if feel is None:
+        return
+    if not isinstance(feel, dict) or set(feel) - set(RANGES):
+        raise ConfigError(f"{where} feel: {', '.join(RANGES)}")
+    for f, v in feel.items():
+        lo, hi = RANGES[f]
+        if _num(v) is None or not lo <= v <= hi:
+            raise ConfigError(f"{where} feel {f}: {lo:g}-{hi:g}")
 
 
 def merge_settings(cur: dict[str, Any] | None, changes: dict[str, Any]) -> dict[str, Any]:
