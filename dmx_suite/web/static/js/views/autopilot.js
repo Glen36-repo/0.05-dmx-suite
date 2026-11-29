@@ -149,6 +149,18 @@ function paramInput(p) {
     inp = el("select", { id }, el("option", { value: "" }, t("fxp.default", { v: p.default ?? "" })),
       ...(p.choices || []).map((c) => el("option", { value: c }, c)));
     inp.value = has ? p.value : "";
+  } else if (p.kind === "choices") { // v10: tick several (e.g. the directions a Cycle goes through), kept in order
+    const pickd = new Set(has ? p.value : p.default || []);
+    inp = el("input", { id, type: "hidden" });
+    const put = () => { const l = (p.choices || []).filter((c) => pickd.has(c));
+      inp.value = JSON.stringify(l) === JSON.stringify(p.default) ? "" : l.join(","); };
+    const ticks = (p.choices || []).map((c) => el("label", { class: "tick" },
+      el("input", { type: "checkbox", checked: pickd.has(c) || undefined, "data-choice": c,
+                    onchange: (e) => { if (e.target.checked) pickd.add(c); else pickd.delete(c); put(); } }), c.replaceAll("_", " ")));
+    put();
+    inp.dataset.key = p.key;
+    inp.dataset.kind = p.kind;
+    return el("div", { class: "fxp-field wide", title: p.help || "" }, el("span", { text: p.label }), el("span", { class: "fxp-ticks" }, ...ticks), inp);
   } else if (["number", "int", "angle"].includes(p.kind)) {
     inp = el("input", { id, type: "number", step: p.kind === "int" ? 1 : "any", placeholder: p.default ?? "",
                         ...(p.lo !== undefined ? { min: p.lo } : {}), ...(p.hi !== undefined ? { max: p.hi } : {}) });

@@ -318,3 +318,89 @@ def test_radial_follows_tempo_and_speed(files, rig):
     assert _apply_ride(dict(it.layer), it, RideSettings(speed=2.0))["period_s"] == pytest.approx(0.5)
     pl = player(files, rig, {"effect": "radial", "colours": PAL3, "beats": 4}, ALL)
     assert pl.scene.layers[0].params["period_s"] == pytest.approx(2.0)  # beats at the tempo
+
+
+# ------------------------------------------------------------------ Directional sweep: Cycle
+
+R, G, B, Y = "#ff0000", "#00ff00", "#0000ff", "#ffff00"
+
+
+def _colour_at(look, cm, f, i=None):
+    fl = look.fixtures[f]
+    return _key(fl.pixels[i] if i is not None else fl.colour)
+
+
+def test_dir_fill_cycle_in_turn(files, rig):
+    from dmx_suite.effects.v8colour import sweep_direction
+
+    pl = player(files, rig, {"effect": "dir_fill", "direction": "cycle", "colours": [R, G, B, Y], "sweep_s": 2,
+                             "hold_s": 1}, ("bars", "washes"))
+    p = pl.scene.layers[0].params
+    assert p["cycle"] == ["left_right", "right_left", "down", "up"] and p["order"] == "in_turn"
+    assert [sweep_direction(p, k) for k in range(6)] == ["left_right", "right_left", "down", "up", "left_right",
+                                                       "right_left"]
+    # sweep 1 (green, right to left) half way: wash_r (right) already green, wash_l (left) still red
+    look = pl(3 + 1.2)
+    assert _colour_at(look, None, "wash_r") == (0, 1, 0) and _colour_at(look, None, "wash_l") == (1, 0, 0)
+    # sweep 3 (yellow, up) early on: the upright bars fill from their own bottoms (bar_2: pixel 8, bar_3: pixel 1)
+    look = pl(9 + 0.5)
+    assert _colour_at(look, None, "bar_2", 7) == (1, 1, 0) and _colour_at(look, None, "bar_2", 0) == (0, 0, 1)
+    assert _colour_at(look, None, "bar_3", 0) == (1, 1, 0) and _colour_at(look, None, "bar_3", 7) == (0, 0, 1)
+    assert _colour_at(look, None, "wash_l") == (1, 1, 0)  # the washes are the lowest lights on the rig
+    # sweep 2 (blue, down) early on: the bars' tops first, the washes (bottom of the rig) still green
+    look = pl(6 + 0.5)
+    assert _colour_at(look, None, "bar_2", 0) == (0, 0, 1) and _colour_at(look, None, "wash_l") == (0, 1, 0)
+
+
+def test_dir_fill_cycle_random_never_repeats(files, rig):
+    from dmx_suite.effects.v8colour import sweep_direction
+
+    for ticks in (["left_right", "right_left", "down", "up"], ["left_right", "up", "centre_out", "out_centre", "down"]):
+        pl = player(files, rig, {"effect": "dir_fill", "direction": "cycle", "order": "random", "cycle": ticks},
+                    ("bars",))
+        p = pl.scene.layers[0].params
+        dirs = [sweep_direction(p, k) for k in range(600)]
+        assert all(a != b for a, b in zip(dirs, dirs[1:]))
+        assert set(dirs) == set(ticks)
+        assert dirs[:12] != [ticks[k % len(ticks)] for k in range(12)]  # not just in turn
+    two = player(files, rig, {"effect": "dir_fill", "direction": "cycle", "order": "random", "cycle": "up, down"},
+                 ("bars",)).scene.layers[0].params
+    assert [sweep_direction(two, k) for k in range(4)] == ["up", "down", "up", "down"]
+
+
+def test_dir_fill_clear_follows_the_sweep_direction(files, rig):
+    pl = player(files, rig, {"effect": "dir_fill", "direction": "cycle", "colours": [R, G], "clear": "wipe",
+                             "sweep_s": 2, "hold_s": 1}, ("washes",))
+    cyc = 5.0  # sweep + hold + clear
+    look = pl(cyc + 3 + 1.0)  # sweep 1 (right to left) clearing half way: the right side cleared first
+    assert not lit(look.fixtures["wash_r"].colour) and lit(look.fixtures["wash_l"].colour)
+    look = pl(3 + 1.0)  # sweep 0 (left to right): the left first
+    assert not lit(look.fixtures["wash_l"].colour) and lit(look.fixtures["wash_r"].colour)
+
+
+def test_dir_fill_bank_item_cycles_in_turn():
+    from dmx_suite.fxbanks import BY_ID
+
+    lay = BY_ID["dir_fill"].layer
+    assert lay["direction"] == "cycle" and lay["order"] == "in_turn"
+
+
+def test_choices_setting_checks_its_ticks(files, rig):
+    from dmx_suite.look import LookError
+
+    with pytest.raises(LookError, match="isn't one of"):
+        player(files, rig, {"effect": "dir_fill", "direction": "cycle", "cycle": ["sideways"]})
+    with pytest.raises(LookError, match="tick at least one"):
+        player(files, rig, {"effect": "dir_fill", "direction": "cycle", "cycle": []})
+
+
+def test_fx_panel_saves_cycle_ticks():
+    from dmx_suite.fixtures import ConfigError
+    from dmx_suite.fxbanks import BY_ID
+    from dmx_suite.fxoverrides import check_params
+
+    it = BY_ID["dir_fill"]
+    assert check_params(it, {"cycle": "up, down", "order": "random"}, "t") == {"cycle": ["up", "down"],
+                                                                                "order": "random"}
+    with pytest.raises(ConfigError):
+        check_params(it, {"cycle": ["sideways"]}, "t")

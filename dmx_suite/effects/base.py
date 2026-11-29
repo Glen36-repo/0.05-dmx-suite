@@ -97,7 +97,8 @@ def wave(form: str, phase: float, width: float = 0.5) -> float:
 
 @dataclass
 class Param:
-    """One setting. kind: number, int, bool, colour, colours, position, range, choice, angle, text."""
+    """One setting. kind: number, int, bool, colour, colours, position, range, choice, choices (several of the
+    choices, v10), angle, text."""
 
     key: str
     kind: str
@@ -161,6 +162,15 @@ def parse_value(prm: Param, v: Any, ctx: ParseCtx) -> Any:
         if v not in prm.choices:
             raise LookError(f"{what} must be one of {', '.join(prm.choices)}")
         return v
+    if k == "choices":  # v10: several of `choices` (tick boxes), in order, no repeats; a list or "a, b"
+        if isinstance(v, str):
+            v = [x.strip() for x in v.split(",") if x.strip()]
+        if not isinstance(v, (list, tuple)) or not v:
+            raise LookError(f"{what}: tick at least one of {', '.join(prm.choices)}")
+        bad = [x for x in v if x not in prm.choices]
+        if bad:
+            raise LookError(f"{what}: {bad[0]!r} isn't one of {', '.join(prm.choices)}")
+        return list(dict.fromkeys(v))
     if k == "angle":
         return num(v, what) % 360
     if k == "text":
@@ -555,7 +565,8 @@ class Effect:
                 p[prm.key] = parse_value(prm, d[prm.key], ctx)
             elif prm.default is not None:
                 default = prm.default(ctx) if callable(prm.default) else prm.default
-                p[prm.key] = parse_value(prm, default, ctx) if prm.kind in ("colour", "colours", "position") else default
+                p[prm.key] = (parse_value(prm, default, ctx) if prm.kind in ("colour", "colours", "position", "choices")
+                              else default)
         self.check(p, ctx)
         return p
 

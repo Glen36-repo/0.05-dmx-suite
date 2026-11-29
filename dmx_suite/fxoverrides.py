@@ -85,6 +85,10 @@ def check_params(item: Any, params: Any, where: str) -> dict[str, Any]:
         elif p.kind == "choice":
             if p.choices and v not in p.choices:
                 raise ConfigError(f"{where} params {k}: one of {', '.join(p.choices)}")
+        elif p.kind == "choices":  # v10: several of the choices (a list, or "a, b" from the panel)
+            v = [x.strip() for x in v.split(",") if x.strip()] if isinstance(v, str) else v
+            if not isinstance(v, list) or not v or set(v) - set(p.choices):
+                raise ConfigError(f"{where} params {k}: one or more of {', '.join(p.choices)}")
         elif p.kind in ("point", "points", "head_points"):  # v8: saved head points by name
             v = _point_names(p.kind, v, f"{where} params {k}")
         out[str(k)] = v

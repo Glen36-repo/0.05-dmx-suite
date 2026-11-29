@@ -298,22 +298,49 @@ class RandomFill(Effect):
 
 
 DIRS = ("left_right", "right_left", "centre_out", "out_centre", "up", "down")
+CYCLE = ("left_right", "right_left", "down", "up")  # v10: the default Cycle: L->R, R->L, top down, bottom up
+
+
+def sweep_direction(p: dict[str, Any], k: int) -> str:
+    """Sweep k's direction: the setting, or with Cycle the next one of `cycle` (in turn, or at random but never the
+    same twice in a row). Random without state: even sweeps pick freely, odd ones avoid both neighbours."""
+    if p["direction"] != "cycle":
+        return str(p["direction"])
+    dirs = list(p.get("cycle") or CYCLE)
+    n = len(dirs)
+    if p.get("order", "in_turn") == "in_turn" or n <= 2:  # with two directions the only way to never repeat
+        return dirs[k % n]
+
+    def free(j: int) -> int:
+        return random.Random(seed(p["seed"], "dir", j)).randrange(n)
+
+    if k % 2 == 0:
+        return dirs[free(k)]
+    left = [i for i in range(n) if i not in (free(k - 1), free(k + 1))]
+    return dirs[left[random.Random(seed(p["seed"], "dir", k)).randrange(len(left))]]
 
 
 class DirFill(Effect):
     name = "dir_fill"
     label = "Directional sweep"
     help = ("A colour sweeps across the rig and everything behind its edge stays lit; the next sweep brings the next "
-            "palette colour over it. Left to right, right to left, centre out, out to centre, up or down.")
+            "palette colour over it. Left to right, right to left, centre out, out to centre, up or down (on pixel bars "
+            "along each bar's own pixels), or Cycle: each sweep the next direction from a list.")
     per_pixel = True
     lit_aware = True
     params = [
         _cols(),
-        Param("direction", "choice", "left_right", choices=DIRS),
+        Param("direction", "choice", "left_right", choices=(*DIRS, "cycle"),
+              help="cycle: each sweep takes the next direction from the cycle list"),
+        Param("cycle", "choices", CYCLE, choices=DIRS, label="cycle directions",
+              help="the directions Cycle goes through, in this order"),
+        Param("order", "choice", "in_turn", choices=("in_turn", "random"),
+              help="Cycle: in turn, or random (never the same direction twice in a row)"),
         Param("sweep_s", "number", 1.5, lo=0.1, hi=30, label="sweep (s)"),
         Param("hold_s", "number", 1.0, lo=0, hi=30, label="hold (s)"),
         Param("clear", "choice", "over", choices=("over", "wipe", "back", "all"),
-              help="over: the next colour wipes over (no black); wipe / back / all: clear to black first"),
+              help="over: the next colour wipes over (no black); wipe / back / all: clear to black first, in the "
+                   "sweep's direction"),
         Param("edge", "choice", "hard", choices=("hard", "soft")),
         _seed(),
     ]
@@ -322,11 +349,20 @@ class DirFill(Effect):
         return float(p["sweep_s"] + p["hold_s"])
 
     def render(self, p: dict[str, Any], run: Run) -> None:
+        from .barline import along, bar_lines
+
         units = run.units(True)
         if not units:
             return
         acr, dwn, cx, cy = frame(units)
-        d = p["direction"]
+        up: dict[int, float] = {}  # pixel bars: 0 at the bar's own bottom -> 1 at its top
+        for line in bar_lines(units, run.cells).values():
+            up.update(along(line))
+        clearing = p["clear"] != "over"
+        cyc = p["sweep_s"] + p["hold_s"] + (p["sweep_s"] if clearing else 0.0)
+        k, tau = divmod(run.t, cyc)
+        k = int(k)
+        d = sweep_direction(p, k)
 
         def pos(un: Unit) -> float:
             a, b = acr[id(un)], dwn[id(un)]
@@ -334,12 +370,11 @@ class DirFill(Effect):
                 far = max(math.hypot(x - cx, y - cy) for x in (0, 1) for y in (0, 1)) or 1.0
                 r = math.hypot(a - cx, b - cy) / far
                 return r if d == "centre_out" else 1 - r
-            return {"left_right": a, "right_left": 1 - a, "down": b, "up": 1 - b}[d]
+            if d in ("up", "down"):  # the rig's height; a pixel bar along its own pixels
+                h = up[id(un)] if id(un) in up else 1 - b
+                return h if d == "up" else 1 - h
+            return a if d == "left_right" else 1 - a
 
-        clearing = p["clear"] != "over"
-        cyc = p["sweep_s"] + p["hold_s"] + (p["sweep_s"] if clearing else 0.0)
-        k, tau = divmod(run.t, cyc)
-        k = int(k)
         front = min(1.0, tau / p["sweep_s"])
         soft = 0.12 if p["edge"] == "soft" else 0.0
         for un in units:
@@ -357,7 +392,7 @@ class DirFill(Effect):
             if tau < p["sweep_s"] + p["hold_s"]:
                 out(run, un, new if x <= front else None, dark=not new)
                 continue
-            g = (tau - p["sweep_s"] - p["hold_s"]) / p["sweep_s"]  # clearing
+            g = (tau - p["sweep_s"] - p["hold_s"]) / p["sweep_s"]  # clearing, in this sweep's direction
             gone = {"wipe": x <= g, "back": x >= 1 - g, "all": True}[p["clear"]]
             out(run, un, None if gone else new, dark=not new)
         run.flush()
