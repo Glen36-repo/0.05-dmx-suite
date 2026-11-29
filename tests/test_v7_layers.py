@@ -82,6 +82,10 @@ def test_together_replays_the_v6_decisions(app):
     for k in V8_TYPES:
         if k in BY_ID:
             app.exclude_fx(k, True)
+    for k in [k for k in BY_ID if k.startswith("par_")]:  # v12: the PAR Colour FX ...
+        app.exclude_fx(k, True)
+    for k in [k for k in app.files.palettes.sets if k.startswith("par_")]:  # ... and PAR palettes came after v6
+        app.exclude_palette(k, True)
     want = json.loads((DATA / "v6_autopilot_decisions.json").read_text(encoding="utf-8"))
     got = [{"t": round(d.time - 1000.0, 2), "trigger": d.trigger, "mood": d.mood, "look": d.look} for d in session(app)]
     t0 = got and want and (got[0]["t"] - want[0]["t"])

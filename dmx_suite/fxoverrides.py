@@ -11,6 +11,8 @@ Rig config (format 8):
           min_s: 20                         # time on screen (s), within the mood timer
           max_s: 60
           params: {phase: 0.25, size: 0.8}  # the effect's own settings (its Param list)
+          palette_cycle: {lock_primary: true, random_pct: 30}  # v12 Colour FX: how the colours move on (palcycle.py)
+          filament: {rise_ms: 120, fall_ms: 450, warm_dim: true}  # v12 Colour FX: lamp fades (filament.py); false = off
       variants:                             # duplicates, picked as their own types
         fan_v1: {of: fan, name: "Fan slow wide", priority: 3, params: {period_s: 12}}
       palette_settings:                     # palette tiles: priority and darkness only
@@ -30,7 +32,7 @@ from typing import Any
 
 from .fixtures import ConfigError
 
-KEYS = ("priority", "restore", "darkness", "moods", "min_s", "max_s", "params")
+KEYS = ("priority", "restore", "darkness", "moods", "min_s", "max_s", "params", "palette_cycle", "filament")
 VARIANT_KEYS = ("of", "name", *KEYS)
 PALETTE_KEYS = ("priority", "restore", "darkness")
 DARKNESS = ("follow", "exempt")
@@ -165,6 +167,20 @@ def check(item: Any, d: Any, where: str, keys: tuple[str, ...] = KEYS) -> dict[s
         raise ConfigError(f"{where}: min_s is more than max_s")
     if "params" in d:
         out["params"] = check_params(item, d["params"], where)
+    if "palette_cycle" in d:
+        from .palcycle import check as check_cycle
+
+        if item is not None and getattr(item, "bank", "") != "colour":
+            raise ConfigError(f"{where} palette_cycle: only Colour FX take palette cycling")
+        out["palette_cycle"] = check_cycle(d["palette_cycle"], f"{where} palette_cycle")
+    if "filament" in d:
+        from .filament import parse as parse_filament
+
+        if item is not None and getattr(item, "bank", "") != "colour":
+            raise ConfigError(f"{where} filament: only Colour FX take filament")
+        v = d["filament"]
+        parse_filament(v, None, f"{where}")  # checked; stored as written (false = off)
+        out["filament"] = v if v is False else dict(v) if isinstance(v, dict) else {}
     return out
 
 
@@ -173,11 +189,16 @@ def apply(item: Any, ov: dict[str, Any], *, id_: str | None = None, label: str |
     """The bank item with its overrides (a new Item; the bank is never changed)."""
     layer = copy.deepcopy(item.layer)
     layer.update(copy.deepcopy(ov.get("params") or {}))
+    if "filament" in ov:  # v12: on with these settings, or off (false)
+        if ov["filament"] is False:
+            layer.pop("filament", None)
+        else:
+            layer["filament"] = copy.deepcopy(ov["filament"])
     return replace(item, id=id_ or item.id, label=label or item.label, layer=layer,
                    moods=tuple(ov.get("moods") or item.moods),
                    priority=int(ov.get("priority", DEFAULT_PRIORITY)), darkness=ov.get("darkness", "follow"),
                    min_s=ov.get("min_s"), max_s=ov.get("max_s"), of=of or item.of,
-                   overridden=bool(ov) or of is not None)
+                   overridden=bool(ov) or of is not None, palette_cycle=ov.get("palette_cycle"))
 
 
 def parse(fx: Any, variants: Any, palette_settings: Any = None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:

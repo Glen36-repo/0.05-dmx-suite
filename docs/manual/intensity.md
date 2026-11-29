@@ -50,3 +50,9 @@ These are kept on each screen and never change the rig or what's sent.
 Autopilot **Darkness** now works the way it looks: at 50 % the rig looks half as bright (a quarter of the light, by the square law), 25 % looks about ¾ as bright, 75 % about ¼. It still puts black into the effects (never a dimmer). Shows saved before v10 are converted when they load, so they look the same. See [Auto show](auto-show.md#darkness).
 
 Claude: `list_curves`, `set_curve`, `set_min_on`, `fade_test`, `match_start`, `match_set`, `match_save`.
+
+## Saving (v12)
+
+A curve or minimum on picked on Fixtures › Rig or in the fixture type editor is saved straight away (a toast says so); you don't need **Save rig** or **Save type** for it, and leaving the page keeps it. Curves belong to the fixture type: the type's own curve, and on Fixtures › Rig the rig's own output curve for that type.
+
+**Match**: a step you can't judge (a light too dim to see at 10 %) can be **skipped**; the curve is fitted from the other steps.

@@ -14,6 +14,7 @@ into the new shape. Steps get a copy and return the new data; they never see `ve
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -22,11 +23,14 @@ import yaml
 
 from .fixtures import ConfigError
 
-FORMAT = 11
+log = logging.getLogger(__name__)
+
+FORMAT = 12
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
-         "quality.yaml": "quality", "presets.yaml": "presets", "ratings.yaml": "ratings"}
+         "quality.yaml": "quality", "presets.yaml": "presets", "ratings.yaml": "ratings",
+         "midi_seen.yaml": "midi_seen"}  # v12: MIDI Seen list groups / rules / tags
 FOLDERS = {"rigs": "rig", "looks": "look", "scenes": "scene", "shows": "show", "setlists": "setlist", "midi": "midi",
            "devices": "device"}
 
@@ -399,6 +403,25 @@ def _inputs_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _palettes_11_to_12(d: dict[str, Any]) -> dict[str, Any]:
+    """v12: a palette's low / mid / high tags become its `moods` (none = all three); other tags stay."""
+    sets = d.get("palettes")
+    if isinstance(sets, dict):
+        for k, v in sets.items():
+            if not isinstance(v, dict) or "moods" in v:
+                continue
+            tags = v.get("tags") or []
+            if isinstance(tags, str):
+                tags = [tags]
+            if not isinstance(tags, list):
+                continue
+            moods = [m for m in ("low", "mid", "high") if m in tags]
+            v["moods"] = moods or ["low", "mid", "high"]
+            v["tags"] = [t for t in tags if t not in ("low", "mid", "high")]
+            log.info("palette %s plays in %s (v12: moods from its tags)", k, ", ".join(v["moods"]))
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
             10: _rig_10_to_11},
@@ -407,6 +430,7 @@ STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},
     "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8, 10: _midi_10_to_11},
     "inputs": {6: _inputs_6_to_7, 7: _inputs_7_to_8, 10: _inputs_10_to_11},
+    "palettes": {11: _palettes_11_to_12},
 }
 
 

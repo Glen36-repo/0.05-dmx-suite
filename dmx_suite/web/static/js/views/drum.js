@@ -59,7 +59,7 @@ function drawLive() {
   $("#drum-toggle").disabled = !view.available;
   $("#drum-state").textContent = !view.available ? t("drum.unavailable")
     : !(s?.master ?? view.master) ? t("drum.master_off") : on ? t("drum.on") : t("drum.off");
-  $("#drum-heard").replaceChildren(...(view.heard || []).slice().reverse().map((h) => el("li", {},
+  $("#drum-heard").replaceChildren(...(view.heard || []).slice().reverse().map((h) => el("li", { style: h.colour ? `box-shadow: inset 4px 0 0 ${h.colour}` : "" },
     el("span", { class: "muted", text: new Date(h.time * 1000).toLocaleTimeString("en-AU", { hour12: false }) }),
     el("b", { text: `${h.note} ${h.name || ""}` }), el("span", { text: `${h.input || ""} · vel ${h.velocity}${h.port === "test" ? " · test" : ""}` }),
     el("span", { class: "muted", text: h.result }))));

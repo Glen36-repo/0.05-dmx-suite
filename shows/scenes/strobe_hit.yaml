@@ -1,5 +1,5 @@
 # High-energy: white flash effect on bars, heads sweeping fast.
-version: 11
+version: 12
 name: Strobe hit
 show_colour: white
 layers:

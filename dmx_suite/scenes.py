@@ -49,7 +49,8 @@ from .versions import read_doc
 EFFECTS = {name: e.keys() for name, e in effects.REGISTRY.items()}
 MOVEMENT = {name for name, e in effects.REGISTRY.items() if e.movement}
 STATIC_KEYS = {"colour", "pixels", "position", "gobo", "colour_wheel", "speed", "strobe", "zoom", "focus", "frost", "prism"}
-COMMON = {"fixtures", "effect", "name", "fallback", "intensity", "level", "blend", "mute", "beats", "shift", "lit", "darkness"}
+COMMON = {"fixtures", "effect", "name", "fallback", "intensity", "level", "blend", "mute", "beats", "shift", "lit", "darkness",
+          "palette_cycle", "filament", "warm_dim"}
 
 
 # --------------------------------------------------------------------------- model
@@ -71,6 +72,9 @@ class Layer:
     # v8: how much of the Autopilot's Darkness applies (FX settings: Follow 1, Exempt 0, Reduced 0-1), per
     # light with "*" for the rest. YAML `darkness: 0.5` or `darkness: {"*": 0.5, mh_a: 0}`; empty = all of it
     dark: dict[str, float] = field(default_factory=dict)
+    # v12: palette cycling (palcycle.py): {palette: [Colour], slots: {param: c1 | c2 | list}, cycle, ...}
+    cycle: dict[str, Any] | None = None
+    filament: dict[str, Any] | None = None  # v12: {rise_s, fall_s, warm_dim} (filament.py), None = off
 
     def period(self) -> float | None:
         e = effects.get(self.effect) if self.effect else None
@@ -210,7 +214,58 @@ def parse_layer(d: dict, patch: Patch, pal: Palettes, what: str) -> Layer:
     shift = _num(d.get("shift", 0.0), f"{what} shift", 0, 1)
     lit = _num(d.get("lit", 100), f"{what} lit (%)", 0, 100) / 100
     dark = _dark_share(d.get("darkness"), set(targets), what)
-    return Layer(fids, name, p, d.get("name", ""), fb, level, blend, bool(d.get("mute", False)), shift, mask, lit, dark)
+    cyc = _palette_cycle(d.get("palette_cycle"), p, pal, what) if "palette_cycle" in d else None
+    fil = None
+    if "filament" in d or "warm_dim" in d:
+        from .filament import parse as parse_filament
+
+        if moves:
+            raise LookError(f"{what}: filament is for colour, not movement")
+        try:
+            fil = parse_filament(d.get("filament"), d.get("warm_dim"), what)
+        except ConfigError as e:
+            raise LookError(str(e)) from e
+    return Layer(fids, name, p, d.get("name", ""), fb, level, blend, bool(d.get("mute", False)), shift, mask, lit, dark, cyc,
+                 fil)
+
+
+def _palette_cycle(v: Any, p: dict[str, Any], pal: Palettes, what: str) -> dict[str, Any] | None:
+    """A layer's `palette_cycle:` (v12): the palette (a list of colours or a palette name; default the layer's own
+    `colours`), which params are its slots (default colour -> 1, background -> 2, colours -> the list) and the
+    cycle settings (palcycle.KEYS)."""
+    from . import palcycle
+
+    if v is None or v is False:
+        return None
+    if v is True:
+        v = {}
+    if not isinstance(v, dict):
+        raise LookError(f"{what} palette_cycle: settings {', '.join(palcycle.KEYS)} (and palette, slots)")
+    src = v.get("palette")
+    if isinstance(src, str):
+        if src not in pal.sets:
+            raise LookError(f"{what} palette_cycle palette: no palette {src!r}")
+        cols = list(pal.sets[src]["resolved"])
+    elif isinstance(src, list):
+        cols = [pal.colour(c, f"{what} palette_cycle colour {i + 1}") for i, c in enumerate(src)]
+    elif src is None and isinstance(p.get("colours"), list):
+        cols = [dict(c) for c in p["colours"]]
+    else:
+        raise LookError(f"{what} palette_cycle: needs a palette (colours or a palette name)")
+    slots = v.get("slots")
+    if slots is None:
+        slots = {k: s for k, s in (("colour", "c1"), ("background", "c2"), ("colours", "list")) if k in p}
+    if not isinstance(slots, dict) or any(s not in ("c1", "c2", "list") for s in slots.values()):
+        raise LookError(f"{what} palette_cycle slots: param -> c1, c2 or list")
+    try:
+        sets = palcycle.check({k: x for k, x in v.items() if k not in ("palette", "slots")}, f"{what} palette_cycle")
+    except ConfigError as e:
+        raise LookError(str(e)) from e
+    # a slot set to something that isn't a palette colour (an override, e.g. background off) is left alone
+    slots = {k: s for k, s in slots.items() if s == "list" or k not in p or p[k] in cols}
+    if len(cols) < 2 or not slots:
+        return None  # one colour: nothing to cycle
+    return {"palette": cols, "slots": dict(slots), **sets}
 
 
 def _dark_share(v: Any, targets: set[str], what: str) -> dict[str, float]:
@@ -293,6 +348,8 @@ class ScenePlayer:
                 fids = [f for f in ly.fallback if f in present]
             self._layers.append((ly, fids))
         self._units: dict[tuple[int, bool], list[Unit]] = {}
+        self._cyclers: dict[int, Any] = {}  # v12: per layer, palette cycling
+        self._fil: dict[int, Any] = {}  # v12: per layer, filament slew state
         self._cells: dict[str, list[tuple[float, float]]] | None = None
         self._centre: tuple[float, float] | None = None
         self.runner: Any = None
@@ -326,6 +383,8 @@ class ScenePlayer:
             off = t_new - (tb - self.start)
             if abs(off) > 1e-9:
                 self.offsets[i] = off
+            if i in old._fil and ly.filament == olds[i][0].filament:  # v12: lamps keep their heat across the change
+                self._fil[i] = old._fil[i]
 
     def clock(self, now: float) -> float:
         """Effect time now (seconds of effect since the look's clock started)."""
@@ -472,7 +531,21 @@ class ScenePlayer:
                 run.put(un, p["colour"] if on else run.black(un.fid, un.pixel))
             run.flush()
         if eff is not None:
+            if ly.cycle is not None:  # v12: the slot colours for this change point (palcycle.py)
+                cy = self._cyclers.get(i)
+                if cy is None:
+                    from .palcycle import Cycler
+
+                    cy = self._cyclers[i] = Cycler(ly.cycle, ly.effect, f"{self.scene.name}|{i}")
+                p = cy.params(p, t, ly.period())
             eff.render(p, run)
+        if ly.filament is not None:  # v12: PAR64-style rise / fall (and warm dim) on what this layer drew
+            fil = self._fil.get(i)
+            if fil is None:
+                from .filament import Filament
+
+                fil = self._fil[i] = Filament(ly.filament)
+            fil.apply(look, fids, now)
         for f, px in run.unlit:  # drum flash leaves these black (MASTER off)
             ul = look.fixtures.get(f)
             if ul is not None:

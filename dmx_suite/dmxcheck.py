@@ -50,10 +50,13 @@ class MethodCycle:
         self.started = time.time()
         self._confirm = threading.Event()
         self._stop = threading.Event()
+        self._wake = threading.Event()  # v12 7.2: Skip / Back wake the step early
+        self._jump: int | None = None
         self._thread = threading.Thread(target=self._run, name="dmx-cycle", daemon=True)
 
     def start(self) -> MethodCycle:
-        self.engine.run_test(TestPattern("all_full", output=self.index, timeout_s=self.step_s * len(self.steps) + 10,
+        # room for Back: each step can be shown again
+        self.engine.run_test(TestPattern("all_full", output=self.index, timeout_s=self.step_s * len(self.steps) * 3 + 10,
                                          by="cycle"))
         self._thread.start()
         return self
@@ -64,11 +67,19 @@ class MethodCycle:
 
     def _run(self) -> None:
         try:
-            for i, s in enumerate(self.steps):
+            i = 0
+            while 0 <= i < len(self.steps):
+                s = self.steps[i]
                 self.current = i
                 self.drv.configure(break_method=s["break_method"], break_us=s["break_us"])
-                if self._confirm.wait(self.step_s) or self._stop.is_set() or not self._ours():
+                self._wake.wait(self.step_s)
+                if self._confirm.is_set() or self._stop.is_set() or not self._ours():
                     break
+                if self._jump is not None:  # Skip / Back
+                    i, self._jump = self._jump, None
+                    self._wake.clear()
+                    continue
+                i += 1
             if self._confirm.is_set():
                 step = self.steps[self.current]
                 self.result = {k: step[k] for k in ("step", "label", "break_method", "break_us")}
@@ -91,11 +102,26 @@ class MethodCycle:
         """Lights responded: keep the step running now."""
         if self.state == "running":
             self._confirm.set()
+            self._wake.set()
             self._thread.join(timeout=10)
+        return self.view()
+
+    def nav(self, direction: str) -> dict[str, Any]:
+        """v12 7.2: skip = the next method now; back = the previous method (shown for a full step again)."""
+        if direction not in ("skip", "back"):
+            raise ValueError("skip or back")
+        if self.state == "running":
+            self._jump = self.current + 1 if direction == "skip" else max(0, self.current - 1)
+            self._wake.set()
+            for _ in range(100):  # the step changes within a few ms
+                if self.current == self._jump or self._jump is None or self.state != "running":
+                    break
+                time.sleep(0.01)
         return self.view()
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
         self._thread.join(timeout=10)
 
     def wait(self, timeout: float) -> None:

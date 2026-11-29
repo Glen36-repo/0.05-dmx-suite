@@ -184,7 +184,7 @@ def test_api_and_mcp(app):
         assert call(f"{url}/api/faultfind", "POST", {"action": "start"})[1]["stage"] == "question"
         t = DmxTools(shows=SHOWS, url=url, token=CLAUDE)
         r = yaml.safe_load(t.fault_find("answer", "yes"))
-        assert r["step"] == "cycle" and r["answers"] == ["pass", "fail"]
+        assert r["step"] == "cycle" and r["answers"] == ["pass", "fail", "skip"]
         assert call(f"{url}/api/faultfind")[1]["step"] == "cycle"  # same tree as the UI
         r = yaml.safe_load(t.fault_find("answer", "pass"))
         assert r["stage"] == "done" and "summary" in r

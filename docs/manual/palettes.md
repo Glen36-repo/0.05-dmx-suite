@@ -31,3 +31,20 @@ On the **Palettes** page:
 palettes:
   verse: {name: Verse, tags: [cool, low], colours: [deep_blue, "#0090ff", "#7a40ff"]}
 ```
+
+## Moods: Low, Mid, High (v12)
+
+Each palette plays in one or more Autopilot moods: **Low**, **Mid** and **High** (all three for a new palette). The Autopilot only picks palettes that are set for the mood it's in; if none are, it plays any palette and says so on the Autopilot page.
+
+- **Palettes page**: each palette has a **Plays in** drop-down; the filter at the top shows the palettes for one mood; tick several palettes and use **Set moods** to change them together.
+- **Autopilot page**: long-press (or right-click) a palette tile and tick **Plays in** Low / Mid / High.
+
+Changing a built-in palette's moods saves a copy of it in your show. Older shows had the moods mixed into the tags (`low`, `mid`, `high`); they move into the moods when the show is opened.
+
+## PAR palettes (v12)
+
+Built in for an old-school PAR64 rig, in gel colours (Lee numbers), with open white at 3200 K tungsten: **PAR rock**, **PAR primaries**, **PAR congo**, **PAR pub**, **PAR glam**, **PAR cool**. The PAR Colour FX prefer them.
+
+## Black in a palette
+
+`#000000` in a palette is a deliberate black slot: it plays as colour off (the light is dark). The kick light uses the palette's first colour that isn't black.

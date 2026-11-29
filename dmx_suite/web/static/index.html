@@ -38,6 +38,7 @@
     <button data-page="live" class="on"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg></span><span class="lbl" data-i18n="menu.live"></span></button>
     <button data-page="autopilot"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span><span class="lbl" data-i18n="menu.autopilot"></span></button>
     <button data-page="drum"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8"/><path d="m3 3 7 6M21 3l-7 6"/></svg></span><span class="lbl" data-i18n="menu.drum"></span></button>
+    <button data-page="masters"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg></span><span class="lbl" data-i18n="menu.masters"></span></button>
     <button data-page="override"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3"/><path d="M14 3v4M8 10v4M16 17v4"/></svg></span><span class="lbl" data-i18n="menu.override"></span></button>
     <div class="menu-group" data-i18n="menu.group_build"></div>
     <button data-page="scenes"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg></span><span class="lbl" data-i18n="menu.scenes"></span></button>
@@ -97,8 +98,7 @@
         <button data-cmd="song" data-song="next" data-i18n="live.next_song"></button>
       </div>
       <ol class="songs" id="songs"></ol>
-      <h2><span data-i18n="live.masters"></span> <button type="button" class="info" data-info="live.masters" aria-expanded="false">ⓘ</button></h2>
-      <div class="faders" id="faders"></div>
+      <p class="row"><button type="button" class="link" id="grand-readout" data-i18n-title="live.grand_readout_tip"></button></p>
       <h2 data-i18n="live.haze"></h2>
       <div class="row wrap">
         <button data-haze="off" data-i18n="haze.off"></button>
@@ -173,7 +173,9 @@
           <div id="cycle-live" class="cycle-live hidden">
             <div class="muted" id="cycle-of"></div>
             <div class="cycle-step" id="cycle-step"></div>
-            <button id="cycle-yes" class="big ok" data-i18n="cycle.yes"></button>
+            <div class="row"><button id="cycle-back" data-i18n="cycle.back"></button>
+              <button id="cycle-yes" class="big ok" data-i18n="cycle.yes"></button>
+              <button id="cycle-skip" data-i18n="cycle.skip"></button></div>
           </div>
           <div class="mon-stats" id="cycle-result"></div>
           <div id="test-live" class="test-live hidden">
@@ -523,6 +525,7 @@
         <span class="badge between-badge hidden" id="ap-between"></span>
         <span class="muted" id="ap-state"></span><button type="button" class="info" data-info="autopilot.priority" aria-expanded="false">ⓘ</button>
       </div>
+      <p class="warn-text hidden" id="ap-warn" role="status"></p>
       <div class="row wrap ap-layers"><span class="muted" data-i18n="layers.title"></span><span class="row wrap" id="ap-layers"></span>
         <button type="button" class="info" data-info="autopilot.layers" aria-expanded="false">ⓘ</button></div>
       <div class="grid-host strip" id="ride-grid"></div>
@@ -637,6 +640,11 @@
         <button id="palette-new" data-i18n="palettes.new"></button>
         <label class="button-like"><span data-i18n="palettes.import"></span><input type="file" id="palette-import" accept=".json,application/json" class="hidden-file"></label>
       </div>
+      <div class="row wrap pal-tools">
+        <select id="pal-mood-filter" data-i18n-title="palettes.filter_tip"></select>
+        <span class="muted" data-i18n="palettes.bulk"></span><span id="pal-bulk-moods-host"></span>
+        <button id="pal-bulk-go" disabled></button>
+      </div>
       <div id="palette-list"></div>
       <h2><span data-i18n="palettes.named"></span> <button type="button" class="info" data-info="palettes.named" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap">
@@ -657,6 +665,23 @@
       <div id="input-edit"></div>
       <div id="inputs"></div>
       <p class="muted" data-i18n="midi.kit_moved"></p>
+      <!-- v12: the Seen list -->
+      <h2><span data-i18n="seen.title"></span> <button type="button" class="info" data-info="seen" aria-expanded="false">ⓘ</button></h2>
+      <p class="muted hidden" id="seen-locked" data-i18n="seen.locked"></p>
+      <div class="row wrap seen-filters">
+        <input id="seen-device" data-i18n-placeholder="seen.device_ph" data-i18n-title="seen.device_tip" class="narrow">
+        <select id="seen-channel" data-i18n-title="seen.channel_tip"></select><select id="seen-type" data-i18n-title="seen.type_tip"></select>
+        <select id="seen-group" data-i18n-title="seen.group_tip"></select>
+        <select id="seen-state" data-i18n-title="seen.state_tip"></select><select id="seen-sort" data-i18n-title="seen.sort_tip"></select>
+        <span class="muted" id="seen-count"></span>
+      </div>
+      <div class="row wrap">
+        <button id="seen-clear-unmapped" data-i18n="seen.clear_unmapped"></button>
+        <button id="seen-clear-all" class="danger-text" data-i18n="seen.clear_all"></button>
+        <select id="seen-to-group" data-i18n-title="seen.to_group_tip"></select><button id="seen-set-group" data-i18n="seen.set_group"></button>
+        <button id="seen-new-group" data-i18n="seen.new_group"></button>
+      </div>
+      <div id="seen-list" class="seen-list"></div>
       <h2><span data-i18n="midi.monitor"></span> <button type="button" class="info" data-info="midi.monitor" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap">
         <button id="midi-pause" data-i18n="midi.pause"></button>
@@ -683,6 +708,13 @@
         </tr></thead><tbody id="map"></tbody></table>
         <button id="map-save" data-i18n="midi.save"></button>
       </details>
+    </section>
+
+    <!-- MASTERS (v12): every master fader in one place -->
+    <section id="page-masters" class="page">
+      <h2><span data-i18n="masters.title"></span> <button type="button" class="info" data-info="live.masters" aria-expanded="false">ⓘ</button></h2>
+      <div class="faders" id="faders"></div>
+      <div class="row wrap"><button id="masters-all" data-i18n="masters.all"></button></div>
     </section>
 
     <!-- DRUM (v11): everything drum-related -->

@@ -158,6 +158,46 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_drum(on)
 
     @tool
+    def list_midi_seen(filter: str = "", group: str = "") -> str:  # noqa: A002
+        """The MIDI Seen list: one row per distinct MIDI / OSC message ever received (device, type, channel,
+        number, hits, last value, what it's mapped to, group, tag). filter e.g. "device=TD-25, channel=10, unmapped"
+        (also type=note|control_change|program_change|osc, mapped, tagged); group = a group id."""
+        return t.list_midi_seen(filter, group)
+
+    @tool
+    def tag_midi_seen(id: str, name: str = "", role: str = "", map: str = "", group: str = "") -> str:  # noqa: A002
+        """Tag a Seen list row (its id from list_midi_seen): name and role (kick, snare, hat, tom, cymbal, tap,
+        pedal...) make it a named input like MIDI learn; map = a MIDI action for it in one step (e.g. tap_tempo);
+        group = put it in a group. A drum role puts it in its own sub-group. Refused under gig lock."""
+        return t.tag_midi_seen(id, name, role, map, group)
+
+    @tool
+    def clear_midi_seen(what: str = "row", id: str = "", group: str = "") -> str:  # noqa: A002
+        """Clear Seen list rows: what = row (id), group (group), all or unmapped. Rows only: mappings, groups and
+        tags stay, and a cleared message comes back when it's heard again. Refused under gig lock."""
+        return t.clear_midi_seen(what, id, group)
+
+    @tool
+    def save_midi_group(name: str, colour: str = "", rules: list[dict] | None = None, label: str = "",
+                        mute: bool | None = None) -> str:
+        """A Seen list group: name = its id (lower case), label = the name shown, colour #rrggbb, rules = auto-group
+        rules [{device, channel, type, low, high}] (e.g. [{device: TD-25}, {channel: 10}]), mute = hide its rows.
+        The colour shows wherever those messages show (Drum page, MIDI monitor). Refused under gig lock."""
+        return t.save_midi_group(name, colour, rules, label, mute)
+
+    @tool
+    def delete_midi_group(name: str) -> str:
+        """Delete a Seen list group (its rows go back to the auto-group rules). Refused under gig lock."""
+        return t.delete_midi_group(name)
+
+    @tool
+    def set_drum_exclude(fixtures: list[str]) -> str:
+        """Lights left out of DRUM mode (fixture ids, groups or kinds, e.g. ["kick"] to keep the kick logo light
+        lit under DRUM, or ["movers"]); they keep playing the look and ignore drum hits. [] = none left out.
+        Saved to the rig (backed up); refused under gig lock."""
+        return t.set_drum_exclude(fixtures)
+
+    @tool
     def tap_tempo() -> str:
         """One tap on the beat (two or more set the tempo; following the drums, a tap seeds the tracker)."""
         return t.tap_tempo()
@@ -224,7 +264,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Save an FX type's settings on the running rig, e.g. item fan, overrides_yaml
         '{priority: 4, darkness: exempt, moods: [mid, high], min_s: 20, params: {period_s: 8}}'. Only what you
         give is stored (the rest stays default); '{}' resets it. For a variant, `name` renames it. Palette tiles
-        take priority and darkness. Not during gig lock."""
+        take priority and darkness. Colour FX (v12) also take palette_cycle: {cycle, lock_primary, random_pct
+        0-100, every: cycle | beats | bars, every_n} (how its colour slots move through the palette) and filament:
+        {rise_ms, fall_ms, warm_dim} or false (PAR lamp fades; on by default for the PAR FX). The rig default for
+        cycling is save_autopilot_settings palette_cycle. Not during gig lock."""
         return t.save_fx(item, overrides_yaml, palette)
 
     @tool
@@ -387,9 +430,17 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def save_palette_entry(section: str, name: str, value_yaml: str) -> str:
         """Add or change one palette entry. section: colours, gobos or palettes. value_yaml e.g. '"#ff3300"'
-        for a colour, or '{name: Warm, tags: [warm, low], colours: [amber, "#ff4000"]}' for a palette.
-        (Head positions are points in the rig file: use save_point.)"""
+        for a colour, or '{name: Warm, tags: [warm], moods: [low, mid], colours: [amber, "#ff4000"]}' for a
+        palette (moods = which Autopilot moods it plays in; default all three). (Head positions are points in
+        the rig file: use save_point.)"""
         return t.save_entry("palettes", section, name, value_yaml)
+
+    @tool
+    def set_palette_moods(palettes: list[str], moods: list[str]) -> str:
+        """Which Autopilot moods (low, mid, high) palettes play in, e.g. palettes ["par_pub", "warm"], moods
+        ["low", "mid"]. The Autopilot only picks palettes enabled for the current mood (if none are, it plays any
+        and warns). Built-ins are copied into palettes.yaml. Refused under gig lock."""
+        return t.set_palette_moods(palettes, moods)
 
     @tool
     def delete_palette_entry(section: str, name: str) -> str:
@@ -534,8 +585,11 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.match("start", type=type)
 
     @tool
-    def match_set(step: int, value: float, next: bool = True) -> str:  # noqa: A002
-        """The person's match at a step (0-3): the light they matched in % (0-100); next moves on to the next step."""
+    def match_set(step: int, value: float = 0.0, next: bool = True, skip: bool = False) -> str:  # noqa: A002
+        """The person's match at a step (0-3): the light they matched in % (0-100); next moves on to the next step.
+        skip = leave this step out of the fit (e.g. the light can't be seen at that level) and move on."""
+        if skip:
+            return t.match("skip", step=step)
         return t.match("set", step=step, value=max(0.0, min(100.0, value)) / 100, next=next)
 
     @tool
@@ -685,9 +739,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """"Rig not responding" guided fault-find, the same steps as the Monitor page wizard, so you can walk
         Glen through it in chat. action: start (runs the interface checks; stops on a fail with its fix),
         answer (answer = yes / no to "lights in auto / sound mode?", a fixture id when asked which light is
-        dark, pass / fail for each step, or restart), test (starts the current step's test pattern or cycle
-        test; tell the band first), status. Each reply: the instruction, allowed answers, the test, and at
-        the end the outcome and a summary (also logged). Pass = that fixed it; fail = next likely cause."""
+        dark, pass / fail / skip for each step, back to undo the last answer, or restart), test (starts the
+        current step's test pattern or cycle test; tell the band first), status. Each reply: the instruction,
+        allowed answers, the test, and at the end the outcome and a summary (also logged). Pass = that fixed
+        it; fail = next likely cause; skip = move on without counting it as a fail."""
         return t.fault_find(action, answer, fixture)
 
     @tool

@@ -30,16 +30,30 @@ BUILTIN_COLOURS: dict[str, Colour] = {
 
 Position = tuple[float, float]
 
-# Curated palettes every show has (v3.1): the Ride page and auto show pick from these by tag.
+# Curated palettes every show has (v3.1): the Ride page and auto show pick from these.
 # A palette of the same name in palettes.yaml replaces the built-in one.
+# v12: which moods each plays in is its own `moods` field (low / mid / high), no longer mixed into the tags.
+MOODS = ("low", "mid", "high")
 CURATED: dict[str, dict[str, Any]] = {
-    "warm": {"name": "Warm", "tags": ["warm", "low", "mid"], "colours": ["#ff2a00", "#ff6a00", "#ffa31a", "#ffd6a0"]},
-    "cool": {"name": "Cool", "tags": ["cool", "low", "mid"], "colours": ["#0030ff", "#0090ff", "#00d0ff", "#7a40ff"]},
-    "fire": {"name": "Fire", "tags": ["warm", "high"], "colours": ["#ff0000", "#ff3c00", "#ff7a00", "#ffb400"]},
-    "ice": {"name": "Ice", "tags": ["cool", "low"], "colours": ["#c8f0ff", "#60c8ff", "#0080ff", "#ffffff"]},
-    "neon": {"name": "Neon", "tags": ["high"], "colours": ["#ff00a0", "#00ff60", "#00e0ff", "#ffe000"]},
-    "white": {"name": "White", "tags": ["white", "low"], "colours": ["#ffffff", "#ffe2b8", "#fff4e6"]},
-    "band": {"name": "Band colours", "tags": ["band", "mid", "high"], "colours": ["#ff0030", "#2040ff", "#ffffff"]},
+    "warm": {"name": "Warm", "tags": ["warm"], "moods": ["low", "mid"], "colours": ["#ff2a00", "#ff6a00", "#ffa31a", "#ffd6a0"]},
+    "cool": {"name": "Cool", "tags": ["cool"], "moods": ["low", "mid"], "colours": ["#0030ff", "#0090ff", "#00d0ff", "#7a40ff"]},
+    "fire": {"name": "Fire", "tags": ["warm"], "moods": ["high"], "colours": ["#ff0000", "#ff3c00", "#ff7a00", "#ffb400"]},
+    "ice": {"name": "Ice", "tags": ["cool"], "moods": ["low"], "colours": ["#c8f0ff", "#60c8ff", "#0080ff", "#ffffff"]},
+    "neon": {"name": "Neon", "tags": [], "moods": ["high"], "colours": ["#ff00a0", "#00ff60", "#00e0ff", "#ffe000"]},
+    "white": {"name": "White", "tags": ["white"], "moods": ["low"], "colours": ["#ffffff", "#ffe2b8", "#fff4e6"]},
+    "band": {"name": "Band colours", "tags": ["band"], "moods": ["mid", "high"], "colours": ["#ff0030", "#2040ff", "#ffffff"]},
+    # v12: gelled PAR64 rigs (Lee numbers; #ffc489 = open white, ~3200 K tungsten). The PAR Colour FX prefer these.
+    "par_rock": {"name": "PAR rock", "tags": ["par", "contrast"], "moods": list(MOODS),
+                 "colours": ["#ff2200", "#3a2cff", "#ff8a3a", "#ffc489"]},
+    "par_primaries": {"name": "PAR primaries", "tags": ["par", "contrast"], "moods": list(MOODS),
+                      "colours": ["#ff2200", "#2ecc1f", "#3a2cff", "#ffd23a"]},
+    "par_congo": {"name": "PAR congo", "tags": ["par", "contrast"], "moods": list(MOODS), "colours": ["#3a00c8", "#ffd23a"]},
+    "par_pub": {"name": "PAR pub", "tags": ["par", "warm", "tonal"], "moods": list(MOODS),
+                "colours": ["#d4000a", "#ff6a10", "#ff9a5a", "#ffc489"]},
+    "par_glam": {"name": "PAR glam", "tags": ["par", "contrast"], "moods": list(MOODS),
+                 "colours": ["#ff2a8a", "#c2307a", "#3a00c8", "#ffc489"]},
+    "par_cool": {"name": "PAR cool", "tags": ["par", "cool", "tonal"], "moods": list(MOODS),
+                 "colours": ["#2f6bff", "#00b0a0", "#3a2cff", "#ffc489"]},
 }
 
 
@@ -166,14 +180,16 @@ def parse_palettes(data: dict, patch: Patch) -> Palettes:
     return p
 
 
-SET_KEYS = {"name", "tags", "colours"}
+SET_KEYS = {"name", "tags", "moods", "colours"}
 
 
 def parse_sets(data: Any, pal: Palettes) -> dict[str, dict[str, Any]]:
     """`palettes:` (v3.1): named colour sets for the palette editor, Ride page and auto show.
 
         palettes:
-          warm: {name: Warm, tags: [warm, low], colours: [incandescent, amber, "#ff4000"]}
+          warm: {name: Warm, tags: [warm], moods: [low, mid], colours: [incandescent, amber, "#ff4000"]}
+
+    `moods` (v12): which Autopilot moods the palette plays in (default all three).
 
     Colours are named colours (so changing one updates the palette too) or colour values."""
     import re
@@ -188,7 +204,7 @@ def parse_sets(data: Any, pal: Palettes) -> dict[str, dict[str, Any]]:
         if not re.match(r"^[a-z0-9][a-z0-9_-]{0,39}$", str(key)):
             raise ConfigError(f"{what}: names use lower case letters, digits, _ or -")
         if not isinstance(v, dict) or set(v) - SET_KEYS:
-            raise ConfigError(f"{what}: name, tags and colours")
+            raise ConfigError(f"{what}: name, tags, moods and colours")
         cols = v.get("colours") or []
         if not isinstance(cols, list) or not cols:
             raise ConfigError(f"{what}: needs at least one colour")
@@ -198,8 +214,13 @@ def parse_sets(data: Any, pal: Palettes) -> dict[str, dict[str, Any]]:
             tags = [tags]
         if not isinstance(tags, list) or not all(isinstance(t, str) and t.strip() for t in tags):
             raise ConfigError(f"{what}: tags is a list of words, e.g. [warm, low]")
-        out[str(key)] = {"name": str(v.get("name") or key), "tags": [t.strip() for t in tags], "colours": list(cols),
-                         "resolved": resolved}
+        moods = v.get("moods", list(MOODS))
+        if isinstance(moods, str):
+            moods = [moods]
+        if not isinstance(moods, list) or any(m not in MOODS for m in moods):
+            raise ConfigError(f"{what}: moods is a list of low, mid, high")
+        out[str(key)] = {"name": str(v.get("name") or key), "tags": [t.strip() for t in tags],
+                         "moods": [m for m in MOODS if m in moods], "colours": list(cols), "resolved": resolved}
     return out
 
 

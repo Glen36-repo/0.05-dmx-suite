@@ -64,6 +64,8 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
                  "/api/layout/look",  # v10 layout size / shape (a store edit)
                  "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
+                 "/api/palettes/moods",  # v12: palette moods (a store edit)
+                 "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -407,6 +409,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.monitor_midi(q.get("dir", "in"), int(q.get("n", 200)), int(q.get("since", 0)),
                                                         q.get("port") or None, int(ch) if ch else None, q.get("type") or None,
                                                         q.get("unmapped") == "1"))
+            if path == "/api/midi/seen":  # v12: the MIDI Seen list (read-only, also under gig lock)
+                ch = q.get("channel")
+                return self._json(200, app.seen_view(q.get("device", ""), int(ch) if ch else None, q.get("type", ""),
+                                                     q.get("group", ""), q.get("state", ""), q.get("sort", "last")))
             if path == "/api/monitor/channels":
                 return self._json(200, app.channel_names(int(q.get("u", 0))))
             if path == "/api/frame":  # one look at what an interface sent (Monitor, Claude)
@@ -865,7 +871,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 if body.get("action") == "set_min_on":
                     return self._json(200, app.set_min_on(str(body["type"]), body["value"]))
                 return self._json(200, app.set_curve(str(body["type"]), str(body.get("which", "output")),
-                                                     body.get("curve", body.get("points")), str(body.get("scope", "type"))))
+                                                     body.get("curve", body.get("points")), str(body.get("scope", "type")),
+                                                     body.get("rig") or None))
             if path == "/api/control" and method == "POST":
                 return self._json(200, control(app, body.get("cmd", ""), body))
             if path == "/api/validate/scene" and method == "POST":  # read-only check, allowed under gig lock
@@ -945,7 +952,25 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return self._json(200, {"ok": True, "learning": app.kit_learn(kid, str(body.get("piece", "")),
                                                                                   str(body.get("zone", "head")),
                                                                                   bool(body.get("add")))})
-                raise ApiError(400, "kits action: save, piece, active, new, import, learn")
+                if act == "learn_cancel":  # v12 7.2
+                    return self._json(200, {"ok": True, "learning": app.kit_learn_cancel()})
+                raise ApiError(400, "kits action: save, piece, active, new, import, learn, learn_cancel")
+            if path == "/api/midi/seen" and method == "POST":  # v12: tag / group / clear (refused under gig lock)
+                act = str(body.get("action", ""))
+                if act == "tag":  # name / role, map (an action for the new input), group
+                    return self._json(200, app.seen_tag(str(body.get("id", "")), str(body.get("name", "")),
+                                                        str(body.get("role", "")), str(body.get("map") or ""),
+                                                        str(body.get("group", ""))))
+                if act == "group":
+                    return self._json(200, app.seen_set_group(list(body.get("ids") or []), body.get("group") or None))
+                if act == "save_group":
+                    return self._json(200, app.save_midi_group(str(body.get("group", "")), str(body.get("name", "")),
+                                                               str(body.get("colour", "")), body.get("rules"), body.get("mute")))
+                if act == "delete_group":
+                    return self._json(200, app.delete_midi_group(str(body.get("group", ""))))
+                if act == "clear":
+                    return self._json(200, app.seen_clear(str(body.get("what", "row")), body.get("id"), body.get("group")))
+                raise ApiError(400, "Seen list action: tag, group, save_group, delete_group, clear")
             if path == "/api/drum" and method == "POST":  # v11: DRUM on / off, settings, test hits
                 act = str(body.get("action", ""))
                 try:
@@ -1004,6 +1029,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/cycle/start" and method == "POST":
                 return self._json(200, {"ok": True, "cycle": app.start_cycle(int(body.get("output", -1)),
                                                                             "claude" if self._is_claude() else "ui")})
+            if path in ("/api/cycle/skip", "/api/cycle/back") and method == "POST":  # v12 7.2
+                return self._json(200, {"ok": True, "cycle": app.cycle_nav(path.rsplit("/", 1)[1])})
             if path == "/api/cycle/confirm" and method == "POST":  # "Lights responded"
                 return self._json(200, {"ok": True, "cycle": app.cycle_confirm()})
             if path == "/api/cycle/save" and method == "POST":  # a step named afterwards (Claude, from chat)
@@ -1072,6 +1099,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
                 return self._json(200, {"ok": True, "message": msg})
+            if path == "/api/palettes/moods" and method == "POST":  # v12: low / mid / high per palette (a store edit)
+                return self._json(200, app.set_palette_moods(body.get("palettes") or body.get("palette") or [],
+                                                             body.get("moods") or []))
             if path == "/api/ride/palette" and method == "POST":  # v7 palette bank: play now and/or leave out
                 try:
                     pal = str(body.get("palette", ""))

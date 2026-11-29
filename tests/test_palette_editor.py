@@ -92,7 +92,7 @@ def test_palette_sets_parse_and_resolve_named_colours():
     ({"x": {"colours": ["nope"]}}, "unknown colour"),
     ({"x": {"colours": ["#fff"]}}, "not #rrggbb"),
     ({"X": {"colours": ["white"]}}, "lower case"),
-    ({"x": {"colours": ["white"], "mood": 1}}, "name, tags and colours"),
+    ({"x": {"colours": ["white"], "mood": 1}}, "name, tags, moods and colours"),
 ])
 def test_bad_palettes(bad, msg):
     with pytest.raises((ConfigError, Exception), match=msg):
@@ -102,7 +102,9 @@ def test_bad_palettes(bad, msg):
 def test_curated_palettes_always_there():
     p = parse_palettes({}, parse_patch(PATCH))
     assert set(CURATED) <= set(p.sets) and all(p.sets[k]["builtin"] for k in CURATED)
-    assert {"warm", "cool", "fire", "ice", "neon", "white", "band"} == set(CURATED)
+    assert {"warm", "cool", "fire", "ice", "neon", "white", "band"} <= set(CURATED)  # v12: + the PAR palettes
+    pars = {"par_rock", "par_primaries", "par_congo", "par_pub", "par_glam", "par_cool"}
+    assert {k for k in CURATED if k.startswith("par_")} == pars
     mine = parse_palettes({"palettes": {"warm": {"colours": ["#ff0000"]}}}, parse_patch(PATCH))
     assert not mine.sets["warm"]["builtin"] and len(mine.sets["warm"]["colours"]) == 1
 

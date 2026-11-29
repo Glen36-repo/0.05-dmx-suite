@@ -223,6 +223,7 @@ function drawCycle(c) {
   if (running) {
     $("#cycle-of").textContent = t("cycle.of", { step: c.step, of: c.of });
     $("#cycle-step").textContent = c.label;
+    $("#cycle-back").disabled = c.step <= 1;
   }
   const res = !c || running ? "" : c.state === "confirmed" ? t("cycle.confirmed", { label: c.result.label })
     : c.state === "no_response" ? t("cycle.no_response", { method: c.original.break_method, us: c.original.break_us })
@@ -260,9 +261,11 @@ function drawFaultFind(v) {
   $("#ff-flag").textContent = v.flag || "";
   $("#ff-flag").classList.toggle("hidden", !v.flag);
   $("#ff-text").textContent = v.instruction || "";
-  const label = (a) => ["yes", "no", "pass", "fail", "restart"].includes(a) ? t(`ff.a_${a}`) : a;
-  const btns = (v.answers || []).map((a) => el("button", { class: a === "pass" || a === "yes" ? "primary" : "",
+  const label = (a) => ["yes", "no", "pass", "fail", "skip", "restart"].includes(a) ? t(`ff.a_${a}`) : a;
+  const btns = (v.answers || []).map((a) => el("button", { class: a === "pass" || a === "yes" ? "primary" : "", "data-answer": a,
     onclick: () => ffDo({ action: "answer", answer: a }) }, label(a)));
+  // v12 7.2: Back to the previous step (its answer comes off the history)
+  if (v.can_back) btns.push(el("button", { id: "ff-back", onclick: () => ffDo({ action: "answer", answer: "back" }) }, t("ff.a_back")));
   if (v.test) {
     const tb = el("button", { disabled: !v.test_allowed, title: v.test_allowed ? "" : t("ff.locked"),
       onclick: async () => { myTest = true; myTestAt = Infinity; await ffDo({ action: "test" }); myTestAt = performance.now(); pollTest(); } },
@@ -538,6 +541,9 @@ export function init() {
   $("#test-target").onchange = testFields;
   $("#cycle-go").onclick = startCycle;
   $("#cycle-yes").onclick = async () => { await attempt(() => api("POST", "/api/cycle/confirm", {})); pollTest(); };
+  // v12 7.2: Skip = the next method now, Back = the previous one again
+  $("#cycle-skip").onclick = async () => { const r = await attempt(() => api("POST", "/api/cycle/skip", {})); if (r) drawCycle(r.cycle); pollTest(); };
+  $("#cycle-back").onclick = async () => { const r = await attempt(() => api("POST", "/api/cycle/back", {})); if (r) drawCycle(r.cycle); pollTest(); };
   $("#test-go").onclick = startTest;
   $("#test-stop").onclick = () => stopTest();
   onLeave("monitor", () => {

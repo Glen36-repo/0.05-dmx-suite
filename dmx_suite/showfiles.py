@@ -243,6 +243,13 @@ def check_all(root: str | Path) -> list[str]:
         load_rules(root)
     except FILE_ERRORS as e:
         problems.append(f"quality.yaml: {e}")
+    if (root / "midi_seen.yaml").exists():  # v12: the MIDI Seen list's groups / rules / tags
+        try:
+            from .midi.seen import check_doc
+
+            check_doc(read_doc(root / "midi_seen.yaml", "midi_seen"))
+        except FILE_ERRORS as e:
+            problems.append(f"midi_seen.yaml: {e}")
     scenes: dict = {}
     shows: dict = {}
     if pal is not None:

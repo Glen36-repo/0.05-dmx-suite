@@ -638,8 +638,9 @@ class Fire(Effect):
             cols.sort(key=brightness)
         ramp = len(cols) > 1 and is_ramp(cols)
         own: dict[str, Colour] = {}  # not a ramp: each light / bar keeps one palette colour
+        k = int(p.get("_cycle_k", 0))  # v12 palette cycling: each light's colour moves on by one per change point
         for un in units:
-            own.setdefault(un.fid, cols[len(own) % len(cols)])
+            own.setdefault(un.fid, cols[(len(own) + k) % len(cols)])
         up: dict[int, float] = {}
         for line in bar_lines(units, run.cells).values():
             up.update(along(line))

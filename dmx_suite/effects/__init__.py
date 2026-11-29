@@ -13,11 +13,12 @@ from .classic import CLASSIC
 from .matrix import MATRIX
 from .more import MORE
 from .move import MOVE
+from .par import PAR
 from .ride import RIDE
 from .soundbars import SOUNDBARS
 from .v8colour import V8COLOUR
 
-REGISTRY: dict[str, Effect] = {cls.name: cls() for cls in (*CLASSIC, *MORE, *MATRIX, *RIDE, *MOVE, *V8COLOUR, *SOUNDBARS)}
+REGISTRY: dict[str, Effect] = {cls.name: cls() for cls in (*CLASSIC, *MORE, *MATRIX, *RIDE, *MOVE, *V8COLOUR, *SOUNDBARS, *PAR)}
 
 
 def get(name: str) -> Effect | None:
