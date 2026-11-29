@@ -111,7 +111,14 @@ class Clock:
 
 def test_pin_hash():
     h = hash_pin("2468", iterations=1000)
-    assert "2468" not in h and pin_matches("2468", h) and not pin_matches("2469", h)
+    # the PIN isn't stored in clear: the salt and hash are random hex, which can contain "2468" by chance
+    # (about 1 run in 700), so check the fields rather than the whole string
+    algo, iters, salt, digest = h.split("$")
+    assert (algo, iters) == ("pbkdf2_sha256", "1000") and len(salt) == 32 and len(digest) == 64
+    assert "2468" not in (algo, iters, salt, digest)
+    assert pin_matches("2468", h) and not pin_matches("2469", h)
+    fixed = hash_pin("2468", bytes(16), iterations=1000)  # same salt, same result
+    assert fixed == hash_pin("2468", bytes(16), iterations=1000) and pin_matches("2468", fixed)
     assert not pin_matches("2468", None) and not pin_matches("2468", "junk")
 
 
