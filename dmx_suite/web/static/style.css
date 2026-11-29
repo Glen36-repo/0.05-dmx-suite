@@ -895,3 +895,12 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .mini-view .mv-floor { stroke: rgb(255 255 255 / 40%); stroke-width: 0.05; }
 .mini-view .mv-beam { stroke: var(--accent); stroke-width: 0.12; }
 .mini-view .mv-head { fill: #fff; }
+
+/* v10 intensity curves: small curve graphs (Rig page, fade test, match wizard) */
+.curve-graph { vertical-align: middle; overflow: visible; }
+.curve-graph .curve-box { fill: var(--panel, transparent); stroke: var(--line, #555); stroke-width: 1; }
+.curve-graph .curve-diag { stroke: var(--muted, #888); stroke-width: 0.5; stroke-dasharray: 2 2; }
+.curve-graph .curve-out { fill: none; stroke: var(--accent, #4af); stroke-width: 2; }
+.curve-graph .curve-light { fill: none; stroke: var(--muted, #aaa); stroke-width: 1.2; stroke-dasharray: 3 2; }
+.curve-graph .curve-dot { fill: var(--accent, #4af); stroke: var(--bg, #000); stroke-width: 1; }
+.warn-text { color: var(--warn, #e0a030); font-size: 0.85em; }

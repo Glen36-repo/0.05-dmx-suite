@@ -21,6 +21,9 @@ Profile rules, per the rig's profile:
 Fixture definition:
 7. Colour-only heads stay at home position; pan/tilt speed: 1.0 = fastest = DMX 0 when inverted.
 
+v10 intensity (intensity.py): the output curve and minimum on are applied here and nowhere else, after
+darkness, fades, effects and colour mixing and before the frame; Linear (the default) is byte-identical to v9.
+
 Colours are mixed for each fixture's emitters (colourmix.py) when its type says `colour_mix: auto`;
 16-bit `<role>_fine` channels and `invert` are handled for every role that has them.
 """
@@ -28,10 +31,11 @@ Colours are mixed for each fixture's emitters (colourmix.py) when its type says 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from .colourmix import brightness, mix, nearest_slot
 from .faders import Masters
-from .fixtures import DMX_CHANNELS, EMITTERS, Fixture, Kind
+from .fixtures import DMX_CHANNELS, EMITTER_FINE, EMITTERS, Channel, Fixture, Kind
 from .look import Colour, FixtureLook, Look
 from .rig import Rig
 
@@ -88,6 +92,7 @@ class RuleLayer:
         self.blackout = False
         self.zone_black: set[str] = set()
         self.out_position: dict[str, tuple[float, float]] = dict(self.position)  # where heads really point (zones)
+        self._curves: dict[str, Any] = {}  # v10: fixture id -> (output curve, min on) or None (linear 8-bit)
         self.now = 0.0
 
     def render(self, look: Look, state: ControlState, masters: Masters) -> dict[int, bytearray]:
@@ -104,7 +109,7 @@ class RuleLayer:
     def _fixture(self, fx: Fixture, fl: FixtureLook | None, st: ControlState, masters: Masters, frame: bytearray) -> None:
         t = fx.type
         for ch in t.channels:  # defaults for non-light channels; emitters/dimmer stay 0 (rule 4)
-            if ch.role not in EMITTERS and ch.role not in ("dimmer", "dimmer_fine", "haze"):
+            if ch.role not in EMITTERS and ch.role not in ("dimmer", "dimmer_fine", "haze") and ch.role not in EMITTER_FINE:
                 frame[fx.slot(ch)] = ch.default
 
         if t.kind == Kind.HAZE:  # rule 5: only the haze controller
@@ -165,11 +170,16 @@ class RuleLayer:
             pixels = [mix(p, t) for p in pixels] if pixels else pixels
         has_dimmer = t.has_dimmer
         emit_scale = 1.0 if has_dimmer else scale
-        if has_dimmer:
+        curve = self._curve(fx)
+        if curve is not None:  # v10: the output curve, once, here (intensity.py); Linear skips it
+            self._curved(fx, frame, curve, colour, pixels, scale, emit_scale)
+        elif has_dimmer:
             _write(fx, frame, "dimmer", scale)
         for ch in t.channels:
             slot = fx.slot(ch)
             if ch.role in EMITTERS:
+                if curve is not None:
+                    continue  # written by _curved
                 src = colour or {}
                 if ch.pixel is not None and pixels:
                     src = pixels[ch.pixel] if ch.pixel < len(pixels) else {}
@@ -190,6 +200,69 @@ class RuleLayer:
                 v = getattr(fl, role)
                 if v is not None and t.has(role):
                     _write(fx, frame, role, v)
+
+    # ------------------------------------------------------------------ v10 output curve (intensity.py)
+
+    def _curve(self, fx: Fixture) -> tuple[Any, float] | None:
+        """(output curve, minimum on) for a fixture, or None for plain linear 8-bit output (as v9)."""
+        c = self._curves.get(fx.id, False)
+        if c is False:
+            from .intensity import is_linear
+
+            cv = self.rig.output_curve(fx.id)
+            t = fx.type
+            c = None if (is_linear(cv) and t.min_on <= 0 and not t.fine_colour) else (cv, t.min_on)
+            self._curves[fx.id] = c
+        return c
+
+    def _curved(self, fx: Fixture, frame: bytearray, cv: tuple[Any, float], colour: Colour | None,
+                pixels: list[Colour] | None, scale: float, emit_scale: float) -> None:
+        """Emitters (and dimmer) through the output curve. Each cell's light level is its peak emitter x the
+        dimmer; the curve is worked out on that and every colour channel of the cell scaled by the same factor,
+        so the hue holds through a fade. Below minimum on the cell is 0. 16-bit `<colour>_fine` channels are used
+        where the type has them; a single-cell light with only a 16-bit dimmer takes the curve on the dimmer."""
+        from .intensity import apply
+
+        curve, min_on = cv
+        t = fx.type
+        emit: dict[Channel, float] = {}
+        for ch in t.channels:
+            if ch.role in EMITTERS:
+                src = colour or {}
+                if ch.pixel is not None and pixels:
+                    src = pixels[ch.pixel] if ch.pixel < len(pixels) else {}
+                emit[ch] = src.get(ch.role, 0.0) * emit_scale
+        dim = scale if t.has_dimmer else 1.0
+        dim_out = scale
+        if not emit:  # dimmer-only light: the curve on the dimmer
+            lv = apply(curve, scale)
+            dim_out = 0.0 if lv < min_on - 1e-12 else lv
+        else:
+            groups: dict[int | None, list[Channel]] = {}
+            for ch in emit:
+                groups.setdefault(ch.pixel, []).append(ch)
+            on_dimmer = t.has_dimmer and len(groups) == 1 and t.fine_dimmer and not t.fine_colour
+            for chans in groups.values():
+                lvl = max(emit[c] for c in chans) * dim
+                if lvl <= 0:
+                    continue
+                out = apply(curve, lvl)
+                f = 0.0 if out < min_on - 1e-12 else out / lvl
+                if on_dimmer and f > 0:  # colour at full, the 16-bit dimmer carries the whole level
+                    dim_out = out
+                    f = 1.0 / max(emit[c] for c in chans)
+                for c in chans:
+                    emit[c] *= f
+        if t.has_dimmer:
+            _write(fx, frame, "dimmer", dim_out)
+        fines = {(c.role[:-5], c.pixel): c for c in t.channels if c.role.endswith("_fine") and c.role[:-5] in EMITTERS}
+        for ch, v in emit.items():
+            fine = fines.get((ch.role, ch.pixel))
+            if fine is None:
+                frame[fx.slot(ch)] = _byte(v)
+            else:
+                v16 = max(0, min(65535, round(v * 65535)))
+                frame[fx.slot(ch)], frame[fx.slot(fine)] = v16 >> 8, v16 & 0xFF
 
     def _safe_park(self, fid: str) -> tuple[float, float] | None:
         """v9: under blackout with `calibration: safe_park: true`, a calibrated head points at the floor half a

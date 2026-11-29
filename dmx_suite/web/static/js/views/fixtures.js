@@ -6,6 +6,7 @@ import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
+import { LIGHT_CURVES, OUTPUT_CURVES, curveGraph, curveName } from "../curves.js";
 import { autoPatch, clashes as clashPatch, footprintOf } from "../patch.js";
 import { picker } from "../picker.js";
 import { live, onCatalogue, refreshCatalogue } from "../state.js";
@@ -13,7 +14,9 @@ import { live, onCatalogue, refreshCatalogue } from "../state.js";
 const KINDS = ["head", "bar", "wash", "kick", "haze"];
 const SUBS = ["", "head", "bar", "wash", "kick"];
 const ROLES = ["dimmer", "dimmer_fine", "red", "green", "blue", "white", "amber", "uv", "pan", "pan_fine", "tilt", "tilt_fine",
-  "pt_speed", "colour_wheel", "gobo", "strobe", "zoom", "zoom_fine", "focus", "focus_fine", "frost", "prism", "haze", "fixed"];
+  "pt_speed", "colour_wheel", "gobo", "strobe", "zoom", "zoom_fine", "focus", "focus_fine", "frost", "prism", "haze", "fixed",
+  "red_fine", "green_fine", "blue_fine", "white_fine", "amber_fine", "uv_fine"]; // v10: 16-bit colour
+const EMIT = ["red", "green", "blue", "white", "amber", "uv"];
 const INVERTIBLE = ["pan", "tilt", "zoom", "focus", "frost", "pt_speed"];
 const DRIVERS = ["node", "usb_dmx_open", "usb_dmx_pro", "artnet", "sacn", "log", "null"];
 
@@ -52,6 +55,59 @@ function select(options, value, onChange) {
 // map with live values and the routing table below); Layout only arranges the stage
 const range = (f) => (f.address ? `${f.address}-${f.address + footprint(f.type) - 1}` : "");
 let extraGroups = []; // made with "+ New group", not on a light yet
+
+// v10: a curve dropdown (a custom curve shows as Custom and stays unless another is picked)
+function curveSelect(names, value, onChange, extra = []) {
+  const custom = Array.isArray(value);
+  const opts = [...extra, ...names.map((n) => [n, curveName(n, t)]), ...(custom ? [["__custom", curveName(value, t)]] : [])];
+  return select(opts, custom ? "__custom" : value ?? (extra.length ? "" : "linear"), (v) => { if (v !== "__custom") onChange(v); });
+}
+
+function setOr(obj, k, v, dflt) {
+  if (v === undefined || v === "" || v === dflt) delete obj[k]; else obj[k] = v;
+}
+
+const fineType = (ty) => {
+  const ch = (ty.channels || []).map((c) => (typeof c === "string" ? { role: c } : c));
+  const em = ch.filter((c) => EMIT.includes(c.role));
+  const colour = em.length && em.every((c) => ch.some((f) => f.role === c.role + "_fine" && f.pixel === c.pixel));
+  const px = new Set(em.map((c) => c.pixel ?? -1)).size;
+  return colour || (ch.some((c) => c.role === "dimmer_fine") && px <= 1);
+};
+
+// v10: the rig's fixture types with their curves (Rig tab): output curve for this rig (over the type's), graph,
+// light curve, minimum on, 16-bit, the 8-bit warning, Match (item 6) and Fade test (item 8)
+function curveRows() {
+  if (!doc) return [];
+  const ids = rig.fixtures && !rig.fixtures.includes("all") ? rig.fixtures : doc.fixtures.map((f) => f.id);
+  const keys = [...new Set(doc.fixtures.filter((f) => ids.includes(f.id)).map((f) => f.type))].filter((k) => doc.types[k] && doc.types[k].kind !== "haze");
+  return keys.map((k) => {
+    const ty = doc.types[k];
+    const own = ty.output_curve || "linear";
+    const over = rig.curves?.[k]?.output;
+    const cur = over ?? own;
+    const fine = fineType(ty);
+    const linear = !Array.isArray(cur) && cur === "linear";
+    return el("tr", { "data-type": k },
+      el("td", { text: ty.name || k }),
+      el("td", {}, el("div", { class: "row" },
+        curveSelect(OUTPUT_CURVES, over, (v) => {
+          rig.curves ||= {};
+          if (v === "") delete rig.curves[k]; else rig.curves[k] = { output: v };
+          if (!Object.keys(rig.curves).length) delete rig.curves;
+          renderRig(); rigDirty();
+        }, [["", t("curves.type_default", { c: curveName(own, t) })]]),
+        curveGraph(cur, ty.light_curve || "linear", null, 40))),
+      el("td", { text: curveName(ty.light_curve || "linear", t) + (ty.fixture_curve_mode ? ` (${ty.fixture_curve_mode})` : "") }),
+      el("td", { text: String(ty.min_on || 0) }),
+      el("td", { text: fine ? t("curves.fine_yes") : t("curves.fine_no") }),
+      el("td", { class: "warn-text", text: !linear && !fine ? t("curves.warn_8bit") : "" }),
+      el("td", { class: "tools" }, ...curveTools(k)));
+  });
+}
+
+let curveTools = () => []; // Match / Fade test buttons (set by the v10 Match wizard and Fade test page)
+export function setCurveTools(fn) { curveTools = fn; }
 
 function allGroups() {
   return [...new Set([...doc.fixtures.flatMap((f) => f.groups || []), ...extraGroups])].sort();
@@ -223,7 +279,13 @@ function renderTypes() {
       field(t("fixtures.colour_only"), el("input", { type: "checkbox", checked: !!ty.colour_only, onchange: (e) => { if (e.target.checked) ty.colour_only = true; else delete ty.colour_only; dirty(); } })),
       field(t("fixtures.verified"), el("input", { type: "checkbox", checked: !!ty.verified, onchange: (e) => { ty.verified = e.target.checked; dirty(); } })),
       field(t("fixtures.pan_range"), num(ty.pan_range, (v) => { if (v === undefined) delete ty.pan_range; else ty.pan_range = v; dirty(); }, { step: 1 })),
-      field(t("fixtures.tilt_range"), num(ty.tilt_range, (v) => { if (v === undefined) delete ty.tilt_range; else ty.tilt_range = v; dirty(); }, { step: 1 }))),
+      field(t("fixtures.tilt_range"), num(ty.tilt_range, (v) => { if (v === undefined) delete ty.tilt_range; else ty.tilt_range = v; dirty(); }, { step: 1 })),
+      // v10 intensity curves (custom curves come from the Match wizard; shown as Custom)
+      field(t("curves.output"), curveSelect(OUTPUT_CURVES, ty.output_curve, (v) => { setOr(ty, "output_curve", v, "linear"); renderTypes(); })),
+      field(t("curves.light"), curveSelect(LIGHT_CURVES, ty.light_curve, (v) => { setOr(ty, "light_curve", v, "linear"); renderTypes(); })),
+      field(t("curves.min_on"), num(ty.min_on, (v) => { setOr(ty, "min_on", v, 0); dirty(); }, { min: 0, max: 50, step: 0.5 })),
+      field(t("curves.fixture_mode"), el("input", { value: ty.fixture_curve_mode || "", placeholder: t("curves.fixture_mode_ph"),
+        oninput: (e) => { setOr(ty, "fixture_curve_mode", e.target.value.trim(), ""); dirty(); } }))),
     el("h3", { text: t("fixtures.channels", { n: ty.channels.length }) }),
     el("div", { class: "row wrap" }, el("span", { class: "muted", text: t("fixtures.test_on") }),
       select([["", "-"], ...usedBy.map((f) => [f.id, f.id])], testFixture || "", (v) => { testFixture = v || null; renderTypes(); })),
@@ -235,7 +297,7 @@ function renderTypes() {
           el("td", { class: "muted", text: i + 1 }),
           el("td", {}, select(ROLES, c.role, (v) => set(i, "role", v))),
           el("td", {}, num(c.default, (v) => set(i, "default", v), { min: 0, max: 255 })),
-          el("td", {}, ["red", "green", "blue", "white", "amber", "uv"].includes(c.role) ? num(c.pixel === undefined ? undefined : c.pixel + 1, (v) => set(i, "pixel", v === undefined ? undefined : v - 1), { min: 1 }) : ""),
+          el("td", {}, (EMIT.includes(c.role) || EMIT.includes(c.role.replace(/_fine$/, ""))) ? num(c.pixel === undefined ? undefined : c.pixel + 1, (v) => set(i, "pixel", v === undefined ? undefined : v - 1), { min: 1 }) : ""),
           el("td", {}, INVERTIBLE.includes(c.role) ? el("input", { type: "checkbox", checked: !!c.invert, onchange: (e) => set(i, "invert", e.target.checked) }) : ""),
           el("td", {}, testFixture ? testSlider(i) : ""),
           el("td", { class: "tools" },
@@ -341,8 +403,9 @@ async function importOfl(file) {
 async function loadRig(name) {
   rigName = name || live.cat.rig_name;
   rig = await get(`/api/store/rig/${encodeURIComponent(rigName)}`);
-  rigSaved = JSON.stringify(rig);
   renderRig();
+  rigSaved = JSON.stringify(rig); // after renderRig fills in its empty blocks (haze, tempo, osc), so it isn't "unsaved"
+  rigDirty();
 }
 
 function renderRig() {
@@ -376,6 +439,11 @@ function renderRig() {
         if (rig.fixtures.length === ids.length) rig.fixtures = ["all"];
         rigDirty();
       } }), el("span", { text: id })))),
+    el("h3", { text: t("curves.title") }),
+    el("p", { class: "muted", text: t("curves.help") }),
+    el("table", { class: "grid-table", id: "fx-curves" },
+      el("thead", {}, el("tr", {}, ...[t("curves.type"), t("curves.output"), t("curves.light"), t("curves.min_on"), t("curves.fine"), "", ""].map((h) => el("th", { text: h })))),
+      el("tbody", {}, ...curveRows())),
     el("h3", { text: t("fixtures.head_limits") }),
     el("p", { class: "muted", text: t("fixtures.head_limits_moved") }), // v8: one place for limits, the Heads page
     el("h3", { text: t("fixtures.haze") }),
@@ -421,7 +489,7 @@ function rigDirty() {
 }
 
 function clean(obj) {
-  for (const k of ["haze", "tempo", "osc", "sub_masters"]) if (obj[k] && !Object.keys(obj[k]).length) delete obj[k];
+  for (const k of ["haze", "tempo", "osc", "sub_masters", "curves"]) if (obj[k] && !Object.keys(obj[k]).length) delete obj[k];
   return obj;
 }
 

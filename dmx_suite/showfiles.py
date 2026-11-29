@@ -236,6 +236,7 @@ def check_all(root: str | Path) -> list[str]:
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in rig.point_problems()]
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in layout_warnings(rig)]
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in routing_problems(rig)]
+        problems += [f"warning: rigs/{rk}.yaml {w}" for w in rig.curve_problems()]  # v10 item 4
     try:
         from .quality import load_rules
 
