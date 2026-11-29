@@ -19,3 +19,4 @@ Pages are filled in as each release lands (v2, v3, v4). Where a page says "comin
 13. [Calibrating moving heads](calibration.md): teaching the app where each head is in the room, tape marks, quick re-cal
 14. [Intensity curves and the simulator](intensity.md): output and light curves, Match, fade test, the simulator, perceived Darkness
 15. [Drum](drum.md): DRUM mode (drum hits flash the lights), the Drum page, lights left out of DRUM, the kick light
+16. [Masters](masters.md): grand master, drum flash, sub-masters and speed on one page (v12)

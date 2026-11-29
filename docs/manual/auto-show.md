@@ -280,3 +280,29 @@ max_busy: 1.1
 busy: {ballyhoo: 1.0}
 mood_speeds: {low: [slow]}
 ```
+
+## Palette cycling (v12)
+
+An effect with fewer colours than the palette (colour + background like Wave, Bounce, Comet, Fill, Bars; a pair like Split or Police; one colour like Pulse) used to show only the palette's first one or two colours. Now its colours move on through the palette at each change point, so a 4-colour palette shows all 4: A+B, then B+C, C+D, D+A. Effects that already use every colour (Colour chase, Rainbow, Static palette…) are unchanged unless Random is above 0, which shuffles their order.
+
+FX settings panel (long-press a Colour FX tile) › **Palette**:
+
+- **Cycle through the palette** (on by default).
+- **Lock primary**: the palette's first colour stays put, the other slot cycles through the rest (A+B, A+C, A+D). Ignored when the first colour is black.
+- **Random**: that share of the changes pick colours at random instead of the next in order (never the same colour in two slots, never the same pair twice running).
+- **Change every**: once per effect cycle (default), or every few beats or bars.
+
+The default for every Colour FX is the rig's `autopilot: palette_cycle` block; the panel saves only what differs.
+
+## Lamp fades (v12)
+
+**Lamp fades** (FX settings panel, and `filament:` on a scene layer) make a light fade like a PAR64 lamp: a quick rise (120 ms) and a slow fall (450 ms). **Warm dim** reddens the light as it goes out. It's all done in colour, never with a dimmer. On by default for the PAR FX, off for the rest.
+
+## PAR chase and PAR bump (v12)
+
+Colour FX for an old-school tungsten PAR rig: whole fixtures only (a pixel bar is one colour), on the beat, with lamp fades on.
+
+- **PAR chase** (slow for Low, normal for Mid, fast for High): each light steps through the palette, all together, left / right alternating, odd / even, or round the rig.
+- **PAR bump** (normal for Mid, fast for High): a group of lights (left, right, centre, back) slams on in a palette colour on the beat and fades out; the next group and colour on the next step. In DRUM mode it plays as normal (DRUM only gates the drum lights).
+
+The Autopilot prefers the PAR palettes for them.

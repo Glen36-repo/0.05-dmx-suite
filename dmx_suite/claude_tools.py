@@ -205,6 +205,13 @@ AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash),
   drum-driven lighting; the drum effects stay for hand-built scenes). preview_look tries a pick {move, colour, palette, feel:
   {speed, fade, fan, size, shift}, mood} and says what the look quality rules think (get_quality_rules,
   save_quality_rules tune them: busy scores, one lead at a time, mood speeds, contrast, palettes).
+V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entry moods:); the Autopilot only
+  picks palettes for the current mood (none -> any, with a warning). Colour FX cycle their colour slots
+  through the whole palette (save_fx palette_cycle: {cycle, lock_primary, random_pct, every, every_n}; the rig
+  default is save_autopilot_settings palette_cycle) and can fade like PAR lamps (save_fx filament: {rise_ms,
+  fall_ms, warm_dim} or false). PAR chase / PAR bump are whole-fixture Colour FX that prefer the par_* palettes.
+  The MIDI Seen list (list_midi_seen, tag_midi_seen, clear_midi_seen, save_midi_group, delete_midi_group)
+  shows every message heard; tag turns one into a named input (and a mapping) in one step.
 NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td25: kick, snare,
   crash; fcb1010: pedals) with roles (kick, snare, tom, cymbal, count_in, activity). MIDI maps
   name them: `{input: snare, action: flash, fixtures: [bars]}`. To change a note, change the input.
