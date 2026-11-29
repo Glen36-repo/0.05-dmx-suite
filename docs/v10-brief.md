@@ -2,7 +2,7 @@
 
 Repo: Glen36-repo/0.05-dmx-suite. Saved as `docs/v10-brief.md` on branch `v10` (from `v9`). Builds on v9 — start once v9 is merged.
 
-Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, set fixture size and shape on the layout (item 10), add a Sound bars colour FX (item 11), and fix v8 Colour FX bugs found on the rig (item 12). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
+Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, set fixture size and shape on the layout (item 10), add a Sound bars colour FX (item 11), and fix the bugs and gaps found testing v8 / v9 on the rig (item 12). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
 
 Background (28/11):
 - On the rig, fades and dull parts look much brighter on the real lights than in the simulator.
@@ -91,8 +91,8 @@ Background (28/11):
 - Colour only — no movement. Goes through darkness (item 7), output curve (item 3), MASTER and head limits like every other FX.
 - Simulator draws it with the layout size / shape (item 10), so it looks like the EQ display.
 
-## 12. v8 Colour FX fixes (found on the rig, 29/11)
-Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`), bank items in `fxbanks.py`. Fix in v8/v9 if they're still open, otherwise here.
+## 12. Bugs from v8 / v9 testing (on the rig, 29/11)
+Code refs per bug (read on branches `v8-d-colour-fx`, `v8-e-flash`, `v9-b-wizard`, `v9-e-room-zones`). Fix in v8 / v9 if they're still open, otherwise here.
 
 **Stack**
 - Each pixel bar is its own stack, along the bar's own pixels (its own top / bottom — v8 item 11), whatever way it's mounted. Today it stacks by layout height over 4 fixed strips, so a horizontal bar fills as one block and a bar crossing a strip edge splits in two.
@@ -158,6 +158,64 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
   - `replay()` handles `ride` mode: rebuild the current pick on the new rig and keep playing; never calls `on_manual()`. The Autopilot stays on, a hand-picked Ride look stays.
   - Only a real hand pick (Ride tile, scene, show, look, pedal) turns the Autopilot off.
 
+**Calibration marks don't move when edited in the table** (v9, `web/static/js/views/calibrate.js`, `marksStep`)
+- Cause: the x / y / z inputs update the draft (`oninput: m[k] = +e.target.value`) but nothing redraws the stage drawing; it only refreshes on the next full render (add / remove / save). A full render on each keystroke would rebuild the inputs and lose focus, so that's not the fix either.
+- Fix: on each input, redraw only the stage drawing (swap the SVG) from the draft, keeping the table and focus as they are; name edits relabel the mark too.
+- Also: the drawing is built with `Object.fromEntries` keyed by name, so two marks with the same name draw as one and save as one — flag duplicate names in the table and block Save until they're unique.
+
+**Aim step: other heads should go to the mark too** (v9, `calibrate.js` `aimStep` / `pick`; app `/api/calibration` `select`)
+- Today: clicking a cell (head × mark) selects only that head and sends it to its last pad position (`pos[h]`), not to its saved aim for that mark. Other heads don't move.
+- Change: clicking a cell for mark M sends **every head that has a saved aim at M** to that aim, lit, so all aimed heads land on the mark together and a bad aim stands out.
+  - The clicked head: to its saved aim at M if it has one, else where it last was; it's the one the pad moves.
+  - Heads not yet aimed at M: dark (they'd only add confusion).
+  - Same when `next()` moves on to a new mark, and in quick re-cal (`quick_aim`).
+- App: `select` takes the mark and lights / positions the aimed heads in one go (head limits still applied — rule 8).
+- A head whose saved aim at M is visibly off can be re-aimed by clicking its own cell (overwrites that aim).
+- A head that **skipped** M (can't reach it) stays dark when M is selected; its cell shows "skipped" (click to aim anyway).
+
+**Marks step: wall and ceiling marks** (v9, `calibrate.js` `marksStep`)
+- Floor-standing heads often can't reach floor marks near them; hung heads can. Marks on the back wall or ceiling give every head at least 3 it can reach. The z column exists, but entering 3D marks by hand is error-prone.
+- **Above mark**: pick an existing mark (e.g. M1) and enter a height → new mark with the same x / y and z = height (plumb line or laser up from the floor mark). Named e.g. `M1-up`.
+- **On back wall**: enter x and height → y set to the back wall (stage depth from step 1, editable). Named `W1`, `W2` …
+- Drawing: wall / ceiling marks shown with their own symbol and height label on the top view; a small side view shows heights.
+- Help text: each head needs 3+ reachable marks, not in a straight line, spread wide; suggested set = standard square + 2–3 back-wall marks at about head height.
+
+**Exclusion zone editor — rework, hard to use** (v7 head-pad zones, `web/static/js/views/heads.js` Zones mode; same editor for v9 room zones on the stage drawing)
+- Today: one Zones mode where a click can select, move or start a new zone; one tiny resize handle (bottom-right corner, ~6 % of the pad), so a near-miss draws a new zone; circles resize by their box from one corner; no typed values; shape can't change after drawing; nothing kept unless Save is pressed.
+- Rework:
+  - **Tools**: Select (default) and **Add rectangle** / **Add circle** buttons. Drawing only happens with an Add tool; in Select a click on empty pad deselects — a missed handle never creates a zone.
+  - **Handles**: rectangle — all 4 corners + 4 edges; circle — drag the middle to move, one radius handle. Handles at least 24 px on screen whatever the zone size; cursor / highlight shows what a drag will do.
+  - **Typed values** in the editor, live both ways: rectangle pan from / to, tilt from / to; circle centre pan / tilt + radius (%, and degrees where the head's range is known; metres for room zones).
+  - **Shape switch** rectangle ↔ circle keeping the same bounds.
+  - **Keys**: arrows move the selected zone, Shift + arrows resize, Delete removes (with Undo).
+  - **Auto-save** each change (backed up as now) with **Undo / Redo** — no separate Save; the editor shows "saved".
+  - **Zone list** per head beside the pad: name, Black on / off, scope (this head / all heads of the type / all heads), **Copy to…** other heads, delete.
+  - **Live check**: the head's live dot stays on the pad while editing; the beam goes dark as it enters a black zone, as it would in the show.
+  - Touch / tablet works the same (pointer events, large handles).
+- Room zones (v9, stage drawing in metres) use the same editor and tools.
+
+**Override page: buttons and faders send MIDI** (`web/static/js/views/override.js`, panels.yaml; app `midi_send` / `midi.outputs`)
+- MIDI out already exists (Setup > Plugged in: tick MIDI out on a port; `midi_send`, MIDI out monitor) but the Override page can't use it.
+- New **MIDI** button type, and a **MIDI** part on every existing button / fader so one press can do lighting and send MIDI:
+  - Message: Note, CC or Program change; port (by alias), channel 1–16, number, value / velocity.
+  - Button press / let go: Note on → Note off; CC on value → off value (or none); PC on press only. Latch: on value when latched, off value when released.
+  - Fader: sends a CC, value scaled to a set range (default 0–127), rate-limited like other fader output.
+  - Several messages per button (e.g. PC to the mixer + note to a sampler), sent in order.
+- Editor: pick from the MIDI outputs set up in Setup; **Test** button sends it; warning if the port isn't plugged in (button still does its lighting part).
+- Sent messages show in Monitor > MIDI out. MIDI in → MIDI out loops guarded (never re-trigger from our own sends).
+- Gig lock: buttons play, editing locked, as now.
+- MCP / API: panel buttons' `midi:` block in panels.yaml, validated like the rest.
+
+**Scene tiles unreadable** (Shows / Scenes page, scene tile layout + `style.css`)
+- Today: the "Preview 10 s" button sits beside the scene name in the same row, so the name is squeezed into a column 1–2 letters wide and cut off ("S… c… (…"); the detail line in brackets is cut the same way. Every tile looks alike.
+- Fix (tile layout):
+  - Name on its own line, full tile width, up to 2 lines then "…"; full name and details as a tooltip / long-press.
+  - Detail line (the bracketed info) underneath, small and muted, one line.
+  - Buttons in a row along the bottom: **Play** (primary) then **Preview 10 s**; both always fully visible.
+  - Tiles a sensible minimum width (fit 2 lines of a typical name) and the grid reflows to fewer columns rather than squeezing text; same on a phone.
+  - The playing scene's tile highlighted; previewing shows a countdown on the Preview button.
+- Check the Shows row and other tile grids (palettes, presets, FX banks) for the same squeeze.
+
 **All bank items**
 - Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
 
@@ -178,6 +236,12 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Fire: on a red / orange palette and on a mixed-hue palette (e.g. blue / green / pink), flames climb the bars and flicker without jumping across hues or going grey; on a one-colour palette it flickers in brightness.
 - Static spells: Autopilot on staggered timing, Low and High mood, 10 min each: colour FX keep moving through palette / move / darkness changes (no jump back to the start, no flat wash); crossfades only when the Colour FX changes, and no longer than the cap.
 - FX settings: with the Autopilot running, change an FX's priority, settings, a palette's priority, and the layer timing; the Autopilot stays on and the look keeps playing. Same with a hand-picked Ride look. A rig edit (e.g. a fixture address) also leaves the Autopilot on.
+- Calibration marks: typing x / y in the table moves the mark on the drawing as you type, without losing focus; a duplicate name is flagged and Save is blocked.
+- Aim step: with 3 heads aimed at M1, clicking any M1 cell puts all 3 beams on M1; the clicked head moves with the pad; heads not aimed at M1, or that skipped it, are dark.
+- Marks: add `M1-up` above M1 at 3.2 m and two back-wall marks; they show on the drawing with heights; a floor-standing head calibrated on wall / ceiling marks only lands in the same stage frame as the hung heads (Check step: all beams on one spot).
+- Zones: on a tablet and a laptop, draw, move, resize (every handle) and type exact values for a rectangle and a circle; switch shape; copy to another head; Undo; a missed click never makes a new zone; changes survive a restart without pressing Save; room zones work the same.
+- Override MIDI: a button sends a PC and a note (on / off) to a set port and channel, a fader sends a CC; all show in Monitor > MIDI out; a lighting + MIDI button does both; unplugged port warns, lighting still works.
+- Scene tiles: every scene name readable (2 lines max), detail line under it, Play and Preview buttons along the bottom, on a laptop and a phone; no text squeezed beside a button.
 - Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
@@ -189,3 +253,5 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 6. Sound bars: drum-to-band mapping above OK, or set per kit in the kit settings.
 7. Branches: `v8` and `v9` don't contain `v8colour.py` — check the v8 part branches (`v8-a` … `v8-e`) are merged into `v8`, and `v8` into `v9`, before testing v9 or starting v10.
 8. Static spells: seen with the Autopilot only, or also when picking looks by hand on the Ride page (hand picks are whole looks, so they'd point at a different cause)?
+9. Override MIDI: what it sends to (mixer, sampler, backing tracks …), to add a matching test.
+10. Fire: which palettes looked wrong, to add to the Fire test.
