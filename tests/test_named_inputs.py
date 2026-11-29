@@ -55,8 +55,8 @@ INPUTS = {
 
 MAP = {"mappings": [
     {"input": "master", "action": "master_toggle"},
-    {"input": "snare", "action": "flash", "fixtures": ["bars"], "length_ms": 120},
-    {"input": "crash", "action": "flash", "fixtures": ["wash"], "length_ms": 120},
+    {"input": "snare", "action": "flash", "fixtures": ["bars"]},
+    {"input": "crash", "action": "flash", "fixtures": ["wash"]},
     {"input": "grand", "action": "grand_master"},
     {"input": "btn", "action": "blackout_toggle"},
 ]}

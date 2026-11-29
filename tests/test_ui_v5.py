@@ -295,7 +295,7 @@ def test_midi_mappings_read_like_words(ui):
     go(page, "midi")
     page.wait_for_selector("#inputs td.mapped")
     text = " ".join(page.locator("#inputs td.mapped").all_inner_texts())
-    assert "['" not in text and "=" not in text and "Flash · bars · 120 ms" in text
+    assert "['" not in text and "=" not in text and "Flash · bars" in text and " ms" not in text  # v11: no per-pad time
 
 
 def test_danger_text_contrast_and_checkbox_size(ui):

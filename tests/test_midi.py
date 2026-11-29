@@ -11,7 +11,7 @@ MAP = {
         {"type": "program_change", "channel": 1, "number": 0, "action": "master_toggle"},
         {"type": "program_change", "channel": 1, "number": 9, "action": "blackout_toggle"},
         {"type": "program_change", "channel": 1, "number": 3, "action": "select_show", "show": "opera"},
-        {"type": "note", "channel": 10, "number": 38, "action": "flash", "fixtures": ["bars"], "length_ms": 120},
+        {"type": "note", "channel": 10, "number": 38, "action": "flash", "fixtures": ["bars"]},
         {"type": "control_change", "channel": 1, "number": 7, "action": "grand_master"},
         {"type": "control_change", "channel": 1, "number": 80, "action": "haze_boost"},
         {"type": "program_change", "channel": 1, "number": 5, "action": "haze_manual"},

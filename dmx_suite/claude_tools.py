@@ -104,7 +104,7 @@ FAULT-FINDING (v4): "software running, rig dark": list_outputs, then monitor_dmx
 DRUM KIT (v6): the drummer's kit defined once in inputs.yaml `kits:` (one active): pieces (kick, snare,
   hi-hat, toms, cymbals, extra pads, tap pad) with zones (head / rim / x_stick, closed / pedal / open, bow /
   bell / edge), each a named input with notes, role (kick, snare, hat, tom, cymbal, tap, count_in,
-  trigger_only), tempo weight, velocity floor, tempo y/n, drum flash target (fixtures / length_ms / min_level:
+  trigger_only), tempo weight, velocity floor, tempo y/n, drum flash target (fixtures / min_level; Flash time: Drum page:
   the kit owns them, not the MIDI map) and an optional drummer trigger (scene / preset / flash_fx). Tempo,
   drum flash and autopilot energy all read it. list_kits / get_kit (with unmapped notes heard), set_kit_piece,
   set_active_kit, kit_learn_status (arm a zone, the next hit is its note). A show without kits shows

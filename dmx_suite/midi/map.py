@@ -2,7 +2,7 @@
 
     mappings:
       - {type: program_change, channel: 1, number: 0, action: master_toggle}
-      - {type: note, channel: 10, number: 38, action: flash, fixtures: [bars], length_ms: 120, colour: show}
+      - {type: note, channel: 10, number: 38, action: flash, fixtures: [bars]}
       - {type: control_change, channel: 1, number: 7, action: grand_master}
 
 Channels are 1-16 as printed on the gear (mido uses 0-15).
@@ -40,7 +40,7 @@ ACTIONS: dict[str, set[str]] = {
     "blackout_on": set(),
     "blackout_off": set(),
     "blackout_toggle": set(),
-    "flash": {"fixtures", "length_ms", "min_level"},  # v7: no colour (a hit shows the live look)
+    "flash": {"fixtures", "min_level"},  # v7: no colour (a hit shows the live look); v11: no length_ms (Drum page)
     "grand_master": set(),
     "sub_master": {"kind"},
     "flash_level": set(),

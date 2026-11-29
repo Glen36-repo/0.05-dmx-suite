@@ -97,9 +97,10 @@ drum:
 4. **Rule matrix** (`tests/rulecheck.py`): rule 3 is checked with DRUM off; a new rule 2 check runs DRUM on (drum lights dark, excluded lights unchanged), then MASTER off (hits refused, everything but exempt dark), and checks Generic refuses DRUM.
 5. **v1 golden frames**: the `flash` scenario now runs DRUM on, MASTER on (was MASTER off); only `full|flash` and `small|flash` changed.
 6. **Test hits** (asked for during the build): buttons per pad and All drum lights on the Drum page, through the real MIDI route. Not in the brief; added to item 2.
-7. **Per-pad flash time**: the brief's single Flash time is the rig default; the shipped MIDI map gives most pads their own `length_ms` (120-250 ms), which still wins. The Drum page says how many pads keep their own time and shows it on their test buttons.
+7. **Per-pad flash time removed** (Glen, 29/11/2026: Flash time belongs on the Drum page, not the MIDI map): `length_ms` is no longer a flash mapping or kit zone setting; format 10 → 11 drops it (logged) and the shipped MIDI map lost its 120-250 ms values. Every hit uses rig `drum: flash_ms`.
+9. **Test hits never feed the tempo** (Glen, 29/11/2026): `MidiRouter.test_hit` is set while a test hit is routed; the tempo tracker (named drum inputs and the rig kick note) skips it. Energy, triggers and the monitor still see it.
 8. **Python Playwright** was installed in this session so the 190 browser tests run (they were skipped in the baseline here); 3 v5 / v8 UI tests are timing-flaky under 8 parallel workers and pass on their own (also on v10-build).
 
 ## Open items after the build
-- On the rig: flash time / tail defaults, and whether the per-pad `length_ms` in the shipped MIDI map should be cleared so the Drum page's Flash time drives every pad.
-- Test hits feed the tempo tracker and energy like a real hit; if that gets in the way mid-gig, give them a flag to skip tempo / energy.
+- On the rig: flash time / tail defaults.
+- Test hits still count towards Autopilot energy (mood); skip that too if it gets in the way.

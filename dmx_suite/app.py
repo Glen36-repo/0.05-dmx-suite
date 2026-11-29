@@ -1291,8 +1291,10 @@ class App:
                 self.kit_hits.append((time.time(), inp.id, m.value))
             if m.type == "note" and inp.roles:
                 self.bus.add(inp.id, inp.roles, inp.strength(m.value), now)
-                # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag
-                self.ctl.tempo.hit(inp.roles, m.value, now, inp.tempo_weight, inp.tempo_floor, inp.tempo)
+                # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag;
+                # v11: never from a Drum page test hit
+                if not self.router.test_hit:
+                    self.ctl.tempo.hit(inp.roles, m.value, now, inp.tempo_weight, inp.tempo_floor, inp.tempo)
             if m.type == "note" and inp.trigger:
                 self._kit_trigger(inp.trigger)
             self.ctl.step_input(inp.id)
@@ -2041,7 +2043,7 @@ class App:
         ins = self.files.inputs
         if ins.kits:
             return ins.kits, ins.active_kit, False
-        flashes = {m.input: {k: v for k, v in m.params.items() if k in ("fixtures", "colour", "length_ms", "min_level")}
+        flashes = {m.input: {k: v for k, v in m.params.items() if k in ("fixtures", "colour", "min_level")}
                    for m in self.files.midimap.mappings if m.type == "input" and m.action == "flash" and m.input}
         kit = derive_kit(self.store.read("inputs"), flashes)
         return ({kit.id: kit} if kit else {}), (kit.id if kit else None), True
@@ -2221,7 +2223,7 @@ class App:
             out.append({"input": m.input, "name": inp.name if inp is not None else f"note {m.number}",
                         "notes": notes, "channel": inp.channel if inp is not None else m.channel,
                         "roles": list(inp.roles) if inp is not None else [], "fixtures": list(m.params.get("fixtures") or []),
-                        "length_ms": m.params.get("length_ms"), "min_level": m.params.get("min_level"),
+                        "min_level": m.params.get("min_level"),
                         "from_kit": m.from_kit})
         return out
 
@@ -2253,7 +2255,8 @@ class App:
     def drum_hit(self, input_id: str | None = None, velocity: int = 110, note: int | None = None,
                  channel: int | None = None) -> str:
         """A test button: a drum hit on a pad (named input, or a note / channel), through the same MIDI route as
-        the real pad (velocity curve, flash, tempo, energy, triggers; shown in the MIDI monitor as `test`).
+        the real pad (velocity curve, flash, energy, triggers; shown in the MIDI monitor as `test`) - but never
+        the tempo.
         No pad: every drum light at once. A live control, like the setup page's flash test."""
         from .midi.router import Incoming
 
@@ -2269,8 +2272,12 @@ class App:
             port = inp.port or "test"
         else:
             port = "test"
-        res = self.router.handle(Incoming("note", int(channel or 10), int(note or 0), vel, True, "note_on"), port)
-        self.router.handle(Incoming("note", int(channel or 10), int(note or 0), 0, False, "note_off"), port)
+        self.router.test_hit = True  # the same route as the pad, but never into the tempo
+        try:
+            res = self.router.handle(Incoming("note", int(channel or 10), int(note or 0), vel, True, "note_on"), port)
+            self.router.handle(Incoming("note", int(channel or 10), int(note or 0), 0, False, "note_off"), port)
+        finally:
+            self.router.test_hit = False
         return res
 
     def _drum_ignored(self) -> str:

@@ -48,9 +48,7 @@ function drawTests() {
       class: "drum-hit", "data-hit": p.input || `note:${p.notes[0]}`,
       title: t("drum.hit_tip", { lights: p.fixtures.join(", ") || "-", notes: p.notes.join(" ") || "-" }),
       onclick: () => hit(p.input ? { input: p.input } : { note: p.notes[0], channel: p.channel }),
-    }, p.name, p.length_ms != null ? el("small", { class: "muted pad-ms", text: ` ${p.length_ms} ms` }) : "")));
-  const own = pads.filter((p) => p.length_ms != null).length;
-  $("#drum-own-ms").textContent = own ? t("drum.own_ms", { n: own }) : "";
+    }, p.name)));
 }
 
 function drawLive() {

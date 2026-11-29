@@ -104,7 +104,7 @@ def test_kick_light_cases():
 # ------------------------------------------------------------------ flash time, tail, retrigger
 
 
-def test_flash_time_default_and_pad_override():
+def test_flash_time_from_the_drum_settings():
     e, view, clock = build(BAND, {"drum": {"flash_ms": 200}})
     e.set_drum(True)
     e.flash(["bar_1"], 127)
@@ -114,10 +114,7 @@ def test_flash_time_default_and_pad_override():
     clock.advance(0.06)
     e.tick()
     assert not lit(e, "bar_1")  # 200 ms, the rig's flash time
-    e.flash(["bar_1"], 127, length_ms=50)  # a pad's own length_ms wins
-    clock.advance(0.06)
-    e.tick()
-    assert not lit(e, "bar_1")
+
 
 
 def test_fade_tail_and_retrigger():

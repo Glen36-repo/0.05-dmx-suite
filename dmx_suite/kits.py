@@ -11,7 +11,7 @@ In `inputs.yaml`:
           snare:
             name: Snare
             zones:
-              head:   {input: snare, notes: [38], role: snare, flash: {fixtures: [bars], length_ms: 120}}
+              head:   {input: snare, notes: [38], role: snare, flash: {fixtures: [bars]}}
               rim:    {input: snare_rim, notes: [40], role: snare}
               x_stick: {input: side_stick, notes: [37], role: count_in}
           tap_pad: {name: Tap pad, zones: {head: {notes: [], role: tap}}}
@@ -20,7 +20,7 @@ In `inputs.yaml`:
 Each zone is one named input (its id is `input:`, default `<piece>` or `<piece>_<zone>`), so existing
 MIDI map entries, step scenes and the auto show keep working. Per zone: notes, role (kick, snare, hat,
 tom, cymbal, tap, count_in, trigger_only), tempo weight, velocity floor, include in tempo, drum flash
-target (fixtures, colour, length_ms: the kit owns these), and an optional drummer trigger (scene,
+target (fixtures, min_level: the kit owns these; Flash time: Drum page), and an optional drummer trigger (scene,
 preset or flash_fx) separate from the FCB1010.
 
 Only the active kit makes inputs. A show without `kits:` gets `band_kit` as a view over its drum-role
@@ -44,7 +44,7 @@ DEFAULT_WEIGHTS = {"kick": 1.0, "snare": 1.0, "hat": 0.5, "tom": 0.6, "cymbal": 
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 ZONE_KEYS = {"input", "name", "notes", "role", "weight", "velocity_floor", "tempo", "flash", "trigger", "colour",
              "curve", "velocity"}
-FLASH_KEYS = {"fixtures", "length_ms", "min_level"}  # v7: no colour
+FLASH_KEYS = {"fixtures", "min_level"}  # v7: no colour; v11: no length_ms (the Drum page's Flash time)
 TRIGGERS = ("scene", "preset", "flash_fx")
 ZONE_SUFFIXES = ("rim", "head", "pedal", "open", "closed", "bell", "edge", "bow", "x_stick", "xstick", "stick")
 
@@ -160,7 +160,7 @@ def parse_zone(pid: str, zid: str, d: Any, where: str) -> Zone:
     if d.get("flash"):
         f = d["flash"]
         if not isinstance(f, dict) or not f.get("fixtures") or set(f) - FLASH_KEYS:
-            raise ConfigError(f"{where} flash: {{fixtures: [...], length_ms, min_level}}")
+            raise ConfigError(f"{where} flash: {{fixtures: [...], min_level}}")
         ml = f.get("min_level")
         if ml is not None and (isinstance(ml, bool) or not isinstance(ml, (int, float)) or not 0 <= ml <= 1):
             raise ConfigError(f"{where} flash min_level: 0-1 (how bright the softest hit is; default 0.6)")

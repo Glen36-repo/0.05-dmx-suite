@@ -300,7 +300,8 @@ def _rig_9_to_10(d: dict[str, Any]) -> dict[str, Any]:
 
 
 # Format 10 -> 11 (v11): the Autopilot has no Drum FX layer any more (DRUM mode is the only drum-driven
-# lighting). Saved drum picks, drum FX settings / variants, drum ratings and `autopilot_fx {bank: drum}`
+# lighting). Per-pad flash `length_ms` (MIDI map flash mappings, kit zones) is dropped: the Drum page's Flash time
+# is the one setting. Saved drum picks, drum FX settings / variants, drum ratings and `autopilot_fx {bank: drum}`
 # mappings are dropped, each with a log note. The drum effects themselves stay for hand-built scenes. The new
 # rig `drum:` block (DRUM mode settings) is additive.
 
@@ -376,12 +377,25 @@ def _midi_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
     if isinstance(maps, list):
         keep = []
         for m in maps:
+            if isinstance(m, dict) and m.get("action") == "flash" and "length_ms" in m:  # Flash time is on the Drum page
+                _note_11(f"MIDI map {m.get('input') or m.get('note') or 'flash'}", f"flash length_ms {m.pop('length_ms')}")
             if isinstance(m, dict) and m.get("action") == "autopilot_fx" and m.get("bank") == "drum":
                 _note_11(f"MIDI map {m.get('input') or m.get('note') or m.get('address') or 'autopilot_fx'}",
                          f"autopilot_fx drum {m.get('item')!r}")
                 continue
             keep.append(m)
         d["mappings"] = keep
+    return d
+
+
+
+def _inputs_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    for kid, kit in (d.get("kits") or {}).items():
+        for pid, piece in ((kit or {}).get("pieces") or {}).items() if isinstance(kit, dict) else ():
+            for zid, zone in ((piece or {}).get("zones") or {}).items() if isinstance(piece, dict) else ():
+                f = zone.get("flash") if isinstance(zone, dict) else None
+                if isinstance(f, dict) and "length_ms" in f:
+                    _note_11(f"kit {kid} {pid} {zid}", f"flash length_ms {f.pop('length_ms')}")
     return d
 
 
@@ -392,7 +406,7 @@ STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},
     "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8, 10: _midi_10_to_11},
-    "inputs": {6: _inputs_6_to_7, 7: _inputs_7_to_8},
+    "inputs": {6: _inputs_6_to_7, 7: _inputs_7_to_8, 10: _inputs_10_to_11},
 }
 
 

@@ -1889,8 +1889,7 @@
  "drum.hit_tip": "A test hit on this pad (notes {notes}): flashes {lights}. Needs DRUM on and MASTER on.",
  "drum.heard": "Drum notes heard",
  "info.drum.title": "DRUM mode",
- "info.drum.text": "DRUM on: each drum light is dark except when a drum hit flashes it, in the colour the look has on it then. Lights left out of DRUM keep the look and ignore hits. DRUM off: hits do nothing. MASTER off: blackout but the kick light, no flash. Flash time: how long a hit holds (a pad's own time wins). Fade tail: fade to black instead of cutting. A new hit restarts the flash.",
+ "info.drum.text": "DRUM on: each drum light is dark except when a drum hit flashes it, in the colour the look has on it then. Lights left out of DRUM keep the look and ignore hits. DRUM off: hits do nothing. MASTER off: blackout but the kick light, no flash. Flash time: how long a hit holds (every pad). Fade tail: fade to black instead of cutting. A new hit restarts the flash.",
  "info.drum.test.title": "Test hits",
- "info.drum.test.text": "Each button is a hit on that pad at the velocity set, through the same route as the real pad (velocity curve, flash, tempo, energy, triggers), shown in the MIDI monitor as a test. All drum lights flashes every drum light. Needs DRUM on and MASTER on.",
- "drum.own_ms": "{n} pads keep their own flash time (shown on their test button); the rest use Flash time."
+ "info.drum.test.text": "Each button is a hit on that pad at the velocity set, through the same route as the real pad (velocity curve, flash, energy, triggers; never the tempo), shown in the MIDI monitor as a test. All drum lights flashes every drum light. Needs DRUM on and MASTER on."
 }

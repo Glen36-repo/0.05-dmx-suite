@@ -562,7 +562,7 @@ class Engine:
         profile has drum flash (rule 2): the mapped drum lights (not excluded from DRUM mode; the kick light
         too) open for the hit and show what the playing look has on them right now (colour, pixels, wheel,
         gobo, shutter), at a level from the pad's min level (soft hit) to full (hardest). Nothing is added: a
-        light the look leaves dark stays dark. Held for the pad's `length_ms`, else the rig's flash time, then
+        light the look leaves dark stays dark. Held for the rig's flash time (Drum page; `length_ms` only for tests), then
         cut or faded over the tail. A new hit restarts it. Sends a frame immediately; the loop wakes to cut
         exactly. Returns False if ignored (DRUM off, MASTER off, blackout)."""
         with self.lock:

@@ -134,7 +134,7 @@ class OscConfig:
 class DrumConfig:
     """v11 DRUM mode settings, per rig (`drum:`): flash time, fade tail, lights left out of DRUM mode."""
 
-    flash_ms: int = 120  # how long a hit holds the light on (a pad's own length_ms still wins)
+    flash_ms: int = 120  # how long a hit holds the light on, every pad (v11: no per-pad time)
     tail: bool = False  # fade to black after the flash time instead of cutting
     tail_ms: int = 250
     exclude: tuple[str, ...] = ()  # fixture ids, groups or kind names (heads, kick ...): not drum lights

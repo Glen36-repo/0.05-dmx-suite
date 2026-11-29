@@ -528,13 +528,13 @@ def test_midi_learn_flash_targets_picker(ui):
     page.click("#learn-fixtures summary")
     page.check("#learn-fixtures [data-item=bar_1]")
     page.keyboard.press("Escape")
-    page.fill("#learn-params", "length_ms=90")
+    page.fill("#learn-params", "min_level=0.5")  # v11: no per-pad length_ms (Flash time is on the Drum page)
     page.click("#learn-go")
     for _ in range(80):
         if app.router.learning == "flash":
             break
         page.wait_for_timeout(25)
-    assert app.router.learning == "flash" and app.router._learn[1] == {"fixtures": ["bar_1"], "length_ms": 90}
+    assert app.router.learning == "flash" and app.router._learn[1] == {"fixtures": ["bar_1"], "min_level": 0.5}
 
 
 # ------------------------------------------------------------------ E1 Save, Manual save, Ctrl+S, E3 setting

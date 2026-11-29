@@ -106,9 +106,9 @@ def test_full_kit_learned_pad_by_pad_and_unmapped_flagged(app):
 
 def test_tempo_and_flash_from_the_active_kit_only(app):
     app.new_kit("gm")
-    app.set_kit_piece("gm", "snare", "head", {"flash": {"fixtures": ["bars"], "length_ms": 200}})
+    app.set_kit_piece("gm", "snare", "head", {"flash": {"fixtures": ["bars"], "min_level": 0.4}})
     app.set_active_kit("gm")
-    assert app.files.midimap.get_input("snare").params["length_ms"] == 200
+    assert app.files.midimap.get_input("snare").params["min_level"] == 0.4
     tc = app.ctl.tempo
     tc.set_source("drums", app.engine.clock())
     tc.set_bpm(120, app.engine.clock())

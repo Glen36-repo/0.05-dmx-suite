@@ -116,7 +116,7 @@ def test_map_and_kit_settings():
     def one(**p):
         return parse_map({"mappings": [{"input": "snare", "action": "flash", "fixtures": ["bars"], **p}]}).mappings[0]
 
-    validate(one(min_level=0.4, length_ms=120))
+    validate(one(min_level=0.4))
     with pytest.raises(ConfigError, match="doesn't take"):
         validate(one(colour="white"))
     with pytest.raises(ConfigError, match="min_level 0-1"):
@@ -128,7 +128,7 @@ def test_map_and_kit_settings():
     parse_kits(kit({"min_level": 0.3}))
     with pytest.raises(ConfigError, match="min_level"):
         parse_kits(kit({"min_level": 1.5}))
-    with pytest.raises(ConfigError, match="length_ms, min_level"):
+    with pytest.raises(ConfigError, match="fixtures: \\[...\\], min_level"):
         parse_kits(kit({"colour": "white"}))
 
 
@@ -139,11 +139,11 @@ def test_format_step_drops_flash_colour(caplog):
             {"input": "crash", "action": "flash", "fixtures": ["all"], "colour": "white", "length_ms": 250},
             {"input": "pc_0", "action": "master_toggle"}]}, "midi")
     assert midi["mappings"][0] == {"input": "snare", "action": "flash", "fixtures": ["bars"]}
-    assert midi["mappings"][1] == {"input": "crash", "action": "flash", "fixtures": ["all"], "length_ms": 250}
+    assert midi["mappings"][1] == {"input": "crash", "action": "flash", "fixtures": ["all"]}  # v11: no length_ms
     assert "white" in caplog.text and "crash" in caplog.text  # a white flash is now the look: said once
     inputs = upgrade({"version": 6, "kits": {"band_kit": {"pieces": {"snare": {"zones": {"head": {
         "notes": [38], "role": "snare", "flash": {"fixtures": ["bars"], "colour": "show", "length_ms": 120}}}}}}}}, "inputs")
-    assert inputs["kits"]["band_kit"]["pieces"]["snare"]["zones"]["head"]["flash"] == {"fixtures": ["bars"], "length_ms": 120}
+    assert inputs["kits"]["band_kit"]["pieces"]["snare"]["zones"]["head"]["flash"] == {"fixtures": ["bars"]}  # v11
 
 
 def test_kit_flash_gets_the_default_min_level():

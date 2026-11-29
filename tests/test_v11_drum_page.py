@@ -98,3 +98,36 @@ def test_api(app):
         assert call(url, "POST", {"action": "nope"})[0] == 400
     finally:
         web.stop()
+
+
+def test_test_hits_never_feed_the_tempo(app):
+    tc = app.ctl.tempo
+    tc.set_source("drums", app.engine.clock())
+    app.engine.set_drum(True)
+    calls = []
+    real = tc.hit
+    tc.hit = lambda *a, **k: (calls.append(a), real(*a, **k))[1]
+    for _ in range(8):
+        app.drum_hit("snare")
+        app.drum_hit()
+    assert calls == []  # Drum page test hits: the lights, never the tempo
+    assert not app.router.test_hit
+    from test_v6_kits import note
+
+    note(app, app.router.inputs.inputs["snare"].numbers[0])
+    assert calls  # a real pad still feeds it
+
+
+def test_upgrade_drops_per_pad_flash_time(caplog):
+    import logging
+
+    from dmx_suite.versions import upgrade
+
+    with caplog.at_level(logging.WARNING):
+        mid = upgrade({"version": 10, "mappings": [{"input": "snare", "action": "flash", "fixtures": ["bars"],
+                                                    "length_ms": 150}]}, "midi")
+        ins = upgrade({"version": 10, "kits": {"k": {"pieces": {"snare": {"zones": {"head": {
+            "notes": [38], "flash": {"fixtures": ["bars"], "length_ms": 200}}}}}}}}, "inputs")
+    assert mid["mappings"][0] == {"input": "snare", "action": "flash", "fixtures": ["bars"]}
+    assert ins["kits"]["k"]["pieces"]["snare"]["zones"]["head"]["flash"] == {"fixtures": ["bars"]}
+    assert caplog.text.count("length_ms") == 2

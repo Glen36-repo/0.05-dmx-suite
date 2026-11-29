@@ -73,6 +73,7 @@ class MidiRouter:
         self._learn: tuple[str, dict[str, Any], Callable[[Mapping], None] | None, str | None] | None = None
         # learn an input's message: (input id, callback with the learned message)
         self._learn_input: tuple[str, Callable[[dict[str, Any]], None] | None] | None = None
+        self.test_hit = False  # v11: a Drum page test hit is being routed (it never feeds the tempo)
         self.input_listeners: list[InputListener] = []  # every named input hit (auto show, step scenes, calibration)
         self.new_inputs: list[str] = []  # inputs MIDI learn made in memory, written when the map is saved
         self._lock = threading.Lock()
@@ -171,7 +172,7 @@ class MidiRouter:
         if m.type == "other":
             return "ignored", []
         tempo = self.shows.tempo if self.shows is not None else None
-        if (tempo is not None and tempo.source == "drums" and not self.inputs.has_role("kick")
+        if (tempo is not None and tempo.source == "drums" and not self.inputs.has_role("kick") and not self.test_hit
                 and m.type == "note" and m.pressed and m.number == tempo.config.kick_note):
             tempo.hit(["kick"], m.value, self.engine.clock())  # no named kick: the rig's kick note (v3)
         named = self._named(m, port)
@@ -324,8 +325,7 @@ class MidiRouter:
             vel = m.value if m.type == "note" else 127
             if inp is not None and m.type == "note":
                 vel = max(1, round(inp.strength(vel) * 127))  # calibrated velocity curve (linear = as hit)
-            lm = p.get("length_ms")  # v11: none = the rig's DRUM flash time
-            ok = e.flash(fixtures, vel, None if lm is None else int(lm), float(p.get("min_level", FLASH_MIN_LEVEL)))
+            ok = e.flash(fixtures, vel, None, float(p.get("min_level", FLASH_MIN_LEVEL)))  # v11: the Drum page's Flash time
             if ok:
                 return f"flash {','.join(p['fixtures'])} vel {vel}"
             return "flash ignored (" + ("MASTER off" if not e.master else "DRUM off" if not e.drum else "blackout") + ")"
