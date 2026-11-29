@@ -431,7 +431,7 @@ class ScenePlayer:
                   lit=ly.lit * kept(d * ly.dark.get("*", 1.0), self.dark_exp), lit_exempt=ly.lit, exempt=self.rig.exempt,
                   lit_by={f: ly.lit * kept(d * s, self.dark_exp) for f, s in ly.dark.items() if f != "*"},
                   edge=self.edge or (1.0 if p.get("fade") is True else 0.0), shift=ly.shift,
-                  auto_gate=eff is not None and not eff.lit_aware and not eff.movement)
+                  auto_gate=eff is not None and not eff.lit_aware and not eff.movement, cells=self._cell_map())
         plain = ly.blend == "replace" and ly.level >= 1
         static_lit = run.gating() and "colour" in p and (ly.effect is None or "colour" not in EFFECTS[ly.effect])
         # static attributes (also allowed alongside an effect's own settings)

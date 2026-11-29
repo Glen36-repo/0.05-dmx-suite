@@ -418,6 +418,9 @@ class Run:
     shift: float = 0.0  # the layer's shift, 0-1 (static black patterns move with it)
     auto_gate: bool = False  # the effect doesn't shape its own black: Run puts a static pattern on it
     unlit: set[tuple[str, int | None]] = field(default_factory=set)  # units blacked by lit (drum flash skips them)
+    # v10: fixture id -> its cells on the layout grid (raw grid cells, rot / reverse / shape applied), so an
+    # effect can run along a bar's own pixels (effects/barline.py). Empty when not played by a ScenePlayer
+    cells: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     _index: dict[tuple[str, int | None], int] | None = None
 
     def lit_of(self, fid: str) -> float:
