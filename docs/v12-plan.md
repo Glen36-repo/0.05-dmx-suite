@@ -111,7 +111,7 @@ CHANGELOG (v12 section), `docs/manual/` (Masters, Seen list, palette moods, cycl
 ## v12.1 fixes (30/11/2026)
 Brief: `docs/v12.1-fixes.md`. Built as part 0 of the v13 build: one branch `v13-build` on `main` (bc61f69), one PR. Order: 1 MCP tools, 2 Tag roles, 3 MIDI groups, 8 Live stage view, 7 Autopilot page, 5 Between-songs toggle, 4 Masters faders, 6 Haze. One commit per item with its tests; full suite, `ruff`, `mypy` before each. Rules unchanged.
 
-Baseline (29/11/2026, this container): `pytest` 2286 collected, all pass (one Playwright timing test, `test_kit_flash_picker_and_min_level`, flakes under 4 parallel workers and passes alone).
+Baseline (30/11/2026, this container): `pytest` 2370 passed, 2 skipped (one Playwright timing test, `test_kit_flash_picker_and_min_level`, flakes under 4 parallel workers and passes alone). End of the build (v12.1 + v13): 2529 passed, 2 skipped.
 
 ### Findings
 | Item | Found in the code | Fix |
