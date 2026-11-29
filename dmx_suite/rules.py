@@ -103,7 +103,13 @@ class RuleLayer:
         self.blackout = state.blackout
         self.zone_black = set()
         for fx in self.rig.fixtures:
-            self._fixture(fx, look.fixtures.get(fx.id), state, masters, frames[fx.universe])
+            fl = look.fixtures.get(fx.id)
+            if look.solo and fl is None:  # v10: a solo look (match wizard, fade test): nothing else lights
+                fl = FixtureLook()
+                self._fixture(fx, fl, ControlState(state.master, True, {}, state.haze_level, state.now), masters,
+                              frames[fx.universe])
+                continue
+            self._fixture(fx, fl, state, masters, frames[fx.universe])
         return frames
 
     # ------------------------------------------------------------------ per fixture

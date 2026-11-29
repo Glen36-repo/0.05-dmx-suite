@@ -207,11 +207,8 @@ class Matcher:
 
         assert self.fixture is not None
         lvl = STEPS[self.step]
-        rig = self.app.engine.rig
-        # the MASTER-exempt kick light shows its own colour with no look on it (rule 3): black it explicitly
-        dark = {f: FixtureLook(colour={"red": 0.0}) for f in rig.exempt if f != self.fixture}
         on = FixtureLook(colour={k: v * lvl for k, v in self.colour.items()}, intensity=1.0)
-        look = Look(fixtures={**dark, self.fixture: on})
+        look = Look(fixtures={self.fixture: on}, solo=True)  # solo: the kick light dark too
         self.app.engine.preview(lambda now, lk=look: lk, PREVIEW_S)
 
     def _write(self, changes: dict[str, Any], note: str, key: str | None = None) -> str:

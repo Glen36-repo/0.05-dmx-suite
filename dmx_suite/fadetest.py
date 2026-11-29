@@ -108,11 +108,8 @@ class FadeTest:
         from .look import FixtureLook, Look
 
         lv = self.level(now) or 0.0
-        rig = self.app.engine.rig
-        fx = {f: FixtureLook(colour={"red": 0.0}) for f in rig.exempt if f not in self.fixtures}  # kick light dark too
-        for f in self.fixtures:
-            fx[f] = FixtureLook(colour={k: v * lv for k, v in WHITE.items()}, intensity=1.0)
-        return Look(fixtures=fx)
+        fx = {f: FixtureLook(colour={k: v * lv for k, v in WHITE.items()}, intensity=1.0) for f in self.fixtures}
+        return Look(fixtures=fx, solo=True)  # solo: the kick light dark too
 
     def action(self, b: dict[str, Any]) -> dict[str, Any]:
         a = str(b.get("action", "status"))

@@ -78,6 +78,8 @@ class SoundBars(Effect):
         Param("gradient", "choice", "across", choices=("across", "up"), help="colours across the bands, or up each bar"),
         Param("others", "choice", "on", choices=("on", "off"), label="other lights",
               help="lights that aren't bars: one cell stepping with the nearest band, or left out"),
+        Param("step_beats", "number", 1.0, lo=0.25, hi=8, label="beats a step",
+              help="without drums: a new level this often (follows the tempo and the speed fader)"),
         Param("drive", "choice", "auto", choices=("auto", "drums", "tempo", "free"),
               help="auto: drums when they're playing, else the tempo, else free-running"),
         Param("seed", "text", lambda ctx: ctx.what),
@@ -97,10 +99,11 @@ class SoundBars(Effect):
         """(beat index, time since that beat in seconds) for the random drive."""
         from ..tempo import BEAT_S
 
+        k = float(p.get("step_beats", 1.0))
         if mode == "free":
-            return math.floor(run.now / FREE_BEAT_S), run.now % FREE_BEAT_S
-        b = math.floor(run.t / BEAT_S)
-        return b, (run.t - b * BEAT_S)  # effect time: one beat = BEAT_S at the tempo
+            return math.floor(run.now / (FREE_BEAT_S * k)), run.now % (FREE_BEAT_S * k)
+        b = math.floor(run.t / (BEAT_S * k))
+        return b, (run.t - b * BEAT_S * k)  # effect time: one beat = BEAT_S at the tempo
 
     def levels(self, p: dict[str, Any], run: Run, n: int) -> tuple[list[float], list[float]]:
         """(level, peak) 0-1 per band, n bands low -> high."""
@@ -126,7 +129,7 @@ class SoundBars(Effect):
             b, since = self._beat(p, run, mode)
             from ..tempo import BEAT_S
 
-            beat_s = FREE_BEAT_S if mode == "free" else BEAT_S
+            beat_s = (FREE_BEAT_S if mode == "free" else BEAT_S) * float(p.get("step_beats", 1.0))
             for back in range(int(hold / beat_s) + 2):  # this beat and the ones still in peak hold
                 bb = b - back
                 for i in range(n):

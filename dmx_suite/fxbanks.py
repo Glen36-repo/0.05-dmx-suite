@@ -333,6 +333,7 @@ TIMING: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "glitter": (("drift_s",), ("rate_hz",)),
     "candle": ((), ("rate_hz",)),
     "lightning": (("decay_s",), ("rate_hz",)),
+    "sound_bars": (("step_beats", "peak_s"), ("decay",)),  # v10 item 11
 }
 
 
