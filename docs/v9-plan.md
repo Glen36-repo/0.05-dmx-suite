@@ -174,10 +174,19 @@ Built first and fully tested without any UI (synthetic data).
 6. **Editing is in the wizard (step 7)**; drawing / dragging boxes on the Layout stage view is Part F with the other views.
 7. Test: every Move FX bank item in stage and head space, 60 s at 20 fps on a hung and an upright head; 13 of the item / space pairs push into the audience box, and none gets a beam (or a move between frames) through it.
 
-## Delivery
-- `v9`: brief, this plan (docs only). Both are also carried on `v9-a-solver` so they travel with the code.
-- Stacked branches, one per part, per the timeline above. One PR per part: Part A targets `v8-b-heads-move` (or `v8-a-foundation` if B isn't pushed yet); each later PR targets the part before it.
-- Before each PR: `ruff check dmx_suite tests installer`, `mypy dmx_suite`, full `pytest` (incl. Playwright), `tests/rulecheck.py` both profiles, CI on ubuntu + windows.
-- Each part: small commits with tests, CHANGELOG, `docs/manual/`, MCP tools, `en.json`.
+## Changes on build (Part F, 29/11/2026)
+1. **The stage layer is its own module** (`js/stagelayer.js`) attached to a `LightGrid` by wrapping `build` / `drawCentre` / `drawBeam`, so v8's `grid.js` is untouched. It sits over the lights; zones are grabbed by a wide invisible edge so lights inside stay selectable.
+2. **Metres to cells use the v8 centrelines** as the middle of the stage (4 cells a metre, upstage up). Documented: put the centrelines on the middle of the stage.
+3. **Pad flip by mount, not by geometry**: a hung head (calibration or manual mount) gets the upside-down pad. Working "up" out of the pose doesn't give one answer (from a hung head's straight-down position any tilt raises the beam), so the usual hung-head convention is used.
+4. **Follow by drag** is on the Live page (a toggle); by MIDI it's `follow_x` / `follow_y` (continuous; no format change).
+5. The Live toggles use tooltips rather than an ⓘ (they only show on a calibrated rig, where the ⓘ test can't see them); the manual covers them.
 
-Limits in this environment: no DMX, MIDI or real heads. The solver is proven on synthetic data; the real accuracy (MHL36 ranges, backlash, how well a person can aim at a mark) needs the on-rig acceptance checks in the brief.
+## Acceptance (brief), state on 29/11/2026
+| Item | State |
+|---|---|
+| Both MHL36 converge on the kit mark within ~10 cm after the wizard | Synthetic: within 10 cm at 0.2 degree aiming noise (A1 tests). **Gig laptop** |
+| Hung + floor head: Sky scan to the ceiling; stage circle the same on both | Synthetic: same floor spot within 5 cm, both beams up (D tests). **Gig laptop** |
+| Audience box: no Move FX puts a beam through it (every Move FX, 60 s) | Synthetic: every bank Move FX, stage and head space, 60 s (E tests). **Gig laptop** |
+| Quick re-cal with 2 marks within ~15 cm | Synthetic: within 15 cm (A1 / B tests). **Gig laptop** |
+| Uncalibrated rig: every v8 Move FX as before | Goldens unchanged; explicit head-space test (D) |
+

@@ -90,6 +90,10 @@ mappings:
 
 Mappings written the old way (`{type: note, channel: 10, number: 38, ...}`) still work. When a show folder from an older version is opened, they're turned into named inputs once, with a backup.
 
+### Follow from a fader or pedal (v9)
+
+`follow_x` and `follow_y` move the Follow Move FX's target with a CC or OSC fader: `follow_x` across the stage (0 = the left edge, 127 = the right edge), `follow_y` back (0 = the front edge, 127 = the back). Each keeps the other where it is, e.g. `{input: pedal_2, action: follow_x}`. They need calibrated heads.
+
 ## OSC
 
 Turn OSC on in the rig file:

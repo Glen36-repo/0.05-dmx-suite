@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v9 Part F: views)
+
+### Added
+- The stage views show the stage in metres once heads are calibrated: the outline, room zones, stage points, where each head is, and its beam to the floor. On **Layout**, drag a stage point (the heads follow; saved on release) or a room zone by its edge. On **Live**, **Stage** shows or hides it and **Follow** turns a drag on the stage into the Follow target.
+- **Heads**: a hung head's pad is upside down, so dragging up works the same on every head; a small top / side view per calibrated head.
+- MIDI / OSC actions `follow_x` and `follow_y`: move the Follow target across and back with a fader or pedal.
+
 ## Unreleased (v9 Part E: room zones and safe park)
 
 ### Added

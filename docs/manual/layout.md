@@ -41,6 +41,19 @@ Two dashed lines on the stage: the **vertical** one is stage centre (left / righ
 - Effects in **order** mapping (not spatial) still run from the middle of their list.
 - Claude: `get_layout` shows `centre`; `set_layout` takes `centre: {x, y}` (or `centre: null` for the middle).
 
+### The stage in metres (v9)
+
+Once moving heads are calibrated (Heads > Calibrate heads), the stage view also shows the stage in metres: its outline, the **room zones** (red boxes), the **stage points** (green dots), where each calibrated head is (a diamond with its height), and each calibrated head's beam from there to where it meets the floor.
+
+The picture is lined up on the **stage centrelines**: their crossing is taken as the middle of the stage, 4 grid cells to the metre. Put the centrelines on the middle of the stage for the metres to sit over your lights.
+
+On the Layout page:
+
+- **Drag a stage point** to move it; the calibrated heads follow while you drag (unless a show is running), and it's saved when you let go.
+- **Drag a room zone by its edge** to move it (its size is set in the wizard's Room zones step). The inside of a zone stays free for picking lights.
+
+On the Live page, **Stage** shows or hides this, and **Follow** turns a drag on the stage into the target for the Follow Move FX (untick it to send the heads back along their path).
+
 ## Fixture list
 
 Each light's name and type. Tap a row to select it on the stage. **Find** lights it full white; **Test** flashes it and nods a moving head (tap again to stop). To change a light's universe, address or groups, use the [Fixtures](fixtures.md#the-fixtures-page) page.

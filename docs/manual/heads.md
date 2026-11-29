@@ -88,3 +88,9 @@ Claude: `list_head_zones`, `save_head_zone` (scope `head` or `type`), `delete_he
 ## Calibrating heads
 
 **Calibrate heads** (above the pads) teaches the app where each head is in the room and how it's mounted, from a few tape marks. See [Calibrating moving heads](calibration.md). A head that aims from a **stage point** shows that point's crosshair in green: tap it to send the head there; it doesn't drag (see [Stage points](calibration.md#stage-points)).
+
+## The pad and how a head is mounted (v9)
+
+A **hung** head (from its calibration, or the manual Mount setting in the calibration wizard) has its pad turned upside down, so dragging towards the top of the pad moves it the way an upright head's would. Its crosshairs, limits and zones turn with it. Heads with no mount set look as before.
+
+Each calibrated head also has a small **top and side view** next to its name: where it is on the stage and where its beam lands, live.

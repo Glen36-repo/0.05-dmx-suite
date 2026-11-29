@@ -104,6 +104,12 @@ Room zones guard **calibrated heads only**: checking the show files warns about 
 
 Tick **Safe park** (step 7) and, on **BLACKOUT**, each calibrated head points at the floor half a metre in front of itself (or the nearest spot it can reach), never through a room zone. When blackout ends it goes back to what it was doing. It's off unless you turn it on.
 
+## Seeing it
+
+- **Layout** and **Live**: the stage in metres over the lights, with the heads, their beams to the floor, stage points (drag them on Layout) and room zones (drag them by the edge on Layout). See [Layout: the stage in metres](layout.md#the-stage-in-metres-v9).
+- **Heads**: a small top / side view per calibrated head, and a hung head's pad turned the right way up.
+- **Follow** by dragging on the Live stage view, or from a CC (`follow_x` / `follow_y`, see [MIDI and OSC](midi-osc.md)).
+
 ## Mount without calibration
 
 For a head that isn't calibrated, the **Solve** step has a **Mount** setting (Floor, Hung, Side-mounted left or right). It's kept in the rig. A calibrated head's mount comes from the calibration instead.
