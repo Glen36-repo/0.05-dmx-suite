@@ -150,6 +150,14 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
   - Colour FX itself changes: crossfade as now, but capped (default 2 s or 1 bar, whichever is shorter), or cut on the beat (setting).
 - Diagnostics: Now playing / `autopilot_status` shows when a crossfade is running and each layer's FX clock; the log counts the share of time spent in crossfades.
 
+**Editing an FX or its priority turns the Autopilot off** (`app._edit_fx` → `reload` → `showctl.replay`)
+- Cause (confirmed in code, `v8-e-flash`): every FX settings / priority / palette-settings edit saves the rig file and reloads. The rig signature changes, so the app swaps the rig and calls `ctl.replay()`. `replay()` only rebuilds `show` and `scene` modes; anything else — including `ride`, which is what the Autopilot and the Ride page play in — falls through to `select_look()`, which calls `on_manual()`: the Autopilot steps aside and the rig drops to the static base look.
+- Same thing happens for any other rig edit made while the Autopilot or a Ride look is running.
+- Fix:
+  - An edit that only changes the rig's `autopilot:` block (FX settings, priority, variants, palette settings, timing) is applied live: new config to the Autopilot, no rig swap, no replay. The look playing carries on; the change shows from the next pick (or now, if it changes the FX playing — without restarting its clock, see "FX go static").
+  - `replay()` handles `ride` mode: rebuild the current pick on the new rig and keep playing; never calls `on_manual()`. The Autopilot stays on, a hand-picked Ride look stays.
+  - Only a real hand pick (Ride tile, scene, show, look, pedal) turns the Autopilot off.
+
 **All bank items**
 - Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
 
@@ -169,6 +177,7 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Kick light: run every Colour FX for a minute each (incl. Theatre chase, Stack, Rain, Ripple, Sparkle on a one-colour palette): it never goes white or black unless the palette is white; holds its colour through the FX's dark steps.
 - Fire: on a red / orange palette and on a mixed-hue palette (e.g. blue / green / pink), flames climb the bars and flicker without jumping across hues or going grey; on a one-colour palette it flickers in brightness.
 - Static spells: Autopilot on staggered timing, Low and High mood, 10 min each: colour FX keep moving through palette / move / darkness changes (no jump back to the start, no flat wash); crossfades only when the Colour FX changes, and no longer than the cap.
+- FX settings: with the Autopilot running, change an FX's priority, settings, a palette's priority, and the layer timing; the Autopilot stays on and the look keeps playing. Same with a hand-picked Ride look. A rig edit (e.g. a fixture address) also leaves the Autopilot on.
 - Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
