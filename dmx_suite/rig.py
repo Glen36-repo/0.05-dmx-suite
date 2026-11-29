@@ -108,6 +108,18 @@ class HazeConfig:
     auto_off_s: float = 0.0  # manual/pulse revert to off after this (0 = never)
     pulse_level: float | None = None  # v4: pulse output level (None = level)
     presets: list[dict[str, Any]] = field(default_factory=list)  # v4: [{name, mode, level}], e.g. Haze 4 Med = 41 %
+    # v12.1 (Haze tab): Auto (pulse) extras, machine protection, linking, the machine itself
+    variation_pct: float = 0.0  # each interval varies by +/- this % (drawn once per gap)
+    start_delay_s: float = 0.0  # Auto turned on -> first pulse after this
+    min_gap_s: float = 0.0  # at least this long between the end of one output and the start of the next
+    warm_up_s: float = 0.0  # after the app starts, no output until the machine is warm
+    mood_link: bool = False  # Autopilot mood scales the pulse interval (off by default)
+    mood_every: dict[str, float] = field(default_factory=lambda: {"low": 1.5, "mid": 1.0, "high": 0.7})
+    pause_between: bool = False  # no Auto / manual output between songs (off by default)
+    pause_blackout: bool = False  # no Auto / manual output while MASTER is off or BLACKOUT is on (off by default)
+    machine: str | None = None  # the haze machine's fixture id (None = every haze fixture)
+    min_useful: float = 0.0  # the lowest level that actually makes haze: any output below it is raised to it
+    test_level: float | None = None  # the Test burst's level (None = level)
 
     def to_dict(self) -> dict[str, Any]:
         """The rig file's `haze:` block (levels in %, auto-off in minutes)."""
@@ -120,8 +132,31 @@ class HazeConfig:
         if self.pulse_level is not None:
             d["pulse_level"] = pc(self.pulse_level)
         if self.presets:
-            d["presets"] = [{**p, "level": pc(p["level"])} for p in self.presets]
+            d["presets"] = [preset_out(p) for p in self.presets]
+        d.update({"variation_pct": self.variation_pct, "start_delay_s": self.start_delay_s, "min_gap_s": self.min_gap_s,
+                  "warm_up_s": self.warm_up_s, "mood_link": self.mood_link, "mood_every": dict(self.mood_every),
+                  "pause_between": self.pause_between, "pause_blackout": self.pause_blackout,
+                  "machine": self.machine or "", "min_useful": pc(self.min_useful)})
+        if self.test_level is not None:
+            d["test_level"] = pc(self.test_level)
         return d
+
+
+PRESET_LEVELS = ("level", "pulse_level", "boost_level")
+
+
+def preset_out(p: dict[str, Any]) -> dict[str, Any]:
+    """A haze preset as written / shown (levels in %)."""
+    return {k: (round(v * 100, 1) if k in PRESET_LEVELS else v) for k, v in p.items()}
+
+
+# v12.1: Auto presets every rig starts with (quick changes for the room); a rig's own presets replace them
+STARTER_PRESETS: list[dict[str, Any]] = [
+    {"name": n, "mode": "pulse", "pulse_level": lv / 100, "pulse_on_s": on, "pulse_every_s": every, "variation_pct": var}
+    for n, lv, on, every, var in (("Light", 30, 3, 180, 15), ("Medium", 45, 5, 120, 15), ("Heavy", 70, 8, 60, 10),
+                                  ("Small pub", 25, 2, 240, 20), ("Big room", 60, 8, 90, 15), ("Outdoor", 80, 10, 45, 10),
+                                  ("Aircon on", 55, 6, 75, 15))
+]
 
 
 @dataclass
@@ -390,6 +425,10 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
             _range(lim.get("tilt", [0, 100]), f"{fid} tilt"),
         )
     haze = parse_haze(data.get("haze"))
+    if haze.machine is not None:  # v12.1: the haze machine is a haze fixture in the patch
+        m = patch.fixtures.get(haze.machine)
+        if m is None or m.type.kind != Kind.HAZE:
+            raise ConfigError(f"haze machine: {haze.machine!r} isn't a haze fixture in the patch")
     kick_data = data.get("kick_colour") or {"red": 100, "green": 100, "blue": 100}
     if not isinstance(kick_data, dict) or set(kick_data) - set(EMITTERS):
         raise ConfigError(f"kick_colour: emitter levels in %, from {', '.join(EMITTERS)}")
@@ -754,6 +793,17 @@ def parse_haze(d: Any) -> HazeConfig:
         auto_off_s=_secs(h.get("auto_off_min", 0), "haze auto_off_min") * 60,
         pulse_level=None if h.get("pulse_level") is None else _pct(h["pulse_level"], "haze pulse_level"),
         presets=_haze_presets(h.get("presets")),
+        variation_pct=_hz_num(h.get("variation_pct", 0), "haze variation_pct", 0, 90),
+        start_delay_s=_secs(h.get("start_delay_s", 0), "haze start_delay_s"),
+        min_gap_s=_secs(h.get("min_gap_s", 0), "haze min_gap_s"),
+        warm_up_s=_secs(h.get("warm_up_s", 0), "haze warm_up_s"),
+        mood_link=_flag(h.get("mood_link", False), "haze mood_link"),
+        mood_every=_mood_every(h.get("mood_every")),
+        pause_between=_flag(h.get("pause_between", False), "haze pause_between"),
+        pause_blackout=_flag(h.get("pause_blackout", False), "haze pause_blackout"),
+        machine=(str(h["machine"]) if h.get("machine") else None),
+        min_useful=_pct(h.get("min_useful", 0), "haze min_useful"),
+        test_level=None if h.get("test_level") is None else _pct(h["test_level"], "haze test_level"),
     )
     if haze.default_mode not in ("off", "manual", "pulse"):
         raise ConfigError("haze default_mode must be off, manual or pulse")
@@ -763,28 +813,74 @@ def parse_haze(d: Any) -> HazeConfig:
 
 
 HAZE_KEYS = {"enabled", "default_mode", "level", "boost_level", "pulse_on_s", "pulse_every_s", "boost_s", "max_on_s",
-             "rest_s", "boost_cooldown_s", "auto_off_min", "pulse_level", "presets"}
+             "rest_s", "boost_cooldown_s", "auto_off_min", "pulse_level", "presets",
+             # v12.1
+             "variation_pct", "start_delay_s", "min_gap_s", "warm_up_s", "mood_link", "mood_every", "pause_between",
+             "pause_blackout", "machine", "min_useful", "test_level"}
+
+
+def _hz_num(v: Any, what: str, lo: float, hi: float) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+        raise ConfigError(f"{what} must be {lo:g}-{hi:g}")
+    return float(v)
+
+
+def _flag(v: Any, what: str) -> bool:
+    if not isinstance(v, bool):
+        raise ConfigError(f"{what}: true or false")
+    return v
+
+
+def _mood_every(d: Any) -> dict[str, float]:
+    out = {"low": 1.5, "mid": 1.0, "high": 0.7}
+    if d is None:
+        return out
+    if not isinstance(d, dict) or set(d) - set(out):
+        raise ConfigError("haze mood_every: {low, mid, high} interval multipliers, e.g. {low: 1.5, mid: 1, high: 0.7}")
+    for k, v in d.items():
+        out[k] = _hz_num(v, f"haze mood_every {k}", 0.2, 5)
+    return out
+
+
+AUTO_PRESET_KEYS = {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}
 
 
 def _haze_presets(d: Any) -> list[dict[str, Any]]:
-    """Named haze settings (v4): [{name: Haze 4 Med, mode: manual, level: 41}] - picked on the Live page
-    or from MIDI (haze_preset). Only the haze controller uses them (rule 5)."""
+    """Named haze settings: v4 [{name: Haze 4 Med, mode: manual, level: 41}], or v12.1 Auto presets
+    [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240, variation_pct: 20, boost_level, boost_s}] -
+    picked on the Haze tab, the HAZE button or from MIDI (haze_preset). Only the haze controller uses them (rule 5)."""
     if d is None:
         return []
     if not isinstance(d, list):
-        raise ConfigError("haze presets: a list of {name, mode, level}")
+        raise ConfigError("haze presets: a list of {name, mode, level} or {name, pulse_level, pulse_on_s, pulse_every_s, ...}")
     out, names = [], set()
     for i, p in enumerate(d):
-        if not isinstance(p, dict) or not p.get("name") or set(p) - {"name", "mode", "level"}:
-            raise ConfigError(f"haze preset {i + 1}: {{name, mode, level}}")
-        name = str(p["name"])
+        if not isinstance(p, dict) or not p.get("name") or set(p) - {"name", "mode", "level"} - AUTO_PRESET_KEYS:
+            raise ConfigError(f"haze preset {i + 1}: {{name, mode, level}} or an Auto preset "
+                              f"{{name, {', '.join(sorted(AUTO_PRESET_KEYS))}}}")
+        name = str(p["name"]).strip()
         if name in names:
             raise ConfigError(f"haze preset {name!r} twice")
         names.add(name)
-        mode = str(p.get("mode", "manual"))
+        auto = bool(set(p) & AUTO_PRESET_KEYS)
+        mode = str(p.get("mode", "pulse" if auto else "manual"))
         if mode not in ("off", "manual", "pulse"):
             raise ConfigError(f"haze preset {name}: mode is off, manual or pulse")
-        out.append({"name": name, "mode": mode, "level": _pct(p.get("level", 60), f"haze preset {name} level")})
+        q: dict[str, Any] = {"name": name, "mode": mode}
+        if not auto or "level" in p:
+            q["level"] = _pct(p.get("level", 60), f"haze preset {name} level")
+        if auto:
+            q["pulse_level"] = _pct(p.get("pulse_level", p.get("level", 60)), f"haze preset {name} pulse_level")
+            q["pulse_on_s"] = _secs(p.get("pulse_on_s", 5), f"haze preset {name} pulse_on_s", 0.1)
+            q["pulse_every_s"] = _secs(p.get("pulse_every_s", 120), f"haze preset {name} pulse_every_s", 0.2)
+            if q["pulse_on_s"] >= q["pulse_every_s"]:
+                raise ConfigError(f"haze preset {name}: pulse_on_s must be shorter than pulse_every_s")
+            q["variation_pct"] = _hz_num(p.get("variation_pct", 0), f"haze preset {name} variation_pct", 0, 90)
+            if "boost_level" in p:
+                q["boost_level"] = _pct(p["boost_level"], f"haze preset {name} boost_level")
+            if "boost_s" in p:
+                q["boost_s"] = _secs(p["boost_s"], f"haze preset {name} boost_s")
+        out.append(q)
     return out
 
 

@@ -137,9 +137,10 @@ class RuleLayer:
                 frame[fx.slot(ch)] = ch.default
 
         if t.kind == Kind.HAZE:  # rule 5: only the haze controller
+            machine = getattr(getattr(self.rig, "haze", None), "machine", None)  # v12.1: only the chosen machine
             for ch in t.channels:
                 if ch.role == "haze":
-                    frame[fx.slot(ch)] = _byte(st.haze_level)
+                    frame[fx.slot(ch)] = _byte(st.haze_level) if machine in (None, fx.id) else 0
             return
 
         self._position(fx, fl, frame)

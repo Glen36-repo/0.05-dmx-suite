@@ -194,8 +194,8 @@ def test_theme_switch(ui):
     assert page.locator("link[href='/static/themes/005/theme.css']").count() == 1
 
 
-PAGES = ("live", "autopilot", "drum", "masters", "override", "scenes", "shows", "review", "palettes", "layout", "fixtures",
-         "heads", "midi", "monitor", "setup", "files")
+PAGES = ("live", "autopilot", "drum", "haze", "masters", "override", "scenes", "shows", "review", "palettes", "layout",
+         "fixtures", "heads", "midi", "monitor", "setup", "files")
 
 
 def test_phone_layout_has_bottom_menu(ui):

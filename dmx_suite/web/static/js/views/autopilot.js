@@ -845,11 +845,7 @@ export function init() {
     $("#ride-learn").classList.toggle("sel", learning);
     if (learning) toast(t("autopilot.learn_help"));
   };
-  const boost = $("#ride-boost");
-  boost.addEventListener("pointerdown", (e) => { e.preventDefault(); boost.classList.add("on"); cmd("haze", { action: "boost" }); });
-  const up = () => { if (boost.classList.contains("on")) { boost.classList.remove("on"); cmd("haze", { action: "release" }); } };
-  boost.addEventListener("pointerup", up);
-  boost.addEventListener("pointerleave", up);
+  // v12.1: haze moved to Perform › Haze and the HAZE button
   onCatalogue((cat) => {
     grid = grid || new StageView($("#ride-grid")); // v12.1: the one stage view (Live uses it too)
     grid.build(cat);

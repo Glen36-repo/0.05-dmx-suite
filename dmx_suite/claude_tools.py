@@ -140,6 +140,12 @@ DMX DIAGNOSTICS (v5): "rig dark, lights in auto / sound mode, frames counting" =
 HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only (level, pulse_level,
   pulse_on_s, pulse_every_s, boost_level, boost_s, boost_cooldown_s, max_on_s, rest_s, auto_off_min,
   default_mode, presets [{name, mode, level}]). Scenes and shows still never set haze (rule 5).
+  v12.1: Auto presets are how haze is run live: set_haze {preset: Small pub} (Auto stays on, the next pulse uses
+  it), set_haze {action: more | less | next | prev | toggle}; presets [{name, pulse_level, pulse_on_s,
+  pulse_every_s, variation_pct, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
+  own); settings variation_pct, start_delay_s, min_gap_s, warm_up_s, mood_link, mood_every {low, mid, high},
+  pause_between, pause_blackout, machine (fixture), min_useful, test_level. now_playing haze shows preset,
+  modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s.
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
   MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
@@ -1154,11 +1160,16 @@ class DmxTools:
     def delete_step(self, scene: str, step: str | int) -> str:
         return self._step_op("delete", scene, {"step_ref": self._ref(step)})
 
-    def set_haze(self, action: str) -> str:
-        if action not in ("off", "manual", "pulse"):
-            raise StoreError("haze action: off, manual or pulse (boost stays on the footswitch)")
-        self._live("POST", "/api/claude/haze", {"action": action})
-        return f"haze {action}"
+    def set_haze(self, action: str, preset: str = "") -> str:
+        acts = {"off": "off", "manual": "manual", "pulse": "pulse", "auto": "pulse", "toggle": "toggle", "more": "more",
+                "less": "less", "next": "preset_next", "prev": "preset_prev", "preset": "preset"}
+        if action not in acts:
+            raise StoreError("haze action: off, manual, pulse (auto), toggle, more, less, next, prev or a preset "
+                             "(boost stays on the footswitch)")
+        self._live("POST", "/api/claude/haze", {"action": acts[action], "preset": preset})
+        h = self._live("GET", "/api/state")["haze"]
+        return f"haze {h['mode']}" + (f", preset {h['preset']}" + (" (modified)" if h.get("modified") else "")
+                                      if h.get("preset") else "")
 
     def assign_node(self, mac: str, name: str, universe: int = 0) -> str:
         self._live("POST", "/api/nodes/assign", {"mac": mac, "name": name, "universe": universe})

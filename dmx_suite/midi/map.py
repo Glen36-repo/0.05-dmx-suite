@@ -49,6 +49,11 @@ ACTIONS: dict[str, set[str]] = {
     "haze_pulse": set(),
     "haze_boost": set(),
     "haze_preset": {"preset"},  # v4: a named haze preset (level + mode) from the rig's haze block
+    "haze_toggle": set(),  # v12.1: the HAZE button's tap (off <-> the default mode)
+    "haze_preset_next": set(),  # v12.1: next / previous haze preset
+    "haze_preset_prev": set(),
+    "haze_more": set(),  # v12.1: More / Less haze right now (interval and level, clamped)
+    "haze_less": set(),
     # shows and setlists
     "select_show": {"show", "set"},
     "select_set": {"set"},

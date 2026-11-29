@@ -248,6 +248,18 @@ class MidiRouter:
             if m.pressed and not ok:
                 return "haze boost refused (disabled or cooling down)"
             return "haze boost on" if m.pressed else "haze boost release"
+        if a in ("haze_toggle", "haze_preset_next", "haze_preset_prev", "haze_more", "haze_less"):  # v12.1
+            if not m.pressed:
+                return "release"
+            try:
+                if a == "haze_toggle":
+                    return f"haze {e.haze_call('toggle').value}"
+                if a in ("haze_more", "haze_less"):
+                    e.haze_call("nudge", 1 if a == "haze_more" else -1)
+                    return a.replace("_", " ")
+                return f"haze preset {e.haze_call('step_preset', 1 if a.endswith('next') else -1)}"
+            except ValueError as err:
+                return f"{a}: {err}"
         if a == "haze_preset":
             if not m.pressed:
                 return "release"

@@ -659,15 +659,20 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.delete_head_zone(rig, head, name, scope)
 
     @tool
-    def set_haze(action: str, settings_yaml: str = "") -> str:
-        """Haze mode: off, manual or pulse (or '' to leave the mode). With settings_yaml, also tune the haze
-        controller and save it to the running rig: '{level: 41, pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61,
-        boost_level: 100, boost_s: 0, boost_cooldown_s: 20, max_on_s: 60, rest_s: 30, auto_off_min: 120,
-        default_mode: off, presets: [{name: Haze 4 Med, mode: manual, level: 41}]}' (levels %). Not during gig
-        lock. Scenes and shows never set haze (rule 5)."""
+    def set_haze(action: str = "", settings_yaml: str = "", preset: str = "") -> str:
+        """Haze: action off, manual, pulse (Auto), toggle, more, less, next or prev ('' to leave it); preset = an
+        Auto preset's name (e.g. Small pub: its pulse level / on-time / interval / variation, Auto stays on).
+        With settings_yaml, also tune the haze controller and save it to the running rig: '{level: 41,
+        pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61, variation_pct: 15, start_delay_s: 0, boost_level: 100,
+        boost_s: 0, boost_cooldown_s: 20, max_on_s: 60, rest_s: 30, min_gap_s: 0, warm_up_s: 0, auto_off_min: 120,
+        mood_link: false, pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
+        default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240,
+        variation_pct: 20}]}' (levels %). Not during gig lock. Scenes and shows never set haze (rule 5)."""
         out = []
         if settings_yaml.strip():
             out.append(t.save_haze_settings(settings_yaml))
+        if preset:
+            out.append(t.set_haze("preset", preset))
         if action:
             out.append(t.set_haze(action))
         return "; ".join(out) or "nothing to do: give an action or settings"

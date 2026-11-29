@@ -128,8 +128,23 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
                 e.haze_preset(str(a.get("preset", "")))
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
+        elif act in ("toggle", "preset_next", "preset_prev", "more", "less", "pulse_now", "level"):  # v12.1 Haze tab
+            try:
+                if act == "toggle":
+                    e.haze_call("toggle")
+                elif act in ("preset_next", "preset_prev"):
+                    e.haze_call("step_preset", 1 if act == "preset_next" else -1)
+                elif act in ("more", "less"):
+                    e.haze_call("nudge", 1 if act == "more" else -1)
+                elif act == "pulse_now":
+                    e.haze_call("pulse_now")
+                else:
+                    e.haze_call("set_level", _f(a, "level"))
+            except ValueError as err:
+                raise ApiError(400, str(err)) from err
         else:
-            raise ApiError(400, "haze action: off, manual, pulse, toggle_manual, boost, release, preset")
+            raise ApiError(400, "haze action: off, manual, pulse, toggle, toggle_manual, boost, release, preset, "
+                                "preset_next, preset_prev, more, less, pulse_now, level")
     elif cmd == "show":
         c.select_show(a["show"], a.get("set"))
     elif cmd == "set":
@@ -926,6 +941,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/haze/settings" and method == "POST":  # Haze settings panel (and Claude, saving)
                 r = app.haze_settings(body.get("changes") or {}, bool(body.get("save")))
                 return self._json(200, {"ok": True, **r})
+            if path == "/api/haze/preset" and method == "POST":  # v12.1: Save current as / Update preset (a store edit)
+                return self._json(200, app.haze_save_preset(str(body.get("name", "")), bool(body.get("update"))))
             if path == "/api/haze/revert" and method == "POST":
                 return self._json(200, {"ok": True, **app.haze_revert()})
             if path == "/api/haze/test" and method == "POST":

@@ -27,7 +27,7 @@ from .midi.router import MidiRouter
 from .node.health import HealthEvent
 from .output import NodeSerialDriver, OutputDriver
 from .profile import resolve_exempt
-from .rig import parse_placement
+from .rig import parse_placement, preset_out
 from .scenes import ScenePlayer, parse_scene
 from .showctl import ShowController
 from .showfiles import ShowFiles, load_show
@@ -114,6 +114,12 @@ class App:
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
             darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
         self.router.ride = self.ride_action
+        # v12.1 haze linking (all off by default; the haze controller only reads this, it never drives scenes)
+        self.engine.haze.context = lambda: {"mood": self.autopilot.st.mood, "between": bool(self.autopilot.st.between),
+                                            "blackout": bool(self.engine.blackout or not self.engine.master)}
+        self._haze_day_path = state_path.with_suffix(".haze_time.json") if state_path else None
+        self._haze_day: dict[str, float] = {}
+        self._haze_day_saved = (0.0, 0.0)  # (when, session seconds at that time)
         from .darkness import Darkness
 
         self.darkness = Darkness(self.engine.clock, lambda: self.autopilot.st.mood,  # v6
@@ -684,6 +690,8 @@ class App:
         data = self.store.read("rig", rig_name)
         block = {**(data.get("haze") or {}), **(changes or {})}
         cfg = parse_haze(block)  # checked before anything changes
+        if set(changes or {}) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
+            self.engine.haze.preset = None  # v12.1: Auto settings set by hand replace the preset in use
         if save:
             data["haze"] = block
             bid = self.store.put("rig", rig_name, data, f"haze settings for rig {rig_name}")
@@ -691,6 +699,56 @@ class App:
             return {"backup": bid, "settings": cfg.to_dict(), "rig": rig_name}
         self.engine.haze_settings(cfg)
         return {"applied": True, "settings": cfg.to_dict(), "rig": rig_name}
+
+    def _haze_today(self, session_s: float) -> float:
+        """v12.1: the machine's on-time today (earlier sessions kept in app data, plus this one), saved every 30 s."""
+        import datetime
+        import json as _json
+
+        day = datetime.date.today().isoformat()
+        p = self._haze_day_path
+        if not self._haze_day and p is not None and p.exists():
+            try:
+                self._haze_day = {k: float(v) for k, v in _json.loads(p.read_text(encoding="utf-8")).items()}
+            except (OSError, ValueError):
+                self._haze_day = {}
+            self._haze_day_base = self._haze_day.get(day, 0.0)
+        base = getattr(self, "_haze_day_base", self._haze_day.get(day, 0.0))
+        total = base + session_s
+        now = time.monotonic()
+        if p is not None and now - self._haze_day_saved[0] > 30 and session_s != self._haze_day_saved[1]:
+            self._haze_day = {day: total}  # only today is kept
+            try:
+                p.write_text(_json.dumps(self._haze_day), encoding="utf-8")
+            except OSError:
+                pass
+            self._haze_day_saved = (now, session_s)
+        return round(total, 1)
+
+    def haze_save_preset(self, name: str, update: bool = False) -> dict[str, Any]:
+        """v12.1: Save current as... (a new Auto preset from what's set now) or Update preset (the one in use, or
+        `name`). The rig's presets (the starters when it has none) with this one added / replaced; backed up."""
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("a preset needs a name")
+        h = self.engine.haze
+        c = h.cfg
+        new = {"name": name, "mode": "pulse", "pulse_level": round(h.pulse_level * 100, 1), "pulse_on_s": c.pulse_on_s,
+               "pulse_every_s": c.pulse_every_s, "variation_pct": c.variation_pct,
+               "boost_level": round(c.boost_level * 100, 1), "boost_s": c.boost_s}
+        presets = [preset_out(p) for p in h.presets]
+        names = [p["name"] for p in presets]
+        if name in names:
+            if not update:
+                raise ValueError(f"there's already a haze preset called {name!r}: use Update preset, or another name")
+            presets[names.index(name)] = new
+        elif update:
+            raise ValueError(f"no haze preset {name!r} to update")
+        else:
+            presets.append(new)
+        out = self.haze_settings({"presets": presets}, True)
+        self.engine.haze_preset(name)  # it's the one in use now (not modified)
+        return out
 
     def haze_revert(self) -> dict[str, Any]:
         """Back to the saved haze settings (undo the live tries)."""
@@ -3461,7 +3519,14 @@ class App:
                      "boosting": hz.boosting, "resting": hz.resting, "auto_off_s": hz.auto_off_in_s,
                      "next_pulse_s": hz.next_pulse_in_s, "boost_cooldown_s": hz.boost_cooldown_s,
                      "testing": hz.testing, "preset": hz.preset, "settings": e.haze.cfg.to_dict(),
-                     "rig": self.names[0]},
+                     "rig": self.names[0],
+                     # v12.1: the HAZE button's countdowns and the Haze tab's status
+                     "pulse_left_s": hz.pulse_left_s, "rest_left_s": hz.rest_left_s, "boost_left_s": hz.boost_left_s,
+                     "warm_left_s": hz.warm_left_s, "modified": hz.modified, "paused": hz.paused,
+                     "on_time_s": hz.on_time_s, "today_s": self._haze_today(hz.on_time_s),
+                     "since_output_s": hz.since_output_s,
+                     "presets": [preset_out(p) for p in e.haze.presets], "saved": e.rig.haze.to_dict(),
+                     "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE]},
             "now": n.__dict__,
             "describe": self.ctl.describe(),
             "preview_s": e.previewing,
