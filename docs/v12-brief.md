@@ -50,7 +50,7 @@ Both go in the Colour FX bank with priority, moods, busy scores like the others,
 
 **Change:** every Colour FX gets three shared palette settings (per FX in `save_fx` params, with a default for all in Autopilot settings; also on hand-built scene layers that take a palette):
 
-1. **Cycle** (default on) — at each change point the effect's colour slots move to the next palette colours, so every colour in the palette gets used over the look. E.g. 4-colour palette on a 2-slot effect: A+B → B+C → C+D → D+A (rolling, default) or A+B → C+D (pairs) — plan to list both.
+1. **Cycle** (default on) — at each change point the effect's colour slots move to the next palette colours, so every colour in the palette gets used over the look. E.g. 4-colour palette on a 2-slot effect: A+B → B+C → C+D → D+A (rolling — decided 29/11).
    - Change point: once per effect cycle by default; setting for every N beats / bars.
    - Transition uses the effect's own fade (or `filament` if on), never a hard jump unless the effect is a hard-cut type.
 2. **Lock primary** (default off) — colour 1 of the palette (the primary) stays fixed in its slot; only the other slot(s) cycle through the remaining colours. E.g. A+B → A+C → A+D…
@@ -80,7 +80,7 @@ Both go in the Colour FX bank with priority, moods, busy scores like the others,
   - **Grand master** fader (brightness only, rule 6)
   - **Group subs**: Head, Bar, Wash, Kick (and any other subs the rig defines) — a fader each with level readout, plus flash / solo buttons where they exist today
   - Per-sub **reset to 100 %** and an **All to 100 %** button
-- Masters move **out** of wherever they sit now; the main Perform view keeps the big gig buttons (MASTER, DRUM, BLACKOUT) and a compact grand-master readout that opens the Masters tab when tapped.
+- Masters move **out** of wherever they sit now; the main Perform view keeps the big gig buttons (MASTER, DRUM, BLACKOUT) and a compact grand-master readout (decided 29/11) that opens the Masters tab when tapped.
 - Values, MIDI learn and MIDI / FCB mappings unchanged — only the layout moves.
 - Gig lock: the Masters tab is read-only under gig lock like the rest of Perform.
 - MCP: `now_playing` already reports `grand` and `subs`; no API change.
@@ -113,8 +113,9 @@ Both go in the Colour FX bank with priority, moods, busy scores like the others,
 - Test: set each curve type on a light and on a type, change page, reload the app, restart the engine — curve still shown and still applied (check `list_curves` + measured output).
 
 **7.2 No Skip button.**
-- Add a **Skip** button to the Curves match wizard (`match_start` → `match_set` steps 0–3) so a step can be skipped (e.g. a light that can't be seen at a low level) and the fit uses the remaining steps. MCP: `match_set {step, skip: true}`.
-- Also check every other multi-step wizard (fault_find, calibration, test_output_methods) has Skip / Back.
+- Reported on v11 with no page named — audit **every** multi-step flow (curve match wizard, fault_find, calibration, test_output_methods, kit learn, any setup wizard) and add **Skip** and **Back** wherever missing.
+- Curve match wizard: Skip on a step (e.g. a light that can't be seen at a low level) → the fit uses the remaining steps. MCP: `match_set {step, skip: true}`.
+- Plan must list each flow and whether it had Skip / Back before the fix.
 
 ## 8. Fixes found 29/11 (MCP)
 - `save_autopilot_settings` returned a bare error for `rig: full, yaml_text: {excluded_palettes: [gold]}`. Return the reason (bad rig id? unknown key?) and accept palette exclusions. (`autopilot_status` shows exclusions/priority live under `palette_settings`.)
@@ -137,7 +138,10 @@ Both go in the Colour FX bank with priority, moods, busy scores like the others,
 
 ---
 
+## Decisions (29/11)
+- Cycle order for 2-slot effects: **rolling**.
+- Main Perform view keeps MASTER / DRUM / BLACKOUT and the grand-master readout; faders move to the Masters tab.
+- 7.2: location unknown — fix covers every multi-step flow.
+
 ## Open items
-- Cycle order for 2-slot effects: rolling (default) or pairs?
-- Main Perform view: keep MASTER / DRUM / BLACKOUT buttons and a grand-master readout there (assumed), or move everything to the Masters tab?
-- 7.2: confirm the missing Skip button is in the curve match wizard (assumed).
+None — ready for `docs/v12-plan.md`.
