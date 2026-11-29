@@ -14,7 +14,8 @@ from typing import Any
 
 from . import effects
 from .alerts import AlertCenter
-from .busk import Override
+from .busk import Override, Widget
+from .busk_midi import EchoGuard, FaderLimiter, MidiPart, fader_value, off_messages, on_messages, parse_midi
 from .engine import Engine
 from .fixtures import EMITTERS, ConfigError, Kind
 from .layout import full_layout
@@ -35,6 +36,36 @@ from .versions import upgrade
 log = logging.getLogger(__name__)
 
 
+def display_colour(t: Any, vals: dict[Any, int], pixel: int | None) -> tuple[str, float]:
+    """v10 item 5: what a light (or one pixel) looks like on screen, from the DMX sent: DMX (16-bit where the type
+    has `_fine` channels) x dimmer -> the type's light curve -> linear light per emitter -> RGB (white, amber and
+    UV mixed in) -> the sRGB OETF -> '#rrggbb'; plus the light output 0-1 (the brightest of r, g, b) for the glow.
+    (v9 painted the DMX fraction straight to the screen as sRGB, so 50 % DMX looked like ~22 % light.)"""
+    from .intensity import apply, srgb_encode
+
+    def level(role: str, px: int | None) -> float:
+        hi = lo = None
+        for ch, v in vals.items():
+            if px is not None and ch.pixel is not None and ch.pixel != px:
+                continue
+            if ch.role == role:
+                hi = v if hi is None else max(hi, v)
+            elif ch.role == role + "_fine":
+                lo = v
+        if hi is None:
+            return 0.0
+        return ((hi << 8) | lo) / 65535 if lo is not None else hi / 255
+
+    dim = level("dimmer", None) if t.has_dimmer else 1.0
+    lc = t.light_curve
+    e = {r: apply(lc, level(r, pixel) * dim) for r in EMITTERS}
+    r = e["red"] + e["white"] + e["amber"] + 0.4 * e["uv"]
+    g = e["green"] + e["white"] + 0.6 * e["amber"]
+    b = e["blue"] + e["white"] + e["uv"]
+    rgb = [min(1.0, c) for c in (r, g, b)]
+    return "#" + "".join(f"{round(srgb_encode(c) * 255):02x}" for c in rgb), max(rgb)
+
+
 class App:
     def __init__(self, files: ShowFiles, drivers: list[OutputDriver], state_path: Path | None = None,
                  log_dir: Path | None = None, rig: str = "full", look: str = "default", midi: str = "default",
@@ -50,11 +81,20 @@ class App:
         self.router.busk = self.busk  # MIDI / OSC action `busk`
         self.router.input_listeners.append(self._input_hit)  # step scenes waiting on an input (v3.2)
         self.router.flash_fx = self.flash_fx_input  # MIDI / OSC action flash_fx (v3.3)
+        self.midi_echo = EchoGuard()  # v10: our own MIDI sends coming back round a loop are never routed
+        self.router.echo = self.midi_echo
+        self._midi_latched: set[str] = set()  # v10: midi widgets latched on (panel/widget)
+        self._fader_midi = FaderLimiter(self._send_fader_midi)
+        self._fader_last: dict[str, dict[int, int]] = {}
+        self._busk_warn = threading.local()  # v10: per request thread (a press and its let go can overlap)
         from .drums import BUS
         from .fxbanks import Pick
 
         self.bus = BUS  # named input hits by role: drum-reactive effects, autopilot energy
         self.ride_pick = Pick()  # what the Ride page shows / last played (v3.3)
+        self._ride_player: ScenePlayer | None = None  # v10: the Ride / Autopilot look's player (its FX clock)
+        self._ride_pick_live: Any = None
+        self._xfade: dict[str, Any] = {"since": None, "end": 0.0, "total": 0.0, "count": 0, "blends": 0}
         from .autopilot import Autopilot
         from .classify import auto_rig
 
@@ -74,6 +114,10 @@ class App:
                                  interval=self.autopilot.darkness_interval)  # v7: Auto's hold default
         self.darkness.configure(files.rig.autopilot)
         self.ctl.on_manual = self._manual_pick
+        self.ctl.on_replay_ride = self._replay_ride
+        from .effects import soundbars
+
+        soundbars.tempo_known = lambda: self.ctl.tempo.bpm is not None  # v10 Sound bars: beat-synced without drums
         self.ctl.on_setlist = self._setlist_walk
         self.ctl.on_song_auto = self._song_auto
         self.gig_lock = False
@@ -92,6 +136,15 @@ class App:
         self.launch_notes: list[str] = []  # v7: e.g. the last show file wasn't found
         self.on_restart: Any = None  # restart the app on another show file (set by the cli)
         self.store = ShowStore(files.root, self._store_locked)
+        from .calibration import Calibrator
+
+        self.calibration = Calibrator(self)  # v9 calibration wizard
+        from .curvematch import Matcher
+
+        self.matcher = Matcher(self)  # v10 match wizard (fixture light curves)
+        from .fadetest import FadeTest
+
+        self.fade_test = FadeTest(self)  # v10 fade test
         self.log_dir = log_dir
         self.alerts: list[dict[str, Any]] = []  # node dropped / weak, newest last
         self.show_problem: dict[str, str] | None = None  # running the last good show files (cli start-up)
@@ -665,7 +718,7 @@ class App:
         for e in self.monitor.query(200):
             last_in[e.port] = e.time
         return {"midi_in": [{**m, "alias": aliases.get(m["name"]), "last": last_in.get(m.get("port") or "")} for m in ins],
-                "midi_in_sim": self.midi_inputs is None, "midi_out": outs,
+                "midi_in_sim": self.midi_inputs is None, "midi_out": outs, "midi_out_ports": self.midi_out_ports(),
                 "rates": self.monitor.rates(), "energy": round(self.autopilot.energy.level(now), 3)}
 
     def monitor_midi(self, direction: str = "in", n: int = 200, since: int = 0, port: str | None = None,
@@ -677,9 +730,86 @@ class App:
 
     def midi_send(self, port: str, kind: str, channel: int, number: int, value: int = 0) -> str:
         self.require_unlocked("a MIDI test send")
+        return self._midi_out(port, kind, channel, number, value, "test send")
+
+    def _midi_out(self, port: str, kind: str, channel: int, number: int, value: int, why: str) -> str:
+        """Send one MIDI message (logged on Monitor > MIDI out) and remember it for the loop guard."""
         if self.midi_outputs is None:
             raise ValueError("no MIDI outputs are set up (Setup > Plugged in: tick MIDI out on a port)")
-        return self.midi_outputs.send(port, kind, channel, number, value)
+        sent = str(self.midi_outputs.send(port, kind, channel, number, value, why))
+        self.midi_echo.sent(sent, kind, channel, number, value)
+        return sent
+
+    def midi_out_ports(self) -> list[dict[str, Any]]:
+        """v10: the MIDI outputs set up in Setup (rig `midi_outputs`), by alias, and whether each is plugged in."""
+        out = []
+        for o in self.engine.rig.midi_outputs:
+            frag = str(o["device"]).split(":", 1)[-1]
+            out.append({"alias": str(o.get("alias") or frag), "name": frag, "connected": self._midi_plugged(frag)})
+        return out
+
+    def _midi_port(self, port: str) -> str:
+        """An Override message's port (an output alias, or part of a port name) -> the port-name fragment."""
+        for o in self.engine.rig.midi_outputs:
+            frag = str(o["device"]).split(":", 1)[-1]
+            if port.lower() in (str(o.get("alias") or "").lower(), frag.lower()):
+                return frag
+        return port
+
+    def _midi_plugged(self, frag: str) -> bool:
+        mo = self.midi_outputs
+        return mo is not None and bool(mo.plugged(frag))
+
+    def _send_midi(self, msgs: list[tuple[MidiPart, str, int]], why: str) -> list[str]:
+        """Send Override MIDI in order; a port that isn't plugged in is skipped with a warning (the lighting
+        part of the button still happens)."""
+        warn: list[str] = []
+        for p, kind, value in msgs:
+            frag = self._midi_port(p.port)
+            if not self._midi_plugged(frag):
+                w = (f"MIDI out {p.port!r} isn't plugged in" if self.midi_outputs is not None
+                     else "no MIDI outputs are set up (Setup > Plugged in: tick MIDI out on a port)")
+                if w not in warn:
+                    warn.append(w)
+                continue
+            try:
+                self._midi_out(frag, kind, p.channel, p.number, value, why)
+            except (ValueError, OSError) as e:  # unplugged mid-send
+                warn.append(f"MIDI out {p.port!r}: {e}")
+        return warn
+
+    def _send_fader_midi(self, key: str, parts: list[MidiPart], level: float) -> None:
+        msgs = [(p, "control_change", fader_value(p, level)) for p in parts]
+        last = self._fader_last.setdefault(key, {})
+        todo = [m for i, m in enumerate(msgs) if last.get(i) != m[2]]  # the same value isn't sent again
+        for i, m in enumerate(msgs):
+            last[i] = m[2]
+        warn = self._send_midi(todo, f"Override {key}")
+        if warn:
+            self._busk_warn.text = "; ".join(warn)
+
+    @property
+    def busk_warning(self) -> str:
+        """v10: this thread's last Override press's MIDI warning (a port not plugged in), for the page."""
+        return str(getattr(self._busk_warn, "text", ""))
+
+    def midi_test(self, part: Any, fader: bool = False) -> str:
+        """v10: the Override editor's Test button: send one message (a Note on is let go 0.3 s later;
+        a fader's cc goes at its top value)."""
+        self.require_unlocked("a MIDI test send")
+        p = parse_midi(part, "test", fader=fader)[0]
+        msgs = [(p, "control_change", p.max)] if fader else on_messages([p])
+        frag = self._midi_port(p.port)
+        if not self._midi_plugged(frag):
+            raise ValueError(f"MIDI out {p.port!r} isn't plugged in (Setup > Plugged in)")
+        sent = ""
+        for q, kind, value in msgs:
+            sent = self._midi_out(frag, kind, q.channel, q.number, value, "Override test")
+        if p.type == "note":
+            t = threading.Timer(0.3, lambda: self._send_midi(off_messages([p]), "Override test"))
+            t.daemon = True
+            t.start()
+        return sent
 
     def frame_view(self, universe: int, out: str | int | None = None) -> dict[str, Any]:
         """The 512 channels an interface really sent on a universe (Monitor, address map). `out` is an
@@ -1015,14 +1145,27 @@ class App:
     def _rig_sig(self) -> str:
         """What the patch and rig were loaded from (a change means the rig is rebuilt live)."""
         import hashlib
+        import json
+
+        import yaml
 
         h = hashlib.sha1()
         root, rig = self.files.root, self.names[0]
-        for p in (root / "fixtures.yaml", *sorted((root / "rigs").glob(f"{rig}.y*ml"))):
-            try:
-                h.update(p.read_bytes())
-            except OSError:
-                pass
+        try:
+            h.update((root / "fixtures.yaml").read_bytes())
+        except OSError:
+            pass
+        for p in sorted((root / "rigs").glob(f"{rig}.y*ml")):
+            try:  # v10: the `autopilot:` block isn't part of it - it's applied live (_apply_autopilot)
+                data = yaml.safe_load(p.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    data.pop("autopilot", None)
+                h.update(json.dumps(data, sort_keys=True, default=str).encode())
+            except (OSError, yaml.YAMLError):
+                try:
+                    h.update(p.read_bytes())
+                except OSError:
+                    pass
         h.update(rig.encode())
         return h.hexdigest()
 
@@ -1054,9 +1197,11 @@ class App:
         built again on it. Output and input settings (DMX interfaces, MIDI ports, OSC) still need
         a restart."""
         rig, look, midi = self.names
+        # signature first: a save landing between the two reads then gets a rebuild on its own reload,
+        # instead of the old rig being kept under the new file's signature
+        sig = self._rig_sig()
         new = load_show(self.files.root, rig, look, midi)
         notes = []
-        sig = self._rig_sig()
         if sig != getattr(self, "_loaded_sig", None) and hasattr(self, "_loaded_sig"):
             old_rig = self.files.rig
             if new.rig.osc != old_rig.osc:
@@ -1086,6 +1231,7 @@ class App:
             return notes
         self._loaded_sig = sig
         live = self.files.rig
+        new_ap = new.rig.autopilot
         live.layout = new.rig.layout  # the layout is display only: apply now
         for fid, fx in live.patch.fixtures.items():  # groups are labels: apply now too
             if fid in new.patch.fixtures:
@@ -1096,6 +1242,8 @@ class App:
         self.ctl.files = new
         self.router.map = new.midimap
         self.router.inputs = new.inputs
+        if new_ap != live.autopilot:  # v10: FX settings / priority / timing edits: live, the Autopilot stays on
+            self._apply_autopilot(new_ap)
         if self.show_problem:
             notes.append("show files fixed: now running them, not the last good version")
             self.show_problem = None
@@ -1145,8 +1293,10 @@ class App:
                 self.kit_hits.append((time.time(), inp.id, m.value))
             if m.type == "note" and inp.roles:
                 self.bus.add(inp.id, inp.roles, inp.strength(m.value), now)
-                # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag
-                self.ctl.tempo.hit(inp.roles, m.value, now, inp.tempo_weight, inp.tempo_floor, inp.tempo)
+                # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag;
+                # v11: never from a Drum page test hit
+                if not self.router.test_hit:
+                    self.ctl.tempo.hit(inp.roles, m.value, now, inp.tempo_weight, inp.tempo_floor, inp.tempo)
             if m.type == "note" and inp.trigger:
                 self._kit_trigger(inp.trigger)
             self.ctl.step_input(inp.id)
@@ -1163,12 +1313,14 @@ class App:
         how the lights are classified, the palettes and the quality rules."""
         from .classify import auto_rig
         from .colourtheory import hex_of
-        from .fxbanks import FLASH_ITEMS, ITEMS, can_run
+        from .fxbanks import can_run
 
         ar = auto_rig(self.engine.rig)
         return {"rig": ar.summary(), "items": [{**i.to_json(), "available": can_run(i, ar), "excluded": i.id in ar.excluded_fx}
-                                               for i in [*ITEMS, *FLASH_ITEMS]],
+                                               for i in ar.all_items()],
                 "palettes": {k: {"name": v["name"], "tags": v["tags"], "excluded": k in ar.excluded_palettes,
+                                 "priority": ar.palette_priority.get(k, 3),
+                                 "overridden": k in ((self.engine.rig.autopilot or {}).get("palette_settings") or {}),
                                  "swatches": [hex_of(c) for c in v["resolved"]][:6]}
                              for k, v in self.files.palettes.sets.items()},
                 "pick": self.ride_pick.to_dict(), "quality": self.quality().r}
@@ -1182,7 +1334,10 @@ class App:
         sets = pal.sets
         key = pick.palette if pick.palette in sets else next(iter(sets))
         data = compose(pick, auto_rig(self.engine.rig), list(sets[key]["colours"]), name)
-        return parse_scene(data, self.files.patch, pal, name), data
+        sc = parse_scene(data, self.files.patch, pal, name)
+        if sets[key]["colours"]:  # v10: the kick light's colour until the FX gives it one (kicklight.py)
+            self.engine.rules.kick.palette = pal.colour(sets[key]["colours"][0], f"palette {key}")
+        return sc, data
 
     def ride_play(self, pick_data: dict[str, Any], fade_s: float | None = None, by: str = "ride") -> dict[str, Any]:
         """Play a Ride look now: FX + palette + ride settings (the Ride page; the autopilot uses it too)."""
@@ -1200,13 +1355,245 @@ class App:
         fade = (pick.ride.fade * 4.0) if fade_s is None else fade_s
         issues = self.quality().combo_issues(pick, "mid")
         self.ride_pick = pick
-        label = " + ".join(x for x in (pick.move, pick.colour, pick.drum) if x) + f" · {pick.palette}"
+        label = " + ".join(x for x in (pick.move, pick.colour) if x) + f" · {pick.palette}"
+        if by == "replay":  # v10: rebuilt after an edit - labelled as it was
+            by = "autopilot" if self.autopilot.st.on and self.autopilot.st.pick == pick else "look"
         prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
         self.darkness.fade = pick.ride.fade  # soft black edges and easing follow the look's fade
-        player = ScenePlayer(sc, self.engine.rig, self.engine.clock(), self.ctl.tempo.eff,
-                             darkness=self.darkness, edge=pick.ride.fade)  # v6: darkness for Autopilot looks only
-        self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot")
+        now = self.engine.clock()
+        player = ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff,  # v6: darkness for Autopilot looks only
+                             darkness=self.darkness, edge=pick.ride.fade,
+                             dark_exp=float(self.autopilot.cfg.get("darkness_exponent", 2.0)))  # v10: perceived
+        before = self._ride_live()
+        cut_at: float | None = None
+        kind = "crossfade"
+        if before is not None:  # v10: carry the FX clock; only a new Colour FX crossfades, and not for long
+            player.carry(before[1], now)
+            if before[0].to_dict() == pick.to_dict():
+                fade, kind = 0.0, "blend"  # nothing changed (a darkness-only change): same FX, same time
+            elif before[0].colour != pick.colour:
+                fade, cut_at = self._fx_change_fade(fade, now)
+            else:  # same Colour FX at the same time: only its colours (palette) / the heads change over the fade
+                kind = "blend"
+        self._ride_player, self._ride_pick_live = player, pick
+        self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot", cut_at=cut_at)
+        self._xfade_note(now, fade if cut_at is None else 0.0, kind)
         return {"ok": True, "playing": label, "issues": issues, "scene": data}
+
+    # ------------------------------------------------------------------ v10: intensity curves (items 2-4, 9)
+
+    def curves_view(self) -> dict[str, Any]:
+        """Every fixture type's light and output curve (and this rig's override), minimum on and 16-bit status."""
+        from .intensity import is_linear, samples, to_yaml
+
+        rig = self.engine.rig
+        used = {f.type.key for f in rig.fixtures}
+        out = {}
+        for k, t in rig.patch.types.items():
+            if t.kind == Kind.HAZE:
+                continue
+            oc = rig.curves.get(k, {}).get("output", t.output_curve)
+            fine = t.fine_colour or (t.fine_dimmer and t.pixels <= 1)
+            out[k] = {"name": t.name, "in_rig": k in used, "light_curve": to_yaml(t.light_curve),
+                      "light_curve_backup": to_yaml(t.light_curve_backup) if t.light_curve_backup is not None else None,
+                      "fixture_curve_mode": t.fixture_curve_mode, "output_curve": to_yaml(oc),
+                      "type_output_curve": to_yaml(t.output_curve), "rig_override": k in rig.curves,
+                      "min_on": round(t.min_on * 100, 2), "fine": fine,
+                      "warning": None if fine or is_linear(oc) else "8-bit with a curve: few steps near black",
+                      "output_samples": samples(oc, 11), "light_samples": samples(t.light_curve, 11)}
+        return {"types": out, "rig": rig.name}
+
+    def set_curve(self, type_key: str, which: str, curve: Any, scope: str = "type") -> dict[str, Any]:
+        """A type's light or output curve (a name or 2-11 points in %), or with scope 'rig' this rig's output
+        curve for the type (None / 'default' = back to the type's). Checked, backed up; refused under gig lock."""
+        from .intensity import LIGHT_NAMED, NAMED, parse_curve, to_yaml
+
+        rig = self.engine.rig
+        if type_key not in rig.patch.types:
+            raise ValueError(f"no fixture type {type_key!r}")
+        if which not in ("light", "output"):
+            raise ValueError("which is light or output")
+        if scope == "rig":
+            if which != "output":
+                raise ValueError("only the output curve has a per-rig override")
+            data = self.store.read("rig", self.names[0])
+            cv = dict(data.get("curves") or {})
+            if curve in (None, "", "default"):
+                cv.pop(type_key, None)
+            else:
+                cv[type_key] = {"output": to_yaml(parse_curve(curve, f"{type_key} output", NAMED))}
+            if cv:
+                data["curves"] = cv
+            else:
+                data.pop("curves", None)
+            bid = self.store.put("rig", self.names[0], data, f"curves: {type_key} output on rig {self.names[0]}")
+        else:
+            c = parse_curve(curve, f"{type_key} {which}_curve", LIGHT_NAMED if which == "light" else NAMED)
+            data = self.store.read("fixtures", "fixtures")
+            t = dict(data["types"][type_key])
+            if which == "light" and to_yaml(c) != t.get("light_curve", "linear"):
+                t["light_curve_backup"] = t.get("light_curve", "linear")
+            t[f"{which}_curve"] = to_yaml(c)
+            data["types"][type_key] = t
+            bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} {which} curve")
+        self.reload()
+        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+
+    def set_fixture_look(self, fixture: str | list[str] | None = None, type_key: str | None = None,
+                         size: float | None = None, cell: str | None = None) -> dict[str, Any]:
+        """v10 item 10: how lights are drawn on the layout - per light (this rig's layout) or the type's default.
+        size 0.5-3x, cell square | circle; 'default' / 0 clears back to the type's (or 1x square)."""
+        from .fixtures import parse_look
+
+        if fixture and type_key:
+            raise ValueError("give fixture(s) or a type, not both")
+        clear_size, clear_cell = size in (0, "default"), cell in ("", "default")
+        look = parse_look({k: v for k, v in (("size", size), ("cell", cell)) if v is not None and v not in (0, "", "default")},
+                          "look")
+        if type_key:
+            data = self.store.read("fixtures", "fixtures")
+            if type_key not in data.get("types", {}):
+                raise ValueError(f"no fixture type {type_key!r}")
+            t = dict(data["types"][type_key])
+            lk = {**(t.get("look") or {}), **look}
+            for k, clear in (("size", clear_size), ("cell", clear_cell)):
+                if clear:
+                    lk.pop(k, None)
+            if lk:
+                t["look"] = lk
+            else:
+                t.pop("look", None)
+            data["types"][type_key] = t
+            bid = self.store.put("fixtures", "fixtures", data, f"layout look for type {type_key}")
+            self.reload()
+            return {"ok": True, "backup": bid, "type": type_key, "look": lk}
+        ids = [fixture] if isinstance(fixture, str) else list(fixture or [])
+        if not ids:
+            raise ValueError("give fixture(s) or a type")
+        ids = self.engine.rig.patch.resolve(ids)
+        from .layout import full_layout
+
+        lay = {fid: p.to_dict() for fid, p in full_layout(self.engine.rig).items()}
+        for fid in ids:
+            if fid not in lay:
+                raise ValueError(f"{fid} isn't on the layout")
+            lay[fid].update(look)
+            if clear_size:
+                lay[fid].pop("size", None)
+            if clear_cell:
+                lay[fid].pop("cell", None)
+        bid = self.save_layout(lay)
+        return {"ok": True, "backup": bid, "fixtures": ids, "look": look}
+
+    def set_min_on(self, type_key: str, value: float) -> dict[str, Any]:
+        """A type's minimum on (0-50 %): below it the level sent is 0."""
+        data = self.store.read("fixtures", "fixtures")
+        if type_key not in data.get("types", {}):
+            raise ValueError(f"no fixture type {type_key!r}")
+        v = float(value)
+        if not 0 <= v <= 50:
+            raise ValueError("min_on is 0-50 (%)")
+        t = dict(data["types"][type_key])
+        if v:
+            t["min_on"] = v
+        else:
+            t.pop("min_on", None)
+        data["types"][type_key] = t
+        bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} minimum on {v} %")
+        self.reload()
+        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+
+    # ------------------------------------------------------------------ v10: edits never stop the Autopilot
+
+    def _replay_ride(self) -> bool:
+        """After a rig edit: rebuild the Ride / Autopilot look playing on the new rig, keeping its FX clock
+        (showctl.replay). True if there was one to rebuild."""
+        from .fade import top
+
+        live = self._ride_live()
+        try:
+            if live is not None:
+                self.ride_play(live[0].to_dict(), fade_s=0.0, by="replay")
+                return True
+            sc = getattr(self, "_ride_scene", None)
+            with self.engine.lock:
+                src = top(self.engine.source)
+            if sc is not None and src is sc[1] and sc[0] in self.files.scenes:
+                self._autopilot_scene(sc[0], 0.0)
+                return True
+        except Exception:  # a look the edited rig can't take: the static look, the Autopilot stays on
+            log.exception("couldn't rebuild the Ride look after the rig edit")
+        return False
+
+    def _apply_autopilot(self, cfg: dict[str, Any]) -> None:
+        """v10: a new `autopilot:` block applied live - no rig swap, no replay. The look playing carries on;
+        if it's a Ride / Autopilot look it's rebuilt with the new settings on its own clock."""
+        old_ap = self.autopilot.cfg
+        self.engine.rig.autopilot = cfg
+        self.files.rig.autopilot = cfg
+        self.autopilot.cfg = cfg
+        self.autopilot.energy.cfg = cfg
+        if (old_ap.get("timing"), old_ap.get("layers")) != (cfg.get("timing"), cfg.get("layers")):
+            self.autopilot.st.layer_next.clear()  # new layer timing starts its clocks from now
+        self.darkness.configure(cfg)
+        if self.ctl.mode == "ride":
+            self._replay_ride()
+
+    # ------------------------------------------------------------------ v10: no static spells
+
+    def _ride_live(self) -> tuple[Any, ScenePlayer] | None:
+        """(pick, player) of the Ride / Autopilot look really playing (the end of any crossfade), or None."""
+        from .fade import top
+
+        p = self._ride_player
+        with self.engine.lock:
+            src = top(self.engine.source)
+        if p is None or src is not p or self.ctl.mode != "ride" or self._ride_pick_live is None:
+            return None
+        return self._ride_pick_live, p
+
+    def _fx_change_fade(self, fade: float, now: float) -> tuple[float, float | None]:
+        """A new Colour FX: crossfade capped at `crossfade_cap_s` or one bar (whichever is shorter), or with
+        `crossfade_cut_on_beat` a cut on the next beat. Returns (fade, cut time or None)."""
+        from .tempo import BEAT_S
+
+        cfg = self.autopilot.cfg
+        tempo = self.ctl.tempo
+        rate = getattr(tempo, "rate", 1.0) or 1.0
+        beat = BEAT_S / rate  # one beat in real seconds
+        if cfg.get("crossfade_cut_on_beat"):
+            e = tempo.eff(now)
+            nxt = (int(e / BEAT_S) + 1) * BEAT_S
+            return 0.0, now + max(0.0, (nxt - e) / rate)
+        cap = float(cfg.get("crossfade_cap_s", 2.0))
+        if getattr(tempo, "bpm", None):
+            cap = min(cap, 4 * beat)
+        return min(fade, cap), None
+
+    def _xfade_note(self, now: float, fade: float, kind: str = "crossfade") -> None:
+        """Count the time spent in crossfades of one Colour FX into another (Now playing / autopilot_status
+        diagnostics). A blend (same FX, new palette or move) isn't a crossfade: one FX keeps running."""
+        st = self._xfade
+        if st["since"] is None:
+            st["since"] = now
+        if kind != "crossfade":
+            st["blends"] += 1 if fade > 0 else 0
+            return
+        if st["end"] > now:  # a fade cut short by this one
+            st["total"] -= st["end"] - now
+        st["end"] = now + max(0.0, fade)
+        st["total"] += max(0.0, fade)
+        st["count"] += 1 if fade > 0 else 0
+
+    def crossfade_status(self, now: float) -> dict[str, Any]:
+        st = self._xfade
+        span = now - st["since"] if st["since"] is not None else 0.0
+        done = st["total"] - max(0.0, st["end"] - now)
+        p = self._ride_player
+        live = self._ride_live()
+        return {"running": st["end"] > now, "left_s": round(max(0.0, st["end"] - now), 2),
+                "count": st["count"], "blends": st["blends"], "share": round(done / span, 3) if span > 0 else 0.0,
+                "fx_clock_s": round(p.clock(now), 2) if (p is not None and live is not None) else None}
 
     # ------------------------------------------------------------------ autopilot and Ride controls (v3.4)
 
@@ -1218,6 +1605,7 @@ class App:
             raise ValueError(f"no scene {key!r}")
         player = ScenePlayer(sc, self.engine.rig, self.engine.clock(), self.ctl.tempo.eff)
         self.ctl.select_ride(f"Autopilot: {sc.name}", player, sc, fade_s, manual=False)
+        self._ride_scene = (key, player)  # v10: rebuilt after a rig edit
 
     def _manual_pick(self) -> None:
         """The band picked a look, scene or show by hand: the autopilot steps aside."""
@@ -1418,47 +1806,220 @@ class App:
         return [p.to_dict() for p in self.generator(seed, autopilot=True).more_like(self.ride_pick, n)]
 
     def exclude_fx(self, item: str, excluded: bool) -> dict[str, Any]:
-        """Leave an FX type out of the autopilot's picks (or put it back), saved in the rig file. It can
-        still be played by hand. Allowed under gig lock (a type misbehaving mid-gig), like "Use this instead"."""
-        from .fxbanks import BY_ID
+        """Leave an FX type out of the autopilot's picks (or put it back): v8 priority 0, saved in the rig
+        file; putting it back restores the priority it had. It can still be played by hand. Allowed under
+        gig lock (a type misbehaving mid-gig), like "Use this instead"."""
+        from . import fxoverrides as fo
 
-        it = BY_ID.get(item)
+        it = self.rig_auto().item(item)
         if it is None or it.bank == "flash":
             raise ValueError(f"no autopilot FX type {item!r}")
-        return self._auto_exclude("exclude_fx", item, it.label, excluded)
+        verb = "leave out" if excluded else "put back"
+        out = self._edit_fx(item, lambda ov: fo.exclude(ov, excluded), f"autopilot: {verb} {it.label}", recovery=True)
+        return {**out, "excluded": sorted(self.rig_auto().excluded_fx)}
 
     def exclude_palette(self, palette: str, excluded: bool) -> dict[str, Any]:
         """v7 palette bank: leave a palette out of the autopilot's picks (or put it back). A tap still plays it."""
+        from . import fxoverrides as fo
+
         sets = self.files.palettes.sets
         if palette not in sets:
             raise ValueError(f"no palette {palette!r}")
-        return self._auto_exclude("exclude_palettes", palette, f"palette {sets[palette]['name']}", excluded)
+        verb = "leave out" if excluded else "put back"
+        out = self._edit_fx(palette, lambda ov: fo.exclude(ov, excluded), f"autopilot: {verb} palette {sets[palette]['name']}",
+                            recovery=True, block="palette_settings")
+        return {**out, "excluded": sorted(self.rig_auto().excluded_palettes)}
 
-    def _auto_exclude(self, key: str, item: str, label: str, excluded: bool) -> dict[str, Any]:
+    def rig_auto(self) -> Any:
+        from .classify import auto_rig
+
+        return auto_rig(self.engine.rig)
+
+    def _edit_fx(self, key: str, fn: Any, note: str, *, recovery: bool = False, block: str | None = None) -> dict[str, Any]:
+        """Change one entry of the rig's `autopilot: fx / variants / palette_settings` (v8), checked and backed
+        up. `fn` gets the entry's overrides (a copy) and returns the new ones ({} = back to defaults)."""
+        from .autopilot import parse_config
+        from .fixtures import ConfigError
+
         rig_name = self.names[0]
         data = self.store.read("rig", rig_name)
-        auto = dict(data.get("auto") or {})
-        now = [x for x in auto.get(key) or [] if x != item]
-        if excluded:
-            now.append(item)
-        if now:
-            auto[key] = now
+        ap = dict(data.get("autopilot") or {})
+        if block is None:
+            block = "variants" if key in (ap.get("variants") or {}) else "fx"
+        entries = dict(ap.get(block) or {})
+        new = fn(dict(entries.get(key) or {}))
+        if new is None or (not new and block != "variants"):
+            entries.pop(key, None)
         else:
-            auto.pop(key, None)
-        if auto:
-            data["auto"] = auto
+            entries[key] = new
+        if entries:
+            ap[block] = entries
         else:
-            data.pop("auto", None)
-        verb = "leave out" if excluded else "put back"
-        with self.store.recovery():  # mid-gig: like "Use this instead", allowed under gig lock
-            bid = self.store.put("rig", rig_name, data, f"autopilot: {verb} {label} on rig {rig_name}")
+            ap.pop(block, None)
+        try:
+            parse_config(ap)
+        except ConfigError as e:
+            raise ValueError(str(e)) from e
+        if ap:
+            data["autopilot"] = ap
+        else:
+            data.pop("autopilot", None)
+        if recovery:
+            with self.store.recovery():
+                bid = self.store.put("rig", rig_name, data, f"{note} on rig {rig_name}")
+        else:
+            bid = self.store.put("rig", rig_name, data, f"{note} on rig {rig_name}")
         self.reload()
-        return {"ok": True, "backup": bid, "excluded": now}
+        return {"ok": True, "backup": bid}
+
+    def fx_item(self, item: str) -> dict[str, Any]:
+        """One FX tile for the settings panel (v8): its settings now, the defaults and the editable params."""
+        from . import fxoverrides as fo
+        from .fxbanks import BY_ID
+
+        ar = self.rig_auto()
+        it = ar.item(item)
+        if it is None:
+            raise ValueError(f"no FX type {item!r}")
+        ap = self.engine.rig.autopilot or {}
+        ov = dict((ap.get("variants") or {}).get(item) or (ap.get("fx") or {}).get(item) or {})
+        base = BY_ID[it.of or it.id]
+        params = []
+        for p in fo.editable_params(it):
+            j = p.to_json()
+            if p.key in base.layer:
+                j["default"] = base.layer[p.key]
+            if p.key in it.layer:
+                j["value"] = it.layer[p.key]
+            params.append(j)
+        return {**it.to_json(), "overrides": ov, "params": params, "variant": it.of is not None,
+                "default_moods": list(base.moods)}
+
+    def save_fx(self, item: str, overrides: dict[str, Any] | None) -> dict[str, Any]:
+        """The settings panel's Save (None / {} = Reset to defaults). Refused under gig lock (the store's lock)."""
+        from . import fxoverrides as fo
+
+        it = self.rig_auto().item(item)
+        if it is None or it.bank == "flash":
+            raise ValueError(f"no autopilot FX type {item!r}")
+        ov = dict(overrides or {})
+        if it.of is not None:  # a variant keeps its of / name
+            cur = (self.engine.rig.autopilot.get("variants") or {}).get(item) or {}
+            keep = {k: cur[k] for k in ("of", "name") if k in cur}
+            ov = {**keep, **{k: v for k, v in ov.items() if k not in ("of",)}}
+        bad = set(ov) - set(fo.VARIANT_KEYS if it.of else fo.KEYS)
+        if bad:
+            raise ValueError(f"FX settings are {', '.join(fo.KEYS)}")
+        if isinstance(ov.get("params"), dict):  # v8: points must be on this rig when they're picked
+            try:
+                names = fo.point_names(it, fo.check_params(it, ov["params"], f"{it.label}"))
+            except Exception as e:  # noqa: BLE001 - shown as the save's error
+                raise ValueError(str(e)) from e
+            have = set(self.engine.rig.points) | set(self.files.palettes.positions)
+            missing = sorted(names - have)
+            if missing:
+                raise ValueError(f"{it.label}: no point {', '.join(missing)} on this rig (save it on the Heads page first)")
+        what = "reset" if not overrides else "settings"
+        return {**self._edit_fx(item, lambda _: ov, f"autopilot: {it.label} {what}"), "item": self.fx_item(item)}
+
+    def set_fx_priority(self, item: str, priority: int | None = None, palette: bool = False) -> dict[str, Any]:
+        """The priority badge (v8): a given priority 0-5, or None = the next one (1 -> 5 -> 1)."""
+        from . import fxoverrides as fo
+
+        if palette:
+            if item not in self.files.palettes.sets:
+                raise ValueError(f"no palette {item!r}")
+            cur = self.rig_auto().palette_priority.get(item, fo.DEFAULT_PRIORITY)
+            label = f"palette {self.files.palettes.sets[item]['name']}"
+        else:
+            it = self.rig_auto().item(item)
+            if it is None or it.bank == "flash":
+                raise ValueError(f"no autopilot FX type {item!r}")
+            cur, label = it.priority, it.label
+        new = fo.next_badge(cur) if priority is None else int(priority)
+        if not 0 <= new <= 5:
+            raise ValueError("priority: 0-5 (0 = excluded)")
+        fn = (lambda ov: fo.exclude(ov, True)) if new == 0 else (lambda ov: fo.set_priority(ov, new))
+        out = self._edit_fx(item, fn, f"autopilot: {label} priority {new}",
+                            block="palette_settings" if palette else None)
+        return {**out, "priority": new}
+
+    def duplicate_fx(self, item: str, name: str | None = None) -> dict[str, Any]:
+        """Duplicate (v8): a copy of the FX as its own tile with the same settings, picked as its own type."""
+        from . import fxoverrides as fo
+
+        it = self.rig_auto().item(item)
+        if it is None or it.bank == "flash":
+            raise ValueError(f"no autopilot FX type {item!r}")
+        ap = self.engine.rig.autopilot or {}
+        of = it.of or it.id
+        cur = dict((ap.get("variants") or {}).get(item) or (ap.get("fx") or {}).get(item) or {})
+        cur.pop("name", None)
+        cur.pop("of", None)
+        taken = set(self.rig_auto().items) | set(ap.get("variants") or {})
+        vid = fo.new_variant_id(of, taken)
+        label = (name or "").strip() or fo.variant_name(self.rig_auto().item(of).label, vid)
+        out = self._edit_fx(vid, lambda _: {"of": of, "name": label, **cur}, f"autopilot: duplicate {it.label} as {label}",
+                            block="variants")
+        return {**out, "id": vid, "item": self.fx_item(vid)}
+
+    def preview_fx(self, item: str | None = None, palette: str | None = None, seconds: float = 10) -> str:
+        """The settings panel's Preview: the playing look with this FX type (or palette) in it, for a while,
+        with its settings; then back to what was running. Not under gig lock (as every preview)."""
+        from .fxbanks import Pick
+
+        pick = Pick.from_dict(self.ride_pick.to_dict())
+        if palette is not None:
+            if palette not in self.files.palettes.sets:
+                raise ValueError(f"no palette {palette!r}")
+            pick.palette = palette
+            label = f"palette {self.files.palettes.sets[palette]['name']}"
+        else:
+            it = self.rig_auto().item(item)
+            if it is None or it.bank == "flash":
+                raise ValueError(f"no autopilot FX type {item!r}")
+            setattr(pick, it.bank, it.id)
+            label = it.label
+        _, data = self.compose(pick, f"Preview: {label}")
+        return self.preview_scene(data, seconds, darkness=self.darkness(self.engine.clock()) * 100)
+
+    def palette_item(self, palette: str) -> dict[str, Any]:
+        """A palette tile for the settings panel (v8): priority and darkness only."""
+        sets = self.files.palettes.sets
+        if palette not in sets:
+            raise ValueError(f"no palette {palette!r}")
+        ov = dict(((self.engine.rig.autopilot or {}).get("palette_settings") or {}).get(palette) or {})
+        return {"id": palette, "bank": "palette", "label": sets[palette]["name"], "priority": ov.get("priority", 3),
+                "darkness": ov.get("darkness", "follow"), "overrides": ov, "overridden": bool(ov), "params": [],
+                "variant": False}
+
+    def save_palette_settings(self, palette: str, overrides: dict[str, Any] | None) -> dict[str, Any]:
+        from . import fxoverrides as fo
+
+        if palette not in self.files.palettes.sets:
+            raise ValueError(f"no palette {palette!r}")
+        ov = dict(overrides or {})
+        if set(ov) - set(fo.PALETTE_KEYS):
+            raise ValueError("palette settings are priority and darkness")
+        out = self._edit_fx(palette, lambda _: ov, f"autopilot: palette {palette} {'settings' if ov else 'reset'}",
+                            block="palette_settings")
+        return {**out, "item": self.palette_item(palette)}
+
+    def delete_fx(self, item: str) -> dict[str, Any]:
+        """Delete a variant (originals can't be deleted, only excluded)."""
+        it = self.rig_auto().item(item)
+        if it is None:
+            raise ValueError(f"no FX type {item!r}")
+        if it.of is None:
+            raise ValueError(f"{it.label} is a built-in FX type: it can't be deleted, only excluded (priority 0)")
+        return {**self._edit_fx(item, lambda _: None, f"autopilot: delete {it.label}", block="variants"), "deleted": item}
 
     def priority(self) -> dict[str, Any]:
         """Live control priority, highest first, and which level is in charge now."""
         e = self.engine
-        levels = [("blackout", e.blackout), ("drum_flash", e.rig.profile.master_gate and not e.master),
+        # v11: MASTER off is a blackout but the kick light; DRUM on hands the drum lights to the drums
+        levels = [("blackout", e.blackout), ("master_off", e.rig.profile.master_gate and not e.master),
+                  ("drum", e.rig.profile.drum_flash and e.drum and e.master),
                   ("flash_override", bool(e.held())), ("hold", self.autopilot.st.hold), ("autopilot", self.autopilot.st.on)]
         top = next((k for k, on in levels if on), "show")
         return {"levels": [k for k, on in levels if on], "top": top}
@@ -1484,7 +2045,7 @@ class App:
         ins = self.files.inputs
         if ins.kits:
             return ins.kits, ins.active_kit, False
-        flashes = {m.input: {k: v for k, v in m.params.items() if k in ("fixtures", "colour", "length_ms", "min_level")}
+        flashes = {m.input: {k: v for k, v in m.params.items() if k in ("fixtures", "colour", "min_level")}
                    for m in self.files.midimap.mappings if m.type == "input" and m.action == "flash" and m.input}
         kit = derive_kit(self.store.read("inputs"), flashes)
         return ({kit.id: kit} if kit else {}), (kit.id if kit else None), True
@@ -1651,6 +2212,83 @@ class App:
         self.router.learn_input(f"kit {kid} {piece}/{zone}", learned)
         return dict(state)
 
+    # ------------------------------------------------------------------ DRUM mode (v11)
+
+    def drum_pads(self) -> list[dict[str, Any]]:
+        """The drum flash mappings (kit zones and the MIDI map): which pad flashes which lights, for how long."""
+        out: list[dict[str, Any]] = []
+        for m in self.router.map.mappings:
+            if m.action != "flash":
+                continue
+            inp = self.router.inputs.inputs.get(m.input) if m.input else None
+            notes = list(inp.numbers) if inp is not None else [m.number] if m.type == "note" else []
+            out.append({"input": m.input, "name": inp.name if inp is not None else f"note {m.number}",
+                        "notes": notes, "channel": inp.channel if inp is not None else m.channel,
+                        "roles": list(inp.roles) if inp is not None else [], "fixtures": list(m.params.get("fixtures") or []),
+                        "min_level": m.params.get("min_level"),
+                        "from_kit": m.from_kit})
+        return out
+
+    def drum_view(self) -> dict[str, Any]:
+        """The Drum page: DRUM state, settings, drum / excluded lights, pads, and the last drum notes heard."""
+        e, rig = self.engine, self.engine.rig
+        heard = [{"time": x.time, "note": x.number, "name": x.note, "velocity": x.value, "input": x.input,
+                  "result": x.result, "port": x.port}
+                 for x in list(self.monitor.entries)[-60:] if x.type == "note_on" and x.value > 0][-16:]
+        return {"drum": e.drum, "available": rig.profile.drum_flash, "master": e.master, "blackout": e.blackout,
+                "settings": rig.drum.to_dict(), "drum_lights": sorted(rig.drum_lights),
+                "excluded": sorted(rig.drum_excluded), "pads": self.drum_pads(), "heard": heard}
+
+    def save_drum(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Write the rig's `drum:` settings (checked, backed up, gig-locked) and apply them from the next hit."""
+        from .rig import DRUM_KEYS, parse_drum
+
+        if not isinstance(changes, dict) or set(changes) - DRUM_KEYS:
+            raise ValueError(f"drum settings are {', '.join(sorted(DRUM_KEYS))}")
+        with self._lock:  # read, merge, write: two quick changes from the page must not undo each other
+            rig_name = self.names[0]
+            data = self.store.read("rig", rig_name)
+            block = {**(data.get("drum") or {}), **changes}
+            parse_drum(block, self.engine.rig.patch)
+            data["drum"] = block
+            bid = self.store.put("rig", rig_name, data, f"drum settings on rig {rig_name}")
+            self.reload()
+            return {"backup": bid, **self.drum_view()}
+
+    def drum_hit(self, input_id: str | None = None, velocity: int = 110, note: int | None = None,
+                 channel: int | None = None) -> str:
+        """A test button: a drum hit on a pad (named input, or a note / channel), through the same MIDI route as
+        the real pad (velocity curve, flash, energy, triggers; shown in the MIDI monitor as `test`) - but never
+        the tempo.
+        No pad: every drum light at once. A live control, like the setup page's flash test."""
+        from .midi.router import Incoming
+
+        vel = max(1, min(127, int(velocity)))
+        if input_id is None and note is None:
+            ok = self.engine.flash(sorted(self.engine.rig.drum_lights), vel)
+            return "flash all drum lights" if ok else self._drum_ignored()
+        if input_id is not None:
+            inp = self.router.inputs.inputs.get(input_id)
+            if inp is None or inp.type != "note" or not inp.numbers:
+                raise ValueError(f"no drum pad {input_id!r}")
+            note, channel = inp.numbers[0], inp.channel or channel or 10
+            port = inp.port or "test"
+        else:
+            port = "test"
+        self.router.test_hit = True  # the same route as the pad, but never into the tempo
+        try:
+            res = self.router.handle(Incoming("note", int(channel or 10), int(note or 0), vel, True, "note_on"), port)
+            self.router.handle(Incoming("note", int(channel or 10), int(note or 0), 0, False, "note_off"), port)
+        finally:
+            self.router.test_hit = False
+        return res
+
+    def _drum_ignored(self) -> str:
+        e = self.engine
+        why = ("no drum flash in this rig's profile" if not e.rig.profile.drum_flash else "MASTER off" if not e.master
+               else "blackout" if e.blackout else "DRUM off")
+        return f"flash ignored ({why})"
+
     # ------------------------------------------------------------------ tempo from the drums (v6 Part B)
 
     def tempo_view(self, debug: bool = False) -> dict[str, Any]:
@@ -1764,9 +2402,48 @@ class App:
         self.reload()
         return {"backup": bid, "config": self.autopilot.cfg}
 
+    def preview_between(self, which: str = "between", look: dict[str, Any] | None = None, seconds: float = 10) -> str:
+        """v10: the Between songs builder's Preview: the gap look (or walk-on / walk-off), as the page has it
+        (`look`, checked as it would be saved) or as saved, for a while; then back to what was running.
+        Colour and movement only (never haze: rule 5); rig scaling as when the autopilot plays it."""
+        from .autopilot import parse_config
+        from .fixtures import ConfigError
+        from .fxbanks import Pick
+
+        if which not in ("between", "walk_on", "walk_off"):
+            raise ValueError("which: between, walk_on or walk_off")
+        if look is None:
+            cfg = self.autopilot.cfg
+        else:
+            try:
+                cfg = parse_config({"between": {"look": look}} if which == "between" else {which: look})
+            except ConfigError as e:
+                raise ValueError(str(e)) from e
+        got = cfg["between"]["look"] if which == "between" else cfg[which]
+        if "scene" in got:
+            return self.preview_scene(str(got["scene"]), seconds)
+        label = {"between": "between songs", "walk_on": "walk-on", "walk_off": "walk-off"}[which]
+        _, data = self.compose(Pick.from_dict(got), f"Preview: {label}")
+        return self.preview_scene(data, seconds)
+
+    def follow_axis(self, axis: str, v: float) -> str:
+        """v9: the Follow target from a CC: x 0-1 = across the stage (left edge -> right edge), y 0-1 = back
+        (front edge -> back); the other axis stays where it is (the middle of the stage to start)."""
+        geo = getattr(self.files.palettes, "stage", None)
+        if geo is None:
+            return "follow: no calibrated heads (Heads > Calibrate heads)"
+        v = min(1.0, max(0.0, v))
+        x, y, z = geo.follow or geo.centre
+        if axis == "x":
+            x = (v - 0.5) * geo.size[0]
+        else:
+            y = v * geo.size[1]
+        geo.follow = (round(x, 3), round(y, 3), z)
+        return f"follow {x:.1f} m across, {y:.1f} m back"
+
     def ride_action(self, action: str, p: dict[str, Any], level: float | None = None) -> str:
         """Autopilot page controls (v3 Ride page), from the page, MIDI or OSC."""
-        from .fxbanks import BY_ID, RANGES
+        from .fxbanks import RANGES
 
         now = self.engine.clock()
         ap = self.autopilot
@@ -1799,6 +2476,8 @@ class App:
         if action == "preset":
             self.play_preset(str(p.get("preset")))
             return f"preset {p.get('preset')}"
+        if action in ("follow_x", "follow_y"):  # v9: a CC / fader moves the Follow target across / back
+            return self.follow_axis(action[-1], level if level is not None else float(p.get("value", 50)) / 100)
         if action == "darkness":  # v6: live, eased; the look carries on (no re-play)
             v = level if level is not None else float(p.get("value", 0)) / 100
             got = self.darkness.set(v, "cc" if level is not None else str(p.get("source") or "slider"))
@@ -1809,8 +2488,9 @@ class App:
         pick = self.ride_pick
         if action == "autopilot_fx":
             bank, item = p.get("bank"), p.get("item")
-            if bank not in ("move", "colour", "drum") or (item and item not in BY_ID):
-                raise ValueError("autopilot_fx needs bank move/colour/drum and an FX item")
+            it = self.rig_auto().item(item) if item else None
+            if bank not in ("move", "colour") or (item and (it is None or it.bank != bank)):  # v11: no drum bank
+                raise ValueError("autopilot_fx needs bank move/colour and an FX item")
             setattr(pick, bank, item or None)
         elif action == "autopilot_palette":
             if p.get("palette") not in self.files.palettes.sets:
@@ -1864,7 +2544,12 @@ class App:
         from . import flashfx
 
         key = f"flashfx/{kind}"
+        hit = flashfx.is_hit(kind)
+        if hit and length_ms is None:  # v8: a Hit plays through from the press, whatever happens to the button
+            length_ms = int(flashfx.HITS[kind] * 1000)
         if not down:
+            if hit:
+                return f"{kind} plays through"
             if length_ms is None:  # control priority: releasing fades back to the level below
                 self.engine.release(key, self.engine.rig.release_fade_s)
             return f"{kind} off"
@@ -1883,9 +2568,14 @@ class App:
 
     def flash_fx_input(self, p: dict[str, Any], pressed: bool, one_shot: bool) -> str:
         """MIDI / OSC flash_fx: a pad or pedal holds it; a program change (no release) is timed."""
+        from .flashfx import is_hit
+
         length = p.get("length_ms")
-        if one_shot and length is None:
-            length = 400
+        if is_hit(str(p.get("fx"))):  # v8 Hit: fires on press, plays through; the release does nothing
+            if not pressed:
+                return "release"
+        elif one_shot and length is None:
+            length = 400  # a Hold from a program change (no release): a short burst
         if not pressed and length is not None:
             return "release"
         return self.flash_fx(str(p["fx"]), pressed, p.get("colour"), str(p.get("side", "left")),
@@ -2096,13 +2786,24 @@ class App:
         self.ctl.select_show("starter", "calm")
         return {"backup": bid, "scenes": sorted(scenes), "notes": notes}
 
-    def save_layout(self, layout: dict[str, Any]) -> str:
-        """Write the light layout into this rig's file (validated + backed up like any edit)."""
+    def save_layout(self, layout: dict[str, Any], centre: Any = ...) -> str:
+        """Write the light layout into this rig's file (validated + backed up like any edit). v8 `centre`:
+        {x, y} sets the stage centrelines, None clears them (auto: the middle), left out keeps them."""
+        from .rig import CENTRE_KEY
+
         rig_name = self.names[0]
         data = self.store.read("rig", rig_name)
         if not isinstance(layout, dict):
             raise ValueError("layout must map fixture ids to {x, y, rot, shape}")
-        data["layout"] = {fid: parse_placement(fid, p).to_dict() for fid, p in layout.items()}
+        old: dict[str, Any] = data["layout"] if isinstance(data.get("layout"), dict) else {}
+        keep = old.get(CENTRE_KEY) if CENTRE_KEY not in self.engine.rig.patch.fixtures else None
+        data["layout"] = {fid: parse_placement(fid, p).to_dict() for fid, p in layout.items() if fid != CENTRE_KEY
+                          or fid in self.engine.rig.patch.fixtures}
+        c = keep if centre is ... else centre
+        if c is not None and CENTRE_KEY not in self.engine.rig.patch.fixtures:
+            if not isinstance(c, dict):
+                raise ValueError("centre: {x, y} in grid cells, or null for the middle of the lights")
+            data["layout"][CENTRE_KEY] = {"x": c.get("x"), "y": c.get("y")}
         data.pop("stage", None)
         bid = self.store.put("rig", rig_name, data, f"light layout for rig {rig_name}")
         self.reload()
@@ -2143,7 +2844,8 @@ class App:
         dk = None if darkness is None else max(0.0, min(1.0, float(darkness) / 100))
         self.engine.preview(ScenePlayer(sc, self.engine.rig, self.engine.clock(), self.ctl.tempo.eff,
                                         first_step=first, only_step=step,
-                                        darkness=None if dk is None else (lambda now: dk)), seconds, sc)
+                                        darkness=None if dk is None else (lambda now: dk),
+                                        dark_exp=float(self.autopilot.cfg.get("darkness_exponent", 2.0))), seconds, sc)
         msg = f"previewing {sc.name} for {seconds:.0f} s, then back to {self.ctl.describe()}"
         if dk is not None:
             msg += f" (at darkness {round(dk * 100)} %; the live value is unchanged)"
@@ -2155,12 +2857,57 @@ class App:
 
     def busk(self, panel_key: str, wid: str, down: bool = True, level: float | None = None) -> str:
         """A busk widget pressed (down), let go, or its fader moved (level 0-1). From the Busk page,
-        or MIDI / OSC (action busk)."""
+        or MIDI / OSC (action busk). Plays under gig lock. v10: its MIDI part is sent after the lighting
+        part; a port that isn't plugged in gives a warning (kept in busk_warning) and the lighting still runs."""
         panel = self.files.panels.get(panel_key)
         if panel is None:
             raise ValueError(f"no Override panel {panel_key!r}")
         w = panel.widget(wid)
-        e, key = self.engine, f"{panel_key}/{wid}"
+        key = f"{panel_key}/{wid}"
+        self._busk_warn.text = ""
+        was_on = key in self._midi_latched if w.type == "midi" else any(o.key == key for o in self.engine.held())
+        if w.type == "midi":
+            result = self._busk_midi_only(w, key, down, was_on)
+        else:
+            result = self._busk_light(panel, w, key, down, level)
+        if not w.midi:
+            return result
+        if w.type == "fader":
+            if level is not None:
+                self._fader_midi.move(key, w.midi, level)
+        elif w.latching:
+            if down:
+                self._busk_warn.text = "; ".join(self._send_midi((off_messages if was_on else on_messages)(w.midi),
+                                                              f"Override {w.label}"))
+        else:
+            self._busk_warn.text = "; ".join(self._send_midi((on_messages if down else off_messages)(w.midi),
+                                                          f"Override {w.label}"))
+        return f"{result} ({self.busk_warning})" if self.busk_warning else result
+
+    def _busk_midi_only(self, w: Widget, key: str, down: bool, was_on: bool) -> str:
+        if w.mode == "latch":
+            if not down:
+                return "release"
+            if was_on:
+                self._midi_latched.discard(key)
+                return f"{w.label} off"
+            self._midi_latched.add(key)
+            return f"{w.label} on"
+        return f"{w.label} {'on' if down else 'off'}"
+
+    def release_all(self, fade_s: float = 0.0) -> None:
+        """Release every Override (the page's Release all); latched midi buttons send their off messages."""
+        self.engine.release_all(fade_s)
+        for key in sorted(self._midi_latched):
+            panel_key, wid = key.split("/", 1)
+            panel = self.files.panels.get(panel_key)
+            if panel is not None and any(x.id == wid for x in panel.widgets):
+                w = panel.widget(wid)
+                self._send_midi(off_messages(w.midi), f"Override {w.label}")
+        self._midi_latched.clear()
+
+    def _busk_light(self, panel: Any, w: Widget, key: str, down: bool, level: float | None) -> str:
+        e = self.engine
         present = frozenset(f for f in w.fixtures if f in e.rig.present)
         held = any(o.key == key for o in e.held())
         if w.type in ("colour", "flash", "solo"):
@@ -2307,7 +3054,7 @@ class App:
         for o in held:
             for fid in (o.fixtures if o.kind != "effect" else []):
                 lights.setdefault(fid, []).append(o.key)
-        return {"held": [o.key for o in held], "lights": lights}
+        return {"held": [o.key for o in held] + sorted(self._midi_latched), "lights": lights}
 
     def effects_catalogue(self) -> dict[str, Any]:
         """What the scene builder needs: every effect's settings, and the palette to pick from."""
@@ -2335,31 +3082,23 @@ class App:
     def fixture_view(self) -> list[dict[str, Any]]:
         frames = self.engine.frames
         out = []
+        drum = self.engine.rig.drum_lights if self.engine.drum else frozenset()  # v11: badged blue on the stage
         for fx in self.engine.rig.fixtures:
             frame = frames.get(fx.universe)
             if frame is None:
                 continue
             vals = {ch: frame[fx.slot(ch)] for ch in fx.type.channels}
-            dim = next((v / 255 for ch, v in vals.items() if ch.role == "dimmer"), 1.0)
-
-            def rgb(pixel: int | None) -> str:
-                e = {r: 0.0 for r in EMITTERS}
-                for ch, v in vals.items():
-                    if ch.role in EMITTERS and (pixel is None or ch.pixel == pixel or ch.pixel is None):
-                        e[ch.role] = max(e[ch.role], v / 255)
-                r = e["red"] + e["white"] + e["amber"] + 0.4 * e["uv"]
-                g = e["green"] + e["white"] + 0.6 * e["amber"]
-                b = e["blue"] + e["white"] + e["uv"]
-                return "#" + "".join(f"{round(min(1.0, c * dim) * 255):02x}" for c in (r, g, b))
-
             item: dict[str, Any] = {"id": fx.id, "kind": fx.kind.value, "type": fx.type.name,
                                     "colour_only": fx.type.colour_only}
             if fx.kind == Kind.HAZE:
                 item["haze"] = next(iter(vals.values())) / 255
             elif fx.type.pixels:
-                item["pixels"] = [rgb(i) for i in range(fx.type.pixels)]
+                cells = [display_colour(fx.type, vals, i) for i in range(fx.type.pixels)]
+                item["pixels"] = [c for c, _ in cells]
+                item["light_px"] = [round(lt, 4) for _, lt in cells]
             else:
-                item["colour"] = rgb(None)
+                item["colour"], lt = display_colour(fx.type, vals, None)
+                item["light"] = round(lt, 4)
             if fx.type.has("pan"):
                 def axis(name: str) -> float:
                     c = next(v for ch, v in vals.items() if ch.role == name)
@@ -2367,6 +3106,8 @@ class App:
                     return ((c << 8) | f) / 65535 if f is not None else c / 255
                 item["pan"], item["tilt"] = axis("pan"), axis("tilt")
                 item["override"] = fx.id in self.engine.position_override
+            if fx.id in drum:
+                item["drum"] = True
             out.append(item)
         return out
 
@@ -2391,6 +3132,7 @@ class App:
             "time": time.time(),
             "files_rev": self.files_rev,
             "master": e.master,
+            "drum": e.drum,  # v11 DRUM mode
             "profile": e.rig.profile.summary(),
             "tempo": self.ctl.tempo.status(e.clock()),
             "override": self._busk_state(),
@@ -2414,12 +3156,14 @@ class App:
             "setup": {"find": e.find, "channels": [{"universe": u, "channel": c, "value": v}
                                                    for (u, c), v in e.channel_test.items()]},
             "zones_held": self.zones_held(),  # v7: heads held at an exclusion zone's edge
+            "fade_test": self.fade_test.status() if self.fade_test.started is not None else None,  # v10
             "fixtures": self.fixture_view(),
             "nodes": self.nodes(),
             "node_setup": self.node_setup,
             "alerts": self.alerts[-5:],
             "alert_center": self.alerts_view(),
-            "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock())},
+            "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock()),
+                          "crossfade": self.crossfade_status(now)},
             "ride": {"pick": self.ride_pick.to_dict(), "palette_lock": self.autopilot.locked("palette")},
             "priority": self.priority(),
             "learning": self.router.learning,
@@ -2427,6 +3171,11 @@ class App:
             "midi_inputs": self.midi_inputs.status() if self.midi_inputs is not None else [],
             "devices": self.devices(),
         }
+
+    def _stage_view(self) -> dict[str, Any] | None:
+        from .stagepoints import view
+
+        return view(self.engine.rig, getattr(self.files.palettes, "stage", None))
 
     def catalogue(self) -> dict[str, Any]:
         """Names for the UI's buttons and lists."""
@@ -2438,6 +3187,10 @@ class App:
                                          for st in ss.steps] for sk, ss in s.sets.items()}}
                       for k, s in f.shows.items()},
             "scenes": {k: s.name for k, s in f.scenes.items()},
+            # v10: the scene tiles' detail line
+            "scene_info": {k: {"layers": len(s.layers), "step": s.steps is not None,
+                               "effects": list(dict.fromkeys(ly.effect for ly in s.layers if ly.effect))[:3]}
+                           for k, s in f.scenes.items()},
             "generated": sorted([f"show:{k}" for k, s in f.shows.items() if s.generated]
                                 + [f"scene:{k}" for k, s in f.scenes.items() if s.generated]),
             "setlists": {k: {"name": s.name, "songs": [x.name for x in s.songs]} for k, s in f.setlists.items()},
@@ -2449,12 +3202,19 @@ class App:
                           "gobo": fx.type.has("gobo"), "wheel": fx.type.has("colour_wheel"),
                           "pan_range": fx.type.pan_range, "tilt_range": fx.type.tilt_range,
                           "type_key": fx.type.key, "universe": fx.universe, "address": fx.address,
+                          "look": fx.type.look,  # v10: the type's layout look {size, cell}
                           "footprint": fx.type.footprint, "groups": list(fx.groups),
                           "channels": [c.role + (f" px{c.pixel + 1}" if c.pixel is not None else "") for c in fx.type.channels]}
                          for fx in self.engine.rig.fixtures],
             "layout": {fid: p.to_dict() | {"shape": p.shape, "cols": p.cols}
                        for fid, p in full_layout(self.engine.rig).items()},
+            "centre": ({"x": self.engine.rig.centre[0], "y": self.engine.rig.centre[1]}
+                       if self.engine.rig.centre is not None else None),  # v8: set on the Layout page, else null
+            "centre_auto": dict(zip(("x", "y"), self.engine.rig.layout_centre())) if self.engine.rig.centre is None
+            else None,
             "layout_problems": self.layout_problems(),
+            "stage": self._stage_view(),  # v9: calibrated heads, stage points, room zones (null: no calibration)
+            "mounts": {f.id: m for f in self.engine.rig.fixtures if (m := self.engine.rig.head_mount(f.id))},  # v9
             "head_limits": {f.id: {"pan": list(self.engine.rig.limit(f.id).pan), "tilt": list(self.engine.rig.limit(f.id).tilt)}
                             for f in self.engine.rig.fixtures if f.type.has("pan") and not f.type.colour_only},
             "rig_name": self.names[0],
@@ -2464,7 +3224,8 @@ class App:
                              for k, v in self.engine.rig.patch.pixel_groups.items()},
             "actions": sorted(ACTIONS),
             "panels": {k: {"name": p.name, "widgets": [{"id": w.id, "type": w.type, "label": w.label, "mode": w.mode,
-                                                         "target": w.target, "action": w.action} for w in p.widgets]}
+                                                         "target": w.target, "action": w.action, "midi": len(w.midi)}
+                                                        for w in p.widgets]}
                        for k, p in f.panels.items()},
         }
 

@@ -42,9 +42,12 @@ Profile rules: each rig file has a `profile:` ("0.05_band", or "generic"); now_p
 1. "0.05 band": MASTER owns on/off. Scenes never set dimmers or `intensity`; switch a light on/off
    with its colour (off = "off"). "generic": lights follow the scene; a layer may set
    `intensity: 0-1`. A scene is checked against every rig's profile.
-2. "0.05 band": MASTER off = the rig is dark and drum hits open the hit lights onto the playing look (v7: a
-   gate, no colour of its own; level from the pad's min_level, default 0.6, to full). "generic": no drum flash.
-3. "0.05 band": MASTER never affects the kick-drum light (`master_exempt`).
+2. "0.05 band" (v11): DRUM on = drum hits open their (non-excluded) lights onto the playing look (a gate, no
+   colour of its own; level from the pad's min_level, default 0.6, to full), then cut / fade to black; MASTER
+   off = no drum flash (a blackout but the kick light). Lights excluded from DRUM mode (rig `drum: exclude`)
+   keep the look. set_drum turns it on / off. "generic": no drum flash, no DRUM.
+3. "0.05 band": MASTER never affects the kick-drum light (`master_exempt`); under DRUM it flashes like any
+   other light unless excluded.
 Fixture definition:
 7. U'King heads (colour_only) are colour only: no position, sweep or random_move on them.
    Use the `movers` group for movement, `heads` for colour.
@@ -101,7 +104,7 @@ FAULT-FINDING (v4): "software running, rig dark": list_outputs, then monitor_dmx
 DRUM KIT (v6): the drummer's kit defined once in inputs.yaml `kits:` (one active): pieces (kick, snare,
   hi-hat, toms, cymbals, extra pads, tap pad) with zones (head / rim / x_stick, closed / pedal / open, bow /
   bell / edge), each a named input with notes, role (kick, snare, hat, tom, cymbal, tap, count_in,
-  trigger_only), tempo weight, velocity floor, tempo y/n, drum flash target (fixtures / length_ms / min_level:
+  trigger_only), tempo weight, velocity floor, tempo y/n, drum flash target (fixtures / min_level; Flash time: Drum page:
   the kit owns them, not the MIDI map) and an optional drummer trigger (scene / preset / flash_fx). Tempo,
   drum flash and autopilot energy all read it. list_kits / get_kit (with unmapped notes heard), set_kit_piece,
   set_active_kit, kit_learn_status (arm a zone, the next hit is its note). A show without kits shows
@@ -138,14 +141,18 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   default_mode, presets [{name, mode, level}]). Scenes and shows still never set haze (rule 5).
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
-  MIDI action `override` (panel, widget); `busk` still works.
+  MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
+  only, and any widget may carry `midi:` (one message or a list, sent in order): {type: note | cc | pc,
+  port: <MIDI out alias from Setup>, channel: 1-16, number: 0-127, value: velocity / cc on value,
+  off: cc off value or none}; a fader's midi is cc only with min / max (default 0-127). Press = on,
+  let go = off (Note off, cc off, nothing for pc); latching widgets send on when latched, off when released.
 SETLIST (setlists/<name>.yaml): songs: [{name, show, set} or {name, scene}, optional master: on/off].
 PALETTES: colours / gobos (DMX value, or per fixture type) / palettes (named colour sets with tags).
 HEAD POINTS (v3, per rig file `positions:`): named aim points, e.g. drum_kit, audience_l, each with a
   description, tags (band, audience, safe, floor, ceiling...), a rough stage place {x, y, z} and
   per-head pan/tilt 0-1. Scenes name them (`position: drum_kit`, sweep from/to). list_points shows
   them with descriptions: use them to work out where to aim. A head a point doesn't cover stays put.
-PRESETS AND GENERATOR (v3.5): presets.yaml {presets: {id: {name, tags, pick: {move, colour, drum,
+PRESETS AND GENERATOR (v3.5): presets.yaml {presets: {id: {name, tags, pick: {move, colour,
   palette, feel}}}} (starter presets built in). Show step {preset: id, hold_s}; setlist song
   {name, preset: id} or {name, presets: [ids], mood} (the autopilot plays only those for that song).
   generate kind scenes {mood, style rock|ballad|acoustic|opera|dance, palette, count, prefix, seed},
@@ -162,9 +169,39 @@ AUTOPILOT (v3.4): changes looks on a timer per mood (rig `autopilot:` moods {low
   (between Min and Max markers, time_at_max % at Max, a minimum hold; a slider / pedal move goes back to Manual).
   Layer timing (v7): save_autopilot_settings timing together | staggered, layers {move, colour, palette,
   darkness: {every_s | every_looks | on: song|set, spread, locked}}. Palette bank (v7): play_palette plays one
-  now; exclude_palette leaves one out of the autopilot's picks (rig auto: exclude_palettes), like FX types.
-AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash, drum-reactive), how the
-  lights are classified, and the palettes. preview_look tries a pick {move, colour, drum, palette, feel:
+  now; exclude_palette leaves one out of the autopilot's picks (v8: priority 0), like FX types.
+HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the Heads page sliders). Points can have a
+  "*" entry for every head. Move FX fly_out, converge, beat_stabs, pendulum, spiral, shape, lissajous, tilt_nod,
+  sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
+  params point / points / head_points (names of saved points) via save_fx.
+CURVES (v10): output curve = what is sent (linear default; square law evens a fade on an LED), light curve = what the
+  fixture does with DMX (simulator and Darkness only). list_curves; set_curve {type, which light | output, curve:
+  linear | square | log | s_curve | [2-11 points %], scope type | rig}; set_min_on {type, value %}; fade_test
+  {fixture | type, mode ramp | steps, seconds} (stop with mode stop); match_start {type}, match_set {step 0-3,
+  value light %}, match_save fit the light curve from the person's matches (show stopped, no gig lock). Autopilot
+  Darkness is perceived brightness: 50 % looks half as bright (a quarter of the light). set_fixture_look {fixture |
+  type, size 0.5-3, shape square | circle} sets how lights are drawn on the layout (display only).
+CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 2 m square or marks_yaml} sets the
+  stage and tape marks (metres: x left -> right, y downstage -> upstage, z up, origin front-centre at floor level);
+  move a head onto a mark (Heads page pad, or pan / tilt here), then calibration_aim {fixture, mark}; 3+ marks per
+  head (4+ to check the error, 5+ to catch a mis-aimed mark); calibration_solve shows each head's position, mount
+  and error (cm); calibration_save keeps it. calibration_quick re-anchors a calibrated rig in a new room from aims
+  at 2 marks. Needs the app running, the show stopped and no gig lock. Stage points: a point's `at: [x, y, z]`
+  (save_point) is hit by every calibrated head; convert_point / point_from_beam make one; aim {fixture | group,
+  x, y, z} points calibrated heads at a spot now. Move FX (v9): params space auto | head | stage (auto = stage on
+  calibrated heads: shapes and directions in metres, the same on every head), plane floor | wall | height,
+  height, size_m, centre_point, floor_speed (m/s); pattern follow tracks a path through stage points (points,
+  beats per leg) or the live target set with follow {x, y, z} (or MIDI follow_x / follow_y on a fader).
+  Room zones (rule 8): save_room_zone / delete_room_zone / list_room_zones - boxes in metres no calibrated
+  head's beam may pass through (e.g. the audience at eye height, z 1-2 m); safe park (wizard) points heads at
+  the floor in front of them under blackout.
+FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
+  weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
+  effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
+  never right after its original); delete_fx removes a variant. set_fx_priority sets 0-5 or steps 1-5.
+AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash), how the
+  lights are classified, and the palettes. v11: the Autopilot has no drum FX (DRUM mode is the only
+  drum-driven lighting; the drum effects stay for hand-built scenes). preview_look tries a pick {move, colour, palette, feel:
   {speed, fade, fan, size, shift}, mood} and says what the look quality rules think (get_quality_rules,
   save_quality_rules tune them: busy scores, one lead at a time, mood speeds, contrast, palettes).
 NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td25: kick, snare,
@@ -451,6 +488,13 @@ class DmxTools:
         r = self._live("POST", "/api/tempo", {"action": "params", "params": changes, "save": save})
         return _dump({"params": r["params"], **({"saved": r["backup"]} if save else {})})
 
+    def set_drum(self, on: bool) -> str:
+        """v11 DRUM mode (rule 2): on = drum lights dark but for drum hits, excluded lights keep the look."""
+        self._live("POST", "/api/control", {"cmd": "drum", "on": bool(on)})
+        s = self._live("GET", "/api/state")
+        tail = "" if s.get("master") else " (MASTER is off: no drum flash until it's back on)"
+        return f"DRUM {'on' if s.get('drum') else 'off'}{tail}"
+
     def set_autopilot(self, darkness: float) -> str:
         r = self._live("POST", "/api/darkness", {"value": darkness})
         back = " (Auto darkness is off: back to Manual)" if r.get("dropped") else ""
@@ -479,6 +523,33 @@ class DmxTools:
     def play_palette(self, palette: str) -> str:
         r = self._live("POST", "/api/autopilot/palette", {"palette": palette, "play": True})
         return r.get("message", "ok")
+
+    # ---- v8 FX settings (the Autopilot page's long-press panel)
+
+    def get_fx(self, item: str = "", palette: str = "") -> str:
+        return _dump(self._live("POST", "/api/autopilot/fx", {"action": "get", "item": item, "palette": palette or None}))
+
+    def save_fx(self, item: str = "", overrides_yaml: str = "{}", palette: str = "") -> str:
+        ov = _yaml(overrides_yaml or "{}", "FX settings")
+        action = "save" if ov else "reset"
+        r = self._live("POST", "/api/autopilot/fx", {"action": action, "item": item, "palette": palette or None,
+                                                     "overrides": ov})
+        it = r["item"]
+        return (f"saved (backup {r['backup']}): {it['label']} priority {it['priority']}, darkness {it['darkness']}"
+                + (f", settings {it['overrides']}" if it.get("overrides") else ", defaults"))
+
+    def set_fx_priority(self, item: str = "", priority: int | None = None, palette: str = "") -> str:
+        r = self._live("POST", "/api/autopilot/fx", {"action": "priority", "item": item, "palette": palette or None,
+                                                     "priority": priority})
+        return f"{palette or item}: priority {r['priority']}{' (excluded)' if r['priority'] == 0 else ''} (backup {r['backup']})"
+
+    def duplicate_fx(self, item: str, name: str = "") -> str:
+        r = self._live("POST", "/api/autopilot/fx", {"action": "duplicate", "item": item, "name": name or None})
+        return f"made {r['id']} ({r['item']['label']}), a copy of {item} with its settings (backup {r['backup']})"
+
+    def delete_fx(self, item: str) -> str:
+        r = self._live("POST", "/api/autopilot/fx", {"action": "delete", "item": item})
+        return f"deleted {item} (backup {r['backup']})"
 
     def exclude_palette(self, palette: str, excluded: bool = True) -> str:
         r = self._live("POST", "/api/autopilot/palette", {"palette": palette, "excluded": excluded})
@@ -717,6 +788,82 @@ class DmxTools:
         body = {"action": "delete", "rig": rig, "head": head, "name": name, "scope": scope}
         return self._write("POST", "/api/store/zone", body, lambda: self.local.delete_head_zone(rig, head, name, scope))
 
+    def set_head_limits(self, fixture: str, pan: Any = None, tilt: Any = None, rig: str = "") -> str:
+        body = {"rig": rig or None, "fixture": fixture, "pan": pan, "tilt": tilt}  # none: the running rig
+        return self._write("POST", "/api/store/head_limits", body,
+                           lambda: self.local.put_head_limits(self._rig_name(rig), fixture, pan, tilt))
+
+    # ------------------------------------------------------------------ v10 intensity curves
+
+    def list_curves(self) -> str:
+        return _dump(self._live("GET", "/api/curves"))
+
+    def set_curve(self, type: str, which: str, curve: Any, scope: str = "type") -> str:  # noqa: A002 - the API's word
+        r = self._live("POST", "/api/curves", {"type": type, "which": which, "curve": curve, "scope": scope})
+        return f"saved (backup {r['backup']}): {type} {which} curve {r['light_curve' if which == 'light' else 'output_curve']}"
+
+    def set_min_on(self, type: str, value: float) -> str:  # noqa: A002
+        r = self._live("POST", "/api/curves", {"action": "set_min_on", "type": type, "value": value})
+        return f"saved (backup {r['backup']}): {type} minimum on {r['min_on']} %"
+
+    def set_fixture_look(self, fixture: Any = None, type: str = "", size: Any = None, shape: str = "") -> str:  # noqa: A002
+        body = {"fixture": fixture or None, "type": type or None, "size": size, "cell": shape or None}
+        r = self._live("POST", "/api/layout/look", body)
+        return f"saved (backup {r['backup']}): {r.get('type') or ', '.join(r.get('fixtures', []))} look {r['look']}"
+
+    def fade_test(self, **kw: Any) -> str:
+        return _dump(self._live("POST", "/api/fadetest", {k: v for k, v in kw.items() if v is not None}))
+
+    def match(self, action: str, **kw: Any) -> str:
+        body = {"action": action, **{k: v for k, v in kw.items() if v is not None}}
+        return _dump(self._live("POST", "/api/curves/match", body))
+
+    def calibration(self, action: str, **kw: Any) -> str:
+        """v9 calibration wizard, on the running app only (it moves and lights the heads)."""
+        try:
+            r = self._call("POST", "/api/calibration", {"action": action, **{k: v for k, v in kw.items() if v is not None}})
+        except Offline:
+            return "the app isn't running: calibration needs the heads (start the app, then try again)"
+        keep = ("stage", "marks", "aims", "solved", "quick", "blocked", "room_zones", "safe_park")
+        heads = {h["id"]: {"mount": h["mount"], "calibrated": h["saved"] is not None,
+                           **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
+        return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})
+
+    def aim(self, fixture: str, x: float, y: float, z: float = 0.0) -> str:
+        try:
+            r = self._call("POST", "/api/aim", {"fixture": fixture, "x": x, "y": y, "z": z})
+        except Offline:
+            return "the app isn't running: aiming needs the heads"
+        out = f"moved {', '.join(r['moved']) or 'nothing'}"
+        if r["not_calibrated"]:
+            out += f"; not calibrated (didn't move): {', '.join(r['not_calibrated'])}"
+        if r["out_of_reach"]:
+            out += f"; held at the nearest they can reach: {', '.join(r['out_of_reach'])}"
+        return out
+
+    def room_zones(self) -> str:
+        try:
+            r = self._call("GET", "/api/calibration")
+        except Offline:
+            return "the app isn't running"
+        return _dump({"room_zones": r.get("room_zones") or [], "safe_park": r.get("safe_park", False)})
+
+    def follow(self, x: float | None, y: float | None, z: float = 0.0) -> str:
+        body: dict[str, Any] = {"clear": True} if x is None or y is None else {"x": x, "y": y, "z": z}
+        try:
+            r = self._call("POST", "/api/follow", body)
+        except Offline:
+            return "the app isn't running: Follow needs the heads"
+        return f"Follow target {r['follow']} m" if r["follow"] else "Follow back on its path through the stage points"
+
+    def point_action(self, action: str, name: str, **kw: Any) -> str:
+        try:
+            r = self._call("POST", "/api/store/point", {"action": action, "name": name, **kw})
+        except Offline:
+            return "the app isn't running: this needs the calibrated heads"
+        spread = f", beams {r['spread_cm']} cm apart" if "spread_cm" in r else ""
+        return f"point {name} at {r['at']} m{spread} (backup {r['backup']})"
+
     def save_point(self, rig: str, name: str, value_yaml: str) -> str:
         value = _yaml(value_yaml, "point")
         return self._write("POST", "/api/store/point", {"action": "put", "rig": rig, "name": name, "value": value},
@@ -744,7 +891,8 @@ class DmxTools:
 
     def now_playing(self) -> str:
         s = self._live("GET", "/api/state")
-        keep = {k: s[k] for k in ("describe", "master", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s", "rig")}
+        keep = {k: s[k] for k in ("describe", "master", "drum", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s",
+                                  "rig")}
         return _dump(keep)
 
     def node_health(self) -> str:

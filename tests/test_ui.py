@@ -194,7 +194,7 @@ def test_theme_switch(ui):
     assert page.locator("link[href='/static/themes/005/theme.css']").count() == 1
 
 
-PAGES = ("live", "autopilot", "override", "scenes", "shows", "review", "palettes", "layout", "fixtures", "heads", "midi",
+PAGES = ("live", "autopilot", "drum", "override", "scenes", "shows", "review", "palettes", "layout", "fixtures", "heads", "midi",
          "monitor", "setup", "files")
 
 
@@ -567,8 +567,12 @@ def test_lost_connection_overlay(ui):
     page, *_ = ui
     page.wait_for_function("document.querySelector('#health .tile')")  # connected first
     assert not page.is_visible("#offline")
-    page.evaluate("document.body.classList.add('offline')")  # what the page does when the stream drops
-    assert page.is_visible("#offline") and "Lost the connection" in page.inner_text("#offline")
+    # what the page does when the stream drops; checked in the same step, since the next state message (10 a
+    # second) takes the class off again on a live connection
+    shown, text = page.evaluate("""() => { document.body.classList.add('offline');
+        const o = document.querySelector('#offline');
+        return [getComputedStyle(o).display !== 'none' && o.getClientRects().length > 0, o.innerText]; }""")
+    assert shown and "Lost the connection" in text
 
 
 def test_fader_follows_the_state_after_a_finger_slides_off(ui):

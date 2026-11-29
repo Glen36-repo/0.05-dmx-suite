@@ -5,7 +5,17 @@
 //
 // Layout entries (rig file format 3): {x, y, rot, shape, cols}, x/y = the light's centre in cells
 // from the top left (back of the stage at the top), half cells allowed.
-import { svg } from "./dom.js";
+import { withGain } from "./curves.js";
+import { remember, svg } from "./dom.js";
+
+// v10 simulator display (per screen, never in the rig): display gain in stops (-1..+1), glow strength (0..1),
+// dark room. The colours come from the app already through the fixture light curve and sRGB (app.display_colour).
+let BLOOMS = 0;
+export const sim = {
+  get gain() { return Number(remember.get("sim.gain", 0)) || 0; },
+  get glow() { const v = Number(remember.get("sim.glow", 0.5)); return Number.isFinite(v) ? v : 0.5; },
+  get dark() { return remember.get("sim.dark", true) !== false; },
+};
 
 const C = 24; // svg units per cell
 const SIZE = 0.82; // square size, cells
@@ -123,6 +133,11 @@ export class LightGrid {
     this.onView = opts.onView || (() => {});
     this.showBeams = false;
     this.showNames = true;
+    // v8 stage centrelines: {x, y} in cells, or null = the middle of the lights (set on the Layout page)
+    this.centre = null;
+    this.savedCentre = "null";
+    this.showCentre = !!opts.centre || this.edit;
+    this.onCentre = opts.onCentre || (() => {});
   }
 
   // ---------------------------------------------------------------- drawing
@@ -136,10 +151,20 @@ export class LightGrid {
     this.root = svg("svg", { class: "lightgrid" + (this.selectable ? " edit" : ""), role: "img" });
     this.gGrid = svg("g", { class: "gridlines" });
     this.gBeams = svg("g", { class: "beams" });
-    this.gLights = svg("g");
+    this.bloomId ||= `bloom-${++BLOOMS}`;
+    this.gGlow = svg("g", { class: "glows", filter: `url(#${this.bloomId})` }); // v10: soft bloom under lit lights
+    this.gLights = svg("g", { class: "lights" });
     this.gMarquee = svg("g");
     this.gArrow = svg("g", { class: "arrow" });
-    this.root.append(this.gGrid, this.gBeams, this.gLights, this.gArrow, this.gMarquee);
+    this.gCentre = svg("g", { class: "centrelines" });
+    this.root.append(svg("defs", {}, svg("filter", { id: this.bloomId, x: "-100%", y: "-100%", width: "300%", height: "300%" },
+      svg("feGaussianBlur", { stdDeviation: 7 }))));
+    this.root.append(this.gGrid, this.gCentre, this.gBeams, this.gGlow, this.gLights, this.gArrow, this.gMarquee);
+    this.setDarkRoom(sim.dark);
+    if (layout === null) {
+      this.centre = cat.centre ? { ...cat.centre } : null;
+      this.savedCentre = JSON.stringify(this.centre);
+    }
     this.patchKey = this.patchKey === undefined ? null : this.patchKey;
     const key = cat.fixtures.map((f) => f.id).join(",");
     if (key !== this.patchKey) this.view = null; // patch changed: fit again
@@ -166,12 +191,24 @@ export class LightGrid {
     if (this.lastFixtures) this.update(this.lastFixtures);
   }
 
+  // v10: how a light is drawn - size 0.5-3x and cell square | circle (its own, else its type's, else 1x square)
+  lookOf(id) {
+    const p = this.layout[id] || {}, d = this.fixtures[id]?.look || {};
+    return { size: p.size ?? d.size ?? 1, cell: p.cell ?? d.cell ?? "square" };
+  }
+
   cellsOf(id) {
-    const f = this.fixtures[id], p = this.layout[id];
+    const f = this.fixtures[id], p = this.layout[id], k = this.lookOf(id).size;
     return cellOffsets(f.pixels || 1, p.shape, p.cols, p.reverse).map((o) => {
-      const [dx, dy] = rotated(o, p.rot || 0);
+      const [dx, dy] = rotated([o[0] * k, o[1] * k], p.rot || 0); // a bar scales as a whole, still in a line
       return [p.x + dx, p.y + dy];
     });
+  }
+
+  // one cell's shape (v10): a rounded square or a circle, `cs` cells across
+  cellShape(x, y, cs, cell, cls) {
+    if (cell === "circle") return svg("circle", { cx: x * C, cy: y * C, r: (cs * C) / 2, class: cls });
+    return svg("rect", { x: (x - cs / 2) * C, y: (y - cs / 2) * C, width: cs * C, height: cs * C, rx: 3, class: cls });
   }
 
   drawLight(id) {
@@ -179,18 +216,22 @@ export class LightGrid {
     const old = this.items[id];
     const g = svg("g", { class: `fx ${f.kind}` + ((f.pixels || 1) > 1 ? " pixel" : ""), "data-id": id });
     const p0 = this.layout[id];
+    const look = this.lookOf(id);
     if ((f.pixels || 1) > 1) {
       // a pixel light is one object: an outline round its segments, drawn in the light's own frame and turned with it
-      const offs = cellOffsets(f.pixels, p0.shape, p0.cols);
-      const xs = offs.map(([x]) => x), ys = offs.map(([, y]) => y), m = 0.46; // bars end to end still show a gap
+      const offs = cellOffsets(f.pixels, p0.shape, p0.cols).map(([x, y]) => [x * look.size, y * look.size]);
+      const xs = offs.map(([x]) => x), ys = offs.map(([, y]) => y), m = 0.46 * look.size; // bars end to end still show a gap
       const [x0, x1, y0, y1] = [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...ys) - m, Math.max(...ys) + m];
       g.append(svg("rect", { class: "outline", x: (p0.x + x0) * C, y: (p0.y + y0) * C, width: (x1 - x0) * C, height: (y1 - y0) * C, rx: 5,
                              transform: `rotate(${p0.rot || 0} ${p0.x * C} ${p0.y * C})` }));
     }
-    const cs = (f.pixels || 1) > 1 ? 0.74 : SIZE; // segments sit inside the outline
+    const cs = ((f.pixels || 1) > 1 ? 0.74 : SIZE) * look.size; // segments sit inside the outline
     const many = (f.pixels || 1) > 1;
+    const glows = [];
+    g.dataset.cell = look.cell;
     const cells = this.cellsOf(id).map(([x, y], i) => {
-      const r = svg("rect", { x: (x - cs / 2) * C, y: (y - cs / 2) * C, width: cs * C, height: cs * C, rx: 3, class: "cell" });
+      const r = this.cellShape(x, y, cs, look.cell, "cell");
+      glows.push(this.cellShape(x, y, cs * 1.9, look.cell, "glow")); // the glow follows the shape and size
       if (many) {
         r.dataset.px = String(i);
         if (this.pixelSelect) r.append(Object.assign(svg("title"), { textContent: `${id} px${i + 1}` }));
@@ -215,9 +256,11 @@ export class LightGrid {
     if (old) {
       old.g.replaceWith(g);
       if (old.beam) old.beam.remove();
+      for (const x of old.glows || []) x.remove();
     } else this.gLights.append(g);
     if (beam) this.gBeams.append(beam);
-    this.items[id] = { g, cells, beam, label };
+    if (f.kind !== "haze") this.gGlow.append(...glows);
+    this.items[id] = { g, cells, beam, label, glows };
   }
 
   // the box round what's on it, in cells: tight round the lights when only showing or picking them
@@ -257,7 +300,45 @@ export class LightGrid {
       for (let y = gy0; y <= gy1; y++) this.gGrid.append(svg("line", { x1: gx0 * C, y1: y * C, x2: gx1 * C, y2: y * C }));
     }
     if (this.layoutLabels) this.layoutLabels();
+    this.drawCentre();
     this.placeHaze();
+  }
+
+  // ---------------------------------------------------------------- v8 stage centrelines
+
+  // the middle of every light on the stage (haze isn't on it): what the rig uses until a centre is set
+  autoCentre() {
+    if (this.cat?.centre_auto) return { ...this.cat.centre_auto }; // the rig's (all lights, saved places)
+    const ps = Object.keys(this.items).map((id) => this.layout[id]).filter(Boolean);
+    if (!ps.length) return { x: 0, y: 0 };
+    const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  }
+
+  centreNow() { return this.centre || this.autoCentre(); }
+
+  setCentre(c, notify = true) {
+    this.centre = c ? { x: clamp(half(+c.x)), y: clamp(half(+c.y)) } : null;
+    this.drawCentre();
+    if (notify) { this.onCentre(this.centreNow()); this.onChange("centre"); }
+  }
+
+  setCentreLines(on) { this.showCentre = !!on; this.drawCentre(); }
+
+  drawCentre() {
+    if (!this.gCentre) return;
+    this.gCentre.replaceChildren();
+    if (!this.showCentre) return;
+    const vb = (this.root.getAttribute("viewBox") || "0 0 0 0").split(" ").map(Number);
+    const ext = Math.max(vb[2], vb[3]);
+    const [x0, y0, x1, y1] = [vb[0] - ext, vb[1] - ext, vb[0] + vb[2] + ext, vb[1] + vb[3] + ext];
+    const c = this.centreNow();
+    this.gCentre.classList.toggle("auto", !this.centre);
+    for (const [axis, a] of [["x", { x1: c.x * C, y1: y0, x2: c.x * C, y2: y1 }], ["y", { x1: x0, y1: c.y * C, x2: x1, y2: c.y * C }]]) {
+      this.gCentre.append(svg("line", { class: "cl", "data-axis": axis, ...a }));
+      // a wide invisible line on top: easy to grab with a finger
+      if (this.edit) this.gCentre.append(svg("line", { class: "cl-hit", "data-centre": axis, ...a }));
+    }
   }
 
   // the haze indicator sits in the top right corner of what's on screen
@@ -293,7 +374,7 @@ export class LightGrid {
 
   // the box a light takes up (cells), segments and outline included
   iconBox(id) {
-    const f = this.fixtures[id], pts = this.cellsOf(id), r = (f.pixels || 1) > 1 ? 0.5 : SIZE / 2;
+    const f = this.fixtures[id], pts = this.cellsOf(id), r = ((f.pixels || 1) > 1 ? 0.5 : SIZE / 2) * this.lookOf(id).size;
     const xs = pts.map(([x]) => x), ys = pts.map(([, y]) => y);
     return [Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r];
   }
@@ -434,21 +515,35 @@ export class LightGrid {
     this.lastFixtures = fixtures;
     if (haze) this.haze = haze;
     const lit = (c) => c && c !== "#000000";
+    const gain = sim.gain, glow = sim.glow;
+    const show = (r, g, c, light) => { // v10: display gain in linear light; glow ~ the light output
+      const on = lit(c);
+      const col = on ? withGain(c, gain) : "";
+      r.style.fill = col;
+      if (g) {
+        g.style.fill = col;
+        g.style.opacity = on && glow > 0 ? String(Math.min(1, glow * Math.sqrt(Math.min(1, (light ?? 1) * 2 ** gain)))) : "0";
+      }
+    };
     for (const f of fixtures) {
       if (f.haze !== undefined && this.hazeIds?.includes(f.id)) { this.hazeLevel = f.haze; this.drawHaze(); continue; }
       const it = this.items[f.id];
       if (!it) continue;
       if (f.pixels) {
-        it.cells.forEach((r, i) => {
-          const c = f.pixels[i];
-          r.style.fill = lit(c) ? c : "";
-        });
+        it.cells.forEach((r, i) => show(r, it.glows?.[i], f.pixels[i], f.light_px?.[i]));
       } else {
-        for (const r of it.cells) r.style.fill = lit(f.colour) ? f.colour : "";
+        it.cells.forEach((r, i) => show(r, it.glows?.[i], f.colour, f.light));
       }
       if (it.beam && f.pan !== undefined) this.drawBeam(f, it.beam, lit(f.colour));
+      it.g.classList.toggle("drum", !!f.drum); // v11: a drum light while DRUM is on (blue outline)
     }
   }
+
+  // v10: near-black stage (default on) so a dim light reads as it does in a dark room
+  setDarkRoom(on) { this.host?.classList.toggle("dark-room", !!on); }
+
+  // v10: the simulator settings changed (Live page): redraw with them
+  refreshSim() { this.setDarkRoom(sim.dark); if (this.lastFixtures) this.update(this.lastFixtures); }
 
   drawBeam(f, line, on) {
     const p = this.layout[f.id], fx = this.fixtures[f.id];
@@ -496,6 +591,49 @@ export class LightGrid {
       it.g.classList.toggle("psel-some", !!px);
       it.cells.forEach((r, i) => r.classList.toggle("psel", !!px && px.has(i)));
     }
+    this.drawSizeHandle();
+  }
+
+  // v10: a drag handle at the corner of the selection sets its size (layout editor only, not under gig lock)
+  drawSizeHandle() {
+    this.sizeHandle?.remove();
+    this.sizeHandle = null;
+    const ids = [...this.selected].filter((id) => this.items[id]);
+    if (!this.edit || !ids.length || this.readOnly) return;
+    const boxes = ids.map((id) => this.iconBox(id));
+    const box = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+    const h = svg("circle", { cx: box[2] * C, cy: box[3] * C, r: 7, class: "size-handle", "data-size-handle": "1" });
+    h.append(Object.assign(svg("title"), { textContent: "Size" }));
+    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    h.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      h.setPointerCapture(ev.pointerId);
+      const before = JSON.stringify(this.layout);
+      const from = Object.fromEntries(ids.map((id) => [id, this.lookOf(id).size]));
+      const d0 = Math.hypot(box[2] - cx, box[3] - cy) || 1;
+      const move = (e) => {
+        const [x, y] = this.toCells(e);
+        const k = Math.hypot(x - cx, y - cy) / d0;
+        for (const id of ids) this.layout[id].size = Math.round(Math.min(3, Math.max(0.5, from[id] * k)) * 20) / 20;
+        for (const id of ids) this.drawLight(id);
+        if (this.lastFixtures) this.update(this.lastFixtures);
+        h.setAttribute("cx", (cx + (box[2] - cx) * k) * C);
+        h.setAttribute("cy", (cy + (box[3] - cy) * k) * C);
+      };
+      const up = () => {
+        h.removeEventListener("pointermove", move);
+        h.removeEventListener("pointerup", up);
+        if (JSON.stringify(this.layout) !== before) { this.history.push(before); this.future = []; }
+        this.fit();
+        this.markSelection();
+        this.onChange("move");
+      };
+      h.addEventListener("pointermove", move);
+      h.addEventListener("pointerup", up);
+    });
+    this.gArrow.append(h);
+    this.sizeHandle = h;
   }
 
   // ---------------------------------------------------------------- pixel selection (v4, scene editor)
@@ -544,14 +682,20 @@ export class LightGrid {
   }
 
   bindPointer() {
-    let drag = null, marquee = null, pxDrag = null, lastPx = null;
+    let drag = null, marquee = null, pxDrag = null, lastPx = null, cDrag = null;
     this.root.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0) return;
       ev.preventDefault();
+      const cl = this.edit && ev.target.closest?.("[data-centre]");
+      if (cl) { // v8: drag a centreline (snaps to half cells)
+        cDrag = cl.dataset.centre;
+        this.root.setPointerCapture(ev.pointerId);
+        return;
+      }
       const hit = ev.target.closest("[data-id]");
       const at = this.toCells(ev);
       this.root.setPointerCapture(ev.pointerId);
-      const cell = ev.target.closest?.("rect.cell[data-px]");
+      const cell = ev.target.closest?.(".cell[data-px]");
       if (hit && cell && this.pixelSelect) {
         const id = hit.dataset.id, px = +cell.dataset.px;
         const now = performance.now(); // the same segment pressed twice quickly (a double-click): the whole light
@@ -580,9 +724,16 @@ export class LightGrid {
       this.gMarquee.replaceChildren(marquee.shape);
     });
     this.root.addEventListener("pointermove", (ev) => {
+      if (cDrag) {
+        const [x, y] = this.toCells(ev), c = { ...this.centreNow() };
+        c[cDrag] = cDrag === "x" ? x : y;
+        this.setCentre(c, false);
+        this.onCentre(this.centreNow());
+        return;
+      }
       if (pxDrag) {
         const over = document.elementFromPoint(ev.clientX, ev.clientY);
-        const c = over?.closest?.(`[data-id="${CSS.escape(pxDrag.id)}"] rect.cell[data-px]`);
+        const c = over?.closest?.(`[data-id="${CSS.escape(pxDrag.id)}"] .cell[data-px]`);
         if (c) {
           const to = +c.dataset.px, [a, b] = [Math.min(pxDrag.from, to), Math.max(pxDrag.from, to)];
           this.selectPixels({ [pxDrag.id]: [...Array(b - a + 1).keys()].map((k) => a + k) }, true);
@@ -616,6 +767,12 @@ export class LightGrid {
       }
     });
     const end = (ev) => {
+      if (cDrag) {
+        cDrag = null;
+        this.onChange("centre");
+        if (ev && this.root.hasPointerCapture?.(ev.pointerId)) this.root.releasePointerCapture(ev.pointerId);
+        return;
+      }
       pxDrag = null;
       if (drag) {
         if (drag.moved) {
@@ -762,6 +919,15 @@ export class LightGrid {
     }));
   }
 
+  // v10: size / cell for the selected lights (several at once); null clears back to the type's look
+  setLook({ size, cell } = {}) {
+    return this.change((ids) => ids.forEach((id) => {
+      const p = this.layout[id];
+      if (size !== undefined) { if (size === null) delete p.size; else p.size = Math.round(Math.min(3, Math.max(0.5, size)) * 20) / 20; }
+      if (cell !== undefined) { if (cell === null) delete p.cell; else p.cell = cell; }
+    }));
+  }
+
   toggleReverse() {
     return this.change((ids) => {
       const px = this.pixelIds(ids);
@@ -788,6 +954,7 @@ export class LightGrid {
   revert() {
     this.history = [];
     this.future = [];
+    this.centre = JSON.parse(this.savedCentre || "null");
     return this.restore(this.saved);
   }
 
@@ -802,6 +969,6 @@ export class LightGrid {
   }
 
   get dirty() {
-    return JSON.stringify(this.layout) !== this.saved;
+    return JSON.stringify(this.layout) !== this.saved || JSON.stringify(this.centre) !== this.savedCentre;
   }
 }

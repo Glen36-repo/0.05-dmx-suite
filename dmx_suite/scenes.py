@@ -49,7 +49,7 @@ from .versions import read_doc
 EFFECTS = {name: e.keys() for name, e in effects.REGISTRY.items()}
 MOVEMENT = {name for name, e in effects.REGISTRY.items() if e.movement}
 STATIC_KEYS = {"colour", "pixels", "position", "gobo", "colour_wheel", "speed", "strobe", "zoom", "focus", "frost", "prism"}
-COMMON = {"fixtures", "effect", "name", "fallback", "intensity", "level", "blend", "mute", "beats", "shift", "lit"}
+COMMON = {"fixtures", "effect", "name", "fallback", "intensity", "level", "blend", "mute", "beats", "shift", "lit", "darkness"}
 
 
 # --------------------------------------------------------------------------- model
@@ -68,6 +68,9 @@ class Layer:
     shift: float = 0.0  # phase offset, part of a cycle (Ride "shift", v3.3)
     pixel_mask: dict[str, frozenset[int]] = field(default_factory=dict)  # v4: fid -> only these pixels (0-based)
     lit: float = 1.0  # v6: how much of the effect is lit, 0-1 (YAML `lit:` in %); the rest black (colour off)
+    # v8: how much of the Autopilot's Darkness applies (FX settings: Follow 1, Exempt 0, Reduced 0-1), per
+    # light with "*" for the rest. YAML `darkness: 0.5` or `darkness: {"*": 0.5, mh_a: 0}`; empty = all of it
+    dark: dict[str, float] = field(default_factory=dict)
 
     def period(self) -> float | None:
         e = effects.get(self.effect) if self.effect else None
@@ -206,7 +209,22 @@ def parse_layer(d: dict, patch: Patch, pal: Palettes, what: str) -> Layer:
     level = _num(d.get("level", 1.0), f"{what} level", 0, 1)
     shift = _num(d.get("shift", 0.0), f"{what} shift", 0, 1)
     lit = _num(d.get("lit", 100), f"{what} lit (%)", 0, 100) / 100
-    return Layer(fids, name, p, d.get("name", ""), fb, level, blend, bool(d.get("mute", False)), shift, mask, lit)
+    dark = _dark_share(d.get("darkness"), set(targets), what)
+    return Layer(fids, name, p, d.get("name", ""), fb, level, blend, bool(d.get("mute", False)), shift, mask, lit, dark)
+
+
+def _dark_share(v: Any, targets: set[str], what: str) -> dict[str, float]:
+    """A layer's `darkness:` (v8): the share of the Autopilot's Darkness it takes, 0-1, or per light."""
+    if v is None:
+        return {}
+    if not isinstance(v, dict):
+        v = {"*": v}
+    out: dict[str, float] = {}
+    for k, x in v.items():
+        if k != "*" and k not in targets:
+            raise LookError(f"{what} darkness: {k!r} isn't one of this layer's lights")
+        out[str(k)] = _num(x, f"{what} darkness {k}", 0, 1)
+    return out
 
 
 def parse_scene(data: dict, patch: Patch, pal: Palettes, name: str = "scene") -> Scene:
@@ -255,13 +273,14 @@ class ScenePlayer:
     def __init__(
         self, scene: Scene, rig: Rig, start: float, timebase: Callable[[float], float] | None = None,
         first_step: int = 0, only_step: int | None = None,
-        darkness: Callable[[float], float] | None = None, edge: float = 0.0,
+        darkness: Callable[[float], float] | None = None, edge: float = 0.0, dark_exp: float = 1.0,
     ) -> None:
         self.scene = scene
         self.rig = rig
         # v6: Autopilot darkness (0-1 at clock time `now`): lit = the layer's lit x (1 - darkness), except
         # exempt lights (the kick light), which keep the look's own lit. None = play as authored.
         self.darkness = darkness
+        self.dark_exp = dark_exp  # v10: Darkness in perceived brightness - light kept = (1 - d) ^ dark_exp (Autopilot: 2.0)
         self.edge = edge  # soft black edges (the look's fade), 0 = hard cut
         self.timebase = timebase or (lambda now: now)  # tap tempo: effect time vs real time
         self.start = self.timebase(start)
@@ -275,7 +294,9 @@ class ScenePlayer:
             self._layers.append((ly, fids))
         self._units: dict[tuple[int, bool], list[Unit]] = {}
         self._cells: dict[str, list[tuple[float, float]]] | None = None
+        self._centre: tuple[float, float] | None = None
         self.runner: Any = None
+        self.offsets: dict[int, float] = {}  # v10: per-layer effect time carried over from the look before
         if scene.steps is not None:
             from .steps import StepRunner
 
@@ -286,6 +307,29 @@ class ScenePlayer:
                 return 60.0 / bpm if bpm else BEAT_S
 
             self.runner = StepRunner(scene.steps, rig, self._step_look, start, beat_s, first_step, only_step)
+
+    def carry(self, old: ScenePlayer, now: float) -> None:
+        """v10: run on `old`'s effect clock instead of starting at 0, so an Autopilot change that keeps an
+        FX (palette, move, darkness or Feel change) doesn't jump it back to its start. A layer that runs the
+        same effect as before keeps its phase even when its speed changed (its time is rescaled at `now`)."""
+        if old.timebase != self.timebase:
+            return
+        tb = self.timebase(now)
+        self.start = old.start
+        olds = old._layers
+        for i, (ly, _f) in enumerate(self._layers):
+            if i >= len(olds) or olds[i][0].effect != ly.effect or ly.effect is None:
+                continue
+            t_old = tb - old.start + old.offsets.get(i, 0.0)
+            p_old, p_new = olds[i][0].period(), ly.period()
+            t_new = t_old * (p_new / p_old) if p_old and p_new and abs(p_new - p_old) > 1e-9 else t_old
+            off = t_new - (tb - self.start)
+            if abs(off) > 1e-9:
+                self.offsets[i] = off
+
+    def clock(self, now: float) -> float:
+        """Effect time now (seconds of effect since the look's clock started)."""
+        return self.timebase(now) - self.start
 
     def _step_look(self, i: int) -> Look:
         """Step i with tracking: every step up to it laid in order (each only sets what changes)."""
@@ -306,7 +350,7 @@ class ScenePlayer:
             top_dark: set[str] = set()
             for i, (layer, fids) in enumerate(self._layers):
                 if fids and not layer.mute:
-                    self._apply(i, layer, fids, t, look, top_dark, now)
+                    self._apply(i, layer, fids, t + self.offsets.get(i, 0.0), look, top_dark, now)
             for f in top_dark:
                 fl = look.fixtures.get(f)
                 if fl:
@@ -316,7 +360,7 @@ class ScenePlayer:
         dark: set[str] = set()
         for i, (layer, fids) in enumerate(self._layers):
             if fids and not layer.mute:
-                self._apply(i, layer, fids, t, look, dark, now)
+                self._apply(i, layer, fids, t + self.offsets.get(i, 0.0), look, dark, now)
         for f in dark:  # heads move between positions dark
             fl = look.fixtures.get(f)
             if fl:
@@ -335,6 +379,12 @@ class ScenePlayer:
             layout = full_layout(self.rig)
             self._cells = {fid: cell_positions(pl, self._pixels(fid)) for fid, pl in layout.items()}
         return self._cells
+
+    def _rig_centre(self) -> tuple[float, float]:
+        c = self._centre
+        if c is None:
+            c = self._centre = self.rig.layout_centre()
+        return c
 
     def _units_for(self, i: int, per_pixel: bool) -> list[Unit]:
         key = (i, per_pixel)
@@ -361,8 +411,11 @@ class ScenePlayer:
             if raw:  # one scale both ways so angles stay true
                 xs, ys = [x for x, _ in raw], [y for _, y in raw]
                 span = max(max(xs) - min(xs), max(ys) - min(ys)) or 1.0
+                rcx, rcy = self._rig_centre()  # v8: centre_out / sides use the rig's stage centrelines
+                cx, cy = (rcx - min(xs)) / span, (rcy - min(ys)) / span
                 for un, (x, y) in zip(units, raw):
                     un.x, un.y = (x - min(xs)) / span, (y - min(ys)) / span
+                    un.cx, un.cy = cx, cy
             place_units(units, layer.params, f"{self.scene.name}|{i}")
             self._units[key] = units
         return self._units[key]
@@ -375,9 +428,10 @@ class ScenePlayer:
         eff = effects.REGISTRY[ly.effect] if ly.effect is not None else None
         run = Run(t, fids, look, dark, self._pixels, lambda per_pixel: self._units_for(i, per_pixel),
                   ly.blend, ly.level, f"{self.scene.name}|{i}", now, mask=ly.pixel_mask,
-                  lit=ly.lit * (1 - d), lit_exempt=ly.lit, exempt=self.rig.exempt,
+                  lit=ly.lit * kept(d * ly.dark.get("*", 1.0), self.dark_exp), lit_exempt=ly.lit, exempt=self.rig.exempt,
+                  lit_by={f: ly.lit * kept(d * s, self.dark_exp) for f, s in ly.dark.items() if f != "*"},
                   edge=self.edge or (1.0 if p.get("fade") is True else 0.0), shift=ly.shift,
-                  auto_gate=eff is not None and not eff.lit_aware and not eff.movement)
+                  auto_gate=eff is not None and not eff.lit_aware and not eff.movement, cells=self._cell_map())
         plain = ly.blend == "replace" and ly.level >= 1
         static_lit = run.gating() and "colour" in p and (ly.effect is None or "colour" not in EFFECTS[ly.effect])
         # static attributes (also allowed alongside an effect's own settings)
@@ -423,6 +477,15 @@ class ScenePlayer:
             ul = look.fixtures.get(f)
             if ul is not None:
                 ul.unlit = ul.unlit | {-1 if px is None else px}
+
+
+def kept(darkness: float, exponent: float = 1.0) -> float:
+    """v10 item 7: the share of an effect left lit at a Darkness setting. Darkness is in perceived brightness: at
+    `d` the rig looks (1 - d) as bright, which by the square law is (1 - d) ^ 2 of the light. Black is put in as
+    whole lit / dark cells at the look's own colour, so the light kept is the lit share whatever the fixture's
+    light curve; only soft black edges sit at in-between levels."""
+    d = max(0.0, min(1.0, darkness))
+    return (1.0 - d) ** exponent if exponent != 1.0 else 1.0 - d
 
 
 def static_source(look: Look) -> Callable[[float], Look]:

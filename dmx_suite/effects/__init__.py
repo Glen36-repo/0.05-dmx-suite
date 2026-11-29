@@ -12,9 +12,12 @@ from .base import BLENDS, Effect, ParseCtx, Run, Unit, place_units
 from .classic import CLASSIC
 from .matrix import MATRIX
 from .more import MORE
+from .move import MOVE
 from .ride import RIDE
+from .soundbars import SOUNDBARS
+from .v8colour import V8COLOUR
 
-REGISTRY: dict[str, Effect] = {cls.name: cls() for cls in (*CLASSIC, *MORE, *MATRIX, *RIDE)}
+REGISTRY: dict[str, Effect] = {cls.name: cls() for cls in (*CLASSIC, *MORE, *MATRIX, *RIDE, *MOVE, *V8COLOUR, *SOUNDBARS)}
 
 
 def get(name: str) -> Effect | None:

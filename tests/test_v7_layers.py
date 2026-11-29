@@ -1,5 +1,5 @@
 # ruff: noqa: F811 - pytest fixtures imported from test_autopilot are used as arguments
-"""v7 A4 layer timing: Move FX, Colour FX (with the drum item), Palette and Darkness change together (v6) or
+"""v7 A4 layer timing: Move FX, Colour FX, Palette and Darkness change together (v6) or
 each on its own clock (staggered); a lock per layer; every single-layer change passes the quality rules."""
 
 import json
@@ -65,7 +65,23 @@ def test_bad_layer_settings(bad, msg):
 # ------------------------------------------------------------------ together (v6)
 
 
+V8_TYPES = ("fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
+            "contrast", "position", "point_tour",
+            # Part D Colour FX
+            "rain", "random_fill", "random_fill_mixed", "dir_fill", "random_flash_mixed", "bounce_mixed", "wave_mixed",
+            "ripple", "stack", "sparkle_dark", "theatre_chase", "collide_v", "collide_h", "collide_blend_v",
+            "collide_blend_h", "glitter", "aurora", "candle", "alternate",
+            "sound_bars")  # v10
+
+
 def test_together_replays_the_v6_decisions(app):
+    """With the v6 bank (the v8 types left out, priority 0) a seeded session replays draw for draw. v11: regenerated
+    when the drum FX draw went; the timers draw from the same random stream, so timer change times moved too."""
+    from dmx_suite.fxbanks import BY_ID
+
+    for k in V8_TYPES:
+        if k in BY_ID:
+            app.exclude_fx(k, True)
     want = json.loads((DATA / "v6_autopilot_decisions.json").read_text(encoding="utf-8"))
     got = [{"t": round(d.time - 1000.0, 2), "trigger": d.trigger, "mood": d.mood, "look": d.look} for d in session(app)]
     t0 = got and want and (got[0]["t"] - want[0]["t"])
@@ -107,8 +123,8 @@ def test_staggered_changes_one_layer_at_a_time(app):
     for d in decisions:
         assert len(d.layers) == 1 and d.layers[0] in ("move", "colour", "palette")
         if prev is not None:
-            changed = {k for k in ("move", "colour", "palette") if d.look[k] != prev[k]} | (
-                {"colour"} if d.look["drum"] != prev["drum"] else set())
+            changed = {k for k in ("move", "colour", "palette") if d.look[k] != prev[k]}
+            assert "drum" not in d.look  # v11: no drum FX layer
             assert changed <= set(d.layers)  # nothing else moved
         prev = d.look
     assert {d.layers[0] for d in decisions} == {"move", "colour", "palette"}
@@ -117,7 +133,7 @@ def test_staggered_changes_one_layer_at_a_time(app):
 def test_staggered_spread_keeps_layers_apart(app):
     staggered(app)
     app.autopilot.set_on(True, app.t.t)
-    times = [d.time for d in run(app, 600) if d.trigger == "timer"]
+    times = [d.time for d in run(app, 1800) if d.trigger == "timer"]  # v11: 600 s was ~40 changes (noisy)
     close = sum(1 for a, b in zip(times, times[1:]) if b - a < 1.0)
     assert len(times) > 20 and close / len(times) < 0.1  # almost never two layers within a second
 

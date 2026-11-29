@@ -215,7 +215,8 @@ def test_gradient_gaps_and_rainbow_gaps(files):
 
 
 def test_generic_pattern_for_effects_that_dont_shape_their_own(files):
-    sc = {"layers": [{"fixtures": ["bars"], "effect": "pulse", "colour": [1, 1, 1], "period_s": 2}]}
+    # v8: the bank's colour effects shape their own black now; strobe (hand scenes only) still gets the pattern
+    sc = {"layers": [{"fixtures": ["bars"], "effect": "strobe", "colour": [1, 1, 1], "rate_hz": 1, "duty": 0.99}]}
     assert abs(lit_px(play(files, sc, 0.5, t=0.9))[0] - 16) <= 1
 
 
@@ -231,7 +232,7 @@ def test_drum_flash_keeps_black_slots_black(tmp_path):
         app.darkness.set(0.5, "slider")
         base = e.clock()
         e.clock = lambda: base + 5
-        e.set_master(False)
+        e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
         e.flash(["bar_1"], 127)  # v7: a gate onto the look, which darkness has partly blacked
         e.output()
         bar = e.rig.patch.fixtures["bar_1"]

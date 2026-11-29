@@ -16,6 +16,7 @@ import { t } from "./i18n.js";
 
 // which manual section each topic links to (docs/manual/<file>#<heading slug>); topics without one have no link
 export const INFO_MANUAL = {
+  "heads.calibrate": "calibration.md",
   "top.status": "troubleshooting.md#when-something-goes-wrong",
   "top.alerts": "troubleshooting.md#alerts-and-banners",
   "live.shows": "shows.md",

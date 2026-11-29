@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -60,6 +61,20 @@ def hue(h: float, sat: float = 1.0) -> Colour:
     return {k: 1 - sat + sat * v for k, v in zip(("red", "green", "blue"), rgb)}
 
 
+def cycle(cols: list[Colour], pos: float) -> Colour:
+    """Smoothly round a list of colours (pos 0-1 = once round)."""
+    k = len(cols)
+    x = (pos % 1.0) * k
+    i = int(x) % k
+    return mix(cols[i], cols[(i + 1) % k], x - int(x))
+
+
+def brightness(c: Colour) -> float:
+    """How bright a colour looks (rough luminance; white and amber count), for darkest-to-brightest orders."""
+    return (0.3 * c.get("red", 0.0) + 0.59 * c.get("green", 0.0) + 0.11 * c.get("blue", 0.0)
+            + 0.8 * c.get("white", 0.0) + 0.5 * c.get("amber", 0.0))
+
+
 WAVEFORMS = ("sine", "square", "saw", "triangle", "pulse")
 
 
@@ -82,7 +97,8 @@ def wave(form: str, phase: float, width: float = 0.5) -> float:
 
 @dataclass
 class Param:
-    """One setting. kind: number, int, bool, colour, colours, position, range, choice, angle, text."""
+    """One setting. kind: number, int, bool, colour, colours, position, range, choice, choices (several of the
+    choices, v10), angle, text."""
 
     key: str
     kind: str
@@ -146,11 +162,59 @@ def parse_value(prm: Param, v: Any, ctx: ParseCtx) -> Any:
         if v not in prm.choices:
             raise LookError(f"{what} must be one of {', '.join(prm.choices)}")
         return v
+    if k == "choices":  # v10: several of `choices` (tick boxes), in order, no repeats; a list or "a, b"
+        if isinstance(v, str):
+            v = [x.strip() for x in v.split(",") if x.strip()]
+        if not isinstance(v, (list, tuple)) or not v:
+            raise LookError(f"{what}: tick at least one of {', '.join(prm.choices)}")
+        bad = [x for x in v if x not in prm.choices]
+        if bad:
+            raise LookError(f"{what}: {bad[0]!r} isn't one of {', '.join(prm.choices)}")
+        return list(dict.fromkeys(v))
     if k == "angle":
         return num(v, what) % 360
     if k == "text":
         return str(v)
+    # v8: saved head points by name (resolved per head when the effect is checked, through
+    # Palettes.position; a name this rig doesn't have is skipped with a warning, see known_points)
+    if k == "point":
+        return _point_name(v, what)
+    if k == "points":
+        if isinstance(v, str):
+            v = [x.strip() for x in v.split(",") if x.strip()]
+        if not isinstance(v, list):
+            raise LookError(f"{what}: a list of point names")
+        return [_point_name(x, what) for x in v]
+    if k == "head_points":
+        if not isinstance(v, dict):
+            raise LookError(f"{what}: {{head: point or [points]}}")
+        out: dict[str, list[str]] = {}
+        for h, x in v.items():
+            if h not in ctx.targets:
+                raise LookError(f"{what}: {h!r} isn't one of this layer's heads")
+            out[str(h)] = [_point_name(y, what) for y in (x if isinstance(x, list) else [x])]
+        return out
     raise LookError(f"{what}: unknown setting type {k}")
+
+
+POINT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+
+
+def _point_name(v: Any, what: str) -> str:
+    if not isinstance(v, str) or not POINT_NAME.match(v):
+        raise LookError(f"{what}: {v!r} isn't a point name")
+    return v
+
+
+def known_points(ctx: ParseCtx, names: list[str], what: str) -> list[str]:
+    """The names this rig has (as head points or palette positions); the rest are noted and skipped."""
+    out = []
+    for n in names:
+        if n in ctx.pal.positions:
+            out.append(n)
+        else:
+            ctx.pal.warnings.add(f"{what}: point {n!r} isn't on this rig; skipped")
+    return out
 
 
 # --------------------------------------------------------------------------- where each light sits along an effect
@@ -177,6 +241,8 @@ class Unit:
     x: float = 0.5  # where it is on the layout, scaled so the layer's lights span 0-1 on their
     y: float = 0.5  # longer side (same scale both ways, so angles stay true)
     u: float = 0.0  # 0-1 along the effect (after mapping, direction and groups)
+    cx: float | None = None  # v8: the rig's stage centrelines on the same scale (None: the layer's own middle)
+    cy: float | None = None
 
 
 def place_units(units: list[Unit], p: dict[str, Any], seed_text: str) -> None:
@@ -193,7 +259,10 @@ def place_units(units: list[Unit], p: dict[str, Any], seed_text: str) -> None:
     elif spatial:
         if direction in ("centre_out", "out_centre"):
             xs, ys = [un.x for un in units], [un.y for un in units]
-            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            if units[0].cx is not None and units[0].cy is not None:  # v8: the rig's centrelines
+                cx, cy = units[0].cx, units[0].cy
+            else:
+                cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
             d = [math.hypot(un.x - cx, un.y - cy) for un in units]
             top = max(d) or 1.0
             us = [v / top for v in d]
@@ -267,6 +336,35 @@ def with_black(cols: list[Any], lit: float) -> list[Any]:
     return out
 
 
+def pulse_colour(p: dict[str, Any], lit: float, k: int, *key: Any) -> Colour:
+    """v8 Darkness for colour + background effects: pulse `k` of the effect (a crest, a lap, a pass, a point's
+    cycle ...) takes the next entry of the palette with black slots in it (`with_black`), so black moves with
+    the effect and about (1 - lit) of the pulses are black. `colours` (the Autopilot's palette) else `colour`.
+    `key` offsets the sequence per light / pixel. BLACK = this pulse is dark."""
+    cols = p.get("colours") or [p.get("colour") or {"red": 1.0, "green": 1.0, "blue": 1.0}]
+    seq = with_black(cols, lit)
+    off = seed(str(p.get("seed", "")), *key) % len(seq) if key else 0
+    return seq[(k + off) % len(seq)]
+
+
+def blend_dark(seq: list[Colour], pos: float, cyclic: bool = True) -> Colour:
+    """v8: a blend along colours with black slots (`with_black`): black while `pos` is in the half of the span
+    nearest a black slot, else the colours blend as usual (black slots skipped). So the black share is the
+    slots' share, and black regions move with the effect. pos 0-1 (once round if cyclic, else end to end)."""
+    n = len(seq)
+    if n == 1:
+        return seq[0]
+    x = (pos % 1.0) * n if cyclic else min(max(pos, 0.0), 1.0) * (n - 1)
+    i = int(x) % n
+    j = (i + 1) % n if cyclic else min(i + 1, n - 1)
+    f = x - int(x)
+    near = seq[i] if f < 0.5 else seq[j]
+    if not near:
+        return BLACK
+    a, b = seq[i] or seq[j], seq[j] or seq[i]
+    return mix(a, b, f)
+
+
 def gapped(x: float, k: int, lit: float) -> tuple[int, float] | None:
     """`x` 0-1 round k colour segments, each squeezed into `lit` of its slot with black after it: the
     segment and where in it (0-1), or None in a gap. Total black = (1 - lit) of the span."""
@@ -325,17 +423,23 @@ class Run:
     lit: float = 1.0  # v6: how much of the effect is lit (darkness already applied)
     lit_exempt: float = 1.0  # the same for exempt lights (the kick light): the look's own lit, no darkness
     exempt: frozenset[str] = frozenset()
+    lit_by: dict[str, float] = field(default_factory=dict)  # v8: lights with their own share of the darkness
     edge: float = 0.0  # soft black edges, 0 = hard cut (the look's fade)
     shift: float = 0.0  # the layer's shift, 0-1 (static black patterns move with it)
     auto_gate: bool = False  # the effect doesn't shape its own black: Run puts a static pattern on it
     unlit: set[tuple[str, int | None]] = field(default_factory=set)  # units blacked by lit (drum flash skips them)
+    # v10: fixture id -> its cells on the layout grid (raw grid cells, rot / reverse / shape applied), so an
+    # effect can run along a bar's own pixels (effects/barline.py). Empty when not played by a ScenePlayer
+    cells: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     _index: dict[tuple[str, int | None], int] | None = None
 
     def lit_of(self, fid: str) -> float:
-        return self.lit_exempt if fid in self.exempt else self.lit
+        if fid in self.exempt:
+            return self.lit_exempt
+        return self.lit_by.get(fid, self.lit)
 
     def gating(self) -> bool:
-        return self.lit < 1.0 or self.lit_exempt < 1.0
+        return self.lit < 1.0 or self.lit_exempt < 1.0 or any(v < 1.0 for v in self.lit_by.values())
 
     def _offset(self, n: int) -> int:
         return round(self.shift * n)
@@ -379,6 +483,15 @@ class Run:
 
     def fl(self, fid: str) -> FixtureLook:
         return self.look.fixtures.setdefault(fid, FixtureLook())
+
+    def aim(self, un: Unit | str, pan: float, tilt: float) -> None:
+        """v8: where a Move FX points a head (pan / tilt 0-1 of its range, clamped). Every Move FX writes
+        through here, so v9's stage space (calibrated heads, points in metres) has one place to go in.
+        Head limits and exclusion zones are still applied after, in the rule layer (rule 8)."""
+        fid = un if isinstance(un, str) else un.fid
+        fl = self.fl(fid)
+        fl.pan = min(1.0, max(0.0, pan))
+        fl.tilt = min(1.0, max(0.0, tilt))
 
     # colour out, mixed with what lower layers set (blend + level)
     def set_colour(self, fid: str, c: Colour) -> None:
@@ -452,7 +565,8 @@ class Effect:
                 p[prm.key] = parse_value(prm, d[prm.key], ctx)
             elif prm.default is not None:
                 default = prm.default(ctx) if callable(prm.default) else prm.default
-                p[prm.key] = parse_value(prm, default, ctx) if prm.kind in ("colour", "colours", "position") else default
+                p[prm.key] = (parse_value(prm, default, ctx) if prm.kind in ("colour", "colours", "position", "choices")
+                              else default)
         self.check(p, ctx)
         return p
 

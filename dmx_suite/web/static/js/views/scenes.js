@@ -327,6 +327,15 @@ function paramControl(prm, ly) {
       hi.onchange = send;
       return el("span", { class: "slider" }, lo, el("span", { class: "muted", text: "–" }), hi);
     }
+    case "choices": { // v10: tick several, kept in the listed order
+      const on = new Set(v ?? prm.default ?? []);
+      return el("span", { class: "ticks" }, ...prm.choices.map((c) => el("label", { class: "tick" },
+        el("input", { type: "checkbox", checked: on.has(c), onchange: (e) => {
+          if (e.target.checked) on.add(c); else on.delete(c);
+          const l = prm.choices.filter((x) => on.has(x));
+          set(l.length ? l : undefined);
+        } }), c.replaceAll("_", " "))));
+    }
     case "choice":
       return el("select", { onchange: (e) => set(e.target.value) },
         ...prm.choices.map((c) => el("option", { value: c, selected: (v ?? prm.default) === c }, c.replaceAll("_", " "))));

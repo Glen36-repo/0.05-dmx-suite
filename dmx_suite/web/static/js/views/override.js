@@ -1,5 +1,6 @@
 // Override page (v3 "Busk"): play a panel of buttons and faders over the running show, or edit the panels.
 // Buttons act on press and let go (latches toggle on press); faders send their value.
+// v10: any button or fader can also send MIDI (its `midi:` messages, in order); type "midi" sends MIDI only.
 import { openWheel } from "../colourwheel.js";
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
@@ -7,8 +8,12 @@ import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
 
-const TYPES = ["colour", "flash", "solo", "effect", "go", "fader", "haze"];
+const TYPES = ["colour", "flash", "solo", "effect", "go", "fader", "haze", "midi"];
+const MIDI_KINDS = ["note", "cc", "pc"];
 let panelKey = null;
+let ports = []; // MIDI outputs set up in Setup: [{alias, name, connected}]
+const midiOpen = new Set(); // widgets whose MIDI part is shown in the editor
+let lastWarn = { text: "", at: -Infinity };
 let file = null; // panels.yaml as data (editing)
 let saved = "";
 let colours = {};
@@ -43,7 +48,17 @@ function renderPlay() {
       } }, t("override.empty_go"))));
   }
   box.replaceChildren(...panels[panelKey].widgets.map((w) => {
-    const send = (down, value) => cmd("override", { panel: panelKey, widget: w.id, down, value });
+    // one request at a time per widget: the server is threaded, so a quick tap could otherwise land let-go first
+    let queue = Promise.resolve();
+    const send = (down, value) => (queue = queue.then(() => sendNow(down, value)));
+    const sendNow = async (down, value) => {
+      const r = await cmd("override", { panel: panelKey, widget: w.id, down, value });
+      // MIDI port not plugged in: say so (the lighting part still ran), not on every fader step
+      if (r?.warning && (r.warning !== lastWarn.text || performance.now() - lastWarn.at > 3000)) {
+        lastWarn = { text: r.warning, at: performance.now() };
+        toast(r.warning, true);
+      }
+    };
     if (w.type === "fader") {
       const inp = el("input", { type: "range", min: 0, max: 100, value: 50, "aria-label": w.label });
       let last = 0;
@@ -52,10 +67,14 @@ function renderPlay() {
         if (now - last > 40) { last = now; send(true, inp.value / 100); }
       });
       inp.addEventListener("change", () => send(true, inp.value / 100));
-      return el("div", { class: "pad-tile fader-tile", "data-widget": w.id }, el("span", { class: "label", text: w.label }), inp);
+      return el("div", { class: "pad-tile fader-tile", "data-widget": w.id }, el("span", { class: "label", text: w.label }), inp,
+        w.midi ? el("span", { class: "kind", text: t("override.sends_midi") }) : null);
     }
+    const kind = t("override.type_" + w.type) + (w.mode === "flash" && w.type === "colour" ? " · " + t("override.held") : "")
+      + (w.type === "midi" && w.mode === "latch" ? " · " + t("override.latch") : "")
+      + (w.midi && w.type !== "midi" ? " · " + t("override.sends_midi") : "");
     const b = el("button", { class: `pad-tile ${w.type}`, "data-widget": w.id }, el("span", { class: "label", text: w.label }),
-      el("span", { class: "kind", text: t("override.type_" + w.type) + (w.mode === "flash" && w.type === "colour" ? " · " + t("override.held") : "") }));
+      el("span", { class: "kind", text: kind }));
     b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); send(true); });
     b.addEventListener("pointerup", () => send(false));
     b.addEventListener("pointercancel", () => send(false));
@@ -75,6 +94,7 @@ async function openEditor() {
   file = await get("/api/store/panels");
   file.panels ||= {};
   colours = (await get("/api/effects")).colours;
+  await loadPorts();
   saved = JSON.stringify(file);
   if (!panelKey || !file.panels[panelKey]) panelKey = Object.keys(file.panels)[0] || null;
   renderEditor();
@@ -94,14 +114,92 @@ function renderEditor() {
   $("#override-state").textContent = JSON.stringify(file) !== saved ? t("shows.unsaved") : "";
   if (!p) return $("#widgets-edit").replaceChildren(el("p", { class: "muted", text: t("override.no_panels") }));
   p.widgets ||= [];
-  $("#widgets-edit").replaceChildren(...p.widgets.map((w, i) => el("li", {},
+  $("#widgets-edit").replaceChildren(...p.widgets.map((w, i) => el("li", { "data-widget": w.id },
     el("span", { class: "chip", text: t("override.type_" + w.type) }),
     el("input", { value: w.label || "", placeholder: t("override.label"), oninput: (e) => { w.label = e.target.value; dirty(); } }),
     ...widgetFields(w),
+    w.type === "midi" ? null : el("button", { type: "button", class: `midi-toggle${midiOpen.has(w.id) ? " sel" : ""}`,
+      "aria-expanded": String(midiOpen.has(w.id)),
+      onclick: () => { midiOpen.has(w.id) ? midiOpen.delete(w.id) : midiOpen.add(w.id); renderEditor(); } },
+    t("override.midi_part", { n: asList(w.midi).length })),
     el("span", { class: "tools" },
       el("button", { disabled: i === 0, onclick: () => { p.widgets.splice(i - 1, 0, ...p.widgets.splice(i, 1)); renderEditor(); } }, "↑"),
       el("button", { disabled: i === p.widgets.length - 1, onclick: () => { p.widgets.splice(i + 1, 0, ...p.widgets.splice(i, 1)); renderEditor(); } }, "↓"),
-      el("button", { class: "danger-text", onclick: () => { p.widgets.splice(i, 1); renderEditor(); } }, "✕")))));
+      el("button", { class: "danger-text", onclick: () => { p.widgets.splice(i, 1); renderEditor(); } }, "✕")),
+    w.type === "midi" || midiOpen.has(w.id) ? midiEditor(w) : null)));
+}
+
+// ---------------------------------------------------------------- MIDI part (v10)
+
+async function loadPorts() {
+  const st = await get("/api/monitor/status").catch(() => null);
+  ports = st?.midi_out_ports || [];
+}
+
+function asList(m) {
+  return !m ? [] : Array.isArray(m) ? m : [m];
+}
+
+function portInfo(name) {
+  const k = (name || "").toLowerCase();
+  return ports.find((p) => p.alias.toLowerCase() === k || p.name.toLowerCase() === k);
+}
+
+function newMessage(w) {
+  const port = ports[0]?.alias || "";
+  return w.type === "fader" ? { type: "cc", port, channel: 1, number: 7, min: 0, max: 127 }
+    : { type: "note", port, channel: 1, number: 60, value: 100 };
+}
+
+function numberField(m, key, lo, hi, label, blankNone) {
+  return el("label", { class: "field-inline" }, el("span", { text: label }),
+    el("input", { type: "number", min: lo, max: hi, step: 1, class: "narrow", "data-key": key,
+      value: m[key] ?? "",
+      placeholder: blankNone ? t("override.midi_none") : "",
+      onchange: (e) => {
+        if (e.target.value === "") { if (blankNone) m[key] = null; else delete m[key]; } else m[key] = Math.round(+e.target.value);
+        dirty();
+      } }));
+}
+
+function midiEditor(w) {
+  const list = asList(w.midi);
+  w.midi = list;
+  const fader = w.type === "fader";
+  const locked = !!live.state?.gig_lock;
+  const rows = list.map((m, i) => {
+    const info = portInfo(m.port);
+    const portOpts = ports.map((p) => [p.alias, p.alias + (p.connected ? "" : " " + t("override.midi_unplugged_tag"))]);
+    if (m.port && !info) portOpts.push([m.port, m.port]);
+    const kinds = fader ? ["cc"] : MIDI_KINDS;
+    const fields = [
+      select(kinds.map((k) => [k, t("override.midi_" + k)]), m.type, (v) => {
+        m.type = v;
+        if (v === "pc") { delete m.value; delete m.off; }
+        if (v === "note") { delete m.off; m.value ??= 100; }
+        if (v === "cc" && !fader) { m.value ??= 127; m.off ??= 0; }
+      }),
+      select(portOpts, m.port, (v) => (m.port = v || ""), t("override.midi_port")),
+      numberField(m, "channel", 1, 16, t("override.midi_channel")),
+      numberField(m, "number", 0, 127, t(m.type === "note" ? "override.midi_note" : m.type === "pc" ? "override.midi_program" : "override.midi_controller")),
+    ];
+    if (fader) fields.push(numberField(m, "min", 0, 127, t("override.midi_min")), numberField(m, "max", 0, 127, t("override.midi_max")));
+    else if (m.type === "note") fields.push(numberField(m, "value", 0, 127, t("override.midi_velocity")));
+    else if (m.type === "cc") fields.push(numberField(m, "value", 0, 127, t("override.midi_on")), numberField(m, "off", 0, 127, t("override.midi_off"), true));
+    const warn = !ports.length ? t("override.midi_no_outputs") : info && !info.connected ? t("override.midi_unplugged", { port: m.port }) : "";
+    return el("div", { class: "midi-msg", "data-index": i }, ...fields,
+      el("button", { type: "button", class: "midi-test", disabled: locked || undefined, title: locked ? t("override.midi_test_locked") : "",
+        onclick: async () => {
+          await attempt(() => api("POST", "/api/override/midi_test", { midi: m, fader }), (r) => t("override.midi_test_sent", { port: r.port }));
+          loadPorts().then(renderEditor);
+        } }, t("override.midi_test")),
+      el("button", { type: "button", class: "danger-text", onclick: () => { list.splice(i, 1); if (!list.length && w.type !== "midi") delete w.midi; renderEditor(); } }, "✕"),
+      warn ? el("span", { class: "warn-text midi-warn", text: warn }) : null);
+  });
+  return el("div", { class: "midi-part" },
+    el("p", { class: "muted", text: t(fader ? "override.midi_help_fader" : "override.midi_help") }),
+    ...rows,
+    el("button", { type: "button", class: "midi-add", onclick: () => { w.midi = list; list.push(newMessage(w)); renderEditor(); } }, t("override.midi_add")));
 }
 
 function dirty() {
@@ -155,6 +253,8 @@ function widgetFields(w) {
         ...["head", "bar", "wash", "kick"].map((k) => [`sub:${k}`, t("live.sub_" + k)])], w.target, (v) => (w.target = v))];
     case "haze":
       return [select(["off", "manual", "pulse", "boost"].map((a) => [a, t("override.haze_" + a)]), w.action, (v) => (w.action = v))];
+    case "midi":
+      return [select([["held", t("override.held")], ["latch", t("override.latch")]], w.mode || "held", (v) => (w.mode = v))];
     default:
       return [];
   }
@@ -172,6 +272,7 @@ function newWidget(type) {
   if (type === "go") w.show = Object.keys(live.cat.shows)[0];
   if (type === "fader") w.target = "grand";
   if (type === "haze") w.action = "boost";
+  if (type === "midi") { w.mode = "held"; w.midi = [newMessage(w)]; }
   p.widgets.push(w);
   renderEditor();
 }

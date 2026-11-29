@@ -2,6 +2,156 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v11: DRUM mode)
+
+### Added
+- **Drum page** (Perform › Drum): DRUM on / off, **Flash time**, **Fade tail**, lights **Left out of DRUM**, **Test hits** (a button per drum pad plus All drum lights, at a chosen velocity, sent through the real MIDI route so you can check DRUM without the kit; they never change the tempo), the drum notes heard, and the **Drum Kit** (moved from the MIDI page).
+
+### Changed
+- **Drum flash moved from MASTER off to the new DRUM button.** The blue **DRUM** button sits beside MASTER: with DRUM on, the drum lights are dark and each mapped drum hit flashes them onto the playing look (its colours, never a colour of its own); with DRUM off, drum hits do nothing. **MASTER off is now a blackout**: everything is dark but the kick light, and drum hits don't flash. If you used MASTER off for drum flash, use DRUM.
+- Under DRUM the **kick light** is flashed like any other light (in the scene's colour); with MASTER off it stays on as before.
+- MIDI / OSC actions `drum_on`, `drum_off`, `drum_toggle` (learnable); Claude `set_drum`; console `drum on|off`. The stage view outlines the drum lights in blue while DRUM is on. DRUM is off at every start; Resume brings it back with MASTER.
+- Rig `drum:` settings: `flash_ms` (default 120 ms, every pad: per-pad flash times in the MIDI map and drum kit are dropped when a show is opened), `tail` / `tail_ms` (fade to black instead of cutting), `exclude` (lights left out of DRUM mode, e.g. the moving heads: they keep playing the Autopilot and ignore hits).
+
+### Fixed
+- **A quick tap on an Override button is handled in order.** Press and let-go could reach the app the wrong way round on a busy laptop, so a MIDI button sent its off message first, or a held light stayed on. Each button now sends one at a time.
+- **Rig changes made in quick succession all take effect.** Two saves close together (for example Flash time then Fade tail on the Drum page) could leave the second one written to the show but not used until the next edit.
+- **Colour FX no longer freeze on one colour with no drums.** The Autopilot used to add a Drum FX to most looks; **Velocity colour** held its first colour at full on every light when no drum was hit, so the Colour FX underneath looked stuck ("all lights the same colour", seen on Rainbow). The Autopilot no longer has a Drum FX layer.
+
+### Removed
+- **Drum FX bank** from the Autopilot page, picking, Re-roll / More like this, presets, the generator, the Review page and the `autopilot_fx` action (MIDI, API, Claude). Kick pump, Snare hit, Tom roll, Cymbal shimmer, Fill build and Velocity colour are still effects for scenes you build by hand. Saved drum picks, drum FX settings, ratings and `autopilot_fx` drum mappings are dropped when a show is opened (the log says what). Mood and look changes from drum fills and energy work as before.
+- Show file format 11.
+
+## Unreleased (v10: intensity curves, layout look, Sound bars, v8 / v9 fixes)
+
+### Added
+- **The simulator shows real light.** It used to paint the DMX value straight to the screen, so 50 % looked like about 22 % light. Now it works out the light (DMX → the fixture's light curve → light → screen), so fades and dim passages look about as bright as on the rig. Lit lights get a soft **glow**, the stage is a near-black **Dark room** (default on), and the Live page has **Display gain** (±1 stop) and **Glow** sliders, kept on each screen, never in the rig.
+- **Intensity curves** (Fixtures > Rig > Intensity curves): per fixture type an **Output curve** (what the software sends: Linear, Square law, Log, S-curve or custom), with an override for this rig, and a **Light curve** (what the fixture does with DMX, for the simulator and Darkness). Linear is the default and sends exactly what v9 sent. Square law makes a fade on an LED look even top to bottom. A colour fade keeps its hue. 16-bit colour or dimmer channels are used where the fixture has them, and an 8-bit fixture with a curve is warned. **Minimum on**: a level below it is sent as 0, so a fade ends at true black, no flicker.
+- **Match**: fit a fixture type's light curve so the screen matches the real light. One fixture lights at 10 / 25 / 50 / 75 %; move a slider until the swatch matches it; Save. **Undo** puts back the previous curve.
+- **Fade test**: a 0 → 100 → 0 % ramp or 10 / 25 / 50 / 75 / 100 % steps on a light or a whole fixture type, with each light's simulated swatch and the curves with the point moving along them.
+- **Layout size and shape**: each light can be drawn 0.5–3× and as a square or a circle (Layout page > Look, or drag the handle on the selection; several at once). Fixture types have a default. Bars scale as a whole and each segment takes the shape. The Stage view and simulator draw it the same way, and the glow follows it.
+- **Sound bars** Colour FX: a jumping graphic-EQ meter. Each pixel bar is a band (left = low), lit from its own bottom. Drum hits jump the bands: kick on the left, snare and toms in the middle, hats and cymbals on the right. Levels fall back a cell at a time, with optional peak hold. With no drums it moves with the tempo, or free-running. Colours come from the palette, across the bands or up each bar.
+- **Override page MIDI**: a MIDI button type, and a MIDI part on every button and fader. Note, CC or Program change to a MIDI out port and channel; several messages per button, sent in order. A fader sends a scaled CC. **Test** sends it. An unplugged port warns, and the lighting still works. Sent messages show in Monitor > MIDI out.
+- **Between songs builder**: the generated gap, walk-on and walk-off looks are built from the FX tiles: Colour FX, palette, Move FX (or park on the kit), speed, fade, Static / Moving, with **Preview**.
+- **Calibration**: **Above mark** (e.g. `M1-up` at 3.2 m over M1) and **On back wall** marks, drawn with their heights and a small side view.
+- Claude: `list_curves`, `set_curve`, `set_min_on`, `fade_test`, `match_start`, `match_set`, `match_save`, `set_fixture_look`.
+
+### Changed
+- **Autopilot Darkness is in perceived brightness**: 50 % looks half as bright, 25 % about ¾, 75 % about ¼ (square law; exponent in the advanced settings). Saved darkness values are converted on load, so existing shows look as they did.
+- **Autopilot changes no longer restart the FX.** A palette, move, darkness or Feel change keeps the Colour FX running on its own clock; a new palette blends its colours in. Only a new Colour FX crossfades, for at most 2 s or 1 bar, or cuts on the beat. Now playing shows when a crossfade runs.
+- **Editing an FX (settings, priority, palette settings, layer timing), or any rig edit, leaves the Autopilot on** and the look playing; only a real hand pick turns it off.
+- **Stack**: each pixel bar stacks along its own pixels from its own bottom, whichever way it's mounted; other lights stack in layout columns. Drops are in beats and follow the tempo and the speed fader; bars run out of step.
+- **Ripple**: rings start on a light, spread as true circles to the farthest light, light every light they pass at full, and fade only at the end. **Radial**: clear rings of palette colour on black, two at a time, travelling out (or in).
+- **Directional sweep**: a new **Cycle** direction (L→R, R→L, down, up by default; tick which; in turn or random, never the same twice in a row), each sweep a new palette colour wiping over the last.
+- **Kick light** no longer goes white or black at random: through the FX's dark steps it holds its last colour; white sparkles never land on it.
+- **Fire** looks like flames on any palette: a heat flicker that climbs the bars, no grey blends between different hues.
+- The speed fader now changes the speed of every timed Colour FX.
+- **Exclusion zone editor** reworked (Heads pads and room zones): Select / Add rectangle / Add circle tools (a missed click never makes a zone), big handles, typed values, rectangle ↔ circle, arrow keys, auto-save with Undo / Redo, a zone list per head with scope (this head / its type / all heads) and Copy to….
+- **Calibration**: typing in the marks table moves the mark on the drawing as you type; duplicate names block Save. In the Aim step, clicking a cell sends every head aimed at that mark to it, lit; heads not aimed at it (or that skipped it) are dark.
+- **Scene tiles**: the whole name on up to two lines, a detail line under it, and Play and Preview 10 s always visible, on a laptop or a phone. The playing tile is highlighted and Preview counts down.
+- Show file format 10.
+
+## Unreleased (v9 Part F: views)
+
+### Added
+- The stage views show the stage in metres once heads are calibrated: the outline, room zones, stage points, where each head is, and its beam to the floor. On **Layout**, drag a stage point (the heads follow; saved on release) or a room zone by its edge. On **Live**, **Stage** shows or hides it and **Follow** turns a drag on the stage into the Follow target.
+- **Heads**: a hung head's pad is upside down, so dragging up works the same on every head; a small top / side view per calibrated head.
+- MIDI / OSC actions `follow_x` and `follow_y`: move the Follow target across and back with a fader or pedal.
+
+## Unreleased (v9 Part E: room zones and safe park)
+
+### Added
+- **Room zones** (safety rule 8): boxes in the room in metres that no calibrated head's beam passes through, such as the audience at eye height, a mirror or the bar. A head heading into one goes round it, never faster than the zone speed and never flipping across, and waits at the edge while its target is inside. **Colour off** zones turn the head dark instead. Calibrate heads > **Room zones**: a table, an **audience box** preset, and the zones drawn on the stage picture.
+- **Safe park**: on BLACKOUT, calibrated heads point at the floor just in front of them, never through a room zone (off unless turned on).
+- Claude: `save_room_zone`, `delete_room_zone`, `list_room_zones`.
+
+## Unreleased (v9 Part D: Move FX in stage space)
+
+### Added
+- Move FX **Space** setting (FX settings panel): **auto** (stage on calibrated heads), **head** (pan / tilt, as before) or **stage**: circles, figure 8s, sweeps, fans, spirals, shapes, Pendulum, Tilt nod, Sky scan, Crossfire and the rest are drawn in metres in the room, the same on every head whatever its mount. **Plane** (floor / back wall / a height), **size** in metres, **centre point**, and **floor speed** (constant speed on the plane).
+- **Follow** Move FX: the heads travel together along the stage points, or track a live target from Claude (`follow`). Needs a calibrated head.
+
+### Changed
+- On a calibrated rig the Move FX use stage space unless set to **head**. A rig without a calibration plays exactly as before.
+
+## Unreleased (v9 Part C: stage points and aiming)
+
+### Added
+- **Stage points**: a head point can be a spot on the stage in metres (`at: [x, y, z]`). Every calibrated head works out how to hit it, so it's saved once for all heads and stays right after a re-calibration. Scenes, Move FX, Position and Point tour use it like any point. Heads that aren't calibrated keep their own pan / tilt for the point.
+- Calibrate heads > **Stage points**: **Convert** turns a point aimed head by head into a stage point (shows how far apart the beams were); **New stage point from a head's beam** saves where a head's spot lands (on the floor, or at a height such as a singer's face).
+- A manual **Mount** (Floor / Hung / Side-mounted) for heads that aren't calibrated, in the wizard's Solve step.
+- Claude: `aim` points calibrated heads (a light, a group or all) at a spot in metres; `convert_point`, `point_from_beam`; `save_point` takes `at`.
+
+### Changed
+- On the Heads page, a crosshair for a head that aims from a stage point is green and can be tapped (the head goes there) but not dragged: move the stage point, or re-calibrate.
+
+## Unreleased (v9 Part B: calibration wizard)
+
+### Added
+- **Calibrate heads** on the Heads page: give the stage size, put down tape marks (or use the standard 2 m square), aim each moving head at each mark with its own pad (Fine, arrow keys), then **Solve** to see where each head is, how it's mounted (upright, hung, side-mounted) and how far its beams miss the marks in cm. A badly aimed mark is shown in red with **re-aim** (5 or more marks). **Check** sends every head to one mark; **Save** keeps it in the rig (the old one stays in the backups). Leaving part-way keeps the marks and aims.
+- **Quick re-cal**: same rig, new room: aim each head at 2 marks and the app works out how far the rig moved and turned.
+- While aiming, only the head being aimed is lit (white, gobo open; MASTER still owns on / off, haze untouched). Off under gig lock and while a show or the Autopilot runs.
+- Claude: `calibration_status`, `calibration_start`, `calibration_aim`, `calibration_solve`, `calibration_save`, `calibration_quick`.
+- Manual: [Calibrating moving heads](docs/manual/calibration.md).
+
+## Unreleased (v9 Part A: stage geometry and calibration data)
+
+### Added
+- Groundwork for **moving-head calibration** (the wizard comes in v9 Part B): rig files can hold where each moving head is in the room (`calibration:`), **room zones** no beam may pass through (`room_zones:`), a manual **mount** per head (Floor / Hung / Side-L / Side-R) and **stage points** in metres (`at: [x, y, z]` on a point). Nothing uses them at output yet; a rig without them works exactly as before.
+
+### Changed
+- Show file **format 9**. Nothing is rewritten when a show opens (the new settings are all optional); an older 0.05 DMX Suite refuses a format 9 file instead of ignoring its room zones.
+
+## Unreleased (v8 Part E: Flash FX Hit / Hold)
+
+### Changed
+- **Flash FX in two rows**: **Hit** (colour hit, flash and decay, and the new **blinder hit**) plays through once from a press, whatever the button does; **Hold** (blinder, strobe, blackout, freeze) runs while held and stops on release. Each tile is marked. MIDI pads and pedals follow the type.
+
+## Unreleased (v8 Part D: new Colour FX)
+
+### Added
+- **Nineteen Colour FX tiles**: Rain, Stack, Random fill, Random fill (mixed), Directional sweep (fill-style), Random flash (mixed), Bounce (mixed), Wave (mixed), Ripple, Sparkle dark, Glitter, Aurora / ocean, Candle, Theatre chase, Alternate, Collide (vertical / horizontal), Collide blend (vertical / horizontal). All on the palette; Darkness puts moving black into them.
+- Rain, Stack and Collide run over the whole rig by where each light and pixel is on the Layout grid (top of the grid = top).
+
+### Fixed
+- When every look is refused (a locked layer whose combination breaks the new mood's rules), the Autopilot still changes something instead of playing the same look again.
+
+## Unreleased (v8 Part C: palette and Darkness)
+
+### Changed
+- **Every Autopilot Colour FX takes the palette**: Rainbow goes round the palette's colours, Lightning flashes a palette colour each burst, Fire flickers between the palette's colours (darkest to brightest), Police swaps the palette's first two. In the scene builder they keep their own colours unless given `colours`.
+- **Darkness moves with the effect**: Wave, Comet, Bounce, Fill, Sparkle, Twinkle, Pulse, Fire, Lightning, Police and Plasma put black into the effect itself (black background, each pulse a palette colour or black) instead of the same lights or bar segments staying off for the whole look.
+- **Twinkle** is a starfield: palette-coloured points fading in and out on black.
+
+## Unreleased (v8 Part B: Heads page and Move FX)
+
+### Added
+- **Heads page**: pads at least twice the size. **Pan / Tilt limit sliders** under each pad: drag or click an arrow and the head goes to that limit; arrow keys nudge. **Saved points as crosshairs** on each pad: tap to send the head there, drag (or arrow keys) to move and save the point, with Undo; red when outside the limits or in a zone. Read-only under gig lock.
+- **Ten Move FX**: Fly-out, Converge / split, Beat stabs, Pendulum, Spiral, Square / triangle / star, Lissajous search, Tilt nod, Sky scan, Contrast.
+- **Position** and **Point tour** on your saved points, for any number of heads (together, offset, mirrored, per head; hold, travel, dark while travelling, stagger), set up in the FX settings panel with point pickers.
+- Head points can have an entry for every head (`*`).
+- Claude: `set_head_limits`.
+
+### Changed
+- Head limits are set on the Heads page only; the Fixtures page's number fields are gone (same `head_limits` data).
+- Mirror sweep and Crossfire split the heads at the stage centreline (by their own middle when they're all on one side).
+
+## Unreleased (v8 Part A: FX settings and stage centrelines)
+
+### Added
+- **FX settings panel** on the Autopilot page: hold (or right-click) a Move, Colour, Drum or Palette tile. Darkness **Follow / Exempt / Reduced**, the effect's own settings, moods, **priority 0-5**, min / max time on screen, **Preview 10 s**, **Reset to defaults**. Read-only under gig lock.
+- **Priority** as pick weight: a 5 comes up about five times as often as a 1 (default 3; 0 = excluded). A **badge** on each tile shows it; tap the badge to step 1 → 5 → 1 without playing the tile. A dot marks tiles with changed settings.
+- **Variants**: **Duplicate** a type into its own tile with its own settings (e.g. a slow wide Fan and a fast tight Fan). The autopilot picks it as its own type but never straight after its original. Variants can be renamed and deleted.
+- **Stage centrelines** on the Layout page: drag the dashed lines or type X / Y; **Reset to middle**. Centre-out effects, Radial, Split's sides and the autopilot's left / right looks use them instead of the middle of each layer's lights. **Centrelines** toggle on the Live page.
+- Claude: `get_fx`, `save_fx`, `set_fx_priority`, `duplicate_fx`, `delete_fx`; `get_layout` / `set_layout` carry `centre`.
+
+### Changed
+- Holding a tile opens its settings instead of excluding it; **Exclude…** mode still excludes with a tap, and putting a type back restores its priority.
+- **Directional sweep** is now **Directional wave** (same look). A new fill-style Directional sweep comes in v8 Part D.
+- **Chase hit** and **Rig split hit** are removed from the Flash FX. Pads and pedals that used them fire **Colour hit**; the log says which.
+- **Radial** on the full rig runs from the rig's centre (it used the middle of the colour lights). Every other built-in look is unchanged.
+- Show file **format 8**: `auto: exclude_fx / exclude_palettes` become priority 0 under `autopilot: fx / palette_settings`; `sweep` / `sweep_dark` become `dir_wave` / `dir_wave_dark` in rigs, presets, ratings and MIDI maps. Older shows upgrade once when opened, with a backup.
+
 ## Unreleased (v7 Part E: files and start-up)
 
 ### Added

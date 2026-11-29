@@ -37,7 +37,7 @@ def test_rule1_on_off_inside_look_is_colour(engine, view, patch):
 
 
 def test_rule2_flash_sends_immediately_then_cuts_to_black(engine, view, out, clock):
-    engine.set_master(False)
+    engine.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     before = out.frames
     assert engine.flash(["bar_1"], velocity=127, length_ms=100)
     assert out.frames == before + 1  # sent inside the flash call, no tick needed
@@ -63,7 +63,7 @@ def test_rule2_velocity_sets_brightness(engine, view):
 
     assert flash_level(1) == 0.6 and flash_level(127) == 1.0 and flash_level(64) == pytest.approx(0.8)
     assert flash_level(1, 0.0) == 0.0 and flash_level(64, 0.0) == pytest.approx(0.5)
-    engine.set_master(False)
+    engine.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     engine.flash(["wash"], velocity=64)
     assert view("wash", "dimmer") == round(0.8 * 255)
     engine.flash(["bar_1"], velocity=1)
@@ -74,7 +74,7 @@ def test_rule2_velocity_sets_brightness(engine, view):
 
 def test_rule2_flash_opens_onto_the_live_look(engine, view, patch):
     """v7 gate: a hit shows what the playing look has on each light right now, nothing added."""
-    engine.set_master(False)
+    engine.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     engine.flash(["bar_1", "wash"])
     assert [view("bar_1", r, 0) for r in ("red", "green", "blue")] == [0, 255, 0]  # bars: green
     assert [view("wash", r) for r in ("red", "green", "blue")] == [0, 0, 255]  # wash: blue
@@ -101,7 +101,7 @@ def test_rule2_loop_cuts_flash_on_time(rig, look):
 
     out = LogDriver(on_frame=on_frame)
     e = Engine(rig, [out], look)
-    e.set_master(False)
+    e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     e.start()
     try:
         time.sleep(0.05)
@@ -237,7 +237,7 @@ def test_rule6_grand_master_fades_smoothly(engine, view, clock):
 
 
 def test_rule6_flash_follows_grand_master_and_flash_level(engine, view):
-    engine.set_master(False)
+    engine.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     engine.set_grand(0.5, instant=True)
     engine.masters.flash.set(0.5, instant=True)
     engine.flash(["wash"], 127)

@@ -55,7 +55,15 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/check", "/api/generate",
                  "/api/test", "/api/cycle", "/api/faultfind", "/api/darkness", "/api/tempo",
                  "/api/kits",  # v5 / v6
+                 "/api/drum",  # v11 DRUM mode: settings (a store edit, gig-locked), test hits
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
+                 "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
+                 "/api/follow",  # v9 D: the Follow target (refused under gig lock)
+                 "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
+                 "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
+                 "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
+                 "/api/layout/look",  # v10 layout size / shape (a store edit)
+                 "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -87,6 +95,10 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
     e, c = app.engine, app.ctl
     if cmd == "master":
         e.toggle_master() if a.get("on") is None else e.set_master(bool(a["on"]))
+    elif cmd == "drum":  # v11 DRUM mode (rule 2)
+        ok = e.toggle_drum() if a.get("on") is None else e.set_drum(bool(a["on"]))
+        if not ok:
+            raise ApiError(409, "DRUM: this rig's profile has no drum flash (rule 2)")
         c.save()
     elif cmd == "blackout":
         e.toggle_blackout() if a.get("on") is None else e.set_blackout(bool(a["on"]))
@@ -142,10 +154,10 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
         c.set_speed(float(a["value"]))
     elif cmd in ("override", "busk"):  # Override panels ("busk" before v4)
         v = a.get("value")
-        return {"result": app.busk(str(a["panel"]), str(a["widget"]), bool(a.get("down", True)),
-                                   None if v is None else float(v))}
+        r = app.busk(str(a["panel"]), str(a["widget"]), bool(a.get("down", True)), None if v is None else float(v))
+        return {"result": r, "warning": app.busk_warning}
     elif cmd == "release_all":
-        app.engine.release_all(float(a.get("fade_s", 0.5)))
+        app.release_all(float(a.get("fade_s", 0.5)))
     elif cmd == "tap":
         return {"bpm": c.tap()}
     elif cmd == "tempo":
@@ -376,6 +388,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.kit_view())
             if path == "/api/kits/export":
                 return self._json(200, {"kit": q.get("kit", ""), "yaml": app.export_kit(q.get("kit", ""))})
+            if path == "/api/drum":  # v11 Drum page
+                return self._json(200, app.drum_view())
             if path == "/api/tempo":  # v6: beat clock status (+ tracker debug for the Input Monitor)
                 return self._json(200, app.tempo_view(q.get("debug") == "1"))
             if path == "/api/outputs/check":  # v5: USB DMX (Open) checklist, run now
@@ -417,15 +431,27 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 devices = [{"id": d.id, "name": d.name, "port": d.port, "channel": d.channel, "inputs": d.inputs}
                            for d in ins.devices.values()]
                 return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root)})
+            if path == "/api/calibration":  # v9: the calibration wizard's state
+                return self._json(200, app.calibration.status())
+            if path == "/api/curves/match":  # v10: the match wizard's state
+                return self._json(200, app.matcher.status())
+            if path == "/api/fadetest":  # v10: the fade test's state
+                return self._json(200, app.fade_test.status())
+            if path == "/api/curves":  # v10: every type's curves
+                return self._json(200, app.curves_view())
             if path == "/api/zones":  # v7: the running rig's exclusion zones and which heads are held at one
                 return self._json(200, app.zones_view())
             if path == "/api/points":  # head points of the running rig, plus what each is used by
                 rig = app.engine.rig
+                from ..stagepoints import points_view
+
+                sp = points_view(rig)  # v9: stage points (at) and the heads that aim from them
                 return self._json(200, {"rig": app.names[0], "points": [
                     {"name": pt.name, "description": pt.description, "tags": pt.tags, "stage": pt.stage,
-                     "heads": {f: {"pan": v[0], "tilt": v[1]} for f, v in pt.heads.items()},
+                     "at": sp[pt.name]["at"], "stage_heads": sorted(sp[pt.name]["stage_heads"]),
+                     "heads": {f: {"pan": v[0], "tilt": v[1]} for f, v in {**pt.heads, **sp[pt.name]["stage_heads"]}.items()},
                      "missing": [f.id for f in rig.fixtures if f.type.has("pan") and not f.type.colour_only
-                                 and f.id not in pt.heads]} for pt in rig.points.values()],
+                                 and f.id not in pt.heads and "*" not in pt.heads]} for pt in rig.points.values()],
                     "problems": rig.point_problems()})
             if path == "/api/alerts":
                 return self._json(200, app.alerts_view())
@@ -449,7 +475,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                                         "priority": app.priority(), "config": app.autopilot.cfg,
                                         "defaults": {k: AP_DEFAULTS[k] for k in ("walk_on", "walk_off")}
                                         | {"look": AP_DEFAULTS["between"]["look"]},
-                                        "darkness": app.darkness.status()})
+                                        "darkness": app.darkness.status(),
+                                        "crossfade": app.crossfade_status(app.engine.clock())})
             if path == "/api/kelvin":
                 from ..colourtheory import KELVIN_PRESETS, hex_of, kelvin
 
@@ -770,6 +797,32 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             with app.store.acting(who):  # undo remembers who made each change
                 return self._dispatch(method, path, body)
 
+        def _fx_settings(self, b: dict) -> dict[str, Any]:
+            """v8: one FX tile's settings. action: get | save | reset | priority | duplicate | delete | preview."""
+            a = str(b.get("action", "get"))
+            item = str(b.get("item", ""))
+            pal = b.get("palette")
+            if a == "get":
+                return app.palette_item(str(pal)) if pal else app.fx_item(item)
+            if a == "save":
+                ov = b.get("overrides")
+                if not isinstance(ov, dict):
+                    raise ValueError("save needs overrides {priority, darkness, moods, min_s, max_s, params, name}")
+                return app.save_palette_settings(str(pal), ov) if pal else app.save_fx(item, ov)
+            if a == "reset":
+                return app.save_palette_settings(str(pal), None) if pal else app.save_fx(item, None)
+            if a == "priority":
+                p = b.get("priority")
+                return app.set_fx_priority(str(pal) if pal else item, None if p is None else int(p), palette=bool(pal))
+            if a == "duplicate":
+                return app.duplicate_fx(item, b.get("name"))
+            if a == "delete":
+                return app.delete_fx(item)
+            if a == "preview":
+                msg = app.preview_fx(item or None, str(pal) if pal else None, float(b.get("seconds", 10)))
+                return {"ok": True, "message": msg}
+            raise ValueError("action: get, save, reset, priority, duplicate, delete or preview")
+
         def _dispatch(self, method: str, path: str, body: dict) -> None:
             if method == "POST" and path.startswith("/api/autopilot/"):  # v4 names for the Ride page's routes
                 rest = path[len("/api/autopilot/"):]
@@ -788,6 +841,31 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 else:
                     done = app.store.undo("claude" if path.endswith("/claude") else None)
                 return self._json(200, {"ok": True, "change": done, "notes": app.reload(), **app.store.history()})
+            if path == "/api/aim" and method == "POST":  # v9: calibrated heads to a spot in metres (refused under gig lock)
+                from ..stagepoints import aim_at
+
+                t = body.get("fixture") or body.get("fixtures") or "all"
+                return self._json(200, {"ok": True, **aim_at(app, [t] if isinstance(t, str) else list(t),
+                                                              float(body["x"]), float(body["y"]), float(body.get("z", 0)))})
+            if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
+                from ..stagepoints import set_follow
+
+                at = None if body.get("clear") else (body["x"], body["y"], body.get("z", 0))
+                return self._json(200, {"ok": True, **set_follow(app, at)})
+            if path == "/api/calibration" and method == "POST":  # v9 calibration wizard (refused under gig lock)
+                return self._json(200, app.calibration.action(body))
+            if path == "/api/curves/match" and method == "POST":  # v10 match wizard (refused under gig lock)
+                return self._json(200, app.matcher.action(body))
+            if path == "/api/fadetest" and method == "POST":  # v10 fade test (refused under gig lock)
+                return self._json(200, app.fade_test.action(body))
+            if path == "/api/layout/look" and method == "POST":  # v10: layout size / shape (a store edit: gig lock)
+                return self._json(200, app.set_fixture_look(body.get("fixture") or body.get("fixtures"), body.get("type"),
+                                                            body.get("size"), body.get("cell", body.get("shape"))))
+            if path == "/api/curves" and method == "POST":  # v10: set a curve / minimum on (store edits: gig lock)
+                if body.get("action") == "set_min_on":
+                    return self._json(200, app.set_min_on(str(body["type"]), body["value"]))
+                return self._json(200, app.set_curve(str(body["type"]), str(body.get("which", "output")),
+                                                     body.get("curve", body.get("points")), str(body.get("scope", "type"))))
             if path == "/api/control" and method == "POST":
                 return self._json(200, control(app, body.get("cmd", ""), body))
             if path == "/api/validate/scene" and method == "POST":  # read-only check, allowed under gig lock
@@ -801,8 +879,12 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 app.set_gig_lock(bool(body.get("on")))
                 return self._json(200, {"ok": True, "gig_lock": app.gig_lock})
             if path == "/api/layout" and method == "PUT":
-                bid = app.save_layout(body.get("layout") or {})
+                bid = (app.save_layout(body.get("layout") or {}, body["centre"]) if "centre" in body
+                       else app.save_layout(body.get("layout") or {}))
                 return self._json(200, {"ok": True, "backup": bid})
+            if path == "/api/override/midi_test" and method == "POST":  # v10: Override editor Test (gig-locked)
+                sent = app.midi_test(body.get("midi"), bool(body.get("fader")))
+                return self._json(200, {"ok": True, "port": sent})
             if path == "/api/monitor/send" and method == "POST":  # MIDI test send (gig-locked)
                 sent = app.midi_send(str(body.get("port", "")), str(body.get("type", "note_on")), int(body.get("channel", 1)),
                                      int(body.get("number", 60)), int(body.get("value", 100)))
@@ -864,6 +946,25 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                                                                                   str(body.get("zone", "head")),
                                                                                   bool(body.get("add")))})
                 raise ApiError(400, "kits action: save, piece, active, new, import, learn")
+            if path == "/api/drum" and method == "POST":  # v11: DRUM on / off, settings, test hits
+                act = str(body.get("action", ""))
+                try:
+                    if act == "set":
+                        ok = app.engine.set_drum(bool(body.get("on")))
+                        if not ok:
+                            raise ApiError(409, "DRUM: this rig's profile has no drum flash (rule 2)")
+                        app.ctl.save()
+                        return self._json(200, {"ok": True, **app.drum_view()})
+                    if act == "settings":
+                        return self._json(200, {"ok": True, **app.save_drum(body.get("settings") or {})})
+                    if act == "hit":
+                        note = body.get("note")
+                        res = app.drum_hit(body.get("input"), int(body.get("velocity", 110)),
+                                           None if note is None else int(note), body.get("channel"))
+                        return self._json(200, {"ok": True, "result": res})
+                except (ValueError, ConfigError) as e:
+                    raise ApiError(400, str(e)) from e
+                raise ApiError(400, "drum action: set, settings or hit")
             if path == "/api/tempo" and method == "POST":  # v6: tap, source, tracker settings
                 act = str(body.get("action", ""))
                 if act == "tap":
@@ -963,6 +1064,14 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return self._json(200, {"ok": True, **app.save_autopilot(body.get("changes") or {})})
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
+            if path == "/api/ride/between_preview" and method == "POST":  # v10: Between songs builder, 10 s
+                look = body.get("look")
+                try:
+                    msg = app.preview_between(str(body.get("which") or "between"), look if isinstance(look, dict) else None,
+                                              float(body.get("seconds", 10)))
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
+                return self._json(200, {"ok": True, "message": msg})
             if path == "/api/ride/palette" and method == "POST":  # v7 palette bank: play now and/or leave out
                 try:
                     pal = str(body.get("palette", ""))
@@ -972,6 +1081,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     if body.get("play"):
                         out["message"] = app.ride_action("autopilot_palette", {"palette": pal})
                     return self._json(200, out)
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
+            if path == "/api/ride/fx" and method == "POST":  # v8 FX settings panel (long-press a tile)
+                try:
+                    return self._json(200, self._fx_settings(body))
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
             if path == "/api/ride/exclude" and method == "POST":  # leave an FX type out of the autopilot (v4.1)
@@ -1019,10 +1133,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     raise ApiError(400, str(e)) from e
                 return self._json(200, {"ok": True, "result": msg})
             if path == "/api/ride/check" and method == "POST":  # a pick as a scene + quality notes, nothing played
-                from ..fxbanks import BY_ID, Pick
+                from ..fxbanks import Pick
 
                 pick = Pick.from_dict(body.get("pick") or {})
-                bad = [x for x in (pick.move, pick.colour, pick.drum) if x and x not in BY_ID]
+                ar = app.rig_auto()
+                bad = [x for x in (pick.move, pick.colour) if x and ar.item(x) is None]
                 if bad:
                     raise ApiError(400, f"unknown FX item(s): {', '.join(bad)}")
                 _, scene = app.compose(pick)
@@ -1143,8 +1258,12 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     bid = s.put_head_zone(rig, str(b["head"]), b.get("zone") or {}, scope, b.get("old_name"))
                 elif a == "delete":
                     bid = s.delete_head_zone(rig, str(b["head"]), str(b["name"]), scope)
+                elif a == "set":  # v10 zone editor: whole lists per head (auto-save, undo / redo)
+                    bid = s.set_head_zones(rig, b.get("zones"), str(b.get("note") or ""))
                 else:
-                    raise ApiError(400, "zone action: put or delete")
+                    raise ApiError(400, "zone action: put, delete or set")
+            elif parts == ["head_limits"] and method == "POST":  # v8: the Heads page's limit sliders
+                bid = s.put_head_limits(str(b.get("rig") or app.names[0]), str(b["fixture"]), b.get("pan"), b.get("tilt"))
             elif parts == ["point"] and method == "POST":  # head position points (v3)
                 a = str(b.get("action", "put"))
                 rig = str(b.get("rig") or app.names[0])
@@ -1154,8 +1273,14 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     bid = s.rename_point(str(b["name"]), str(b["new_name"]))
                 elif a == "delete":
                     bid = s.delete_point(rig, str(b["name"]))
+                elif a in ("convert", "from_beam"):  # v9 stage points (the running rig's calibration)
+                    from ..stagepoints import convert_point, point_from_beam
+
+                    res = (convert_point(app, str(b["name"])) if a == "convert"
+                           else point_from_beam(app, str(b["name"]), str(b["fixture"]), float(b.get("height", 0))))
+                    return {"ok": True, **res}
                 else:
-                    raise ApiError(400, "point action: put, store, rename or delete")
+                    raise ApiError(400, "point action: put, store, rename, delete, convert or from_beam")
             elif parts == ["preset"] and method == "POST":  # presets (v3.5)
                 try:
                     if b.get("action", "put") == "delete":
@@ -1167,9 +1292,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             elif parts == ["auto"] and method == "POST":  # classification overrides for the running rig (v3.3)
                 rig_name = str(b.get("rig") or app.names[0])
                 data = s.read("rig", rig_name)
-                keep_fx = (data.get("auto") or {}).get("exclude_fx")  # the Autopilot page's excluded types stay
-                auto = {k: v for k, v in (("classes", b.get("classes") or {}), ("exclude", b.get("exclude") or []),
-                                          ("exclude_fx", b.get("exclude_fx", keep_fx) or [])) if v}
+                auto = {k: v for k, v in (("classes", b.get("classes") or {}), ("exclude", b.get("exclude") or [])) if v}
                 if auto:
                     data["auto"] = auto
                 else:

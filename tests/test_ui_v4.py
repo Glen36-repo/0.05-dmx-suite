@@ -98,7 +98,7 @@ def test_focus_outline_visible(ui):
 
 # ---------------------------------------------------------------- stage view (items 1-5)
 
-FILL = """sel => { const host = document.querySelector(sel), g = host.querySelector('svg.lightgrid > g:nth-of-type(3)');
+FILL = """sel => { const host = document.querySelector(sel), g = host.querySelector('svg.lightgrid > g.lights');
   const h = host.getBoundingClientRect(), b = g.getBoundingClientRect();
   return Math.max(b.width / h.width, b.height / h.height); }"""
 
@@ -308,6 +308,7 @@ def test_arrange_panel_groups_disabled_reasons_redo_revert(ui):
     go(page, "layout")
     page.wait_for_selector("#arrange [data-align=left] svg")
     words = [w for w in page.text_content("#arrange").split() if w != "ⓘ"]
+    words = words[:words.index("Look")] if "Look" in words else words  # v10: the Look group (size, shape) follows
     assert words == ["Align", "Distribute", "Shape", "Spacing", "Columns", "Rotate", "Step", "°", "Angle", "°", "Pixels",
                      "Columns"]
     assert page.is_disabled("[data-align=left]") and "two or more" in page.get_attribute("[data-align=left]", "title")
@@ -427,8 +428,9 @@ def test_show_and_scene_buttons_are_an_aligned_grid(ui):
     page, app, root, _ = ui
     go(page, "live")
     page.wait_for_selector("#scenes [data-scene]")
-    for grid in ("#shows", "#scenes"):
-        bs = boxes(page, f"{grid} > button")
+    for items in ("#shows > button", "#scenes > .scene-tile"):  # v10: scenes are tiles (Play + Preview)
+        bs = boxes(page, items)
+        assert bs
         assert len({round(b["w"]) for b in bs}) == 1 and len({round(b["h"]) for b in bs}) == 1  # all the same size
         lefts = sorted({round(b["x"]) for b in bs})
         rows = {}
@@ -436,23 +438,23 @@ def test_show_and_scene_buttons_are_an_aligned_grid(ui):
             rows.setdefault(round(b["y"]), []).append(round(b["x"]))
         assert all(x in lefts[: len(r)] for r in rows.values() for x in r)  # columns line up row to row
     assert page.locator("#shows [data-scene]").count() == 0  # shows and scenes apart
-    scenes_before = page.eval_on_selector_all("#scenes > button", "bs => bs.map(b => b.dataset.item)")
+    scenes_before = page.eval_on_selector_all("#scenes > .scene-tile", "bs => bs.map(b => b.dataset.item)")
     # a new scene goes at the end; nothing else moves
     app.store.put("scene", "aaa_new", {"name": "AAA new", "layers": [{"fixtures": ["bars"], "colour": "red"}]})
     app.reload()
     page.evaluate("async () => (await import('/static/js/state.js')).refreshCatalogue()")
     page.wait_for_selector("#scenes [data-scene=aaa_new]")
-    after = page.eval_on_selector_all("#scenes > button", "bs => bs.map(b => b.dataset.item)")
+    after = page.eval_on_selector_all("#scenes > .scene-tile", "bs => bs.map(b => b.dataset.item)")
     assert after[:-1] == scenes_before and after[-1] == "scene:aaa_new"
     # a long name doesn't widen its button (once the list has settled: the reload and the live feed can each
     # redraw it, and a button measured mid-redraw isn't laid out yet)
     # CI has caught it at 0 px between redraws, so wait for the new button to be laid out (width > 0) first
-    page.wait_for_function("""() => { const bs = [...document.querySelectorAll('#scenes > button')];
+    page.wait_for_function("""() => { const bs = [...document.querySelectorAll('#scenes > .scene-tile')];
         const w = bs.map(b => Math.round(b.getBoundingClientRect().width));
         const nb = document.querySelector('#scenes [data-scene=aaa_new]');
         return nb && w[0] > 0 && w.every(x => x === w[0]); }""", timeout=5000)
     w = page.eval_on_selector("#scenes [data-scene=aaa_new]", "b => b.getBoundingClientRect().width")
-    assert w > 0 and abs(w - boxes(page, "#scenes > button")[0]["w"]) < 1
+    assert w > 0 and abs(w - boxes(page, "#scenes > .scene-tile")[0]["w"]) < 1
 
 
 # ---------------------------------------------------------------- step editor (item 10)
@@ -697,7 +699,8 @@ def rig_exclude_fx(app, want=None, page=None):
 
     for _ in range(80):
         data = _yaml.safe_load((app.files.root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
-        got = (data.get("auto") or {}).get("exclude_fx") or []
+        fx = (data.get("autopilot") or {}).get("fx") or {}  # v8: priority 0
+        got = sorted(k for k, v in fx.items() if v.get("priority") == 0)
         if want is None or got == want:
             return got
         page.wait_for_timeout(25)
@@ -730,16 +733,20 @@ def test_exclude_mode_turns_types_red_and_keeps_them(ui):
     assert rig_exclude_fx(app, [], page) == []
 
 
-def test_long_press_excludes_without_playing(ui):
+def test_long_press_opens_settings_without_playing(ui):
+    """v8: holding a type opens its settings panel (exclude = priority 0 there, or Exclude mode)."""
     page, app, *_ = ui
     go(page, "autopilot")
     page.wait_for_selector("#ride-move [data-fx=circle]")
     before = app.ride_pick.move
-    x, y = centre(page, "#ride-move [data-fx=circle]")
+    x, y = centre(page, "#ride-move [data-fx=circle] .lbl")
     page.mouse.move(x, y)
     page.mouse.down()
     page.wait_for_timeout(750)
     page.mouse.up()
+    page.wait_for_selector("#fx-panel[open]")
+    page.select_option("#fxp-prio", "0")
+    page.click("#fxp-save")
     page.wait_for_selector("#ride-move [data-fx=circle].excluded")
     assert rig_exclude_fx(app, ["circle"], page) == ["circle"] and app.ride_pick.move == before
 

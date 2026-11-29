@@ -68,13 +68,14 @@ def capture(rig_transform=None, root: Path = SHOWS) -> dict[str, str]:
                 def player(now, show=show, s=set_name):
                     return ShowPlayer(show, s, rig, sf.palettes, sf.scenes, TempoClock(now), now, seed="golden")
                 run(f"show:{key}:{set_name}", player)
-        # drum flash (MASTER off), blackout, grand master
+        # drum flash (v11: DRUM on, MASTER on; was MASTER off), blackout, grand master
         e.set_source(lambda _n: sf.look)
-        e.set_master(False)
+        e.set_master(True)
+        e.set_drum(True)
         clock.t = base[0] + 1000.0
         e.flash([f.id for f in rig.fixtures], velocity=90, length_ms=200)  # v7: a gate onto the look
         out[f"{rig_name}|flash"] = _hash(e.frames)
-        e.set_master(True)
+        e.set_drum(False)
         e.set_blackout(True)
         out[f"{rig_name}|blackout"] = _hash(e.frames)
         e.set_blackout(False)

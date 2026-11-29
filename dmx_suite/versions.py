@@ -22,7 +22,7 @@ import yaml
 
 from .fixtures import ConfigError
 
-FORMAT = 7
+FORMAT = 11
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
@@ -162,12 +162,251 @@ def _inputs_6_to_7(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+# Format 7 -> 8 (v8): the FX settings panel. Rig `auto: exclude_fx / exclude_palettes` become priority 0
+# under `autopilot: fx / palette_settings`. Bank ids `sweep` / `sweep_dark` are Directional wave now
+# (`dir_wave` / `dir_wave_dark`) wherever a look names them. Chase hit and Rig split hit are gone:
+# mappings and kit triggers that fired them fire Colour hit, with a note.
+
+def _renamed(v: Any) -> Any:
+    from .fxoverrides import RENAMED
+
+    return RENAMED.get(v, v) if isinstance(v, str) else v
+
+
+def _pick_8(p: Any) -> Any:
+    if isinstance(p, dict):
+        for k in ("move", "colour", "drum"):
+            if k in p:
+                p[k] = _renamed(p[k])
+    return p
+
+
+def _rig_7_to_8(d: dict[str, Any]) -> dict[str, Any]:
+    from .fxoverrides import from_exclude_lists
+
+    auto = d.get("auto")
+    ap = d.get("autopilot")
+    if isinstance(ap, dict):
+        for k in ("walk_on", "walk_off"):
+            _pick_8(ap.get(k))
+        if isinstance(ap.get("between"), dict):
+            _pick_8(ap["between"].get("look"))
+    if isinstance(auto, dict) and (auto.get("exclude_fx") or auto.get("exclude_palettes")
+                                   or "exclude_fx" in auto or "exclude_palettes" in auto):
+        auto, ap2 = from_exclude_lists(auto, ap if isinstance(ap, dict) else {})
+        if auto:
+            d["auto"] = auto
+        else:
+            d.pop("auto", None)
+        if ap2:
+            d["autopilot"] = ap2
+    return d
+
+
+def _presets_7_to_8(d: dict[str, Any]) -> dict[str, Any]:
+    for v in (d.get("presets") or {}).values():
+        if isinstance(v, dict):
+            _pick_8(v.get("pick"))
+    return d
+
+
+def _ratings_7_to_8(d: dict[str, Any]) -> dict[str, Any]:
+    looks = d.get("looks")
+    if isinstance(looks, dict):
+        out: dict[Any, Any] = {}
+        for k, v in looks.items():
+            if isinstance(k, str) and "|" in k:
+                k = "|".join(_renamed(x) for x in k.split("|"))
+            out[k] = v
+        d["looks"] = out
+    return d
+
+
+def _flash_kind_8(kind: Any, where: str) -> Any:
+    from .fxoverrides import FLASH_REMOVED
+
+    if kind in FLASH_REMOVED:
+        import logging
+
+        logging.getLogger(__name__).warning("%s: %s is now Colour hit (Chase hit and Rig split hit were removed in v8)",
+                                            where, "Chase hit" if kind == "chase_hit" else "Rig split hit")
+        return FLASH_REMOVED[kind]
+    return kind
+
+
+def _midi_7_to_8(d: dict[str, Any]) -> dict[str, Any]:
+    for m in d.get("mappings") or []:
+        if not isinstance(m, dict):
+            continue
+        where = f"MIDI map {m.get('input') or m.get('note') or m.get('address') or m.get('action')}"
+        if m.get("action") == "flash_fx" and "fx" in m:
+            m["fx"] = _flash_kind_8(m["fx"], where)
+            if m["fx"] == "colour_hit":
+                m.pop("side", None)
+        if m.get("action") == "autopilot_fx" and "item" in m:
+            m["item"] = _renamed(m["item"])
+    return d
+
+
+def _inputs_7_to_8(d: dict[str, Any]) -> dict[str, Any]:
+    for kid, kit in (d.get("kits") or {}).items():
+        for pid, piece in ((kit or {}).get("pieces") or {}).items() if isinstance(kit, dict) else ():
+            for zid, zone in ((piece or {}).get("zones") or {}).items() if isinstance(piece, dict) else ():
+                t = zone.get("trigger") if isinstance(zone, dict) else None
+                if isinstance(t, dict) and "flash_fx" in t:
+                    t["flash_fx"] = _flash_kind_8(t["flash_fx"], f"kit {kid} {pid} {zid}")
+    return d
+
+
+# Format 8 -> 9 (v9): calibration and stage space. All new and optional in rig files - `calibration:`,
+# `room_zones:`, `mount:` and a point's `at: [x, y, z]` (stagecal.py) - so there's no step. The bump is so an
+# older app refuses a calibrated rig instead of quietly ignoring its room zones (rule 8).
+
+
+# Format 9 -> 10 (v10): Autopilot Darkness now works in perceived brightness (light kept = (1 - d) ^ 2). Saved
+# darkness values are converted so a show looks as it did in v9: v9 kept 1 - d_old of the light, so
+# d_new = 1 - sqrt(1 - d_old). New fixture-type keys (light_curve, output_curve, min_on, look), rig `curves:` and
+# layout `size` / `cell` are additive.
+
+
+def _perceived(v: Any) -> Any:
+    """A saved darkness % (v9: share of light taken away) as the v10 perceived-brightness %."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
+        return v  # left for the parser to report
+    return round((1 - (1 - v / 100) ** 0.5) * 100, 1)
+
+
+def _rig_9_to_10(d: dict[str, Any]) -> dict[str, Any]:
+    ap = d.get("autopilot")
+    if not isinstance(ap, dict):
+        return d
+    if "darkness" in ap:
+        ap["darkness"] = _perceived(ap["darkness"])
+    sd = ap.get("set_darkness")
+    if isinstance(sd, dict):
+        for m, v in sd.items():
+            if isinstance(v, dict):
+                for k in ("value", "min", "max"):
+                    if k in v:
+                        v[k] = _perceived(v[k])
+            else:
+                sd[m] = _perceived(v)
+    da = ap.get("darkness_auto")
+    if isinstance(da, dict):
+        for k in ("min", "max"):
+            if k in da:
+                da[k] = _perceived(da[k])
+    return d
+
+
+# Format 10 -> 11 (v11): the Autopilot has no Drum FX layer any more (DRUM mode is the only drum-driven
+# lighting). Per-pad flash `length_ms` (MIDI map flash mappings, kit zones) is dropped: the Drum page's Flash time
+# is the one setting. Saved drum picks, drum FX settings / variants, drum ratings and `autopilot_fx {bank: drum}`
+# mappings are dropped, each with a log note. The drum effects themselves stay for hand-built scenes. The new
+# rig `drum:` block (DRUM mode settings) is additive.
+
+DRUM_ITEMS = ("kick_pump", "snare_hit", "tom_roll", "cymbal_shimmer", "fill_build", "velocity_colour")
+
+
+def _note_11(where: str, what: str) -> None:
+    import logging
+
+    logging.getLogger(__name__).warning("%s: %s dropped (v11: the Autopilot has no Drum FX; use DRUM mode)", where, what)
+
+
+def _drum_of(k: Any) -> bool:
+    """A drum bank item id, or a v8 variant of one (`kick_pump_v2`)."""
+    if not isinstance(k, str):
+        return False
+    from .fxoverrides import VARIANT_ID
+
+    m = VARIANT_ID.match(k)
+    return k in DRUM_ITEMS or bool(m and m["of"] in DRUM_ITEMS)
+
+
+def _pick_11(p: Any, where: str) -> None:
+    if not isinstance(p, dict):
+        return
+    if "drum" in p:
+        _note_11(where, f"drum FX {p.pop('drum')!r}")
+    for k in ("bank_feel", "bank_ride"):
+        if isinstance(p.get(k), dict) and "drum" in p[k]:
+            p[k].pop("drum")
+            _note_11(where, "drum feel")
+
+
+def _rig_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    ap = d.get("autopilot")
+    if not isinstance(ap, dict):
+        return d
+    for k in ("walk_on", "walk_off"):
+        _pick_11(ap.get(k), f"rig autopilot {k}")
+    if isinstance(ap.get("between"), dict):
+        _pick_11(ap["between"].get("look"), "rig autopilot between look")
+    fx = ap.get("fx")
+    if isinstance(fx, dict):
+        for k in [k for k in fx if _drum_of(k)]:
+            fx.pop(k)
+            _note_11("rig autopilot fx", f"settings for {k}")
+    var = ap.get("variants")
+    if isinstance(var, dict):
+        for k in [k for k, v in var.items() if isinstance(v, dict) and _drum_of(v.get("of"))]:
+            var.pop(k)
+            _note_11("rig autopilot variants", f"variant {k}")
+    return d
+
+
+def _presets_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    for k, v in (d.get("presets") or {}).items():
+        if isinstance(v, dict):
+            _pick_11(v.get("pick"), f"preset {k}")
+    return d
+
+
+def _ratings_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    looks = d.get("looks")
+    if isinstance(looks, dict):
+        for k in [k for k in looks if isinstance(k, str) and k.count("|") == 3 and k.split("|")[2] != "-"]:
+            looks.pop(k)
+            _note_11("ratings", f"rating of {k}")
+    return d
+
+
+def _midi_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    maps = d.get("mappings")
+    if isinstance(maps, list):
+        keep = []
+        for m in maps:
+            if isinstance(m, dict) and m.get("action") == "flash" and "length_ms" in m:  # Flash time is on the Drum page
+                _note_11(f"MIDI map {m.get('input') or m.get('note') or 'flash'}", f"flash length_ms {m.pop('length_ms')}")
+            if isinstance(m, dict) and m.get("action") == "autopilot_fx" and m.get("bank") == "drum":
+                _note_11(f"MIDI map {m.get('input') or m.get('note') or m.get('address') or 'autopilot_fx'}",
+                         f"autopilot_fx drum {m.get('item')!r}")
+                continue
+            keep.append(m)
+        d["mappings"] = keep
+    return d
+
+
+
+def _inputs_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    for kid, kit in (d.get("kits") or {}).items():
+        for pid, piece in ((kit or {}).get("pieces") or {}).items() if isinstance(kit, dict) else ():
+            for zid, zone in ((piece or {}).get("zones") or {}).items() if isinstance(piece, dict) else ():
+                f = zone.get("flash") if isinstance(zone, dict) else None
+                if isinstance(f, dict) and "length_ms" in f:
+                    _note_11(f"kit {kid} {pid} {zid}", f"flash length_ms {f.pop('length_ms')}")
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
-    "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7},
+    "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
+            10: _rig_10_to_11},
     "fixtures": {3: _fixtures_3_to_4},
-    "presets": {5: _presets_5_to_6},
-    "midi": {5: _midi_5_to_6, 6: _midi_6_to_7},
-    "inputs": {6: _inputs_6_to_7},
+    "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
+    "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},
+    "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8, 10: _midi_10_to_11},
+    "inputs": {6: _inputs_6_to_7, 7: _inputs_7_to_8, 10: _inputs_10_to_11},
 }
 
 

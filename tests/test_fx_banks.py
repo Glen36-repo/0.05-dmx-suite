@@ -89,8 +89,8 @@ def test_two_pars_get_a_reduced_set():
     ar = auto_rig(small_rig())
     ids = {i.id for i in available(ar)}
     assert not any(BY_ID[i].bank == "move" for i in ids)  # no heads
-    assert not ids & {"bounce", "comet", "fill", "gradient", "radial", "plasma", "bars", "chase_in", "tom_roll"}
-    assert {"static", "colour_fade", "pulse", "split", "kick_pump", "blinder"} <= ids
+    assert not ids & {"bounce", "comet", "fill", "gradient", "radial", "plasma", "bars", "chase_in"}
+    assert {"static", "colour_fade", "pulse", "split", "blinder"} <= ids
     for i in ITEMS:
         if i.id not in ids:
             assert not can_run(i, ar)
@@ -121,8 +121,7 @@ def test_every_item_composes_and_keeps_every_rule(item):
     """Every FX item, on the reference rig, under both profiles, through the rule check."""
     it = BY_ID[item]
     pick = Pick(move=item if it.bank == "move" else "pan_sweep",
-                colour=item if it.bank == "colour" else "static",
-                drum=item if it.bank == "drum" else None, palette="cool")
+                colour=item if it.bank == "colour" else "static", palette="cool")
 
     def play(e, clock):
         bus = DrumBus()
@@ -151,7 +150,7 @@ def test_items_on_two_pars(item):
     """Small rig: what can't run is left out; what's left still loads and plays."""
     r = small_rig()
     ar = auto_rig(r)
-    pick = Pick(colour=item if BY_ID[item].bank == "colour" else "static", drum=item if BY_ID[item].bank == "drum" else None)
+    pick = Pick(colour=item if BY_ID[item].bank == "colour" else "static")
     data = compose(pick, ar, pal_colours("warm"))
     pal = parse_palettes({}, r.patch)
     sc = parse_scene(data, r.patch, pal, "small")
@@ -218,7 +217,7 @@ def frames_for(item_id: str, rig) -> list[str]:
     try:
         it = BY_ID[item_id]
         pick = Pick(move=item_id if it.bank == "move" else None, colour=item_id if it.bank == "colour" else "static",
-                    drum=item_id if it.bank == "drum" else None, palette="neon")
+                    palette="neon")
         pal = load_show(SHOWS).palettes if "mh_a" in rig.patch.fixtures else parse_palettes({}, rig.patch)
         sc = parse_scene(compose(pick, auto_rig(rig), pal_colours("neon")), rig.patch, pal, "g")
         clock = Clock()
@@ -252,7 +251,12 @@ def test_golden_frames_for_every_item():
     assert not changed, f"changed: {changed[:6]}"
     assert now.keys() == want.keys()
     still = sorted(k for k, v in now.items() if len(set(v)) == 1)
-    assert set(still) <= {"ref|static", "small|static", "ref|kit", "ref|split", "small|split", "ref|random_points"}, still
+    # v8: Position holds; Point tour's first move is after hold + travel (5.5 s), past these frames
+    assert set(still) <= {"ref|static", "small|static", "ref|kit", "ref|split", "small|split", "ref|random_points",
+                          "ref|position", "ref|point_tour",
+                          # v8 Part D: three rows on the reference rig; they meet after these frames (period 4 s)
+                          "ref|collide_v",
+                          "ref|follow"}, still  # v9: Follow needs calibrated heads; the reference rig has none
 
 
 # ------------------------------------------------------------------ drum-reactive
@@ -385,7 +389,7 @@ def emit(app, fid):
     return [app.engine.frames[fx.universe][fx.slot(c)] for c in fx.type.channels if c.role in EMITTERS]
 
 
-FLASH_KINDS = ["blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay", "chase_hit", "split_hit"]
+FLASH_KINDS = ["blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay", "blinder_hit"]  # v8
 
 
 @pytest.mark.parametrize("kind", FLASH_KINDS)
@@ -512,7 +516,7 @@ def test_drum_bus_fed_from_named_inputs(app):
 
 def test_flash_items_listed():
     assert {i.id for i in FLASH_ITEMS} == {"blinder", "colour_hit", "strobe", "blackout", "freeze", "flash_decay",
-                                           "chase_hit", "split_hit"}
+                                           "blinder_hit"}
 
 
 # ------------------------------------------------------------------ v7 A1: the kick light follows the look
@@ -549,7 +553,8 @@ def test_kick_stays_lit_at_full_darkness():
 
 def test_kick_gets_no_move_drum_or_flash_layers():
     ar = auto_rig(load_show(SHOWS).rig)
-    data = compose(Pick(move="circle", colour="colour_chase", drum="kick_pump", palette="fire"), ar, pal_colours("fire"))
+    data = compose(Pick.from_dict({"move": "circle", "colour": "colour_chase", "drum": "kick_pump", "palette": "fire"}),
+                   ar, pal_colours("fire"))
     kick_layers = [ly for ly in data["layers"] if "kick" in ly["fixtures"]]
     assert len(kick_layers) == 1 and kick_layers[0]["effect"] == "colour_chase"
 

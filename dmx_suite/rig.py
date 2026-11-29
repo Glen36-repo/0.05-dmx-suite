@@ -4,6 +4,7 @@ nodes, outputs."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,7 @@ class Point:
     description: str = ""
     tags: list[str] = field(default_factory=list)
     stage: dict[str, str] = field(default_factory=dict)  # rough place: x left/centre/right, y, z
+    at: tuple[float, float, float] | None = None  # v9: stage point in metres; calibrated heads aim here
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {}
@@ -47,6 +49,8 @@ class Point:
             d["tags"] = list(self.tags)
         if self.stage:
             d["stage"] = dict(self.stage)
+        if self.at is not None:
+            d["at"] = [round(v, 4) for v in self.at]
         d["heads"] = {f: {"pan": round(p, 5), "tilt": round(t, 5)} for f, (p, t) in self.heads.items()}
         return d
 
@@ -69,6 +73,8 @@ class Placement:
     cols: int = 0  # grid shape: pixels across (0 = as square as possible)
     z: float | None = None  # v4: height above the stage in metres (kept for Claude; not drawn)
     reverse: bool = False  # v4: pixel light mounted backwards: pixel 1 at the other end
+    size: float | None = None  # v10: drawn size 0.5-3x (None: the type's look, else 1x) - display only
+    cell: str | None = None  # v10: drawn cell square | circle (None: the type's look, else square)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"x": self.x, "y": self.y, "rot": self.rot}
@@ -80,6 +86,10 @@ class Placement:
             d["z"] = self.z
         if self.reverse:
             d["reverse"] = True
+        if self.size is not None:
+            d["size"] = self.size
+        if self.cell is not None:
+            d["cell"] = self.cell
         return d
 
 
@@ -121,6 +131,69 @@ class OscConfig:
 
 
 @dataclass
+class DrumConfig:
+    """v11 DRUM mode settings, per rig (`drum:`): flash time, fade tail, lights left out of DRUM mode."""
+
+    flash_ms: int = 120  # how long a hit holds the light on, every pad (v11: no per-pad time)
+    tail: bool = False  # fade to black after the flash time instead of cutting
+    tail_ms: int = 250
+    exclude: tuple[str, ...] = ()  # fixture ids, groups or kind names (heads, kick ...): not drum lights
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"flash_ms": self.flash_ms, "tail": self.tail, "tail_ms": self.tail_ms, "exclude": list(self.exclude)}
+
+    @property
+    def tail_s(self) -> float:
+        return self.tail_ms / 1000 if self.tail else 0.0
+
+
+DRUM_KEYS = {"flash_ms", "tail", "tail_ms", "exclude"}
+DRUM_DEFAULTS = DrumConfig()
+
+
+def parse_drum(d: Any, patch: Patch | None = None) -> DrumConfig:
+    """The rig's `drum:` block (v11), checked; missing = the defaults."""
+    if d is None:
+        return DrumConfig()
+    if not isinstance(d, dict) or set(d) - DRUM_KEYS:
+        raise ConfigError(f"drum: settings are {', '.join(sorted(DRUM_KEYS))}")
+
+    def ms(k: str, lo: int, hi: int) -> int:
+        v = d.get(k, getattr(DRUM_DEFAULTS, k))
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+            raise ConfigError(f"drum {k}: {lo}-{hi} ms")
+        return int(round(v))
+
+    tail = d.get("tail", False)
+    if not isinstance(tail, bool):
+        raise ConfigError("drum tail: true or false")
+    ex = d.get("exclude") or []
+    if not isinstance(ex, list) or not all(isinstance(x, str) and x for x in ex):
+        raise ConfigError("drum exclude: a list of lights, groups or kinds")
+    kinds = {k.value for k in Kind}
+    if patch is not None:
+        for x in ex:
+            if x not in kinds:
+                try:
+                    patch.resolve([x])
+                except ConfigError as e:
+                    raise ConfigError(f"drum exclude: unknown light or group {x!r}") from e
+    return DrumConfig(ms("flash_ms", 10, 2000), tail, ms("tail_ms", 20, 2000), tuple(dict.fromkeys(ex)))
+
+
+def resolve_lights(names: tuple[str, ...] | list[str], patch: Patch, present: list[str]) -> frozenset[str]:
+    """Fixture ids in the rig for a list of ids, groups or kind names."""
+    kinds = {k.value for k in Kind}
+    ids: set[str] = set()
+    for name in names:
+        if name in kinds:
+            ids.update(f.id for f in patch.fixtures.values() if f.kind.value == name)
+        else:
+            ids.update(patch.resolve([name]))
+    return frozenset(f for f in present if f in ids)
+
+
+@dataclass
 class Rig:
     name: str
     patch: Patch
@@ -132,6 +205,7 @@ class Rig:
     head_limits: dict[str, HeadLimit] = field(default_factory=dict)
     haze: HazeConfig = field(default_factory=HazeConfig)
     kick_colour: dict[str, float] = field(default_factory=lambda: {"red": 1.0, "green": 1.0, "blue": 1.0})
+    kick_colour_set: bool = False  # v10: the rig file sets kick_colour (else it's only the white fallback, kicklight.py)
     startup_master: bool = True
     nodes: list[tuple[str, str]] = field(default_factory=list)  # (mac, name)
     outputs: list[dict[str, Any]] = field(default_factory=list)  # v4: each has `universe` (0 when not given)
@@ -140,6 +214,7 @@ class Rig:
     midi_aliases: dict[str, str] = field(default_factory=dict)  # v4: port-name fragment -> alias (Drums, Pedalboard)
     midi_outputs: list[dict[str, Any]] = field(default_factory=list)  # v4: [{device: midi-out:X, alias}]
     layout: dict[str, Placement] = field(default_factory=dict)  # fixture id -> where it is on the grid
+    centre: tuple[float, float] | None = None  # v8: stage centrelines (layout: centre: {x, y}); None = auto
     osc: OscConfig = field(default_factory=OscConfig)
     change_fade_s: float = 0.0  # crossfade when picking a scene, show or look (0 = cut, as v1)
     release_fade_s: float = 0.0  # v3.4: MASTER on / blackout off / Flash FX release fade back in (0 = cut, as v1)
@@ -152,13 +227,91 @@ class Rig:
     autopilot: dict[str, Any] = field(default_factory=dict)  # autopilot settings over the defaults (v3.4)
     head_zones: dict[str, Any] = field(default_factory=dict)  # v7: head id -> [zones.Zone] (rule 8)
     zone_speed: float = 1.0  # v7: range a second a head moves at while going round a zone
+    calibration: Any = None  # v9: stagecal.Calibration (where each head is in the room), or None
+    room_zones: list[Any] = field(default_factory=list)  # v9: stagegeo.Box - no beam passes through (rule 8)
+    mount: dict[str, str] = field(default_factory=dict)  # v9: manual mount per head (no calibration)
+    curves: dict[str, dict[str, Any]] = field(default_factory=dict)  # v10: per type {output: curve} for this rig
+    drum: DrumConfig = field(default_factory=DrumConfig)  # v11 DRUM mode settings
+
+    def set_drum(self, cfg: DrumConfig) -> None:
+        """v11: new DRUM mode settings applied live (the light sets below are worked out again)."""
+        self.drum = cfg
+        for k in ("drum_excluded", "drum_lights"):
+            self.__dict__.pop(k, None)
+
+    @cached_property
+    def drum_excluded(self) -> frozenset[str]:
+        """v11: lights left out of DRUM mode (they keep the look while DRUM is on)."""
+        return resolve_lights(self.drum.exclude, self.patch, self.present)
+
+    @cached_property
+    def drum_lights(self) -> frozenset[str]:
+        """v11: the lights DRUM mode gates - every light in the rig but the excluded ones and haze (rule 5);
+        empty when the profile has no drum flash (rule 2)."""
+        if not self.profile.drum_flash:
+            return frozenset()
+        out = self.drum_excluded
+        return frozenset(f for f in self.present if f not in out and self.patch.fixtures[f].kind != Kind.HAZE)
+
+    def curve_problems(self) -> list[str]:
+        """v10 item 4: fixture types with a non-linear output curve but only 8-bit channels - few DMX steps
+        near black, so fades may step at the bottom."""
+        from .intensity import is_linear, steps_near_black
+
+        out, seen = [], set()
+        for f in self.fixtures:
+            t = f.type
+            if t.key in seen or t.kind == Kind.HAZE:
+                continue
+            seen.add(t.key)
+            cv = self.curves.get(t.key, {}).get("output", t.output_curve)
+            fine = t.fine_colour or (t.fine_dimmer and t.pixels <= 1)
+            if not is_linear(cv) and not fine:
+                n = steps_near_black(cv, False)
+                out.append(f"{t.name}: 8-bit with a {cv if isinstance(cv, str) else 'custom'} output curve - only {n} "
+                           "DMX steps in the bottom 10 % of a fade, so fades may step near black")
+        return out
+
+    def output_curve(self, fid: str) -> Any:
+        """v10: the output curve for a fixture: this rig's override for its type, else the type's own."""
+        t = self.patch.fixtures[fid].type
+        return self.curves.get(t.key, {}).get("output", t.output_curve)
+
+    def pose(self, fid: str) -> Any:
+        """v9: the head's calibrated pose (stagegeo.HeadPose), or None when it isn't calibrated."""
+        return self.calibration.pose(fid) if self.calibration is not None else None
+
+    def head_mount(self, fid: str) -> str | None:
+        """v9: upright / hung / side_l / side_r - from calibration, else the manual setting, else None."""
+        p = self.pose(fid)
+        return p.mount if p is not None else self.mount.get(fid)
+
+    def layout_centre(self) -> tuple[float, float]:
+        """v8 stage centrelines in grid cells: (x of the vertical line, y of the horizontal line). Set on the
+        Layout page (`layout: centre: {x, y}`), else the middle of all the lights on the stage (not haze)."""
+        if self.centre is not None:
+            return self.centre
+        from .fixtures import Kind
+        from .layout import full_layout
+
+        lay = full_layout(self)
+        pts = [lay[f.id] for f in self.fixtures if f.id in lay and f.kind != Kind.HAZE]
+        if not pts:
+            return (0.0, 0.0)
+        xs, ys = [p.x for p in pts], [p.y for p in pts]
+        return ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
 
     def point_problems(self) -> list[str]:
         """Points with a head outside this rig's head limits or inside an exclusion zone (v7); they're
         still held at the limit / the zone's edge at output (rule 8)."""
         out = []
+        movers = [f.id for f in self.fixtures if f.type.has("pan") and not f.type.colour_only]
         for pt in self.points.values():
-            for fid, (pan, tilt) in pt.heads.items():
+            each = dict(pt.heads)
+            if "*" in each:  # v8: the all-heads entry, checked on every head without its own
+                star = each.pop("*")
+                each.update({f: star for f in movers if f not in each})
+            for fid, (pan, tilt) in each.items():
                 lim = self.limit(fid)
                 if not (lim.pan[0] <= pan <= lim.pan[1] and lim.tilt[0] <= tilt <= lim.tilt[1]):
                     out.append(f"point {pt.name}: {fid} is outside its head limits (pan {pan:.0%}, tilt {tilt:.0%}); "
@@ -254,6 +407,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         head_limits=limits,
         haze=haze,
         kick_colour=kick,
+        kick_colour_set=bool(data.get("kick_colour")),
         startup_master=bool((data.get("startup") or {}).get("master", True)),
         nodes=[(n["mac"].upper(), n.get("name", "")) for n in data.get("nodes") or []],
         outputs=outputs,
@@ -262,6 +416,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         midi_aliases=midi_alias,
         midi_outputs=_midi_outputs(data.get("midi_outputs")),
         layout=_layout(data.get("layout"), patch),
+        centre=_centre(data.get("layout"), patch),
         profile=profile,
         exempt=resolve_exempt(profile, patch, present),
         osc=_osc(data.get("osc")),
@@ -274,7 +429,40 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         autopilot=_autopilot(data.get("autopilot")),
         head_zones=_zones(data.get("head_zones"), patch, present),
         zone_speed=_zone_speed(data.get("zone_speed", 100)),
+        curves=_curves(data.get("curves"), patch),
+        drum=parse_drum(data.get("drum"), patch),
+        **_stage_space(data, patch, present),
     )
+
+
+def _curves(d: Any, patch: Patch) -> dict[str, dict[str, Any]]:
+    """v10: `curves: {<type>: {output: linear | square | log | s_curve | [points %]}}` - this rig's output curve
+    per fixture type, over the type's own."""
+    from .intensity import parse_curve
+
+    if d is None:
+        return {}
+    if not isinstance(d, dict):
+        raise ConfigError("curves: {<fixture type>: {output: curve}}")
+    out: dict[str, dict[str, Any]] = {}
+    for k, v in d.items():
+        if k not in patch.types:
+            raise ConfigError(f"curves: unknown fixture type {k!r}")
+        if not isinstance(v, dict) or set(v) - {"output"}:
+            raise ConfigError(f"curves {k}: {{output: curve}}")
+        if "output" in v:
+            out[str(k)] = {"output": parse_curve(v["output"], f"curves {k} output")}
+    return out
+
+
+def _stage_space(data: dict, patch: Patch, present: list[str]) -> dict[str, Any]:
+    from .stagecal import parse_calibration, parse_mounts, parse_room_zones
+
+    heads = {f: patch.fixtures[f] for f in present
+             if patch.fixtures[f].type.has("pan") and not patch.fixtures[f].type.colour_only}
+    return {"calibration": parse_calibration(data.get("calibration"), heads),
+            "room_zones": parse_room_zones(data.get("room_zones")),
+            "mount": parse_mounts(data.get("mount"), heads)}
 
 
 def _zones(d: Any, patch: Patch, present: list[str]) -> dict[str, Any]:
@@ -282,7 +470,19 @@ def _zones(d: Any, patch: Patch, present: list[str]) -> dict[str, Any]:
 
     heads = {f: patch.fixtures[f] for f in present
              if patch.fixtures[f].type.has("pan") and not patch.fixtures[f].type.colour_only}
-    return parse_zones(d, heads)
+    out = parse_zones(d, heads)  # v10: `scope: type | all` zones spread to every head in scope (missing = head)
+    seen: dict[str, tuple[str, dict[str, Any]]] = {}
+    for fid, zs in out.items():  # copies of one scoped zone must agree (the editor writes them all at once)
+        for z in zs:
+            if z.scope == "head":
+                continue
+            key = f"{z.name}|{z.scope}|{heads[fid].type.key if z.scope == 'type' else ''}"
+            d0 = z.to_dict()
+            if key in seen and seen[key][1] != d0:
+                raise ConfigError(f"head_zones: zone {z.name!r} ({z.scope}) differs on {seen[key][0]} and {fid}; "
+                                  "a zone for several heads is the same on each")
+            seen.setdefault(key, (fid, d0))
+    return out
 
 
 def _zone_speed(v: Any) -> float:
@@ -319,10 +519,15 @@ def parse_point(name: str, v: Any, patch: Patch) -> Point:
     what = f"position {name}"
     if not re.match(r"^[a-z0-9][a-z0-9_-]{0,39}$", str(name)):
         raise ConfigError(f"{what}: names use lower case letters, digits, _ or -")
-    if not isinstance(v, dict) or set(v) - {"description", "tags", "stage", "heads"}:
-        raise ConfigError(f"{what}: description, tags, stage and heads: {{head: {{pan, tilt}}}}")
+    if not isinstance(v, dict) or set(v) - {"description", "tags", "stage", "heads", "at"}:
+        raise ConfigError(f"{what}: description, tags, stage, at: [x, y, z] (metres) and heads: {{head: {{pan, tilt}}}}")
     heads: dict[str, tuple[float, float]] = {}
     for fid, pv in (v.get("heads") or {}).items():
+        if fid == "*":  # v8: every head without its own entry (Palettes.position reads it)
+            if not isinstance(pv, dict) or set(pv) != {"pan", "tilt"}:
+                raise ConfigError(f"{what} *: needs pan and tilt (0-1)")
+            heads["*"] = (_unit(pv["pan"], f"{what} * pan"), _unit(pv["tilt"], f"{what} * tilt"))
+            continue
         if fid not in patch.fixtures:
             raise ConfigError(f"{what}: unknown fixture {fid!r}")
         t = patch.fixtures[fid].type
@@ -346,8 +551,13 @@ def parse_point(name: str, v: Any, patch: Patch) -> Point:
             raise ConfigError(f"{what}: stage {k} is one of {', '.join(allowed)}")
     if set(stage) - {"x", "y", "z"}:
         raise ConfigError(f"{what}: stage is {{x, y, z}}")
+    at = None
+    if v.get("at") is not None:
+        from .stagecal import vec3
+
+        at = vec3(v["at"], f"{what} at")
     return Point(str(name), heads, str(v.get("description") or ""), [str(x).strip() for x in tags],
-                 {k: str(x) for k, x in stage.items()})
+                 {k: str(x) for k, x in stage.items()}, at)
 
 
 def parse_points(d: Any, patch: Patch) -> dict[str, Point]:
@@ -588,9 +798,12 @@ def parse_placement(fid: str, v: Any) -> Placement:
         z = None if v.get("z") is None else float(v["z"])
     except (KeyError, TypeError, ValueError) as e:
         raise ConfigError(f"layout {fid}: needs x and y in grid cells (z, if given, in metres)") from e
-    bad = set(v) - {"x", "y", "rot", "shape", "cols", "z", "reverse"}
+    bad = set(v) - {"x", "y", "rot", "shape", "cols", "z", "reverse", "size", "cell"}
     if bad:
-        raise ConfigError(f"layout {fid}: unknown keys {sorted(bad)}; a place is x, y, z, rot, shape, cols, reverse")
+        raise ConfigError(f"layout {fid}: unknown keys {sorted(bad)}; a place is x, y, z, rot, shape, cols, reverse, size, cell")
+    from .fixtures import parse_look
+
+    look = parse_look({k: v[k] for k in ("size", "cell") if k in v}, f"layout {fid}")
     if not isinstance(v.get("reverse", False), bool):
         raise ConfigError(f"layout {fid}: reverse is true or false")
     if z is not None and not -10 <= z <= 50:
@@ -602,11 +815,36 @@ def parse_placement(fid: str, v: Any) -> Placement:
         raise ConfigError(f"layout {fid}: x/y must be 0-{GRID_MAX} cells")
     if not 0 <= cols <= 64:
         raise ConfigError(f"layout {fid}: cols must be 0-64")
-    return Placement(_half(x), _half(y), round(rot, 1), shape, cols, z, bool(v.get("reverse", False)))
+    return Placement(_half(x), _half(y), round(rot, 1), shape, cols, z, bool(v.get("reverse", False)),
+                     look.get("size"), look.get("cell"))
 
 
 def _half(n: float) -> float:
     return round(n * 2) / 2
+
+
+CENTRE_KEY = "centre"  # v8: `layout: centre: {x, y}` (a light called "centre" keeps its place; auto centre then)
+
+
+def _centre(d: Any, patch: Patch) -> tuple[float, float] | None:
+    if not isinstance(d, dict) or CENTRE_KEY not in d or CENTRE_KEY in patch.fixtures:
+        return None
+    v = d[CENTRE_KEY]
+    if v is None:
+        return None
+    if not isinstance(v, dict) or set(v) - {"x", "y"} or not {"x", "y"} & set(v):
+        raise ConfigError("layout centre: {x, y} in grid cells (the stage centrelines)")
+    try:
+        x = float(v["x"]) if "x" in v else None
+        y = float(v["y"]) if "y" in v else None
+    except (TypeError, ValueError) as e:
+        raise ConfigError("layout centre: x and y are grid cells") from e
+    for n in (x, y):
+        if n is not None and not 0 <= n <= GRID_MAX:
+            raise ConfigError(f"layout centre: x/y must be 0-{GRID_MAX} cells")
+    if x is None or y is None:
+        raise ConfigError("layout centre: needs both x and y (Reset to middle clears it)")
+    return (_half(x), _half(y))
 
 
 def _layout(d: Any, patch: Patch) -> dict[str, Placement]:
@@ -614,6 +852,8 @@ def _layout(d: Any, patch: Patch) -> dict[str, Placement]:
         raise ConfigError("layout: needs `fixture: {x, y}` lines")
     out = {}
     for fid, v in (d or {}).items():
+        if fid == CENTRE_KEY and fid not in patch.fixtures:
+            continue
         if fid not in patch.fixtures:
             raise ConfigError(f"layout: unknown fixture {fid!r}")
         out[fid] = parse_placement(fid, v)

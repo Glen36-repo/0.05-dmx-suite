@@ -41,6 +41,7 @@ class Kind(str, Enum):
 
 EMITTERS = ("red", "green", "blue", "white", "amber", "uv")
 FINE = ("dimmer", "pan", "tilt", "zoom", "focus")  # roles that can have a `<role>_fine` channel
+EMITTER_FINE = tuple(f"{r}_fine" for r in EMITTERS)  # v10: 16-bit colour (curved output uses it, item 4)
 INVERTIBLE = ("pan", "tilt", "zoom", "focus", "frost", "pt_speed")
 ROLES = frozenset(
     EMITTERS
@@ -60,6 +61,7 @@ ROLES = frozenset(
         "prism",
     )
     + tuple(f"{r}_fine" for r in FINE)
+    + EMITTER_FINE
 )
 MIX = ("auto", "off")
 SUBS = ("head", "bar", "wash", "kick")  # sub-masters (haze never has one)
@@ -95,6 +97,26 @@ class FixtureType:
     wheel: dict[str, WheelSlot] = field(default_factory=dict)  # named colour wheel slots
     gobos: dict[str, int] = field(default_factory=dict)  # named gobo slots
     sub: Kind | None = None  # sub-master to follow (None: the one for its kind)
+    # v10 intensity (intensity.py): what the fixture does with DMX (simulator / darkness only, never sent), the
+    # previous one (match wizard undo), its own dimmer-curve menu setting (for people), what the software sends,
+    # minimum on (0-1, below it the level sent is 0) and the layout look default {size, cell}
+    light_curve: Any = "linear"
+    light_curve_backup: Any = None
+    fixture_curve_mode: str = ""
+    output_curve: Any = "linear"
+    min_on: float = 0.0
+    look: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def fine_colour(self) -> bool:
+        """Every colour channel has a 16-bit `_fine` partner (curved output uses it)."""
+        em = [c for c in self.channels if c.role in EMITTERS]
+        fines = {(c.role[:-5], c.pixel) for c in self.channels if c.role in EMITTER_FINE}
+        return bool(em) and all((c.role, c.pixel) in fines for c in em)
+
+    @property
+    def fine_dimmer(self) -> bool:
+        return self.has("dimmer_fine")
 
     @property
     def footprint(self) -> int:
@@ -255,7 +277,7 @@ def _channel(offset: int, spec: Any, type_key: str) -> Channel:
     if not 0 <= default <= 255:
         raise ConfigError(f"{type_key}: channel {offset + 1} default out of range")
     pixel = spec.get("pixel")
-    if pixel is not None and role not in EMITTERS:
+    if pixel is not None and role not in EMITTERS and role not in EMITTER_FINE:
         raise ConfigError(f"{type_key}: only colour channels can have a pixel number")
     invert = bool(spec.get("invert", False))
     if invert and role not in INVERTIBLE:
@@ -308,6 +330,48 @@ def _slots(key: str, d: dict) -> tuple[dict[str, WheelSlot], dict[str, int]]:
     return wheel, gobos
 
 
+CELLS = ("square", "circle")  # v10 layout look (item 10)
+
+
+def parse_look(v: Any, what: str) -> dict[str, Any]:
+    """v10 layout look: {size: 0.5-3, cell: square | circle} (either may be left out)."""
+    if v is None:
+        return {}
+    if not isinstance(v, dict) or set(v) - {"size", "cell"}:
+        raise ConfigError(f"{what}: look is {{size: 0.5-3, cell: square | circle}}")
+    out: dict[str, Any] = {}
+    if "size" in v:
+        sz = v["size"]
+        if isinstance(sz, bool) or not isinstance(sz, (int, float)) or not 0.5 <= sz <= 3:
+            raise ConfigError(f"{what}: size is 0.5-3 (x), not {sz!r}")
+        out["size"] = float(sz)
+    if "cell" in v:
+        if v["cell"] not in CELLS:
+            raise ConfigError(f"{what}: cell is square or circle, not {v['cell']!r}")
+        out["cell"] = v["cell"]
+    return out
+
+
+def _intensity(key: str, d: dict) -> dict[str, Any]:
+    from .intensity import LIGHT_NAMED, parse_curve
+
+    mo = d.get("min_on", 0)
+    if isinstance(mo, bool) or not isinstance(mo, (int, float)) or not 0 <= mo <= 50:
+        raise ConfigError(f"{key}: min_on is 0-50 (%)")
+    mode = d.get("fixture_curve_mode", "") or ""
+    if not isinstance(mode, str):
+        raise ConfigError(f"{key}: fixture_curve_mode is text (the fixture's own dimmer-curve menu setting)")
+    backup = d.get("light_curve_backup")
+    return {
+        "light_curve": parse_curve(d.get("light_curve"), f"{key} light_curve", LIGHT_NAMED),
+        "light_curve_backup": None if backup is None else parse_curve(backup, f"{key} light_curve_backup", LIGHT_NAMED),
+        "fixture_curve_mode": mode,
+        "output_curve": parse_curve(d.get("output_curve"), f"{key} output_curve"),
+        "min_on": float(mo) / 100,
+        "look": parse_look(d.get("look"), key),
+    }
+
+
 def _type(key: str, d: dict) -> FixtureType:
     try:
         kind = Kind(d["kind"])
@@ -317,9 +381,12 @@ def _type(key: str, d: dict) -> FixtureType:
     if not chans:
         raise ConfigError(f"{key}: no channels")
     roles = {c.role for c in chans}
-    for r in FINE:
+    for r in FINE + EMITTERS:
         if f"{r}_fine" in roles and r not in roles:
             raise ConfigError(f"{key}: {r}_fine needs a {r} channel too")
+    for c in chans:
+        if c.role in EMITTER_FINE and not any(x.role == c.role[:-5] and x.pixel == c.pixel for x in chans):
+            raise ConfigError(f"{key}: {c.role} (pixel {c.pixel}) needs a {c.role[:-5]} channel on the same pixel")
     mix = d.get("colour_mix", "auto")
     if mix not in MIX:
         raise ConfigError(f"{key}: colour_mix must be auto or off")
@@ -338,6 +405,7 @@ def _type(key: str, d: dict) -> FixtureType:
         wheel=wheel,
         gobos=gobos,
         sub=_sub(d.get("sub"), key),
+        **_intensity(key, d),
     )
     if kind == Kind.HAZE and not t.has("haze"):
         raise ConfigError(f"{key}: haze fixture needs a haze channel")

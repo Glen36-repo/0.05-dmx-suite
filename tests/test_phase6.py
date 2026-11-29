@@ -64,7 +64,7 @@ def test_drum_flash_on_second_universe_is_immediate(two):
     _, rig, look = two
     out = LogDriver()
     e = Engine(rig, [out], look)
-    e.set_master(False)
+    e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     before = out.frames
     e.flash(["b"], 127)
     assert out.frames == before + 2  # both universes sent in the same instant
@@ -134,7 +134,7 @@ def router(engine):
 
 
 def test_port_specific_mapping_wins(router, engine, view):
-    engine.set_master(False)
+    engine.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     midi = FakeMidiIn(router.handle_mido)
     assert midi.note(38, 127, port="UM-ONE 1").startswith("flash bar_1")  # TD-25
     assert midi.note(38, 127, port="H2MIDI PRO 0").startswith("flash wash")  # SamplePad

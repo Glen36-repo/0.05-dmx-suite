@@ -4,10 +4,9 @@
   "trigger": "build",
   "mood": "mid",
   "look": {
-   "move": "pan_sweep",
-   "colour": "static",
-   "drum": "kick_pump",
-   "palette": "band",
+   "move": "kit",
+   "colour": "sparkle",
+   "palette": "warm",
    "feel": {
     "speed": 1.5,
     "fade": 0.5,
@@ -19,89 +18,66 @@
   }
  },
  {
-  "t": 38.5,
+  "t": 41.0,
   "trigger": "timer",
   "mood": "mid",
+  "look": {
+   "move": "swim",
+   "colour": "fire",
+   "palette": "cool",
+   "feel": {
+    "speed": 1.0,
+    "fade": 0.5,
+    "fan": 0.5,
+    "size": 0.5,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 82.5,
+  "trigger": "timer",
+  "mood": "mid",
+  "look": {
+   "move": "tilt_sweep",
+   "colour": "carousel",
+   "palette": "cool",
+   "feel": {
+    "speed": 1.0,
+    "fade": 0.5,
+    "fan": 0.5,
+    "size": 0.5,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 129.0,
+  "trigger": "timer",
+  "mood": "mid",
+  "look": {
+   "move": "mirror",
+   "colour": "split",
+   "palette": "cool",
+   "feel": {
+    "speed": 1.0,
+    "fade": 0.5,
+    "fan": 0.5,
+    "size": 0.5,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 173.0,
+  "trigger": "timer",
+  "mood": "high",
   "look": {
    "move": "pan_sweep",
-   "colour": "plasma",
-   "drum": null,
-   "palette": "warm",
-   "feel": {
-    "speed": 1.0,
-    "fade": 0.5,
-    "fan": 0.5,
-    "size": 0.5,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 81.5,
-  "trigger": "timer",
-  "mood": "mid",
-  "look": {
-   "move": "mirror",
-   "colour": "twinkle",
-   "drum": null,
-   "palette": "warm",
-   "feel": {
-    "speed": 1.0,
-    "fade": 0.5,
-    "fan": 0.5,
-    "size": 0.5,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 125.5,
-  "trigger": "timer",
-  "mood": "mid",
-  "look": {
-   "move": "mirror",
-   "colour": "static",
-   "drum": "snare_hit",
-   "palette": "warm",
-   "feel": {
-    "speed": 1.0,
-    "fade": 0.5,
-    "fan": 0.5,
-    "size": 0.5,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 158.75,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "fan",
-   "colour": "lightning",
-   "drum": null,
-   "palette": "neon",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 178.5,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "mirror",
-   "colour": "wave",
-   "drum": "velocity_colour",
+   "colour": "police",
    "palette": "fire",
    "feel": {
     "speed": 1.25,
@@ -114,70 +90,84 @@
   }
  },
  {
-  "t": 202.5,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "pan_sweep",
-   "colour": "police",
-   "drum": null,
-   "palette": "band",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 223.25,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "audience",
-   "colour": "bounce",
-   "drum": null,
-   "palette": "band",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 240.75,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "tilt_sweep",
-   "colour": "wave",
-   "drum": "tom_roll",
-   "palette": "band",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 264.0,
+  "t": 194.0,
   "trigger": "timer",
   "mood": "high",
   "look": {
    "move": "crossfire",
-   "colour": "split",
-   "drum": "velocity_colour",
+   "colour": "dir_wave_dark",
+   "palette": "band",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 214.0,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "figure8",
+   "colour": "chase_in",
+   "palette": "band",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 234.25,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "circle",
+   "colour": "comet",
+   "palette": "band",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 255.75,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "audience",
+   "colour": "bars",
+   "palette": "fire",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 278.0,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "crossfire",
+   "colour": "bars",
    "palette": "neon",
    "feel": {
     "speed": 1.25,
@@ -190,32 +180,12 @@
   }
  },
  {
-  "t": 283.25,
-  "trigger": "breakdown",
-  "mood": "mid",
-  "look": {
-   "move": "swim",
-   "colour": "fire",
-   "drum": null,
-   "palette": "cool",
-   "feel": {
-    "speed": 0.6,
-    "fade": 0.5,
-    "fan": 0.4,
-    "size": 0.3,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
   "t": 283.75,
   "trigger": "song_end",
   "mood": "mid",
   "look": {
    "move": "kit",
    "colour": "static",
-   "drum": null,
    "palette": "white",
    "feel": {
     "speed": 0.5,
@@ -232,9 +202,8 @@
   "trigger": "song_start",
   "mood": "low",
   "look": {
-   "move": "float",
-   "colour": "colour_fade",
-   "drum": null,
+   "move": "swim",
+   "colour": "static",
    "palette": "ice",
    "feel": {
     "speed": 0.8,
@@ -251,10 +220,9 @@
   "trigger": "build",
   "mood": "mid",
   "look": {
-   "move": "mirror",
-   "colour": "twinkle",
-   "drum": null,
-   "palette": "band",
+   "move": "tilt_sweep",
+   "colour": "plasma",
+   "palette": "cool",
    "feel": {
     "speed": 1.5,
     "fade": 0.5,
@@ -266,147 +234,13 @@
   }
  },
  {
-  "t": 353.75,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "pan_sweep",
-   "colour": "police",
-   "drum": null,
-   "palette": "neon",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 374.25,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "audience",
-   "colour": "bounce",
-   "drum": null,
-   "palette": "band",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 390.75,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "random_points",
-   "colour": "comet",
-   "drum": null,
-   "palette": "fire",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 409.25,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "tilt_sweep",
-   "colour": "fire",
-   "drum": "kick_pump",
-   "palette": "band",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 426.75,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "random_points",
-   "colour": "random_flash",
-   "drum": null,
-   "palette": "band",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 448.0,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "crossfire",
-   "colour": "split",
-   "drum": "velocity_colour",
-   "palette": "fire",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 471.5,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "figure8",
-   "colour": "split",
-   "drum": "cymbal_shimmer",
-   "palette": "neon",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 492.25,
+  "t": 345.5,
   "trigger": "timer",
   "mood": "high",
   "look": {
    "move": "mirror",
-   "colour": "wave",
-   "drum": "velocity_colour",
-   "palette": "neon",
+   "colour": "sparkle",
+   "palette": "fire",
    "feel": {
     "speed": 1.25,
     "fade": 0.2,
@@ -418,13 +252,102 @@
   }
  },
  {
-  "t": 511.0,
+  "t": 361.75,
   "trigger": "timer",
   "mood": "high",
   "look": {
    "move": "circle",
    "colour": "comet",
-   "drum": null,
+   "palette": "neon",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 383.0,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "audience",
+   "colour": "dir_wave_dark",
+   "palette": "neon",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 400.75,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "figure8",
+   "colour": "chase_out",
+   "palette": "fire",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 417.25,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "circle",
+   "colour": "random_flash",
+   "palette": "neon",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 435.0,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "mirror",
+   "colour": "sparkle",
+   "palette": "fire",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 451.5,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "audience",
+   "colour": "bars",
    "palette": "band",
    "feel": {
     "speed": 1.25,
@@ -437,13 +360,30 @@
   }
  },
  {
-  "t": 529.0,
+  "t": 475.5,
   "trigger": "timer",
   "mood": "high",
   "look": {
-   "move": "kit",
-   "colour": "sparkle",
-   "drum": "fill_build",
+   "move": "mirror",
+   "colour": "lightning",
+   "palette": "neon",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 499.25,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "mirror",
+   "colour": "comet",
    "palette": "fire",
    "feel": {
     "speed": 1.25,
@@ -456,14 +396,13 @@
   }
  },
  {
-  "t": 548.25,
+  "t": 516.0,
   "trigger": "timer",
   "mood": "high",
   "look": {
    "move": "audience",
-   "colour": "split",
-   "drum": "velocity_colour",
-   "palette": "neon",
+   "colour": "bounce",
+   "palette": "band",
    "feel": {
     "speed": 1.25,
     "fade": 0.2,
@@ -475,13 +414,48 @@
   }
  },
  {
-  "t": 566.0,
+  "t": 533.75,
   "trigger": "timer",
   "mood": "high",
   "look": {
-   "move": "random_points",
+   "move": "figure8",
+   "colour": "chase_out",
+   "palette": "band",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 557.5,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "circle",
+   "colour": "comet",
+   "palette": "band",
+   "feel": {
+    "speed": 1.25,
+    "fade": 0.2,
+    "fan": 0.5,
+    "size": 0.7,
+    "shift": 0.0
+   },
+   "bank_feel": {}
+  }
+ },
+ {
+  "t": 576.25,
+  "trigger": "timer",
+  "mood": "high",
+  "look": {
+   "move": "figure8",
    "colour": "chase_in",
-   "drum": null,
    "palette": "fire",
    "feel": {
     "speed": 1.25,
@@ -494,32 +468,12 @@
   }
  },
  {
-  "t": 583.0,
-  "trigger": "timer",
-  "mood": "high",
-  "look": {
-   "move": "kit",
-   "colour": "sparkle",
-   "drum": "fill_build",
-   "palette": "neon",
-   "feel": {
-    "speed": 1.25,
-    "fade": 0.2,
-    "fan": 0.5,
-    "size": 0.7,
-    "shift": 0.0
-   },
-   "bank_feel": {}
-  }
- },
- {
-  "t": 599.25,
+  "t": 595.0,
   "trigger": "timer",
   "mood": "high",
   "look": {
    "move": "random_points",
    "colour": "random_flash",
-   "drum": null,
    "palette": "band",
    "feel": {
     "speed": 1.25,

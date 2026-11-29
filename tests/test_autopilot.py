@@ -274,7 +274,7 @@ def test_master_off_pauses_the_autopilot(app):
     ap = app.autopilot
     ap.set_on(True, app.t.t)
     app.engine.set_master(False)
-    assert app.priority()["top"] == "drum_flash"
+    assert app.priority()["top"] == "master_off"  # v11: MASTER off is a blackout but the kick light
     ds = run(app, 70, drums=lambda t: app.bus.add("x", ["activity"], 0.9, t))
     assert ds == [] and ap.status(app.t.t)["paused"]
 

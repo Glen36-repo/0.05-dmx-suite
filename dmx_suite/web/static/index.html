@@ -17,6 +17,7 @@
   <div class="now" id="now" data-i18n="status.connecting"></div>
   <div class="tempo" id="tempo" data-i18n-title="top.tempo_tip"><span class="beat-dot"></span><span id="tempo-text"></span></div>
   <button id="master" class="toggle master perform" data-i18n="top.master"></button>
+  <button id="drum" class="toggle drum perform" data-i18n="top.drum" data-i18n-title="top.drum_tip"></button>
   <button id="blackout" class="toggle danger perform" data-i18n="top.blackout"></button>
   <button class="lock" id="giglock" data-i18n="top.giglock" data-i18n-title="top.giglock_tip"></button>
   <button class="bell" id="bell" data-i18n-title="alerts.bell_tip"><span aria-hidden="true">🔔</span><span id="bell-count"></span></button>
@@ -36,6 +37,7 @@
     <div class="menu-group" data-i18n="menu.group_perform"></div>
     <button data-page="live" class="on"><span class="ic">◉</span><span class="lbl" data-i18n="menu.live"></span></button>
     <button data-page="autopilot"><span class="ic">◎</span><span class="lbl" data-i18n="menu.autopilot"></span></button>
+    <button data-page="drum"><span class="ic">◈</span><span class="lbl" data-i18n="menu.drum"></span></button>
     <button data-page="override"><span class="ic">◍</span><span class="lbl" data-i18n="menu.override"></span></button>
     <div class="menu-group" data-i18n="menu.group_build"></div>
     <button data-page="scenes"><span class="ic">◆</span><span class="lbl" data-i18n="menu.scenes"></span></button>
@@ -57,13 +59,21 @@
   <main>
     <!-- LIVE -->
     <section id="page-live" class="page on">
-      <div class="live-stage-bar"><button type="button" class="mini" id="stage-fold" aria-controls="live-grid"></button></div>
+      <div class="live-stage-bar"><button type="button" class="mini" id="stage-fold" aria-controls="live-grid"></button>
+        <label class="check mini"><input type="checkbox" id="live-centre"><span data-i18n="live.centrelines"></span></label>
+        <label class="check mini" data-i18n-title="sim.dark_tip"><input type="checkbox" id="sim-dark"><span data-i18n="sim.dark"></span></label>
+        <label class="mini sim-slider" data-i18n-title="sim.gain_tip"><span data-i18n="sim.gain"></span>
+          <input type="range" id="sim-gain" min="-1" max="1" step="0.1" aria-label="Display gain"><output id="sim-gain-v"></output></label>
+        <label class="mini sim-slider" data-i18n-title="sim.glow_tip"><span data-i18n="sim.glow"></span>
+          <input type="range" id="sim-glow" min="0" max="1" step="0.05" aria-label="Glow"></label>
+        <label class="check mini stage-only hidden" data-i18n-title="live.stage_metres_tip"><input type="checkbox" id="live-stage"><span data-i18n="live.stage_metres"></span></label>
+        <label class="check mini stage-only hidden" data-i18n-title="live.follow_tip"><input type="checkbox" id="live-follow"><span data-i18n="live.follow"></span></label></div>
       <div class="grid-host live" id="live-grid"></div>
       <h2><span data-i18n="live.shows"></span> <button type="button" class="info" data-info="live.shows" aria-expanded="false">ⓘ</button></h2>
       <div class="btn-grid" id="shows" data-order="shows"></div>
       <div class="btn-grid sets" id="sets"></div>
       <h2><span data-i18n="live.scenes"></span> <button type="button" class="info" data-info="live.scenes" aria-expanded="false">ⓘ</button></h2>
-      <div class="btn-grid" id="scenes" data-order="scenes"></div>
+      <div class="btn-grid tiles" id="scenes" data-order="scenes"></div>
       <details class="section" id="generated-section" data-remember="live.generated">
         <summary><span data-i18n="live.generated"></span> <button type="button" class="info" data-info="live.generated" aria-expanded="false">ⓘ</button></summary>
         <div class="btn-grid" id="generated" data-order="generated"></div>
@@ -259,6 +269,13 @@
         <button id="layout-fit" data-i18n="layout.fit" data-i18n-title="layout.fit_tip"></button>
         <label class="check"><input type="checkbox" id="show-names" checked><span data-i18n="layout.names"></span></label>
         <label class="check"><input type="checkbox" id="show-beams"><span data-i18n="layout.beams"></span></label>
+        <span class="centre-ctl" id="centre-ctl" data-i18n-title="layout.centre_tip">
+          <span data-i18n="layout.centre"></span>
+          <label>X <input type="number" id="centre-x" step="0.5" min="0" max="200" data-i18n-title="layout.centre_x"></label>
+          <label>Y <input type="number" id="centre-y" step="0.5" min="0" max="200" data-i18n-title="layout.centre_y"></label>
+          <button type="button" id="centre-reset" data-i18n="layout.centre_reset"></button>
+          <button type="button" class="info" data-info="layout.centre" aria-expanded="false">ⓘ</button>
+        </span>
       </div>
       <div class="stage-wrap">
       <div class="stage-over"><div class="grid-host edit" id="layout-grid"></div>
@@ -306,6 +323,13 @@
             <button class="icon" data-reverse="1" data-icon="reverse" data-tip="layout.reverse"></button>
           </div>
           <label class="ar-param"><span data-i18n="layout.p_pcols"></span><input type="number" id="ar-pcols" min="0" max="64" step="1" data-i18n-placeholder="layout.p_auto"></label>
+        </div>
+        <div class="ar-group" data-group="look"><div class="ar-h" data-i18n="layout.g_look"></div>
+          <label class="ar-param"><span data-i18n="layout.p_size"></span><input type="range" id="ar-size" min="0.5" max="3" step="0.05" value="1"><output id="ar-size-v">1×</output></label>
+          <label class="ar-param"><span data-i18n="layout.p_cell"></span><select id="ar-cell">
+            <option value="" data-i18n="layout.cell_type"></option><option value="square" data-i18n="layout.cell_square"></option>
+            <option value="circle" data-i18n="layout.cell_circle"></option></select></label>
+          <button type="button" class="mini" id="ar-look-reset" data-i18n="layout.look_reset"></button>
         </div>
       </div>
       </div>
@@ -447,22 +471,20 @@
         <button id="fine" data-i18n="heads.fine" data-i18n-title="heads.fine_tip"></button>
         <button data-cmd="release_positions" data-i18n="heads.release_all"></button>
         <span class="sep-v"></span>
-        <button id="zones-mode" class="toggle" data-i18n="zones.mode" data-i18n-title="zones.mode_tip"></button>
-        <select id="zone-shape" data-i18n-title="zones.shape"><option value="rect" data-i18n="zones.rect"></option><option value="ellipse" data-i18n="zones.ellipse"></option></select>
+        <button id="zones-mode" class="toggle" aria-pressed="false" data-i18n="zones.mode" data-i18n-title="zones.mode_tip"></button>
         <button type="button" class="info" data-info="heads.zones" aria-expanded="false">ⓘ</button>
+      </div>
+      <div class="row wrap zone-tools hidden" id="zone-tools"></div>
+      <div class="row wrap"><button id="cal-open" data-i18n="cal.open"></button></div>
+      <div class="calibrate hidden" id="calibrate" aria-labelledby="cal-title">
+        <div class="row wrap"><h2 id="cal-title" data-i18n="cal.title"></h2>
+          <button type="button" class="info" data-info="heads.calibrate" aria-expanded="false">ⓘ</button>
+          <button id="cal-close" data-i18n="cal.close"></button></div>
+        <div class="row wrap" id="cal-steps"></div>
+        <div id="cal-body"></div>
       </div>
       <div class="focus-bar row wrap hidden" id="focus"></div>
       <div class="heads" id="heads"></div>
-      <div class="zone-editor row wrap hidden" id="zone-editor">
-        <b id="zone-head"></b>
-        <label class="ap-field"><span data-i18n="zones.name"></span><input id="zone-name" maxlength="40"></label>
-        <label class="chip"><input type="checkbox" id="zone-black"><span data-i18n="zones.black"></span></label>
-        <select id="zone-scope" data-i18n-title="zones.scope"><option value="head" data-i18n="zones.scope_head"></option><option value="type" data-i18n="zones.scope_type"></option></select>
-        <span class="muted" id="zone-size"></span>
-        <button id="zone-save" class="primary" data-i18n="common.save"></button>
-        <button id="zone-delete" class="danger-text" data-i18n="zones.delete"></button>
-        <button id="zone-cancel" data-i18n="zones.cancel"></button>
-      </div>
       <h2><span data-i18n="heads.store_title"></span> <button type="button" class="info" data-info="heads.store" aria-expanded="false">ⓘ</button></h2>
       <div class="cols c150">
         <input id="point-name" maxlength="40" data-i18n-placeholder="heads.position_placeholder">
@@ -511,7 +533,6 @@
         <div><h2><span data-i18n="autopilot.palette"></span> <button type="button" class="info" data-info="autopilot.palette" aria-expanded="false">ⓘ</button></h2>
           <div class="ride-col ride-pals" id="ride-palettes"></div></div>
       </div>
-      <div><h2 data-i18n="autopilot.drum_fx"></h2><div class="row wrap" id="ride-drum"></div></div>
       <h2><span data-i18n="autopilot.controls"></span> <button type="button" class="info" data-info="autopilot.feel" aria-expanded="false">ⓘ</button></h2>
       <div class="tabs" id="ride-tabs" role="tablist"></div>
       <div class="ride-faders" id="ride-faders"></div>
@@ -541,7 +562,6 @@
         <span class="muted" data-i18n="autopilot.keep"></span>
         <label class="chip"><input type="checkbox" data-lock="move"><span data-i18n="autopilot.bank_move"></span></label>
         <label class="chip"><input type="checkbox" data-lock="colour"><span data-i18n="autopilot.bank_colour"></span></label>
-        <label class="chip"><input type="checkbox" data-lock="drum"><span data-i18n="autopilot.bank_drum"></span></label>
         <label class="chip"><input type="checkbox" data-lock="palette"><span data-i18n="autopilot.palette"></span></label>
         <label class="chip"><input type="checkbox" data-lock="feel"><span data-i18n="autopilot.controls"></span></label>
       </div>
@@ -636,25 +656,7 @@
       </div>
       <div id="input-edit"></div>
       <div id="inputs"></div>
-      <h2><span data-i18n="kit.title"></span> <button type="button" class="info" data-info="kit" aria-expanded="false">ⓘ</button></h2>
-      <div class="row wrap">
-        <select id="kit-pick" data-i18n-title="kit.active"></select>
-        <span id="kit-chan" class="muted"></span>
-        <button id="kit-new" class="mini" data-i18n="kit.new_gm"></button>
-        <button id="kit-export" class="mini" data-i18n="kit.export"></button>
-        <button id="kit-import" class="mini" data-i18n="kit.import"></button>
-        <span id="kit-note" class="muted"></span>
-      </div>
-      <div id="kit-learning" class="mon-flag hidden"></div>
-      <div class="table-scroll"><table class="grid-table kit-table">
-        <thead><tr><th data-i18n="kit.piece"></th><th data-i18n="kit.zone"></th><th data-i18n="kit.notes"></th><th data-i18n="kit.role"></th>
-          <th data-i18n="kit.weight"></th><th data-i18n="kit.floor"></th><th data-i18n="kit.tempo"></th><th data-i18n="kit.flash"></th>
-          <th data-i18n="kit.trigger"></th><th></th></tr></thead>
-        <tbody id="kit-rows"></tbody></table></div>
-      <div class="row wrap"><input id="kit-add-piece" maxlength="40" data-i18n-placeholder="kit.add_placeholder">
-        <input id="kit-add-zone" maxlength="40" value="head" data-i18n-title="kit.zone">
-        <button id="kit-add" class="mini" data-i18n="kit.add"></button></div>
-      <div id="kit-unmapped" class="mon-flag hidden"></div>
+      <p class="muted" data-i18n="midi.kit_moved"></p>
       <h2><span data-i18n="midi.monitor"></span> <button type="button" class="info" data-info="midi.monitor" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap">
         <button id="midi-pause" data-i18n="midi.pause"></button>
@@ -681,6 +683,49 @@
         </tr></thead><tbody id="map"></tbody></table>
         <button id="map-save" data-i18n="midi.save"></button>
       </details>
+    </section>
+
+    <!-- DRUM (v11): everything drum-related -->
+    <section id="page-drum" class="page">
+      <h2><span data-i18n="drum.title"></span> <button type="button" class="info" data-info="drum" aria-expanded="false">ⓘ</button></h2>
+      <div class="row wrap">
+        <button id="drum-toggle" class="toggle drum perform" data-i18n="top.drum"></button>
+        <span id="drum-state" class="muted"></span>
+      </div>
+      <div class="row wrap drum-settings">
+        <label class="ap-field"><span data-i18n="drum.flash_ms"></span><input type="number" class="num" id="drum-flash-ms" min="10" max="2000" step="10"> ms</label>
+        <label class="check"><input type="checkbox" id="drum-tail"><span data-i18n="drum.tail"></span></label>
+        <label class="ap-field"><span data-i18n="drum.tail_ms"></span><input type="number" class="num" id="drum-tail-ms" min="20" max="2000" step="10"> ms</label>
+        <span class="ap-field"><span data-i18n="drum.exclude"></span><span id="drum-exclude"></span></span>
+      </div>
+      <p class="muted" id="drum-lights"></p>
+      <h2><span data-i18n="drum.test"></span> <button type="button" class="info" data-info="drum.test" aria-expanded="false">ⓘ</button></h2>
+      <div class="row wrap">
+        <label class="ap-field"><span data-i18n="drum.velocity"></span><input type="range" id="drum-vel" min="1" max="127" value="110"><b id="drum-vel-v"></b></label>
+      </div>
+      <div class="row wrap drum-tests" id="drum-tests"></div>
+      <div class="muted" id="drum-test-result"></div>
+      <h2 data-i18n="drum.heard"></h2>
+      <ol class="drum-heard" id="drum-heard"></ol>
+      <h2><span data-i18n="kit.title"></span> <button type="button" class="info" data-info="kit" aria-expanded="false">ⓘ</button></h2>
+      <div class="row wrap">
+        <select id="kit-pick" data-i18n-title="kit.active"></select>
+        <span id="kit-chan" class="muted"></span>
+        <button id="kit-new" class="mini" data-i18n="kit.new_gm"></button>
+        <button id="kit-export" class="mini" data-i18n="kit.export"></button>
+        <button id="kit-import" class="mini" data-i18n="kit.import"></button>
+        <span id="kit-note" class="muted"></span>
+      </div>
+      <div id="kit-learning" class="mon-flag hidden"></div>
+      <div class="table-scroll"><table class="grid-table kit-table">
+        <thead><tr><th data-i18n="kit.piece"></th><th data-i18n="kit.zone"></th><th data-i18n="kit.notes"></th><th data-i18n="kit.role"></th>
+          <th data-i18n="kit.weight"></th><th data-i18n="kit.floor"></th><th data-i18n="kit.tempo"></th><th data-i18n="kit.flash"></th>
+          <th data-i18n="kit.trigger"></th><th></th></tr></thead>
+        <tbody id="kit-rows"></tbody></table></div>
+      <div class="row wrap"><input id="kit-add-piece" maxlength="40" data-i18n-placeholder="kit.add_placeholder">
+        <input id="kit-add-zone" maxlength="40" value="head" data-i18n-title="kit.zone">
+        <button id="kit-add" class="mini" data-i18n="kit.add"></button></div>
+      <div id="kit-unmapped" class="mon-flag hidden"></div>
     </section>
 
     <!-- SETUP -->
@@ -879,7 +924,7 @@
       <h3 data-i18n="project.recent"></h3>
       <ul class="recent" id="project-recent"></ul>
       <h2 data-i18n="files.scenes"></h2>
-      <div class="list" id="scenes"></div>
+      <div class="btn-grid tiles" id="file-scenes"></div>
       <h2><span data-i18n="history.title"></span> <button type="button" class="info" data-info="files.history" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap">
         <button id="undo" data-i18n="history.undo"></button>
@@ -893,6 +938,7 @@
 </div>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <dialog id="wizard" class="wizard-dialog"></dialog>
+<dialog id="fx-panel" class="card fx-panel" aria-labelledby="fx-panel"></dialog>
 <div class="offline-box" id="offline" role="alert"><strong data-i18n="status.lost_title"></strong><span data-i18n="status.lost_help"></span></div>
 <script type="module" src="/static/js/main.js"></script>
 </body>

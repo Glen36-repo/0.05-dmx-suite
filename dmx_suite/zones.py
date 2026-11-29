@@ -8,6 +8,11 @@ A zone is a rectangle or an ellipse in % of the head's pan / tilt range, saved i
         - {name: Mirror, shape: rect, pan: [40, 55], tilt: [10, 30]}
         - {name: Front row, shape: ellipse, centre: [50, 80], radius: [20, 8], black: true}
 
+v10: a zone may carry `scope: type` (every moving head of this head's fixture type in the rig) or `scope: all`
+(every moving head in the rig); missing = this head only, so v9 files load unchanged. The editor writes a copy
+on every head in scope; at load the rig also puts a scoped zone on any head in scope that has no zone of that
+name yet (a head added later is covered too).
+
 At output each head's target (after the head limits) goes through a ZoneFollower:
 
 - Clear of every zone: the target, unchanged (no zones = v6 output exactly).
@@ -36,6 +41,7 @@ from typing import Any
 from .fixtures import ConfigError
 
 SHAPES = ("rect", "ellipse")
+SCOPES = ("head", "type", "all")  # v10: who a zone is for
 SIDES = 72
 DEFAULT_SPEED = 1.0  # full range a second while deflecting or catching up
 EPS = 1e-9
@@ -52,6 +58,7 @@ class Zone:
     centre: Pt = (0.5, 0.5)  # ellipse: 0-1
     radius: Pt = (0.1, 0.1)
     black: bool = False
+    scope: str = "head"  # v10: head | type | all
     poly: list[Pt] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -90,6 +97,8 @@ class Zone:
             d["radius"] = [round(self.radius[0] * 100, 2), round(self.radius[1] * 100, 2)]
         if self.black:
             d["black"] = True
+        if self.scope != "head":
+            d["scope"] = self.scope
         return d
 
 
@@ -112,21 +121,24 @@ def parse_zone(d: Any, where: str) -> Zone:
     name = d.get("name")
     if not isinstance(name, str) or not name.strip():
         raise ConfigError(f"{where}: needs a name")
-    keys = {"name", "shape", "black"} | ({"pan", "tilt"} if shape == "rect" else {"centre", "radius"})
+    keys = {"name", "shape", "black", "scope"} | ({"pan", "tilt"} if shape == "rect" else {"centre", "radius"})
     extra = set(d) - keys
     if extra:
         raise ConfigError(f"{where}: a {shape} has {', '.join(sorted(keys))} (not {', '.join(sorted(extra))})")
     black = d.get("black", False)
     if not isinstance(black, bool):
         raise ConfigError(f"{where} black: true or false")
+    scope = d.get("scope", "head")
+    if scope not in SCOPES:
+        raise ConfigError(f"{where} scope: head, type or all")
     if shape == "rect":
         pan, tilt = _pair(d.get("pan"), f"{where} pan"), _pair(d.get("tilt"), f"{where} tilt")
         if pan[0] >= pan[1] or tilt[0] >= tilt[1]:
             raise ConfigError(f"{where}: pan and tilt are [low, high] with low below high")
-        return Zone(name.strip(), shape, pan=pan, tilt=tilt, black=black)
+        return Zone(name.strip(), shape, pan=pan, tilt=tilt, black=black, scope=scope)
     centre = _pair(d.get("centre"), f"{where} centre")
     radius = _pair(d.get("radius"), f"{where} radius", 0.5, 100)
-    return Zone(name.strip(), shape, centre=centre, radius=radius, black=black)
+    return Zone(name.strip(), shape, centre=centre, radius=radius, black=black, scope=scope)
 
 
 def parse_zones(data: Any, heads: dict[str, Any]) -> dict[str, list[Zone]]:
@@ -148,6 +160,35 @@ def parse_zones(data: Any, heads: dict[str, Any]) -> dict[str, list[Zone]]:
             raise ConfigError(f"head_zones {fid}: zone names must differ ({', '.join(sorted(dup))})")
         if parsed:
             out[str(fid)] = parsed
+    return spread_scoped(out, heads)
+
+
+def in_scope(scope: str, head: Any, other: Any) -> bool:
+    """v10: is moving head `other` covered by a zone of `scope` saved on `head` (Fixtures)?"""
+    if scope == "all":
+        return True
+    if scope == "type":
+        return bool(other.type.key == head.type.key)
+    return bool(other.id == head.id)
+
+
+def spread_scoped(out: dict[str, list[Zone]], heads: dict[str, Any]) -> dict[str, list[Zone]]:
+    """v10: a `scope: type` / `scope: all` zone also guards every head in scope that has no zone of its name
+    (the editor saves a copy on each; this covers a head added to the rig later)."""
+    extra: dict[str, list[Zone]] = {}
+    for fid, zs in out.items():
+        for z in zs:
+            if z.scope == "head":
+                continue
+            for oid, other in heads.items():
+                if oid == fid or not in_scope(z.scope, heads[fid], other):
+                    continue
+                have = {x.name for x in out.get(oid, [])} | {x.name for x in extra.get(oid, [])}
+                if z.name not in have:
+                    extra.setdefault(str(oid), []).append(Zone(z.name, z.shape, z.pan, z.tilt, z.centre, z.radius,
+                                                               z.black, z.scope))
+    for oid, zs in extra.items():
+        out[oid] = [*out.get(oid, []), *zs]
     return out
 
 

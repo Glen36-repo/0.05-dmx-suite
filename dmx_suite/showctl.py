@@ -72,6 +72,8 @@ class ShowController:
         self.on_manual: Callable[[], None] | None = None
         self.on_setlist: Callable[[str], None] | None = None
         self.on_song_auto: Callable[[list[str] | None, str | None], None] | None = None  # v3.5: songs run by presets
+        # v10: after a rig edit, rebuild the Ride / Autopilot look playing (True = done); never a hand pick
+        self.on_replay_ride: Callable[[], bool] | None = None
 
     # ------------------------------------------------------------------ selection
 
@@ -148,14 +150,21 @@ class ShowController:
         self.e.set_source(self.player, self.player.scene)
 
     @_locked
-    def select_ride(self, label: str, player: Any, scene: Any, fade_s: float = 0.0, manual: bool = False) -> None:
-        """The Ride page or the autopilot is playing a look (v3.3)."""
+    def select_ride(self, label: str, player: Any, scene: Any, fade_s: float = 0.0, manual: bool = False,
+                    cut_at: float | None = None) -> None:
+        """The Ride page or the autopilot is playing a look (v3.3). v10: `cut_at` = cut to it on that beat."""
         from . import steps
+        from .fade import Cut
 
         steps.set_active(None)
         self.mode, self.show, self.set_name, self.scene_key, self.player = "ride", None, None, None, None
         self.ride_label = label
-        self.e.set_source(player, scene, fade_s)
+        if cut_at is not None:
+            with self.e.lock:
+                old = self.e.source if self.e.source is not None else (lambda now, lk=self.e.base_look: lk)
+            self.e.set_source(Cut(old, player, cut_at), scene, 0.0)
+        else:
+            self.e.set_source(player, scene, fade_s)
         self._save()
 
     # ------------------------------------------------------------------ step scenes (v3.2)
@@ -315,6 +324,7 @@ class ShowController:
             "setlist": self.setlist.key if self.setlist else None,
             "song": self.song,
             "master": self.e.master,
+            "drum": self.e.drum,  # v11
         }
         try:
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
@@ -327,13 +337,21 @@ class ShowController:
     @_locked
     def replay(self) -> None:
         """After the rig or patch changed: build what's playing again on the new rig (same show and
-        set, scene or static look; the setlist and song stay)."""
+        set, scene, Ride / Autopilot look or static look; the setlist and song stay). v10: a Ride or Autopilot
+        look is rebuilt in place (on_replay_ride), so a rig edit never turns the Autopilot off."""
         self.tempo.config = self.e.rig.tempo
         if self.mode == "show" and self.show and self.show.key in self.files.shows:
             show = self.files.shows[self.show.key]
             self.select_show(show.key, self.set_name if self.set_name in show.sets else None)
         elif self.mode == "scene" and self.scene_key in self.files.scenes:
             self.select_scene(self.scene_key)
+        elif self.mode == "ride":  # v10: the Autopilot / a Ride look carries on (rebuilt on the new rig)
+            if self.on_replay_ride is None or not self.on_replay_ride():
+                from . import steps
+
+                steps.set_active(None)  # nothing to rebuild: the static look, but no hand pick (Autopilot stays on)
+                self.e.set_look(self.files.look)
+                self._save()
         else:
             self.select_look()
 
@@ -362,6 +380,8 @@ class ShowController:
                 return False
             if isinstance(st.get("master"), bool):
                 self.e.set_master(st["master"])
+            if isinstance(st.get("drum"), bool):  # v11: Resume brings DRUM back too (refused under Generic)
+                self.e.set_drum(st["drum"])
             return True
         except (OSError, ValueError, TypeError, ConfigError):
             log.exception("couldn't restore show state; starting fresh")

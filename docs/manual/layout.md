@@ -30,6 +30,34 @@ To arrange the lights:
 
 **Beams** shows where moving heads point; **Names** hides or shows the labels.
 
+### Stage centrelines (v8)
+
+Two dashed lines on the stage: the **vertical** one is stage centre (left / right), the **horizontal** one splits top from bottom. Effects that run from the centre out (or in), Radial, Split's two sides and the autopilot's left / right looks use these lines, whichever lights the effect runs on, so "centre" is where the band stands, not the middle of whatever lights a layer happens to use. A light on a line counts as centre (lit first going out).
+
+- Drag a line on the grid, or type **X** / **Y** (cells) beside **Centre**; both snap to half cells.
+- Until you set them they sit in the middle of all the lights (grey). **Reset to middle** goes back to that.
+- They're saved with the layout (**Save**, Ctrl+S), per rig: `layout: centre: {x: 12, y: 6}`.
+- The Live page shows them with **Centrelines** above the stage.
+- Effects in **order** mapping (not spatial) still run from the middle of their list.
+- Claude: `get_layout` shows `centre`; `set_layout` takes `centre: {x, y}` (or `centre: null` for the middle).
+
+### The stage in metres (v9)
+
+Once moving heads are calibrated (Heads > Calibrate heads), the stage view also shows the stage in metres: its outline, the **room zones** (red boxes), the **stage points** (green dots), where each calibrated head is (a diamond with its height), and each calibrated head's beam from there to where it meets the floor.
+
+The picture is lined up on the **stage centrelines**: their crossing is taken as the middle of the stage, 4 grid cells to the metre. Put the centrelines on the middle of the stage for the metres to sit over your lights.
+
+On the Layout page:
+
+- **Drag a stage point** to move it; the calibrated heads follow while you drag (unless a show is running), and it's saved when you let go.
+- **Drag a room zone by its edge** to move it (its size is set in the wizard's Room zones step). The inside of a zone stays free for picking lights.
+
+On the Live page, **Stage** shows or hides this, and **Follow** turns a drag on the stage into the target for the Follow Move FX (untick it to send the heads back along their path).
+
+### Size and shape (v10)
+
+Each light can be drawn bigger or smaller (0.5–3×) and as a **square** or a **circle**: select one or more lights, then use **Look** in the arrange panel (Size slider, Shape, **Type default**), or drag the round handle at the corner of the selection. A bar scales as a whole and stays in a line; each segment takes the shape. The fixture type's default is set in Fixtures > Types (Layout size / Layout shape). The Stage view and the Live simulator draw it the same way, and the glow follows it. It's how the light is drawn only; effects still use where the light is. Read-only under gig lock. Saved in the rig (`layout: <light>: {size, cell}`).
+
 ## Fixture list
 
 Each light's name and type. Tap a row to select it on the stage. **Find** lights it full white; **Test** flashes it and nods a moving head (tap again to stop). To change a light's universe, address or groups, use the [Fixtures](fixtures.md#the-fixtures-page) page.

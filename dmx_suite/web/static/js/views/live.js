@@ -1,8 +1,10 @@
 // Live page: the rig's lights, shows and sets, setlist, masters, haze.
-import { cmd } from "../api.js";
+import { api, cmd, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
-import { LightGrid } from "../grid.js";
+import { sceneTile } from "../scenetile.js";
+import { LightGrid, sim } from "../grid.js";
+import { attachStage } from "../stagelayer.js";
 import { initHazePanel, renderHazePanel } from "../hazepanel.js";
 import { t } from "../i18n.js";
 import { live, onCatalogue, onState } from "../state.js";
@@ -19,8 +21,35 @@ function stageFold(folded) {
 }
 
 function buildCatalogue(cat) {
-  grid = grid || new LightGrid($("#live-grid"));
+  if (!grid) {
+    grid = new LightGrid($("#live-grid"), { centre: remember.get("live.centrelines", false) });
+    attachStage(grid, { show: remember.get("live.stage", true) }); // v9: the stage in metres (calibrated rigs)
+  }
   grid.build(cat);
+  for (const x of document.querySelectorAll("#page-live .stage-only")) x.classList.toggle("hidden", !cat.stage); // v9
+  const sv = $("#live-stage");
+  sv.checked = grid.stageLayer.show;
+  sv.onchange = () => { grid.stageLayer.setShow(sv.checked); remember.set("live.stage", sv.checked); };
+  const fo = $("#live-follow"); // v9: drag on the stage to move the Follow target; off = back to its path
+  fo.checked = grid.stageFollow;
+  fo.onchange = () => {
+    grid.stageFollow = fo.checked;
+    $("#live-grid").classList.toggle("following", fo.checked);
+    if (!fo.checked) api("POST", "/api/follow", { clear: true }).catch((e) => toast(e.message, true));
+  };
+  // v10 simulator display (this screen only): dark room, display gain (stops), glow strength
+  const dk = $("#sim-dark"), gn = $("#sim-gain"), gl = $("#sim-glow"), gv = $("#sim-gain-v");
+  const showGain = () => { gv.textContent = (sim.gain > 0 ? "+" : "") + sim.gain.toFixed(1); };
+  dk.checked = sim.dark;
+  gn.value = String(sim.gain);
+  gl.value = String(sim.glow);
+  showGain();
+  dk.onchange = () => { remember.set("sim.dark", dk.checked); grid.refreshSim(); };
+  gn.oninput = () => { remember.set("sim.gain", Number(gn.value)); showGain(); grid.refreshSim(); };
+  gl.oninput = () => { remember.set("sim.glow", Number(gl.value)); grid.refreshSim(); };
+  const cl = $("#live-centre"); // v8: the stage centrelines on the live view (off by default)
+  cl.checked = grid.showCentre;
+  cl.onchange = () => { grid.setCentreLines(cl.checked); remember.set("live.centrelines", cl.checked); };
 
   // Shows, Scenes, then starter / generated ones (folded away): aligned grids in a saved order
   const gen = new Set(cat.generated || []);
@@ -28,7 +57,9 @@ function buildCatalogue(cat) {
   const sceneItem = ([k, s]) => ({ id: `scene:${k}`, label: "▸ " + s, attrs: { "data-scene": k }, onclick: () => cmd("scene", { scene: k }) });
   const shows = Object.entries(cat.shows).map(showItem), scenes = Object.entries(cat.scenes).map(sceneItem);
   fillGrid($("#shows"), "shows", shows.filter((i) => !gen.has(i.id)));
-  fillGrid($("#scenes"), "scenes", scenes.filter((i) => !gen.has(i.id)));
+  const tiles = Object.entries(cat.scenes).map(([k, n]) => ({ id: `scene:${k}`, label: n,
+    make: () => sceneTile(k, n, { tapPlays: true, extraTitle: t("live.drag_tip") }) })); // v10: scene tiles
+  fillGrid($("#scenes"), "scenes", tiles.filter((i) => !gen.has(i.id)));
   fillGrid($("#generated"), "generated", [...shows, ...scenes].filter((i) => gen.has(i.id)));
   $("#generated-section").classList.toggle("hidden", !gen.size);
   $("#sets").dataset.sets = "";

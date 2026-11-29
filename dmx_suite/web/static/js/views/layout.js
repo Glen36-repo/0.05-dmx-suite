@@ -3,6 +3,7 @@ import { ago, hue, universesOf } from "../addrmap.js";
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { LightGrid } from "../grid.js";
+import { attachStage } from "../stagelayer.js";
 import { t } from "../i18n.js";
 import { fillIcons } from "../icons.js";
 import { onLeave, onShow } from "../nav.js";
@@ -23,8 +24,18 @@ function showProblems() {
   $("#layout-problems-head").classList.toggle("hidden", !ps.length);
 }
 
+function showCentre(c = grid.centreNow()) {
+  for (const k of ["x", "y"]) {
+    const inp = $(`#centre-${k}`);
+    if (document.activeElement !== inp) inp.value = c[k];
+    inp.classList.toggle("auto", !grid.centre);
+  }
+  $("#centre-reset").disabled = !grid.centre;
+}
+
 function updateSelection() {
   showProblems();
+  showCentre();
   lpSelected = new Set();
   markListSelection();
   $("#layout-dirty").classList.toggle("hidden", !grid.dirty);
@@ -42,15 +53,22 @@ function updateSelection() {
   const px = grid.pixelIds().length;
   const need = { align: n < 2 ? "layout.need_two" : null, distribute: n < 3 ? "layout.need_three" : null,
                  shape: n < 2 ? "layout.need_two" : null, rotate: n < 1 ? "layout.need_one" : null,
-                 pixels: px < 1 ? "layout.need_pixels" : null };
+                 pixels: px < 1 ? "layout.need_pixels" : null,
+                 look: n < 1 ? "layout.need_one" : live.state?.gig_lock ? "layout.gig_locked" : null };
   for (const g of $$("#arrange .ar-group")) {
     const why = need[g.dataset.group];
-    g.querySelectorAll("button:not(.info)").forEach((b) => { // the ⓘ always works
+    g.querySelectorAll("button:not(.info), input[type=range], select").forEach((b) => { // the ⓘ always works
       b.disabled = !!why;
       b.title = tip(b) + (why ? ` - ${t(why)}` : "");
     });
   }
   if (n === 1) $("#ar-angle").value = grid.layout[ids[0]]?.rot ?? 0;
+  if (n) { // v10 look: the first selected light's size and cell
+    const lk = grid.lookOf(ids[0]);
+    $("#ar-size").value = lk.size;
+    $("#ar-size-v").textContent = `${(+lk.size).toFixed(2).replace(/\.?0+$/, "")}×`;
+    $("#ar-cell").value = grid.layout[ids[0]]?.cell || "";
+  }
   $("#group-new").disabled = !n;
   $("#group-set").disabled = !n || group === "all";
   $("#group-rename").disabled = group === "all";
@@ -85,9 +103,12 @@ async function editGroup(body, message) {
 function buildGrid(cat, notify = false) {
   if (grid.layout && grid.dirty) {
     if (notify) toast(t("layout.kept_unsaved")); // someone else changed the files: keep this screen's edits
-    const mine = grid.layout;
+    const mine = grid.layout, centre = grid.centre;
     grid.build(filteredCat(cat), mine);
     grid.saved = JSON.stringify(cat.layout);
+    grid.centre = centre;
+    grid.savedCentre = JSON.stringify(cat.centre || null);
+    grid.drawCentre();
   } else grid.build(filteredCat(cat));
 }
 
@@ -104,7 +125,13 @@ export function init() {
     $("#zoom").value = Math.max(50, Math.min(400, grid.zoom));
     $("#layout-fit").classList.toggle("primary", !grid.fitted); // zoomed by hand: Fit brings it all back
   };
-  grid = new LightGrid($("#layout-grid"), { edit: true, onChange: updateSelection, onView: syncView });
+  grid = new LightGrid($("#layout-grid"), { edit: true, onChange: updateSelection, onView: syncView, onCentre: showCentre });
+  attachStage(grid, { edit: true }); // v9: stage points and room zones in metres (drag to move; calibrated rigs)
+  // v8 stage centrelines: drag on the grid, type a value, or back to the middle of the lights
+  const typed = () => grid.setCentre({ x: +$("#centre-x").value || 0, y: +$("#centre-y").value || 0 });
+  $("#centre-x").onchange = typed;
+  $("#centre-y").onchange = typed;
+  $("#centre-reset").onclick = () => { grid.setCentre(null); toast(t("layout.centre_saved_auto")); };
   $("#zoom").oninput = (e) => grid.setZoom(+e.target.value);
   $("#layout-fit").onclick = () => grid.fitView();
   // Space + drag pans the stage
@@ -131,6 +158,10 @@ export function init() {
   $$("[data-flip]").forEach((b) => (b.onclick = () => grid.flip(b.dataset.flip)));
   $$("[data-shape]").forEach((b) => (b.onclick = () => grid.setShape(b.dataset.shape, +$("#ar-pcols").value || 0)));
   $("[data-reverse]").onclick = () => grid.toggleReverse();
+  // v10 look: size (slider, or the drag handle on the selection) and cell shape; several lights at once
+  $("#ar-size").oninput = (e) => grid.setLook({ size: +e.target.value });
+  $("#ar-cell").onchange = (e) => grid.setLook({ cell: e.target.value || null });
+  $("#ar-look-reset").onclick = () => grid.setLook({ size: null, cell: null });
   $("#ar-angle").onchange = (e) => grid.setAngle(+e.target.value || 0);
   $("#layout-undo").onclick = () => grid.undo();
   $("#layout-redo").onclick = () => grid.redo();
@@ -138,9 +169,10 @@ export function init() {
   $("#layout-save").onclick = saveLayout;
   async function saveLayout() {
     if (!grid.dirty) return;
-    const r = await attempt(() => api("PUT", "/api/layout", { layout: grid.layout }), t("layout.saved"));
+    const r = await attempt(() => api("PUT", "/api/layout", { layout: grid.layout, centre: grid.centre }), t("layout.saved"));
     if (r) {
       grid.saved = JSON.stringify(grid.layout);
+      grid.savedCentre = JSON.stringify(grid.centre);
       grid.history = [];
       grid.future = [];
       updateSelection(); // Save greys out straight away
@@ -195,6 +227,7 @@ export function init() {
 
   onCatalogue(buildCatalogue);
   onState((s) => {
+    if (grid.readOnly !== !!s.gig_lock) { grid.readOnly = !!s.gig_lock; grid.drawSizeHandle(); updateSelection(); } // v10
     grid.update(s.fixtures, s.haze);
     $$("#lp-fixtures [data-find]").forEach((b) => b.classList.toggle("sel", b.dataset.find === s.setup?.find));
   });

@@ -13,7 +13,9 @@ Checked on each frame (40 Hz over `seconds`):
 Then, at the end:
 - rule 6: grand master at 30 % changes no pan/tilt, wheel or gobo value and leaves haze alone
 - rule 1 (profiles with MASTER on/off): MASTER off leaves every light dark but the exempt ones
-- rule 3: MASTER never changes an exempt (kick) light
+- rule 3: MASTER never changes an exempt (kick) light (with DRUM off)
+- rule 2 (v11): DRUM on leaves every drum light dark but for hits and excluded lights as they were; MASTER off
+  ignores hits; a profile without drum flash refuses DRUM
 - rule 4: a light the look doesn't use stays fully off (`unused` fixture ids)
 """
 
@@ -113,7 +115,11 @@ def rule_matrix(action: Callable[[Engine, Clock], Any], seconds: float = 2.0, ha
             assert _haze(e) == haze_now, f"{prof}: grand master changed haze (rule 6)"
         e.set_grand(1.0, instant=True)
         e.tick()
-        # rules 1 and 3: MASTER owns on/off, the exempt lights ignore it
+        # rules 1 and 3: MASTER owns on/off, the exempt lights ignore it (v11: checked with DRUM off - under DRUM
+        # the kick light is a drum light, gated by hits while MASTER is on)
+        drum_was = e.drum
+        e.set_drum(False)
+        e.tick()
         if e.rig.profile.master_gate and not e.blackout:
             exempt_on = {f: _emitters(e, f) for f in e.rig.exempt}
             e.set_master(False)
@@ -125,6 +131,28 @@ def rule_matrix(action: Callable[[Engine, Clock], Any], seconds: float = 2.0, ha
             e.tick()
             assert {f: _emitters(e, f) for f in e.rig.exempt} == exempt_on, f"{prof}: MASTER changed an exempt light (rule 3)"
             e.set_master(True)
+            e.tick()
+        # rule 2 (v11): DRUM on - drum lights dark but for hits, excluded lights untouched; MASTER off - no flash
+        if e.rig.profile.drum_flash and not e.blackout:
+            others = {f: _emitters(e, f) for f in e.rig.present if f not in e.rig.drum_lights}
+            assert e.set_drum(True)
+            e.tick()
+            for f in e.rig.drum_lights:
+                assert not any(_emitters(e, f)), f"{prof}: {f} lit under DRUM with no hit (rule 2)"
+            assert {f: _emitters(e, f) for f in others} == others, f"{prof}: DRUM changed an excluded light (rule 2)"
+            e.set_master(False)
+            assert not e.flash(list(e.rig.present), 127), f"{prof}: drum flash with MASTER off (rule 2)"
+            e.tick()
+            for f in e.rig.present:
+                if f not in e.rig.exempt and e.rig.patch.fixtures[f].kind.value != "haze":
+                    assert not any(_emitters(e, f)), f"{prof}: {f} lit with MASTER off + DRUM on (rules 1, 2)"
+            e.set_master(True)
+            e.set_drum(False)
+            e.tick()
+        else:
+            assert not e.set_drum(True) and not e.drum, f"{prof}: DRUM without drum flash (rule 2)"
+        if drum_was:
+            e.set_drum(True)
             e.tick()
         if after is not None:
             after(e, clock)

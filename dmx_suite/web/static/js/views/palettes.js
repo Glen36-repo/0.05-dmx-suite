@@ -52,14 +52,16 @@ function paletteCard(key) {
   const info = fx.palettes[key];
   const p = current(key);
   const open = editing === key;
-  const head = el("div", { class: "row wrap" },
-    el("b", { text: info.name }), el("span", { class: "muted", text: key }),
-    ...(info.builtin ? [el("span", { class: "chip", text: t("palettes.builtin") })] : []),
-    ...info.tags.map((tg) => el("span", { class: "chip", text: tg })),
-    el("span", { class: "grow" }),
+  // v10: name and tags on their own line, the buttons in a row under them (no squeeze on a phone)
+  const head = el("div", { class: "pal-head" },
+    el("div", { class: "pal-name", title: `${info.name} · ${key}` },
+      el("b", { text: info.name }), el("span", { class: "muted", text: key }),
+      ...(info.builtin ? [el("span", { class: "chip", text: t("palettes.builtin") })] : []),
+      ...info.tags.map((tg) => el("span", { class: "chip", text: tg }))),
+    el("div", { class: "row wrap pal-btns" },
     el("button", { onclick: () => attempt(() => api("POST", "/api/palette/preview", { palette: key, mode: "static", seconds: 8 }), (r) => r.message) }, t("palettes.preview_static")),
     el("button", { onclick: () => attempt(() => api("POST", "/api/palette/preview", { palette: key, mode: "chase", seconds: 8 }), (r) => r.message) }, t("palettes.preview_chase")),
-    el("button", { class: open ? "sel" : "", onclick: () => { editing = open ? null : key; render(); } }, t("palettes.edit")));
+    el("button", { class: open ? "sel" : "", onclick: () => { editing = open ? null : key; render(); } }, t("palettes.edit"))));
   const strip = el("div", { class: "pal-strip" }, ...info.hex.map((hx) => el("i", { style: `background:${hx}` })));
   if (!open) return el("div", { class: "pal-card", "data-palette": key }, head, strip);
   const tags = el("input", { value: p.tags.join(", "), placeholder: t("palettes.tags_placeholder") });

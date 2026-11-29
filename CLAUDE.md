@@ -24,12 +24,12 @@ Numbers are kept from v1 so tests and docs still match. From v2 R1, every rule i
 4. No background glow: any channel not in the active effect is fully off (0).
 5. HAZE is never set by scenes or auto shows; only the Haze controls.
 6. Grand master scales intensity only: never pan/tilt, colour choice or haze.
-8. Moving head pan/tilt limits and exclusion zones (v7) from the active rig config are always enforced.
+8. Moving head pan/tilt limits, exclusion zones (v7) and room zones (v9: boxes in metres no calibrated head's beam passes through) from the active rig config are always enforced.
 
 **Profile rules: settings in the rig config's profile. "0.05 band" turns all three on; "Generic" uses standard dimmer behaviour with no drum flash.**
 
 1. MASTER owns on/off. Scenes never set dimmer channels; on/off inside a scene is done through colour channels.
-2. MASTER off → mapped drum hits open their lights onto the playing look for the hit (v7: a gate, no colour of its own), then cut to black. A hit sends a frame immediately, not on the next 40 Hz tick.
+2. DRUM on → mapped drum hits open their (non-excluded) lights onto the playing look for the hit (a gate, no colour of its own), then cut / fade to black. MASTER off → no drum flash. A hit sends a frame immediately, not on the next 40 Hz tick. (v11; was MASTER off → drum flash.)
 3. Fixtures excluded from MASTER (0.05: the kick-drum light) are never affected by it.
 
 **Fixture definition:**
@@ -76,5 +76,13 @@ v3 (auto show "Ride"; details in `docs/archive/V3-SCOPE.md`):
 v4 (one release; details in `docs/archive/V4-SCOPE.md`): stage view fixes (fit, outlined pixel bars, names, haze indicator, overlap warnings), Layout / Patch page, universe routing, devices by USB identity, Monitor page, step editor + pixel selection, haze settings, UI density, Ride -> Autopilot (Feel), Busk -> Override. Show file format 6.
 
 v7 (brief `docs/v7-brief.md`, plan `docs/v7-plan.md`; one branch and PR per part, stacked): A Autopilot (palette bank, layer timing, Darkness Auto, between songs), B Layout + Fixtures, C head exclusion zones, D drum flash gate, E files and start-up. Show file format 7.
+
+v8 (brief `docs/v8-brief.md`, plan `docs/v8-plan.md`; on main after v7, one branch and PR per part, stacked, built in parallel with v9): A foundation (format 8, FX settings panel / priority / variants, stage centrelines), B Heads + Move FX, C palette + Darkness, D new Colour FX, E Flash Hit / Hold. Show file format 8.
+
+v9 (brief `docs/v9-brief.md`, plan `docs/v9-plan.md`; stacked on the v8 parts, built in parallel with v8): A stage geometry + calibration data (`stagegeo.py`, `stagecal.py`), B calibration wizard, C stage points / aim / mount, D stage-space Move FX, E room zones + safe park, F views. Show file format 9.
+
+v10 (brief `docs/v10-brief.md`, plan `docs/v10-plan.md`; one branch `v10-build` on `v9-f-views`): intensity pipeline (`intensity.py`: output curve applied once in `rules.py`, fixture light curve, 16-bit, minimum on), simulator display chain, match wizard, fade test, perceived Darkness, layout size / shape, Sound bars, v8 / v9 rig fixes. Show file format 10.
+
+v11 (brief `docs/v11-brief.md`, plan `docs/v11-plan.md`; one branch `v11` on `v10-build`): Drum FX bank removed from the Autopilot (live bug), DRUM button beside MASTER (rule 2 moves to DRUM on; MASTER off is a blackout but the kick light), Perform → Drum page, lights excluded from DRUM mode, the kick light under DRUM. Show file format 11.
 
 Haze is never touched by the autopilot, presets, generator or Flash FX. Every v3 feature gets rule tests under both profiles (`tests/rulecheck.py`).

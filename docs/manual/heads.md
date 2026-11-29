@@ -4,7 +4,28 @@ Each head needs different pan/tilt values to hit the same spot, so aim points ar
 
 ## Aiming
 
-On the **Heads** page, drag on a head's pad to hold it at a spot. Head limits still apply. **Fine** makes a drag move the head a tenth as far, for small adjustments. Where a head type has its pan/tilt range set, the pad shows degrees. **Release** hands the head back to the show.
+On the **Heads** page, drag on a head's pad to hold it at a spot. **Fine** makes a drag move the head a tenth as far, for small adjustments. Where a head type has its pan/tilt range set, the pad shows degrees. **Release** hands the head back to the show.
+
+The pads are big (v8): full width on a phone, two across on a wide screen. On each pad, from the bottom up: the area outside the head's limits (shaded), exclusion zones (red hatch), your saved points (crosshairs) and the head itself (the dot).
+
+## Head limits (v8)
+
+Under each pad are two sliders, **Pan** and **Tilt**, each with two arrows: the lowest and highest the head may go, in % and degrees. The head can never go outside them (rule 8): not from a scene, the Autopilot, a test or Claude. A drag on the pad stops at them.
+
+- **Drag or click an arrow** and the head goes straight to that limit (the other axis stays where it is), so you can see exactly where the edge lands in the room and fine-tune it.
+- **Arrow keys** move the selected arrow 1 % (**Shift**: 0.1 %).
+- Saved to the rig file as soon as you let go (`head_limits`, the same data as before). The Fixtures page no longer has number fields for them: the Heads page is the one place.
+- Claude: `set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]}`.
+
+## Points on the pad (v8)
+
+Every saved point is a labelled **crosshair** on the pad of each head it covers. Red means it's outside the head's limits or inside a zone (the head would be held at the edge there).
+
+- **Tap a crosshair**: the head goes there (handy for checking at load-in).
+- **Drag it** (or select it and use the **arrow keys**; **Shift** = finer): the head follows so you see where it lands; let go and the point is saved for that head. The toast has **Undo**.
+- A point stored **for every head** (`*`) shows on every pad; moving it asks whether to move it for all heads or give this head its own.
+- Under **gig lock** you can look but not change limits or points; tapping a crosshair still moves the head unless a show or the Autopilot is running.
+- While drawing **Zones** the crosshairs step out of the way.
 
 ## Storing a point
 
@@ -12,7 +33,7 @@ Hold the heads where you want them, type a name (e.g. `singer`), a description (
 
 A point doesn't need every head. A scene that asks for a point a head doesn't have leaves that head where it is, and the show check says so.
 
-A point can't be stored inside a head's no-go zone (its head limits). If limits change later, points outside them are listed in yellow; they're held at the limit until you re-aim them.
+If limits change later, points outside them are listed in yellow and their crosshairs turn red; they're held at the limit until you re-aim them.
 
 ## Focus mode and the re-focus walk
 
@@ -29,6 +50,11 @@ positions:
     heads:
       mh_a: {pan: 0.42, tilt: 0.30}
       mh_b: {pan: 0.58, tilt: 0.30}
+  ceiling:
+    heads:
+      "*": {pan: 0.5, tilt: 0.95}       # v8: every head without its own entry
+head_limits:
+  mh_a: {pan: [10, 90], tilt: [0, 75]}  # %, set with the sliders on the Heads page
 ```
 
 pan and tilt are 0-1 of the head's range, sent at 16-bit on heads with fine channels. Tags let the auto show (from v3.3) pick only some points, e.g. `band` and `safe`. Claude reads the descriptions and tags to know where to aim.
@@ -37,9 +63,17 @@ pan and tilt are 0-1 of the head's range, sent at 16-bit on heads with fine chan
 
 Areas a head must never point into: a mirror, a glass wall, the front row's eyes. They're part of the safety rules (rule 8, with the head limits), so no scene, show, Autopilot look, test pattern or Claude can get round them. Zones are kept in the rig file, so each venue's rig has its own.
 
-1. Tap **Zones** above the pads and choose **Rectangle** or **Circle / ellipse**.
-2. Drag on a head's pad to draw one (pan left to right, tilt bottom to top, as for aiming). Drag inside it to move it, its corner to resize it. Tap an existing zone (red hatch) to change it.
-3. Give it a name, tick **Colour off inside** if wanted, choose **This head** or **Every head of this type**, then **Save** (or **Delete zone**).
+The zone editor (v10):
+
+1. Tap **Zones** above the pads. **Select** is the tool to start with: tap a zone (red hatch) to select it; a tap on empty pad only deselects, so a missed handle never makes a new zone.
+2. **Add rectangle** or **Add circle**, then drag on a head's pad to draw one (pan left to right, tilt bottom to top, as for aiming). A tap makes a standard-size zone. The tool goes back to Select.
+3. Drag a zone to move it. A rectangle has handles on all four corners and edges; a circle has its middle (move) and one radius handle. Handles are big enough for a finger whatever the zone's size, and the cursor shows what a drag will do.
+4. Or type exact values beside the pad: pan / tilt from and to (a circle's centre and radius), in % and in degrees where the head's range is known. The drawing and the numbers follow each other.
+5. **Rectangle / Circle** switches the shape, keeping its size. Arrow keys move the selected zone, **Shift** + arrows resize it, **Delete** removes it (Undo on the message).
+6. Every change **saves itself** (with a backup); **Undo** / **Redo** step back through your edits and the editor shows *Saved*. There's no Save button.
+7. The **zone list** beside each pad: name, **Black** (colour off inside), who it's for (**this head**, **all heads of its type**, **all heads**), **Copy to…** other heads, delete.
+
+While you edit, the head's live dot stays on the pad and goes hollow (dark) when it's inside a black zone, as it would in the show. Under gig lock the editor is read-only. Room zones (in metres) use the same editor on the calibration stage drawing.
 
 What happens at output:
 
@@ -57,4 +91,16 @@ head_zones:
     - {name: Front row, shape: ellipse, centre: [50, 80], radius: [20, 8], black: true}
 ```
 
-Claude: `list_head_zones`, `save_head_zone` (scope `head` or `type`), `delete_head_zone`.
+A zone with `scope: type` or `scope: all` is kept on every head it covers (a head added later gets it too).
+
+Claude: `list_head_zones`, `save_head_zone` (scope `head`, `type` or `all`), `delete_head_zone`.
+
+## Calibrating heads
+
+**Calibrate heads** (above the pads) teaches the app where each head is in the room and how it's mounted, from a few tape marks. See [Calibrating moving heads](calibration.md). A head that aims from a **stage point** shows that point's crosshair in green: tap it to send the head there; it doesn't drag (see [Stage points](calibration.md#stage-points)).
+
+## The pad and how a head is mounted (v9)
+
+A **hung** head (from its calibration, or the manual Mount setting in the calibration wizard) has its pad turned upside down, so dragging towards the top of the pad moves it the way an upright head's would. Its crosshairs, limits and zones turn with it. Heads with no mount set look as before.
+
+Each calibrated head also has a small **top and side view** next to its name: where it is on the stage and where its beam lands, live.

@@ -120,7 +120,8 @@ def test_every_ui_text_key_exists():
     used |= {f"shows.mix_{m}" for m in ("matching", "white", "contrast")}
     used |= {f"shows.pattern_{p}" for p in ("all", "heads_only", "bars_only", "kit")}
     used |= {f"shows.move_{m}" for m in ("random", "sweep", "static")}
-    used |= {f"override.type_{k}" for k in ("colour", "flash", "solo", "effect", "go", "fader", "haze")}
+    used |= {f"override.type_{k}" for k in ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi")}
+    used |= {f"override.midi_{k}" for k in ("note", "cc", "pc")}  # v10: Override MIDI message types
     used |= {f"override.haze_{a}" for a in ("off", "manual", "pulse", "boost")}
     used |= {f"wizard.{s}_{x}" for s in ("interface", "lights", "profile", "starter", "pin") for x in ("title", "help")}
     used |= {f"wizard.drv_{d}" for d in ("node", "usb_dmx_open", "usb_dmx_pro")}
@@ -132,6 +133,14 @@ def test_every_ui_text_key_exists():
     # v3.1
     used |= {f"alerts.state_{s}" for s in ("active", "dismissed", "minimised", "snoozed", "muted", "cleared")}
     used |= {f"heads.stage_{k}" for k in "xyz"}
+    used |= {f"curves.{c}" for c in ("linear", "square", "log", "s_curve")}  # v10: curves.js curveName
+    used |= {"fade.ramp", "fade.steps", "layout.gig_locked", "cal.cell_done"}  # v10: keys built at run time
+    used |= {f"cal.step_{s}" for s in ("stage", "marks", "aim", "solve", "points", "zones", "quick")}  # v9 calibration wizard
+    used |= {f"cal.col_{c}" for c in ("name", "x", "y", "z")}
+    used |= {f"cal.mount_{m}" for m in ("upright", "hung", "side_l", "side_r")}
+    used |= {"cal.convert", "cal.reconvert"}
+    used |= {f"zones.{s}_status" for s in ("saved", "saving", "failed", "locked")}  # v10 zone editor
+    used |= {f"zones.scope_{s}" for s in ("head", "type", "all")}
     places = ("left", "centre", "right", "front", "middle", "back", "floor", "low", "mid", "high", "ceiling")
     used |= {f"heads.place_{p}" for p in places}
     used |= {f"midi.role_{r}" for r in ("kick", "snare", "tom", "cymbal", "count_in", "activity", "darkness")}
@@ -147,10 +156,10 @@ def test_every_ui_text_key_exists():
                                         "centre", "same")}
     used |= {"steps.move_dark", "steps.move_lit"}
     # v3.4
-    used |= {f"autopilot.bank_{b}" for b in ("move", "colour", "drum")} | {"autopilot.autopilot_on"}
+    used |= {f"autopilot.bank_{b}" for b in ("move", "colour")} | {"autopilot.autopilot_on"}
     used |= {f"autopilot.class_{c}" for c in ("head", "wash", "pixel", "strobe", "effect")}
     used |= {f"autopilot.fader_{k}" for k in ("speed", "fade", "fan", "size", "shift")}
-    used |= {f"autopilot.priority_{k}" for k in ("blackout", "drum_flash", "flash_override", "hold", "autopilot", "show")}
+    used |= {f"autopilot.priority_{k}" for k in ("blackout", "master_off", "drum", "flash_override", "hold", "autopilot", "show")}
     used |= {"review.banned_toast", "review.rated"}
     # v4
     used |= {f"layout.need_{n}" for n in ("one", "two", "three", "pixels")}

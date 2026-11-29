@@ -7,7 +7,25 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .base import DIRECTIONS, MAPPINGS, WAVEFORMS, Effect, Param, Run, gapped, mix, scale, wave, window
+from .base import (
+    BLACK,
+    DIRECTIONS,
+    MAPPINGS,
+    WAVEFORMS,
+    Effect,
+    Param,
+    Run,
+    Unit,
+    blend_dark,
+    cycle,
+    gapped,
+    mix,
+    pulse_colour,
+    scale,
+    wave,
+    window,
+    with_black,
+)
 
 SPATIAL = [
     Param("mapping", "choice", "spatial", choices=MAPPINGS,
@@ -19,11 +37,7 @@ SPATIAL = [
 
 
 def _cycle(cols: list[dict[str, float]], pos: float) -> dict[str, float]:
-    """Smoothly round a list of colours (pos 0-1 = once round)."""
-    k = len(cols)
-    x = (pos % 1.0) * k
-    i = int(x) % k
-    return mix(cols[i], cols[(i + 1) % k], x - int(x))
+    return cycle(cols, pos)
 
 
 class LinearWave(Effect):
@@ -60,18 +74,84 @@ class LinearWave(Effect):
         run.flush()
 
 
-class Radial(LinearWave):
+class Radial(Effect):
     name = "radial"
     label = "Radial"
-    help = "Rings of colour spread out from the middle of the lights (or close in on it)."
-    params = [prm for prm in LinearWave.params if prm.key not in ("direction", "angle")] + [
+    help = ("Distinct rings travel out from centre stage (or close in on it): narrow rings of palette colour on black, "
+            "each ring the next colour. Lights are spread by their ranked distance from the centre, so a clustered rig "
+            "still shows rings moving.")
+    per_pixel = True
+    lit_aware = True
+    params = [
+        Param("colours", "colours", min_items=1, help="each ring the next colour (the Autopilot's palette)"),
+        Param("colour", "colour", "white", help="the ring colour when no colours are given"),
+        Param("background", "colour", "off", help="between the rings (off = black)"),
+        Param("period_s", "number", 1.0, lo=0.05, label="period (s)",
+              help="a new ring every this long (2 beats at 120 BPM); follows the tempo and the speed fader"),
+        Param("count", "number", 2.0, lo=0.1, hi=16, help="rings across the rig at once"),
+        Param("waveform", "choice", "square", choices=WAVEFORMS),
+        Param("width", "number", 0.25, lo=0.01, hi=1, help="ring width, share of the gap between rings"),
         Param("inward", "bool", False, help="close in towards the middle instead of spreading out"),
+        Param("mapping", "choice", "spatial", choices=MAPPINGS, help="kept for older scenes (always by distance)"),
+        Param("groups_of", "int", 1, lo=1, hi=64, label="groups of", help="kept for older scenes"),
     ]
+
+    def __init__(self) -> None:
+        self._ranks: dict[int, tuple[list[Unit], dict[int, float]]] = {}
 
     def parse(self, d: dict[str, Any], ctx: Any) -> dict[str, Any]:
         p = super().parse(d, ctx)
-        p["direction"] = "out_centre" if p["inward"] else "centre_out"
+        p["direction"] = "out_centre" if p["inward"] else "centre_out"  # each unit's u, as before v10
         return p
+
+    @staticmethod
+    def ranked(units: list[Unit]) -> dict[int, float]:
+        """Each unit's ranked distance from the centre (stage centrelines, else the middle), 0-1 by id(unit); equal
+        distances (within 1 % of the farthest) share a rank."""
+        xs, ys = [u.x for u in units], [u.y for u in units]
+        u0 = units[0]
+        cx = u0.cx if u0.cx is not None else (min(xs) + max(xs)) / 2
+        cy = u0.cy if u0.cy is not None else (min(ys) + max(ys)) / 2
+        d = sorted((math.hypot(u.x - cx, u.y - cy), id(u)) for u in units)
+        tol = 0.01 * (d[-1][0] or 1.0)
+        rank: dict[int, int] = {}
+        g, start = 0, d[0][0]
+        for dist, k in d:
+            if dist - start > tol:
+                g, start = g + 1, dist
+            rank[k] = g
+        top = g or 1
+        return {k: r / top for k, r in rank.items()}
+
+    def _rank(self, units: list[Unit]) -> dict[int, float]:
+        r = self._ranks.get(id(units))
+        if r is None or r[0] is not units:
+            if len(self._ranks) > 16:
+                self._ranks.clear()
+            r = self._ranks[id(units)] = (units, self.ranked(units))
+        return r[1]
+
+    def render(self, p: dict[str, Any], run: Run) -> None:
+        units = run.units(True)
+        if not units:
+            return
+        rank = self._rank(units)
+        cols = p.get("colours") or [p["colour"]]
+        bg = p["background"]
+        for un in units:
+            u = rank[id(un)]
+            x = run.t / p["period_s"] - p["count"] * (1 - u if p["inward"] else u)
+            k = math.floor(x)
+            lv = wave(p["waveform"], x - k, p["width"])
+            lit = run.lit_of(un.fid)
+            c = cols[k % len(cols)] if lit >= 1.0 else pulse_colour({**p, "colours": cols}, lit, k)
+            if lv <= 0.0:
+                run.put(un, dict(bg) if bg else BLACK)
+            elif not c:
+                run.put(un, run.black(un.fid, un.pixel))  # Darkness: this ring is black
+            else:
+                run.put(un, mix(bg, c, lv) if bg else (scale(c, lv) if lv < 1.0 else dict(c)))
+        run.flush()
 
 
 class Gradient(Effect):
@@ -122,6 +202,7 @@ class Bars(LinearWave):
 
 
 class Noise(Effect):
+    lit_aware = True
     name = "noise"
     label = "Noise / plasma"
     help = "Slowly drifting blobs of colour over the layout."
@@ -147,7 +228,13 @@ class Noise(Effect):
             x, y = un.x, un.y
             v = (math.sin(s * x + t * w) + math.sin(s * y * 1.3 - t * w * 0.8)
                  + math.sin(s * (x + y) * 0.7 + t * w * 0.6) + math.sin(s * math.hypot(x - 0.5, y - 0.5) * 1.6 - t * w))
-            run.put(un, _cycle(p["colours"], (v / 4 + 1) / 2 * 0.999))
+            lit = run.lit_of(un.fid)
+            pos = (v / 4 + 1) / 2 * 0.999
+            if lit >= 1.0:
+                run.put(un, _cycle(p["colours"], pos))
+                continue
+            c = blend_dark(with_black(p["colours"], lit), pos)  # v8: black blobs drift with the plasma
+            run.put(un, c if c else run.black(un.fid, un.pixel))
         run.flush()
 
 

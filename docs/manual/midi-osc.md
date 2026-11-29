@@ -39,7 +39,7 @@ On the MIDI page, the **Inputs** section lists every device. **Learn** sets an i
 
 ## Drum Kit
 
-The **Drum Kit** section (MIDI page) is the drummer's kit, defined once: the tempo, drum flashes and trigger pads all read it.
+The **Drum Kit** section (v11: on the **Drum** page, Perform › Drum; it was on the MIDI page) is the drummer's kit, defined once: the tempo, drum flashes and trigger pads all read it.
 
 - **Pieces and zones:** kick, snare (head, rim, cross-stick), hi-hat (closed, pedal, open), toms (head, rim), crashes, ride (bow, bell, edge), china / splash, extra pads, a tap pad. **Add piece** for anything else; ✕ removes a zone.
 - **Learn:** press Learn on a zone and hit that pad: its note is stored (and taken off any other zone). **+ note** adds a second note to the same zone.
@@ -47,14 +47,16 @@ The **Drum Kit** section (MIDI page) is the drummer's kit, defined once: the tem
 - Each hit lights its row. Notes heard on the kit's channel that aren't in the kit show in amber, so a missed zone is obvious.
 - **New kit (General MIDI)** starts from the GM note numbers; the menu switches the active kit; **Export** copies the kit as text and **Import** takes one from another laptop.
 
-### Drum flash: a gate on the playing look (v7)
+### Drum flash: a gate on the playing look (v7; v11 DRUM mode)
 
-With MASTER off the rig is dark, and a drum hit **opens** the lights it's set to for the length of the hit: they show exactly what the playing scene, show or Autopilot look has on each of them at that moment (its colour or chase, pixels, head position, gobo and shutter). Nothing is added: a light the look leaves dark stays dark, and Darkness's black slots stay black. So with MASTER off the drums strobe the live show.
+v11: drum flash is **DRUM** mode, the blue **DRUM** button beside MASTER (see [Drum](drum.md)); it used to be MASTER off. **MASTER off is now a blackout**: everything dark but the kick light, and drum hits do nothing.
+
+With DRUM on the drum lights are dark, and a drum hit **opens** the lights it's set to for the flash time: they show exactly what the playing scene, show or Autopilot look has on each of them at that moment (its colour or chase, pixels, head position, gobo and shutter). Nothing is added: a light the look leaves dark stays dark, and Darkness's black slots stay black. So with DRUM on the drums strobe the live show. Lights left out of DRUM mode (e.g. the moving heads) keep playing the look.
 
 - How bright: from the pad's **softest hit %** (default 60 %, so a soft hit still flashes clearly) up to full on the hardest hit, in a straight line. Calibrate the pad (above) to set what counts as soft and hard.
 - Moving heads open their shutter for the hit (the look's shutter setting, else the head's normal open value).
-- With MASTER on a hit does nothing visible to lights that are already lit.
-- The kick light is never flashed; Flash FX (blinder, colour hit, strobe ...) are separate and unchanged.
+- With DRUM off a hit does nothing to the lights.
+- The kick light is a drum light under DRUM like any other (unless left out); with MASTER off it stays on. Flash FX (blinder, colour hit, strobe ...) are separate and unchanged.
 - Shows from before v7 had a flash colour (show / white): it's removed when the show is opened (format 7); a white one is noted in the log.
 
 A show from before v6 has no kit yet: its drum inputs show as **band_kit**, and the first change you make saves it as a kit (the drum inputs and their flash settings move into it; inputs.yaml and the MIDI map are backed up first). Input names stay the same, so mappings and step scenes keep working.
@@ -89,6 +91,10 @@ mappings:
 ```
 
 Mappings written the old way (`{type: note, channel: 10, number: 38, ...}`) still work. When a show folder from an older version is opened, they're turned into named inputs once, with a backup.
+
+### Follow from a fader or pedal (v9)
+
+`follow_x` and `follow_y` move the Follow Move FX's target with a CC or OSC fader: `follow_x` across the stage (0 = the left edge, 127 = the right edge), `follow_y` back (0 = the front edge, 127 = the back). Each keeps the other where it is, e.g. `{input: pedal_2, action: follow_x}`. They need calibrated heads.
 
 ## OSC
 

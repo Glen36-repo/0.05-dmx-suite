@@ -76,13 +76,13 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def list_fx() -> str:
-        """The FX banks (Move, Colour, Flash, drum-reactive) for the running rig: each item's busy score, speed,
+        """The FX banks (Move, Colour, Flash; v11: no drum bank) for the running rig: each item's busy score, speed,
         moods and whether this rig can run it (rig size scaling); how the lights are classified; the palettes."""
         return t.list_fx()
 
     @tool
     def preview_look(pick_yaml: str, seconds: float = 10, darkness: float | None = None) -> str:
-        """Try an auto-show look on the rig: '{move: pan_sweep, colour: colour_chase, drum: kick_pump,
+        """Try an auto-show look on the rig: '{move: pan_sweep, colour: colour_chase,
         palette: cool, feel: {speed: 1, fan: 0.5, size: 0.5}, mood: mid}'. Says what the look quality rules
         think. darkness (0-100 %): see the look at that Darkness without touching the live value. Not during
         gig lock. Haze is never part of a look."""
@@ -125,7 +125,7 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
                       remove: bool = False) -> str:
         """Add or change one piece's zone of a kit: notes ('38 40'), role (kick, snare, hat, tom, cymbal, tap,
         count_in, trigger_only), tempo weight 0-2, velocity_floor, tempo (include in tempo), flash_yaml
-        ('{fixtures: [bars], length_ms: 120, min_level: 0.6}' or 'none'; v7: a hit opens those lights onto the
+        ('{fixtures: [bars], min_level: 0.6}' or 'none'; v7: a hit opens those lights onto the
         playing look, min_level = how bright the softest hit is), trigger_yaml ('{scene: blue_wave}',
         '{preset: x}', '{flash_fx: x}' or 'none'), name, piece_name. remove=True removes the zone (zone ''
         = the whole piece). Saved and backed up; not under gig lock."""
@@ -148,6 +148,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """The beat clock: BPM, beat in the bar, bar, confidence, freewheel (fills / drums stopped), source
         (drums / tap / midi_clock / off), where the seed came from, and the tracker settings."""
         return t.tempo_status()
+
+    @tool
+    def set_drum(on: bool) -> str:
+        """DRUM mode (v11, rule 2): on = every drum light (all lights not excluded from DRUM mode) is dark
+        except when a mapped drum hit flashes it, showing the playing look's colour; excluded lights (e.g. the
+        moving heads) keep running the Autopilot. MASTER off is a blackout (only the kick light stays on) and
+        has no drum flash. Refused when the rig's profile has no drum flash (Generic)."""
+        return t.set_drum(on)
 
     @tool
     def tap_tempo() -> str:
@@ -200,8 +208,41 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def exclude_palette(palette: str, excluded: bool = True) -> str:
         """Leave a palette out of the Autopilot's picks (excluded=True) or put it back (False). Saved in the rig
-        (auto: exclude_palettes); it stays on the page and can still be played by hand. Allowed under gig lock."""
+        (v8: priority 0 under autopilot: palette_settings); it stays on the page and can still be played by
+        hand. Allowed under gig lock."""
         return t.exclude_palette(palette, excluded)
+
+    @tool
+    def get_fx(item: str = "", palette: str = "") -> str:
+        """One Autopilot FX type's settings (v8 settings panel): priority 0-5 (0 = excluded), darkness (follow,
+        exempt or 0-1 Reduced), moods, min_s / max_s, its overrides, and every editable param of its effect
+        with the default and current value. Give `palette` instead for a palette tile (priority, darkness)."""
+        return t.get_fx(item, palette)
+
+    @tool
+    def save_fx(item: str = "", overrides_yaml: str = "{}", palette: str = "") -> str:
+        """Save an FX type's settings on the running rig, e.g. item fan, overrides_yaml
+        '{priority: 4, darkness: exempt, moods: [mid, high], min_s: 20, params: {period_s: 8}}'. Only what you
+        give is stored (the rest stays default); '{}' resets it. For a variant, `name` renames it. Palette tiles
+        take priority and darkness. Not during gig lock."""
+        return t.save_fx(item, overrides_yaml, palette)
+
+    @tool
+    def set_fx_priority(item: str = "", priority: int | None = None, palette: str = "") -> str:
+        """Set an FX type's (or palette's) priority 0-5: how often the Autopilot picks it (a 5 about 5x a 1;
+        0 = excluded, still playable by hand). No priority = the next one 1 -> 5 -> 1 (the tile's badge)."""
+        return t.set_fx_priority(item, priority, palette)
+
+    @tool
+    def duplicate_fx(item: str, name: str = "") -> str:
+        """Duplicate an FX type as a variant with its own settings (e.g. a slow wide Fan and a fast tight one):
+        its own tile, picked as its own type, never straight after its original. Returns the new id."""
+        return t.duplicate_fx(item, name)
+
+    @tool
+    def delete_fx(item: str) -> str:
+        """Delete an FX variant (built-in types can't be deleted, only excluded with priority 0)."""
+        return t.delete_fx(item)
 
     @tool
     def save_autopilot_settings(rig: str, yaml_text: str = "{}", timing: str | None = None,
@@ -271,8 +312,55 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def save_point(rig: str, name: str, value_yaml: str) -> str:
         """Add or replace a head point in a rig, e.g. '{description: Lead singer mic, tags: [band, safe],
         stage: {x: centre, y: front, z: mid}, heads: {mh_a: {pan: 0.45, tilt: 0.4}}}'. A head outside its
-        head limits is refused (rule 8)."""
+        head limits is refused (rule 8). v9: `at: [x, y, z]` (metres from front-centre at floor level; x left ->
+        right, y downstage -> upstage, z up) makes it a stage point every calibrated head aims at."""
         return t.save_point(rig, name, value_yaml)
+
+    @tool
+    def aim(fixture: str, x: float, y: float, z: float = 0.0) -> str:
+        """v9: point calibrated moving heads (a fixture, a group or 'all') at a spot in metres now (x left -> right,
+        y downstage -> upstage, z up from the stage floor). Held like the Heads page (release_positions lets go).
+        Heads that aren't calibrated don't move. Not under gig lock or while a show / the Autopilot runs."""
+        return t.aim(fixture, x, y, z)
+
+    @tool
+    def follow(x: float | None = None, y: float | None = None, z: float = 0.0) -> str:
+        """v9: where the Follow Move FX's heads go (metres: x left -> right, y downstage -> upstage, z up), e.g. the
+        singer's spot; leave x / y out to send them back along their path through the stage points. Only while a
+        look with Follow plays; not under gig lock."""
+        return t.follow(x, y, z)
+
+    @tool
+    def list_room_zones() -> str:
+        """v9 room zones (rule 8): boxes in the room (metres) no moving head's beam may pass through, e.g. the
+        audience at eye height; black ones turn a head's colour off instead. And whether safe park is on."""
+        return t.room_zones()
+
+    @tool
+    def save_room_zone(zone_yaml: str, old_name: str = "") -> str:
+        """Add or replace a room zone, e.g. '{name: Audience eyes, x: [-5, 5], y: [-10, 0], z: [1.0, 2.0]}'
+        (metres: x left -> right, y downstage -> upstage from the stage edge, z up; black: true = colour off
+        instead of steering round). Only calibrated heads are guarded. Not under gig lock."""
+        import yaml
+
+        return t.calibration("room_zone", zone=yaml.safe_load(zone_yaml), old_name=old_name or None)
+
+    @tool
+    def delete_room_zone(name: str) -> str:
+        """Delete a room zone by name."""
+        return t.calibration("room_zone_delete", name=name)
+
+    @tool
+    def convert_point(name: str) -> str:
+        """v9: turn a head point into a stage point: where the calibrated heads' beams for it meet (shows how far
+        apart they were). The per-head values stay for heads that aren't calibrated."""
+        return t.point_action("convert", name)
+
+    @tool
+    def point_from_beam(name: str, fixture: str, height: float = 0.0) -> str:
+        """v9: save a stage point where a calibrated head's beam (as it's held now) meets the floor, or a level
+        `height` metres up (e.g. 1.6 for a singer's face)."""
+        return t.point_action("from_beam", name, fixture=fixture, height=height)
 
     @tool
     def validate_scene(scene_yaml: str) -> str:
@@ -390,12 +478,130 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Add or replace an exclusion zone on a moving head (by name; old_name renames). zone_yaml e.g.
         '{name: Mirror, shape: rect, pan: [40, 55], tilt: [10, 30]}' or
         '{name: Front row, shape: ellipse, centre: [50, 80], radius: [20, 8], black: true}' (all %).
-        scope: head (this one) or type (every head of the same type in the rig). Not under gig lock."""
+        scope: head (this one), type (every head of the same type in the rig) or all (every moving head); a
+        zone dict may also carry `scope: type | all` (v10), kept in the rig so heads added later get it too.
+        Not under gig lock."""
         return t.save_head_zone(rig, head, zone_yaml, scope, old_name)
 
     @tool
+    def set_head_limits(fixture: str, pan: list[float] | None = None, tilt: list[float] | None = None,
+                        rig: str = "") -> str:
+        """A moving head's pan / tilt limits in % of its range, e.g. pan [10, 90], tilt [5, 60] (an axis left
+        out keeps its limits; [0, 100] on both clears them). The head never goes outside them (rule 8).
+        Also on the Heads page (sliders under each pad). Not under gig lock. Default: the running rig."""
+        return t.set_head_limits(fixture, pan, tilt, rig)
+
+    # ------------------------------------------------------------------ v10 intensity curves
+
+    @tool
+    def list_curves() -> str:
+        """Every fixture type's light curve (what the fixture does with DMX), output curve (what the software
+        sends; this rig's override if any), minimum on, 16-bit status and the 8-bit + curve warning."""
+        return t.list_curves()
+
+    @tool
+    def set_curve(type: str, which: str, curve: str = "", points: list[float] | None = None, scope: str = "type") -> str:  # noqa: A002
+        """Set a fixture type's curve. which: light | output. curve: linear | square | log | s_curve (log is output
+        only), or points = 2-11 values in % at evenly spaced levels (custom). scope rig (output only) = this rig's
+        override; curve 'default' clears it. Linear output sends exactly what v9 sent. Refused under gig lock."""
+        return t.set_curve(type, which, points if points else curve, scope)
+
+    @tool
+    def set_min_on(type: str, value: float) -> str:  # noqa: A002
+        """A fixture type's minimum on, 0-50 %: a level below it is sent as 0, so fades end at true black."""
+        return t.set_min_on(type, value)
+
+    @tool
+    def set_fixture_look(fixture: str = "", type: str = "", size: float | None = None, shape: str = "") -> str:  # noqa: A002
+        """How lights are drawn on the layout (Layout page, Stage view, simulator): size 0.5-3 (x) and shape
+        square | circle, for a light / group (this rig) or a fixture type's default ('default' clears). Bars scale as
+        a whole; the shape applies to each segment. Display only. Refused under gig lock."""
+        return t.set_fixture_look(fixture or None, type, size, shape)
+
+    @tool
+    def fade_test(fixture: str = "", type: str = "", mode: str = "ramp", seconds: float = 8.0) -> str:  # noqa: A002
+        """Fade test on a fixture or every fixture of a type: mode ramp (0 -> 100 -> 0 % over seconds, repeating)
+        or steps (10 / 25 / 50 / 75 / 100 %), white, the rest off (MASTER must be on); mode stop ends it. Show
+        stopped, not under gig lock."""
+        if mode == "stop":
+            return t.fade_test(action="stop")
+        return t.fade_test(action="start", fixture=fixture or None, type=type or None, mode=mode, seconds=seconds)
+
+    @tool
+    def match_start(type: str) -> str:  # noqa: A002
+        """Match wizard: light one fixture of the type at 10 % (then 25 / 50 / 75 %) so the person can match the
+        on-screen swatch to the real light. Show stopped, not under gig lock."""
+        return t.match("start", type=type)
+
+    @tool
+    def match_set(step: int, value: float, next: bool = True) -> str:  # noqa: A002
+        """The person's match at a step (0-3): the light they matched in % (0-100); next moves on to the next step."""
+        return t.match("set", step=step, value=max(0.0, min(100.0, value)) / 100, next=next)
+
+    @tool
+    def match_save() -> str:
+        """Fit the type's light curve from the matches and save it (the previous curve is kept for Undo)."""
+        return t.match("save")
+
+    @tool
+    def calibration_status() -> str:
+        """v9 moving-head calibration: stage, tape marks, aims taken, solved and saved heads (position, mount,
+        error in cm), and why it's blocked if it is (gig lock, a show or the Autopilot running)."""
+        return t.calibration("status")
+
+    @tool
+    def calibration_start(width: float, depth: float, standard: bool = True, m5: bool = False,
+                          marks_yaml: str = "") -> str:
+        """Start calibrating: stage width / depth in metres and the tape marks. standard = the 2 m square 1 m
+        downstage (M1 front-left, M2 front-right, M3 back-right, M4 back-left; m5 adds one at the back centre);
+        or marks_yaml e.g. '{M1: [-3, 0.5, 0], M2: [3, 0.5, 0], ...}' (x left -> right, y downstage -> upstage,
+        z up, metres from front-centre at floor level). Marks that move drop the aims taken at them."""
+        t.calibration("stage", width=width, depth=depth)
+        if marks_yaml:
+            import yaml
+
+            return t.calibration("marks", marks=yaml.safe_load(marks_yaml))
+        return t.calibration("marks", standard=standard, m5=m5)
+
+    @tool
+    def calibration_aim(fixture: str, mark: str, pan: float | None = None, tilt: float | None = None,
+                        skip: bool = False) -> str:
+        """Store where a moving head points as aimed at a tape mark: its held position (move it with the Heads
+        page pad first), or pan / tilt 0-1 given here. skip = forget that aim (a mark the head can't reach)."""
+        if skip:
+            return t.calibration("skip", fixture=fixture, mark=mark)
+        if pan is None or tilt is None:
+            t.calibration("select", fixture=fixture)
+        return t.calibration("aim", fixture=fixture, mark=mark, pan=pan, tilt=tilt)
+
+    @tool
+    def calibration_solve(refine: bool | None = None, check_mark: str = "") -> str:
+        """Work out each aimed head's position and mount from its aims (3+ marks). refine: also measure tilt zero
+        and the pan / tilt ranges (needs 6+ marks spread wide, one 1 m+ up; default = when the marks allow it).
+        check_mark: then send every calibrated head to that mark: their beams should meet on it."""
+        out = t.calibration("solve", refine=refine)
+        if check_mark:
+            out = t.calibration("check", mark=check_mark)
+        return out
+
+    @tool
+    def calibration_save() -> str:
+        """Keep the solved calibration in the rig file (the previous one stays in the backups)."""
+        return t.calibration("save")
+
+    @tool
+    def calibration_quick(action: str, fixture: str = "", mark: str = "", pan: float | None = None,
+                          tilt: float | None = None) -> str:
+        """Quick re-cal (same rig on the same stands / truss, new room): action aim {fixture, mark} for 2 marks
+        (pan / tilt 0-1, or the head's held position), then solve (shows how far the rig moved and turned), then
+        save."""
+        if action not in ("aim", "solve", "save"):
+            return "action: aim, solve or save"
+        return t.calibration(f"quick_{action}", fixture=fixture or None, mark=mark or None, pan=pan, tilt=tilt)
+
+    @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:
-        """Delete an exclusion zone from a head (scope type: from every head of its type)."""
+        """Delete an exclusion zone from a head (scope type: from every head of its type; all: every head)."""
         return t.delete_head_zone(rig, head, name, scope)
 
     @tool
@@ -421,13 +627,16 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def get_layout(rig: str = "") -> str:
         """Where every light sits on the stage plan: {x, y, z, rot} per fixture (x, y in 25 cm cells from the
         top left, back of the stage at the top; rot degrees, 0 = facing the audience), the stage size, and
-        lights in the same place or touching. Spatial effects use these places. Default: the running rig."""
+        lights in the same place or touching. Spatial effects use these places. `centre` (v8) is where the stage
+        centrelines are ({x, y} cells; set: false = the middle of the lights). Default: the running rig."""
         return t.get_layout(rig)
 
     @tool
     def set_layout(positions_yaml: str, rig: str = "") -> str:
         """Place one or many lights: '{par_1: {x: 4, y: 2}, par_4: {x: 30, y: 2, rot: 90}, bar_2: {reverse: true}}'.
         Only the lights named change; a partial place (just rot) keeps the rest. z = height in metres.
+        v8: 'centre: {x: 12, y: 6}' moves the stage centrelines (centre-out effects, Split sides, left / right
+        looks); 'centre: null' puts them back in the middle of the lights.
         Validated and backed up; not during gig lock. Default: the running rig."""
         return t.set_layout(positions_yaml, rig)
 

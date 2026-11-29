@@ -53,11 +53,15 @@ A rig (`rigs/`) says which lights are there tonight and how they're run. On the 
 
 - rule profile, master levels and fades
 - which lights are in this rig
-- moving-head limits
+- (moving-head limits are on the [Heads](heads.md#head-limits-v8) page from v8)
 - haze, tempo source
 - DMX outputs, MIDI inputs, OSC port
 
 Changes apply straight away, except outputs, MIDI inputs and OSC, which apply after a restart. **Run this rig** switches to another rig (say, a small one for acoustic gigs) without stopping. Shows adapt to the rig: effects for missing lights are skipped or moved.
+
+## Intensity curves (v10)
+
+The Rig tab's **Intensity curves** table sets, per fixture type, the output curve (what's sent), shows the light curve (what the fixture does), minimum on and 16-bit, and has **Match** and **Fade test**. The Types tab has the type's own Output curve, Light curve, Minimum on, its menu's curve setting and its layout look. See [Intensity curves and the simulator](intensity.md).
 
 ## Rule profiles
 
@@ -66,7 +70,7 @@ Each rig picks how the rules work with `profile:`:
 | Profile | MASTER | Scenes | Drum flash |
 | --- | --- | --- | --- |
 | `generic` | No on/off role | Set colour and `intensity` (0-1) | Off |
-| `0.05_band` | Owns on/off; scenes are colour only | Colour only | On while MASTER is off |
+| `0.05_band` | Owns on/off; scenes are colour only | Colour only | v11: with **DRUM** on (and MASTER on) |
 
 Change single settings with a block:
 

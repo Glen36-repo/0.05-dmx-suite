@@ -53,6 +53,8 @@ class FixtureLook:
 class Look:
     fixtures: dict[str, FixtureLook] = field(default_factory=dict)
     show_colour: Colour = field(default_factory=lambda: {"red": 1.0, "green": 1.0, "blue": 1.0})
+    # v10: only the lights in this look light - the MASTER-exempt kick light too (match wizard, fade test)
+    solo: bool = False
 
     @property
     def uses_intensity(self) -> bool:

@@ -37,7 +37,7 @@ def test_hit_shows_a_chase_as_it_is_at_that_moment(profile):
                                   "period_s": 1.0}]}, patch, pal, "chase")
     player = ScenePlayer(sc, e.rig, clock())
     e.set_source(player, sc)
-    e.set_master(False)
+    e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     for k in range(6):  # hits at different moments of the chase
         clock.advance(0.17)
         e.tick()
@@ -58,15 +58,15 @@ def test_hit_shows_a_chase_as_it_is_at_that_moment(profile):
 def test_nothing_added_unticked_dark_and_master_on_unchanged():
     e, view, clock = build("0.05_band")
     e.set_look(parse_look({"fixtures": {"bar_1": {"colour": [0, 1, 0]}}}, e.rig.patch))  # wash not in the look
-    e.set_master(False)
+    e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     e.flash(["bar_1", "wash"], 127)
     assert view("bar_1", "green", 0) == 255
     assert not any(_emitters(e, "wash")) and _value(e, "wash", "dimmer") == 0  # the look leaves it off: no light
     assert not any(_emitters(e, "bar_2"))  # not ticked: dark
-    e.set_master(True)
+    e.set_drum(False)  # v11: DRUM off
     e.tick()
     before = {u: bytes(f) for u, f in e.frames.items()}
-    assert not e.flash(["bar_1", "wash"], 127)  # MASTER on: a hit changes nothing on lit lights
+    assert not e.flash(["bar_1", "wash"], 127)  # DRUM off: a hit changes nothing on lit lights
     e.tick()
     assert {u: bytes(f) for u, f in e.frames.items()} == before
 
@@ -74,7 +74,7 @@ def test_nothing_added_unticked_dark_and_master_on_unchanged():
 def test_head_shutter_opens_for_the_hit():
     e, view, clock = build("0.05_band")
     e.set_look(Look(fixtures={"mh_a": FixtureLook(colour={"red": 1.0}, strobe=200)}))
-    e.set_master(False)
+    e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     assert view("mh_a", "dimmer") == 0 and view("mh_a", "strobe") == 7  # dark: shutter at its default
     e.flash(["mh_a"], 127, length_ms=40)
     assert view("mh_a", "dimmer") == 255 and view("mh_a", "red") == 255 and view("mh_a", "strobe") == 200
@@ -86,18 +86,25 @@ def test_head_shutter_opens_for_the_hit():
     assert view("mh_a", "dimmer") == 255 and view("mh_a", "strobe") == 7
 
 
-def test_kick_never_flashed_and_rules_hold_under_both_profiles():
+def test_kick_is_a_drum_light_and_rules_hold_under_both_profiles():
+    """v11 item 4: under DRUM the kick light is gated like any other light; MASTER off it stays on."""
     def hits(e, clock):
-        e.set_master(False)
+        e.set_drum(True)  # refused under Generic: hits then do nothing
         for k in range(10):
             clock.advance(0.05)
             e.flash([f.id for f in e.rig.fixtures], 30 + 9 * k, length_ms=30)
+        e.set_master(False)
+        e.flash([f.id for f in e.rig.fixtures], 127)
     rule_matrix(hits, seconds=1.0)
     e, view, clock = build("0.05_band")
-    e.set_master(False)
     kick = _emitters(e, "kick")
+    assert any(kick)
+    e.set_drum(True)
+    assert not any(_emitters(e, "kick"))  # DRUM on: dark between hits
     e.flash([f.id for f in e.rig.fixtures], 127)
-    assert _emitters(e, "kick") == kick  # rule 3
+    assert _emitters(e, "kick") == kick  # a hit opens it onto its colour
+    e.set_master(False)
+    assert _emitters(e, "kick") == kick  # MASTER off: on (rule 3), no drum flash
 
 
 # ------------------------------------------------------------------ settings and format 7
@@ -109,7 +116,7 @@ def test_map_and_kit_settings():
     def one(**p):
         return parse_map({"mappings": [{"input": "snare", "action": "flash", "fixtures": ["bars"], **p}]}).mappings[0]
 
-    validate(one(min_level=0.4, length_ms=120))
+    validate(one(min_level=0.4))
     with pytest.raises(ConfigError, match="doesn't take"):
         validate(one(colour="white"))
     with pytest.raises(ConfigError, match="min_level 0-1"):
@@ -121,7 +128,7 @@ def test_map_and_kit_settings():
     parse_kits(kit({"min_level": 0.3}))
     with pytest.raises(ConfigError, match="min_level"):
         parse_kits(kit({"min_level": 1.5}))
-    with pytest.raises(ConfigError, match="length_ms, min_level"):
+    with pytest.raises(ConfigError, match="fixtures: \\[...\\], min_level"):
         parse_kits(kit({"colour": "white"}))
 
 
@@ -132,11 +139,11 @@ def test_format_step_drops_flash_colour(caplog):
             {"input": "crash", "action": "flash", "fixtures": ["all"], "colour": "white", "length_ms": 250},
             {"input": "pc_0", "action": "master_toggle"}]}, "midi")
     assert midi["mappings"][0] == {"input": "snare", "action": "flash", "fixtures": ["bars"]}
-    assert midi["mappings"][1] == {"input": "crash", "action": "flash", "fixtures": ["all"], "length_ms": 250}
+    assert midi["mappings"][1] == {"input": "crash", "action": "flash", "fixtures": ["all"]}  # v11: no length_ms
     assert "white" in caplog.text and "crash" in caplog.text  # a white flash is now the look: said once
     inputs = upgrade({"version": 6, "kits": {"band_kit": {"pieces": {"snare": {"zones": {"head": {
         "notes": [38], "role": "snare", "flash": {"fixtures": ["bars"], "colour": "show", "length_ms": 120}}}}}}}}, "inputs")
-    assert inputs["kits"]["band_kit"]["pieces"]["snare"]["zones"]["head"]["flash"] == {"fixtures": ["bars"], "length_ms": 120}
+    assert inputs["kits"]["band_kit"]["pieces"]["snare"]["zones"]["head"]["flash"] == {"fixtures": ["bars"]}  # v11
 
 
 def test_kit_flash_gets_the_default_min_level():
@@ -158,6 +165,6 @@ def test_kit_flash_gets_the_default_min_level():
 def test_engine_flash_has_no_colour_argument():
     p = parse_patch(PATCH)
     e = Engine(parse_rig(RIG, p), [LogDriver()], parse_look({"fixtures": {}}, p), clock=Clock())
-    e.set_master(False)
+    e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     with pytest.raises(TypeError):
         e.flash(["bar_1"], 127, "white")  # the v6 colour is gone: a hit shows the look

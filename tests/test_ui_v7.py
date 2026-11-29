@@ -100,7 +100,9 @@ def rig_auto_key(app, key, want=None, page=None):
     got = []
     for _ in range(80):
         data = yaml.safe_load((app.files.root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
-        got = (data.get("auto") or {}).get(key) or []
+        block = {"exclude_palettes": "palette_settings", "exclude_fx": "fx"}[key]  # v8: priority 0
+        entries = (data.get("autopilot") or {}).get(block) or {}
+        got = sorted(k for k, v in entries.items() if v.get("priority") == 0)
         if want is None or got == want:
             return got
         page.wait_for_timeout(25)
@@ -130,16 +132,21 @@ def test_palette_tiles_play_and_exclude(ui):
 
 
 def test_palette_long_press_excludes(ui):
+    """v8: holding a palette opens its settings (priority, darkness); priority 0 leaves it out."""
     page, app, *_ = ui
     go(page, "autopilot")
     tile = "#ride-palettes [data-palette=neon]"
     page.wait_for_selector(tile)
     box = page.eval_on_selector(tile, "e => { const r = e.getBoundingClientRect(); "
-                                      "return [r.x + r.width / 2, r.y + r.height / 2]; }")
+                                      "return [r.x + r.width / 3, r.y + r.height / 2]; }")
     page.mouse.move(*box)
     page.mouse.down()
     page.wait_for_timeout(750)
     page.mouse.up()
+    page.wait_for_selector("#fx-panel[open]")
+    assert page.locator("#fx-panel .fxp-params [data-key]").count() == 0  # palettes: priority and darkness only
+    page.select_option("#fxp-prio", "0")
+    page.click("#fxp-save")
     page.wait_for_selector(f"{tile}.excluded")
     assert rig_auto_key(app, "exclude_palettes", ["neon"], page) == ["neon"]
 
@@ -431,14 +438,18 @@ def test_draw_save_and_delete_a_zone(ui):
     page.click("#zones-mode")
     r = page.eval_on_selector(area, "e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }")
     x, y, w, h = r
+    page.click("#zone-tools [data-zone-tool=rect]")  # v10: drawing needs the Add rectangle tool; it saves itself
     page.mouse.move(x + 0.4 * w, y + 0.6 * h)  # pan 40 %, tilt 40 %
     page.mouse.down()
     page.mouse.move(x + 0.6 * w, y + 0.3 * h, steps=5)  # to pan 60 %, tilt 70 %
     page.mouse.up()
-    page.wait_for_selector("#zone-editor:not(.hidden)")
-    page.fill("#zone-name", "Mirror")
-    page.select_option("#zone-scope", "type")
-    page.click("#zone-save")
+    row = "[data-zone-side=mh_a] [data-zone-row='Zone 1']"
+    page.wait_for_selector(row)
+    page.fill(f"{row} [data-zone-name]", "Mirror")
+    page.press(f"{row} [data-zone-name]", "Enter")
+    row = "[data-zone-side=mh_a] [data-zone-row=Mirror]"
+    page.wait_for_selector(row)
+    page.select_option(f"{row} [data-zone-scope]", "type")
     for _ in range(80):
         if app.engine.rig.head_zones.get("mh_b"):
             break
@@ -447,19 +458,20 @@ def test_draw_save_and_delete_a_zone(ui):
     m = z["mh_a"][0]
     assert m["name"] == "Mirror" and m["shape"] == "rect" and z["mh_b"][0]["name"] == "Mirror"
     assert abs(m["pan"][0] - 40) < 2 and abs(m["pan"][1] - 60) < 2 and abs(m["tilt"][0] - 40) < 2 and abs(m["tilt"][1] - 70) < 2
-    page.wait_for_selector("[data-pad=mh_a] svg.zones .zone[data-zone=Mirror]")
-    # aiming isn't possible while drawing; tap the zone to edit it, then delete it
-    page.mouse.click(x + 0.5 * w, y + 0.5 * h)
-    page.wait_for_selector("#zone-editor:not(.hidden)")
-    assert page.input_value("#zone-name") == "Mirror"
-    page.select_option("#zone-scope", "head")  # just this one
-    page.once("dialog", lambda d: d.accept())
-    page.click("#zone-delete")
+    page.wait_for_selector("[data-pad=mh_a] svg.zones .zone[data-zone=Mirror]", state="attached")
+    # aiming isn't possible while editing zones; back to this head only, then delete it
+    page.select_option(f"{row} [data-zone-scope]", "head")  # the copy on mh_b goes
+    for _ in range(80):
+        if not app.engine.rig.head_zones.get("mh_b"):
+            break
+        page.wait_for_timeout(25)
+    assert not app.engine.rig.head_zones.get("mh_b")
+    page.click(f"{row} [data-zone-delete]")
     for _ in range(80):
         if not app.engine.rig.head_zones.get("mh_a"):
             break
         page.wait_for_timeout(25)
-    assert not app.engine.rig.head_zones.get("mh_a") and app.engine.rig.head_zones.get("mh_b")
+    assert not app.engine.rig.head_zones.get("mh_a")
 
 
 def test_pad_shows_a_head_held_at_a_zone(ui):
@@ -479,7 +491,7 @@ def test_kit_flash_picker_and_min_level(ui):
     import yaml
 
     page, app, root, _ = ui
-    go(page, "midi")
+    go(page, "drum")  # v11: the Drum Kit is on the Drum page
     flash = "#kit-rows [data-flash=snare]"
     page.wait_for_selector(flash)
     assert page.inner_text(f"{flash} .picker-text") == "bars"  # the shipped snare flashes the bars group
@@ -516,13 +528,13 @@ def test_midi_learn_flash_targets_picker(ui):
     page.click("#learn-fixtures summary")
     page.check("#learn-fixtures [data-item=bar_1]")
     page.keyboard.press("Escape")
-    page.fill("#learn-params", "length_ms=90")
+    page.fill("#learn-params", "min_level=0.5")  # v11: no per-pad length_ms (Flash time is on the Drum page)
     page.click("#learn-go")
     for _ in range(80):
         if app.router.learning == "flash":
             break
         page.wait_for_timeout(25)
-    assert app.router.learning == "flash" and app.router._learn[1] == {"fixtures": ["bar_1"], "length_ms": 90}
+    assert app.router.learning == "flash" and app.router._learn[1] == {"fixtures": ["bar_1"], "min_level": 0.5}
 
 
 # ------------------------------------------------------------------ E1 Save, Manual save, Ctrl+S, E3 setting

@@ -17,6 +17,7 @@ from .presets import load_presets, load_ratings, preset_scenes
 from .rig import Rig, load_rig, routing_problems
 from .scenes import Scene, load_scenes
 from .shows import Setlist, Show, load_setlists, load_shows, parse_setlist, parse_show
+from .stagepoints import with_stage_points
 from .versions import read_doc
 
 # what a broken show file can raise while loading; all reported as show file problems
@@ -131,7 +132,7 @@ def add_kit_flashes(mp: MidiMap, inputs: Inputs) -> None:
         return
     for _, z in kit.zones():
         if z.flash and z.input in inputs.inputs and mp.get_input(z.input) is None:
-            params = {"length_ms": 150, "min_level": FLASH_MIN_LEVEL, **z.flash}
+            params = {"min_level": FLASH_MIN_LEVEL, **z.flash}  # v11: no length_ms = the rig's DRUM flash time
             mp.add(Mapping("input", 0, 0, "flash", params=params, input=z.input, from_kit=True))
 
 
@@ -150,6 +151,7 @@ def load_show(root: str | Path, rig: str = "full", look: str = "default", midi: 
             patch.resolve(m.params["fixtures"])
     pal = _load("palettes.yaml", load_palettes, root / "palettes.yaml", patch)
     pal = pal.with_points(r.points, _other_points(root, rig))  # this rig's head points (v3)
+    pal = with_stage_points(pal, r)  # v9: stage points on the calibrated heads
     scenes = _load("scenes", load_scenes, root / "scenes", patch, pal)
     check_step_inputs(scenes, inputs)
     presets = _load("presets.yaml", load_presets, root, set(pal.sets))
@@ -225,6 +227,8 @@ def check_all(root: str | Path) -> list[str]:
         for rig in reversed(list(rigs.values())):  # every rig's points; the first rig's values win
             union.update(rig.points)
         pal = pal.with_points(union)
+        for rig in reversed(list(rigs.values())):  # v9: stage points on each rig's calibrated heads (warnings too)
+            with_stage_points(pal, rig)
     except FILE_ERRORS as e:
         problems.append(f"palettes.yaml: {e}")
         pal = None
@@ -232,6 +236,7 @@ def check_all(root: str | Path) -> list[str]:
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in rig.point_problems()]
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in layout_warnings(rig)]
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in routing_problems(rig)]
+        problems += [f"warning: rigs/{rk}.yaml {w}" for w in rig.curve_problems()]  # v10 item 4
     try:
         from .quality import load_rules
 

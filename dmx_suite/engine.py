@@ -59,6 +59,7 @@ class Engine:
         self.lock = threading.RLock()
         now = clock()
         self.master = rig.startup_master  # safe default on (re)start
+        self.drum = False  # v11 DRUM mode (rule 2): off on every start
         self.blackout = False
         self.look = look or Look()  # what's on the rig: the base look with positions and busking laid over
         self.base_look = self.look  # the static look playing when no scene or show is
@@ -101,8 +102,9 @@ class Engine:
         with self.lock:
             old = self.rig
             self.rig = rig
-            held = self.rules.position
+            held, kick = self.rules.position, self.rules.kick
             self.rules = RuleLayer(rig)
+            self.rules.kick = kick  # v10: the kick light keeps the colour it holds
             for fid in self.rules.position:
                 if fid in held and fid in old.present:
                     self.rules.position[fid] = held[fid]
@@ -111,8 +113,11 @@ class Engine:
             if self.source is None:  # the static look is what's playing
                 self.base_look = look
             self.static_look = look
+            if not rig.profile.drum_flash:  # v11: DRUM mode needs rule 2
+                self.drum = False
             present = set(rig.present)
-            self.flashes = {f: v for f, v in self.flashes.items() if f in present}
+            lights = rig.drum_lights
+            self.flashes = {f: v for f, v in self.flashes.items() if f in lights}
             self.position_override = {f: v for f, v in self.position_override.items() if f in present}
             if self.find not in present:
                 self.find = None
@@ -140,13 +145,14 @@ class Engine:
         fade = self.rig.release_fade_s
         if start is not None and fade > 0 and now - start < fade:
             gate, gate_all = max(0.0, (now - start) / fade), self._gate_all
-        return ControlState(self.master, self.blackout, self.flashes, self.haze.tick(now), now, gate, gate_all)
+        return ControlState(self.master, self.blackout, self.flashes, self.haze.tick(now), now, gate, gate_all,
+                            self.drum)
 
     def output(self) -> dict[int, bytearray]:
         """Render and send now. Called by the loop and directly by anything that must not wait."""
         with self.lock:
             now = self.clock()
-            for fid in [f for f, fl in self.flashes.items() if fl.until <= now]:
+            for fid in [f for f, fl in self.flashes.items() if fl.ends <= now]:
                 del self.flashes[fid]
             if self._preview is not None and now >= self._preview[0]:
                 _, self.source, self.scene, self.base_look = self._preview
@@ -241,7 +247,8 @@ class Engine:
     def flash_deadline(self) -> float:
         """When the earliest running flash ends (inf if none), so the loop can cut it exactly."""
         with self.lock:
-            return min((f.until for f in self.flashes.values()), default=float("inf"))
+            # v11: a tail fades on the 40 Hz grid; the exact wake is where the light goes black
+            return min((f.ends for f in self.flashes.values()), default=float("inf"))
 
     # ------------------------------------------------------------------ loop thread
 
@@ -505,12 +512,34 @@ class Engine:
             if on and not self.master:  # control priority: MASTER back on fades the show in (release_fade_s)
                 self._gate_start, self._gate_all = self.clock(), False
             self.master = on
-            if on:
-                self.flashes.clear()
+            self.flashes.clear()  # v11: no drum flash with MASTER off; MASTER back on starts clean
         self._changed()
 
     def toggle_master(self) -> None:
         self.set_master(not self.master)
+
+    def set_drum(self, on: bool) -> bool:
+        """v11 DRUM mode (rule 2): drum lights go dark but for drum hits. Refused (False) when the rig's
+        profile has no drum flash (Generic)."""
+        with self.lock:
+            if on and not self.rig.profile.drum_flash:
+                return False
+            self.drum = bool(on)
+            self.flashes.clear()
+        self._changed()
+        return True
+
+    def toggle_drum(self) -> bool:
+        return self.set_drum(not self.drum)
+
+    def set_drum_config(self, cfg: Any) -> None:
+        """v11: new DRUM mode settings (flash time, tail, excluded lights) from the next hit; a light that
+        is now excluded stops flashing at once."""
+        with self.lock:
+            self.rig.set_drum(cfg)
+            lights = self.rig.drum_lights
+            self.flashes = {f: v for f, v in self.flashes.items() if f in lights}
+        self._changed()
 
     def set_blackout(self, on: bool) -> None:
         with self.lock:
@@ -526,23 +555,26 @@ class Engine:
         self,
         fixtures: list[str],
         velocity: int = 127,
-        length_ms: int = 100,
+        length_ms: int | None = None,
         min_level: float = FLASH_MIN_LEVEL,
     ) -> bool:
-        """Drum hit (v7: a gate). Only with MASTER off, and only if the rig's profile has drum flash
-        (rule 2): the ticked lights open for the hit and show what the playing look has on them right
-        now (colour, pixels, wheel, gobo, shutter), at a level from the pad's min level (soft hit) to
-        full (hardest). Nothing is added: a light the look leaves dark stays dark. Sends a frame
-        immediately; the loop wakes to cut back to black exactly when the flash ends. Returns False if
-        ignored."""
+        """Drum hit (v7: a gate; v11: DRUM mode). Only with DRUM on and MASTER on, and only if the rig's
+        profile has drum flash (rule 2): the mapped drum lights (not excluded from DRUM mode; the kick light
+        too) open for the hit and show what the playing look has on them right now (colour, pixels, wheel,
+        gobo, shutter), at a level from the pad's min level (soft hit) to full (hardest). Nothing is added: a
+        light the look leaves dark stays dark. Held for the rig's flash time (Drum page; `length_ms` only for tests), then
+        cut or faded over the tail. A new hit restarts it. Sends a frame immediately; the loop wakes to cut
+        exactly. Returns False if ignored (DRUM off, MASTER off, blackout)."""
         with self.lock:
-            if not self.rig.profile.drum_flash or self.master or self.blackout:
+            if not self.rig.profile.drum_flash or not self.drum or not self.master or self.blackout:
                 return False
             level = flash_level(velocity, min_level)
-            until = self.clock() + length_ms / 1000
+            ms = self.rig.drum.flash_ms if length_ms is None else length_ms
+            until = self.clock() + max(0, ms) / 1000
+            lights = self.rig.drum_lights
             for fid in fixtures:
-                if fid in self.rig.present and fid not in self.rig.exempt:  # rule 3
-                    self.flashes[fid] = Flash(level, until)
+                if fid in lights:  # excluded lights ignore hits and keep the look
+                    self.flashes[fid] = Flash(level, until, self.rig.drum.tail_s)
         self._changed()
         return True
 

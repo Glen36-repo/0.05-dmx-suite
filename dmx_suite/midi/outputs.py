@@ -66,6 +66,11 @@ class MidiOutputs:
         return [{"name": w, "connected": any(w.lower() in o.lower() for o in opened),
                  "port": next((o for o in opened if w.lower() in o.lower()), None)} for w in self.wanted]
 
+    def plugged(self, fragment: str) -> bool:
+        """True when a port whose name contains this fragment is open."""
+        with self._lock:
+            return any(fragment.lower() in o.lower() for o in self.open)
+
     def send(self, port: str, kind: str, channel: int, number: int, value: int = 0, why: str = "test send") -> str:
         """Send one message (channel 1-16) and log it. Returns the port it went to."""
         import mido

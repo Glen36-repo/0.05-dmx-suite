@@ -12,12 +12,101 @@ import random
 from typing import Any
 
 from ..look import Colour
-from .base import BLACK, SPREAD_PARAMS, Effect, Param, ParseCtx, Run, Unit, mix, scale, seed, static_on, wave, with_black
+from . import stagemove
+from .base import (
+    BLACK,
+    SPREAD_PARAMS,
+    Effect,
+    Param,
+    ParseCtx,
+    Run,
+    Unit,
+    brightness,
+    mix,
+    pulse_colour,
+    scale,
+    seed,
+    static_on,
+    wave,
+    with_black,
+)
 
 # ---------------------------------------------------------------------- Move FX
 
 MOVE_PATTERNS = ("pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", "float", "point", "random_points",
-                 "crossfire", "audience", "ballyhoo")
+                 "crossfire", "audience", "ballyhoo",
+                 # v8 (item 11)
+                 "fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
+                 "contrast",
+                 # v9 (Part D): heads track a stage target (a path through stage points, or a live target)
+                 "follow")
+SHAPES = ("square", "triangle", "star")
+# v8 role points: where a Move FX looks for the kit, the singer and the audience sides. A setting names
+# one; else a saved point with one of these names; else one tagged with the role; else a default spot
+ROLES: dict[str, tuple[tuple[str, ...], tuple[float, float]]] = {
+    "kit": (("kit", "drum_kit", "drums"), (0.5, 0.35)),
+    "singer": (("singer", "vocal", "lead"), (0.5, 0.25)),
+    "left": (("audience_l", "audience_left", "stage_l", "stage_left"), (0.3, 0.3)),
+    "right": (("audience_r", "audience_right", "stage_r", "stage_right"), (0.7, 0.3)),
+}
+ROLE_PATTERNS = {"fly_out": ("kit", "left", "right"), "converge": ("kit", "singer", "left", "right"),
+                 "beat_stabs": ("kit", "singer", "left", "right")}
+
+
+def _role_points(ctx: ParseCtx, p: dict[str, Any], roles: tuple[str, ...]) -> dict[str, dict[str, tuple[float, float]]]:
+    """{role: {head: (pan, tilt)}} for these roles, through Palettes.position (one place for v9's stage points)."""
+    from .base import known_points
+
+    info = getattr(ctx.pal, "point_info", {}) or {}
+    out: dict[str, dict[str, tuple[float, float]]] = {}
+    for role in roles:
+        names, default = ROLES[role]
+        pick = p.get(f"{role}_point")
+        cands = known_points(ctx, [pick], ctx.what) if pick else []
+        cands += [n for n in names if n in ctx.pal.positions]
+        cands += sorted(n for n in ctx.pal.positions if role in ((info.get(n) or {}).get("tags") or []))
+        got: dict[str, tuple[float, float]] = {}
+        for n in cands:
+            for f, v in ctx.pal.positions_for(n, ctx.targets, ctx.what).items():
+                got.setdefault(f, v)
+        out[role] = {f: got.get(f, default) for f in ctx.targets}
+    return out
+
+
+def _ease(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return 0.5 - 0.5 * math.cos(math.pi * x)
+
+
+def _trip(f: float, there: float, hold: float, back: float) -> float:
+    """0 -> 1 by `there` (eased), held to `hold`, back to 0 by `back`, held to the end of the cycle."""
+    if f < there:
+        return _ease(f / there)
+    if f < hold:
+        return 1.0
+    if f < back:
+        return 1 - _ease((f - hold) / (back - hold))
+    return 0.0
+
+
+def _towards(a: tuple[float, float], b: tuple[float, float], k: float) -> tuple[float, float]:
+    return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+
+
+def _polygon(shape: str, ph: float) -> tuple[float, float]:
+    """A point along a square / triangle / star outline (radius 1), ph 0-1 round it; sharp corners."""
+    if shape == "square":
+        vs = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+    else:
+        n = 3 if shape == "triangle" else 10
+        vs = []
+        for i in range(n):
+            r = 1.0 if shape == "triangle" or i % 2 == 0 else 0.4
+            a = math.pi / 2 + 2 * math.pi * i / n
+            vs.append((r * math.cos(a), r * math.sin(a)))
+    x = (ph % 1.0) * len(vs)
+    i = int(x)
+    return _towards(vs[i], vs[(i + 1) % len(vs)], x - i)
 
 
 def _tagged(ctx: ParseCtx, tags: list[str]) -> list[str]:
@@ -27,6 +116,20 @@ def _tagged(ctx: ParseCtx, tags: list[str]) -> list[str]:
     if not tags:
         return names
     return [n for n in names if set(tags) & set((info.get(n) or {}).get("tags") or [])]
+
+
+V8_MOVES = {"fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
+            "contrast"}
+
+
+def _right_side(units: list[Unit]) -> set[str]:
+    """Heads on the right of the stage's vertical centreline (v8), for mirrored and crossing moves. When
+    every head is on one side of the line, they're split by their own middle instead (as before v8), so
+    a mirrored move still mirrors."""
+    on = {un.fid for un in units if un.cx is not None and un.x > un.cx}
+    if on and len(on) < len({un.fid for un in units}):
+        return on
+    return {un.fid for un in units if un.x > 0.5}
 
 
 class Move(Effect):
@@ -45,13 +148,34 @@ class Move(Effect):
         Param("tags", "text", "", help="points to use, by tag (e.g. band,safe): point, random_points, crossfire"),
         Param("dark_move_s", "number", 0.6, lo=0, label="dark move (s)", help="random_points: dark while moving"),
         Param("seed", "text", lambda ctx: ctx.what),
+        # v8 (item 11)
+        Param("beats", "number", 0.0, lo=0, hi=64, help="beat_stabs / tilt_nod: beats per move (0 = the period)"),
+        Param("on", "choice", "beat", choices=("beat", "snare"), help="beat_stabs: jump on the beat or on snare hits"),
+        Param("shape", "choice", "square", choices=SHAPES, help="shape: the outline it traces"),
+        Param("kit_point", "point", help="the kit (default: a point called kit / drum_kit, or tagged kit)"),
+        Param("singer_point", "point", help="the singer (default: a point called singer, or tagged singer)"),
+        Param("left_point", "point", help="audience / stage left (default: audience_l, stage_l, or tagged left)"),
+        Param("right_point", "point", help="audience / stage right (default: audience_r, stage_r, or tagged right)"),
+        # v9 (Part D): stage space - shapes and directions in metres, the same on every calibrated head
+        Param("space", "choice", "auto", choices=("auto", "head", "stage"),
+              help="stage: shapes in metres in the room on calibrated heads; head: in pan / tilt; auto: stage when calibrated"),
+        Param("plane", "choice", "floor", choices=("floor", "wall", "height"), help="stage space: where the shape is drawn"),
+        Param("height", "number", 0.0, lo=0, hi=20, label="height (m)", help="stage space: the plane's height"),
+        Param("size_m", "number", 1.5, lo=0.05, hi=20, label="size (m)", help="stage space: how big the shape is"),
+        Param("centre_point", "point", help="stage space: a stage point the shape goes round (default: mid-stage)"),
+        Param("floor_speed", "number", 0.0, lo=0, hi=20, label="floor speed (m/s)",
+              help="stage space: circle / figure 8 / shape at this speed on the plane (0 = by the period)"),
+        Param("points", "points", [], help="follow: the stage points it travels between (default: all of them)"),
         *SPREAD_PARAMS,
     ]
 
     def check(self, p: dict[str, Any], ctx: ParseCtx) -> None:
+        p["_geo"] = getattr(ctx.pal, "stage", None)  # v9: calibrated heads (None = head space only)
         tags = [x.strip() for x in str(p.get("tags") or "").split(",") if x.strip()]
         p["_points"] = {}
-        if p["pattern"] in ("point", "random_points", "crossfire"):
+        if p["pattern"] in ROLE_PATTERNS:  # v8: kit / singer / audience sides
+            p["_roles"] = _role_points(ctx, p, ROLE_PATTERNS[p["pattern"]])
+        if p["pattern"] in ("point", "random_points", "crossfire", "beat_stabs"):
             for names in (_tagged(ctx, tags), _tagged(ctx, [])):  # by tag; else any point (a rig not tagged yet)
                 pts = {n: ctx.pal.positions_for(n, ctx.targets, ctx.what) for n in names}
                 p["_points"] = {n: v for n, v in pts.items() if v}
@@ -71,11 +195,19 @@ class Move(Effect):
         pat, r, period = p["pattern"], p["size"], p["period_s"]
         units = run.units(False)
         n = max(1, len(units))
+        right = _right_side(units)
         for un in units:
             ph = run.t / period + p["spread"] * un.u
             a = 2 * math.pi * ph
             cp, ct = self._centre(p, un.fid)
-            side = -1.0 if p["mirror"] and un.x > 0.5 else 1.0
+            side = -1.0 if p["mirror"] and un.fid in right else 1.0
+            if stagemove.in_stage(p, un.fid):  # v9: in metres in the room
+                tgt = stagemove.target(p, un, ph, a, n, un.fid in right, run)
+                if tgt is not None:
+                    run.aim(un, *stagemove.aim_head(p, un, tgt))
+                    continue
+            if pat == "follow":
+                continue  # follow needs calibrated heads: the others stay where they are
             dp = dt = 0.0
             if pat == "pan_sweep":
                 dp = math.sin(a)
@@ -98,31 +230,92 @@ class Move(Effect):
             elif pat == "audience":  # side to side across the audience, held low (limits still clamp)
                 dp, dt = math.sin(a), -0.6
             elif pat == "crossfire":  # beams cross: left heads sweep right, right heads sweep left
-                dp = math.sin(a) * (1.0 if un.x <= 0.5 else -1.0)
+                dp = math.sin(a) * (-1.0 if un.fid in right else 1.0)
             elif pat in ("point", "random_points"):
                 self._points(p, run, un)
                 continue
-            fl = run.fl(un.fid)
-            fl.pan = min(1.0, max(0.0, cp + side * r * dp))
-            fl.tilt = min(1.0, max(0.0, ct + r * dt))
+            elif pat in V8_MOVES:
+                aim = self._v8(p, run, un, ph, a, n, un.fid in right)
+                if aim is not None:
+                    run.aim(un, *aim)
+                continue
+            run.aim(un, cp + side * r * dp, ct + r * dt)
+
+    def _beat_s(self, p: dict[str, Any]) -> float:
+        from ..tempo import BEAT_S
+
+        return p["beats"] * BEAT_S if p["beats"] else p["period_s"]
+
+    def _v8(self, p: dict[str, Any], run: Run, un: Unit, ph: float, a: float, n: int,
+            right: bool) -> tuple[float, float] | None:
+        """The v8 Move FX (item 11): where this head points now. Pan / tilt 0-1; limits and zones after (rule 8)."""
+        pat, r = p["pattern"], p["size"]
+        cp, ct = self._centre(p, un.fid)
+        roles = p.get("_roles") or {}
+        frac = ph % 1.0
+        if pat == "fly_out":  # kit -> out to the audience (left heads left, right heads right) -> hold -> back -> hold
+            home, out = roles["kit"][un.fid], roles["right" if right else "left"][un.fid]
+            return _towards(home, out, _trip(frac, 0.3, 0.5, 0.8))
+        if pat == "converge":  # meet on the kit (then the singer, alternately), hold, split to the sides, hold
+            cyc = math.floor(ph)
+            meet = roles["kit" if cyc % 2 == 0 else "singer"][un.fid]
+            side_pt = roles["right" if right else "left"][un.fid]
+            return _towards(side_pt, meet, _trip(frac, 0.25, 0.5, 0.75))
+        if pat == "beat_stabs":  # a new spot every beat (or snare hit): quick move, short hold
+            spots = [roles[x][un.fid] for x in ("kit", "singer", "left", "right")]
+            spots += [v[un.fid] for v in p["_points"].values() if un.fid in v]
+            if p["on"] == "snare":
+                h = _bus(run).last("snare", run.now)
+                slot = round(h.time * 1000) if h else 0
+            else:
+                slot = math.floor(run.t / self._beat_s(p))
+            rng = random.Random(seed(p["seed"], un.fid if p["spread"] else "", slot))
+            return rng.choice(spots)
+        if pat == "pendulum":  # pan swings, the beam rises at each end, fastest through the middle; mirrored
+            sw = math.sin(a)
+            return cp + (-1.0 if right else 1.0) * r * sw, ct + r * 0.6 * sw * sw
+        if pat == "spiral":  # a circle growing from the centre to full size and back
+            k = 0.5 - 0.5 * math.cos(a)
+            b = 2 * math.pi * ph * 4
+            return cp + r * k * math.cos(b), ct + r * k * math.sin(b)
+        if pat == "shape":
+            x, y = _polygon(p["shape"], ph)
+            return cp + r * x, ct + r * y
+        if pat == "lissajous":  # a slow wander that never quite repeats
+            d = 2 * math.pi * ph * 0.137
+            return cp + r * math.sin(3 * a + d), ct + r * math.sin(2 * a)
+        if pat == "tilt_nod":  # small quick tilt dips on the beat while pan drifts slowly
+            beat = self._beat_s(p)
+            f = (run.t / beat) % 1.0 if beat > 0 else 0.0
+            dip = max(0.0, 1 - f / 0.3)
+            return cp + r * math.sin(a / 8), ct - r * 0.5 * dip
+        if pat == "sky_scan":  # heads up into the ceiling, sweeping wide and crossing
+            return 0.5 + (-1.0 if right else 1.0) * max(r, 0.35) * math.sin(a), min(1.0, max(ct, 0.85))
+        if pat == "contrast":  # one head a circle, the next a figure 8 at another speed
+            if un.index % 2 == 0:
+                return cp + r * math.cos(a), ct + r * math.sin(a)
+            b = a / 1.5
+            return cp + r * math.sin(b), ct + r * math.sin(2 * b) / 2
+        return None
 
     def _points(self, p: dict[str, Any], run: Run, un: Unit) -> None:
         names = [n for n, v in p["_points"].items() if un.fid in v]
         if not names:
             return  # a head no tagged point covers stays where it is
-        fl = run.fl(un.fid)
         if p["pattern"] == "point":
-            fl.pan, fl.tilt = p["_points"][names[0]][un.fid]
+            run.aim(un, *p["_points"][names[0]][un.fid])
             return
         period = p["period_s"]
         slot = math.floor(run.t / period)
         rng = random.Random(seed(p["seed"], un.fid if p["spread"] else "", slot))
-        fl.pan, fl.tilt = p["_points"][rng.choice(names)][un.fid]
+        run.aim(un, *p["_points"][rng.choice(names)][un.fid])
         if slot > 0 and run.t - slot * period < p["dark_move_s"]:  # heads move between points dark
             run.dark.add(un.fid)
 
 
 # ---------------------------------------------------------------------- Colour FX
+
+COLOURS = Param("colours", "colours", min_items=1, help="v8 Darkness: each pulse a colour of these (the palette) or black")
 
 
 def _cols(p: dict[str, Any]) -> list[Colour]:
@@ -214,7 +407,8 @@ class Split(Effect):
         units = run.units(p["mode"] == "alternate")
         off = round(run.shift * len(units))
         for un in units:
-            first = (un.x < 0.5) if p["mode"] == "sides" else (un.index % 2 == 0)
+            # v8: sides split at the rig's vertical centreline (a light on the line goes right, as before)
+            first = (un.x < (0.5 if un.cx is None else un.cx)) if p["mode"] == "sides" else (un.index % 2 == 0)
             lit = run.lit_of(un.fid)
             on = lit >= 1.0 or static_on(un.index, lit, off)  # a regular black pattern across the lights
             run.put(un, (a if first != bool(swap) else b) if on else run.black(un.fid, un.pixel))
@@ -230,20 +424,29 @@ class Pulse(Effect):
         Param("period_s", "number", 4.0, lo=0.1, label="period (s)"),
         Param("floor", "number", 0.15, lo=0, hi=1, help="lowest level"),
         Param("spread", "number", 0.0, lo=0, hi=1),
+        COLOURS,
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each breath a palette colour or black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         for un in run.units(False):
-            lv = p["floor"] + (1 - p["floor"]) * wave("sine", run.t / p["period_s"] + p["spread"] * un.u)
-            run.put(un, scale(p["colour"], lv))
+            x = run.t / p["period_s"] + p["spread"] * un.u
+            lv = p["floor"] + (1 - p["floor"]) * wave("sine", x)
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, scale(p["colour"], lv))
+                continue
+            c = pulse_colour(p, lit, math.floor(x))
+            run.put(un, scale(c, lv) if c else run.black(un.fid))
         run.flush()
 
 
 class Twinkle(Effect):
     name = "twinkle"
     label = "Twinkle"
-    help = "Softer sparkle: lights fade in and out at random."
+    help = ("Softer sparkle: lights fade in and out at random. With colours (v8, the Autopilot's palette) each point "
+            "takes one of them: a starfield on the background.")
     per_pixel = True
     params = [
         Param("colour", "colour", "white"),
@@ -251,15 +454,26 @@ class Twinkle(Effect):
         Param("period_s", "number", 3.0, lo=0.2, label="twinkle (s)"),
         Param("density", "number", 0.3, lo=0, hi=1),
         Param("seed", "text", lambda ctx: ctx.what),
+        COLOURS,
     ]
+    lit_aware = True  # v8: under Darkness each point a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         for un in run.units(True):
             off = (seed(p["seed"], un.fid, un.pixel) % 1000) / 1000
             x = run.t / p["period_s"] + off
             cycle = math.floor(x)
-            lit = random.Random(seed(p["seed"], un.fid, un.pixel, cycle)).random() < p["density"]
-            run.put(un, mix(p["background"], p["colour"], wave("sine", x) if lit else 0.0))
+            on = random.Random(seed(p["seed"], un.fid, un.pixel, cycle)).random() < p["density"]
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                col = p["colour"]
+                if p.get("colours"):  # v8 starfield: each point a palette colour, new each time it comes on
+                    cols = p["colours"]
+                    col = cols[random.Random(seed(p["seed"], un.fid, un.pixel, cycle, "c")).randrange(len(cols))]
+                run.put(un, mix(p["background"], col, wave("sine", x) if on else 0.0))
+                continue
+            c = pulse_colour(p, lit, cycle, un.fid, un.pixel) if on else BLACK
+            run.put(un, mix(BLACK, c, wave("sine", x)) if c else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -273,15 +487,23 @@ class Comet(Effect):
         Param("background", "colour", "off"),
         Param("period_s", "number", 1.5, lo=0.1, label="period (s)"),
         Param("tail", "number", 0.3, lo=0.01, hi=1, help="tail length, share of the run"),
+        COLOURS,
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each lap a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        head = (run.t / p["period_s"]) % 1.0
+        x = run.t / p["period_s"]
+        head = x % 1.0
         for un in run.units(True):
             behind = (head - un.u) % 1.0
             lv = max(0.0, 1 - behind / p["tail"]) if behind <= p["tail"] else 0.0
-            run.put(un, mix(p["background"], p["colour"], lv))
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, mix(p["background"], p["colour"], lv))
+                continue
+            c = pulse_colour(p, lit, math.floor(x - un.u))  # the lap that last passed this unit
+            run.put(un, mix(BLACK, c, lv) if c and lv > 0 else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -295,13 +517,25 @@ class Bounce(Effect):
         Param("background", "colour", "off"),
         Param("period_s", "number", 2.0, lo=0.1, label="there and back (s)"),
         Param("width", "number", 0.12, lo=0.01, hi=1),
+        COLOURS,
+        Param("mixed", "bool", False, help="v8: the next palette colour each time it turns"),
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each pass a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        pos = wave("triangle", run.t / p["period_s"])
+        x = run.t / p["period_s"]
+        pos = wave("triangle", x)
+        k = math.floor(2 * x)  # a pass each way
         for un in run.units(True):
-            run.put(un, mix(p["background"], p["colour"], max(0.0, 1 - abs(un.u - pos) / p["width"])))
+            lv = max(0.0, 1 - abs(un.u - pos) / p["width"])
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                col = p["colours"][k % len(p["colours"])] if p.get("mixed") and p.get("colours") else p["colour"]
+                run.put(un, mix(p["background"], col, lv))  # v8 mixed: the next palette colour at each end
+                continue
+            c = pulse_colour(p, lit, k)
+            run.put(un, mix(BLACK, c, lv) if c and lv > 0 else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -314,50 +548,135 @@ class Fill(Effect):
         Param("colour", "colour", "white"),
         Param("background", "colour", "off"),
         Param("period_s", "number", 3.0, lo=0.1, label="fill and empty (s)"),
+        COLOURS,
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each fill a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        level = wave("triangle", run.t / p["period_s"])
+        x = run.t / p["period_s"]
+        level = wave("triangle", x)
         for un in run.units(True):
-            run.put(un, p["colour"] if un.u < level else p["background"])
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, p["colour"] if un.u < level else p["background"])
+                continue
+            c = pulse_colour(p, lit, math.floor(x), un.fid)  # each bar its own sequence
+            run.put(un, c if c and un.u < level else run.black(un.fid, un.pixel))
         run.flush()
 
 
+def _hue_sat(c: Colour) -> tuple[float, float]:
+    """Hue (0-1) and saturation of a colour, white and amber folded into RGB."""
+    w, a = c.get("white", 0.0), c.get("amber", 0.0)
+    r, g, b = c.get("red", 0.0) + w + a, c.get("green", 0.0) + w + 0.5 * a, c.get("blue", 0.0) + w
+    hi, lo = max(r, g, b), min(r, g, b)
+    if hi <= 0 or hi == lo:
+        return 0.0, 0.0
+    d = hi - lo
+    h = ((g - b) / d) % 6 if hi == r else ((b - r) / d + 2 if hi == g else (r - g) / d + 4)
+    return h / 6, d / hi
+
+
+def is_ramp(cols: list[Colour], max_deg: float = 60.0) -> bool:
+    """Do the colours, darkest to brightest, make a ramp: each next to the next no more than `max_deg` apart in hue
+    (near-white / grey colours fit anywhere)? Red / orange / amber / white does; blue / green / pink doesn't."""
+    by = sorted(cols, key=brightness)
+    for a, b in zip(by, by[1:]):
+        (ha, sa), (hb, sb) = _hue_sat(a), _hue_sat(b)
+        if sa < 0.2 or sb < 0.2:
+            continue
+        d = abs(ha - hb) % 1.0
+        if min(d, 1 - d) * 360 > max_deg:
+            return False
+    return True
+
+
+def _noise(key: int, x: float) -> float:
+    """Smooth value noise 0-1 along x (random knots at whole numbers, smoothstep between): no jumps."""
+    i = math.floor(x)
+    f = x - i
+    f = f * f * (3 - 2 * f)
+    a = random.Random(key * 1000003 + i).random()
+    b = random.Random(key * 1000003 + i + 1).random()
+    return a + (b - a) * f
+
+
 class Fire(Effect):
+    lit_aware = True  # v8: dark embers under Darkness (v10: more of them)
     name = "fire"
     label = "Fire"
-    help = "Flickering reds and oranges."
+    help = ("Flames from a heat model: each light's heat flickers as a small random walk and shows through the palette, "
+            "darkest = cool, brightest = hot, black when cold; on pixel bars the heat sparks at the bottom and climbs "
+            "the bar, cooling. A palette of different hues: each light keeps one colour and flickers in brightness.")
     per_pixel = True
     params = [
-        Param("colours", "colours", ["#ff1000", "#ff5a00", "#ffa000"], min_items=2),
-        Param("rate_hz", "number", 6.0, lo=0.5, hi=25, label="flicker (Hz)"),
+        Param("colours", "colours", ["#ff1000", "#ff5a00", "#ffa000"], min_items=1),
+        Param("rate_hz", "number", 6.0, lo=0.5, hi=25, label="flicker (Hz)", help="follows the speed fader"),
+        Param("order", "choice", "as_given", choices=("as_given", "dark_to_bright"),
+              help="dark_to_bright: sort the colours into a ramp from the darkest (cool) to the brightest (hot)"),
         Param("seed", "text", lambda ctx: ctx.what),
     ]
+    COLD = 0.15  # heat below this is black
+    COOL = 0.6  # heat lost from a bar's bottom to its top
+    RISE = 1.5  # flicker steps for heat to climb a whole bar
+    EMBERS = 1.5  # how fast the dark embers under Darkness move about, times the flicker rate
+
+    def heat(self, key: int, x: float) -> float:
+        """Heat 0-1 at flicker position x: a slow and a quick random walk together."""
+        return 0.6 * _noise(key, x * 0.5) + 0.4 * _noise(key + 7, x)
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        cols = p["colours"]
-        for un in run.units(True):
-            x = run.t * p["rate_hz"]
-            i = math.floor(x)
+        from .barline import along, bar_lines
 
-            def at(k: int) -> float:
-                return random.Random(seed(p["seed"], un.fid, un.pixel, k)).random()
-
-            a, b = at(i), at(i + 1)
-            v = a + (b - a) * (x - i)
-            pos = v * (len(cols) - 1)
-            j = min(len(cols) - 2, int(pos))
-            run.put(un, scale(mix(cols[j], cols[j + 1], pos - j), 0.55 + 0.45 * v))
+        units = run.units(True)
+        if not units:
+            return
+        cols = [c for c in p["colours"] if c and max(c.values(), default=0.0) > 0]  # black slots aren't fire
+        cols = cols or [{"red": 1.0, "green": 0.25}]
+        if p["order"] == "dark_to_bright":
+            cols.sort(key=brightness)
+        ramp = len(cols) > 1 and is_ramp(cols)
+        own: dict[str, Colour] = {}  # not a ramp: each light / bar keeps one palette colour
+        for un in units:
+            own.setdefault(un.fid, cols[len(own) % len(cols)])
+        up: dict[int, float] = {}
+        for line in bar_lines(units, run.cells).values():
+            up.update(along(line))
+        x = run.t * p["rate_hz"]
+        sd = seed(p["seed"])
+        for un in units:
+            if id(un) in up:  # a bar: heat sparks at its bottom and climbs its own pixels, cooling
+                s = up[id(un)]
+                h = self.heat(seed(sd, un.fid), x - s * self.RISE) * (1 - self.COOL * s)
+                h += 0.15 * (_noise(seed(sd, un.fid, un.pixel), x * 2) - 0.5)
+            else:
+                h = self.heat(seed(sd, un.fid, un.pixel), x)
+            if h <= self.COLD:
+                run.put(un, BLACK)
+                continue
+            lit = run.lit_of(un.fid)
+            if lit < 1.0 and _noise(seed(sd, un.fid, un.pixel, "ember"), x * self.EMBERS) < 1 - lit:
+                run.put(un, run.black(un.fid, un.pixel))  # Darkness: more dark embers, flickering about
+                continue
+            v = min(1.0, (h - self.COLD) / (1 - self.COLD))
+            if ramp:  # through the palette, darkest to brightest, getting brighter
+                pos = v * (len(cols) - 1)
+                j = min(len(cols) - 2, int(pos))
+                run.put(un, scale(mix(cols[j], cols[j + 1], pos - j), 0.35 + 0.65 * v))
+            else:  # one colour (this light's), brightness only: hues never jump or blend through grey
+                run.put(un, scale(cols[0] if len(cols) == 1 else own[un.fid], 0.25 + 0.75 * v))
         run.flush()
 
 
 class Lightning(Effect):
+    lit_aware = True
     name = "lightning"
     label = "Lightning"
-    help = "Sparse white bursts with a quick fade, now and then (no rate limit: it's as set)."
+    help = "Sparse bursts (white, or v8 a random palette colour each) with a quick fade, now and then (no rate limit)."
     params = [
         Param("colour", "colour", "white"),
+        Param("colours", "colours", min_items=1, help="v8: each burst one of these (the Autopilot's palette)"),
         Param("rate_hz", "number", 0.6, lo=0.05, hi=10, label="bursts a second"),
         Param("decay_s", "number", 0.25, lo=0.02, hi=2),
         Param("seed", "text", lambda ctx: ctx.what),
@@ -368,11 +687,22 @@ class Lightning(Effect):
         level = 0.0
         k = math.floor(run.t / slot_len)
         chance = p["rate_hz"] * slot_len
+        burst = None
         for back in range(int(p["decay_s"] / slot_len) + 2):
             if random.Random(seed(p["seed"], k - back)).random() < chance:
-                level = max(level, math.exp(-(run.t - (k - back) * slot_len) / max(0.02, p["decay_s"] / 3)))
+                lv = math.exp(-(run.t - (k - back) * slot_len) / max(0.02, p["decay_s"] / 3))
+                if lv > level:
+                    level, burst = lv, k - back
+        cols = p.get("colours")
+        colour = p["colour"]
+        if cols and burst is not None:  # v8: each burst a palette colour
+            colour = cols[random.Random(seed(p["seed"], burst, "colour")).randrange(len(cols))]
         for f in run.fids:
-            run.set_colour(f, scale(p["colour"], min(1.0, level)))
+            lit = run.lit_of(f)
+            c = colour
+            if lit < 1.0 and burst is not None:  # v8 Darkness: some bursts land on black (fewer bursts)
+                c = pulse_colour({**p, "colours": cols or [colour]}, lit, burst)
+            run.set_colour(f, scale(c, min(1.0, level)) if c else run.black(f))
 
 
 class Police(Effect):
@@ -384,12 +714,21 @@ class Police(Effect):
         Param("rate_hz", "number", 2.0, lo=0.2, hi=20, label="swaps a second"),
     ]
 
+    lit_aware = True  # v8: under Darkness the swaps step through the two colours with black between
+
     def render(self, p: dict[str, Any], run: Run) -> None:
         a, b = p["colours"][0], p["colours"][1]
-        flip = int(run.t * p["rate_hz"]) % 2
+        k = int(run.t * p["rate_hz"])
+        flip = k % 2
         for un in run.units(False):
             left = un.x < 0.5 if len(run.fids) > 1 else True
-            run.put(un, a if left != bool(flip) else b)
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, a if left != bool(flip) else b)
+                continue
+            seq = with_black([a, b], lit)
+            c = seq[(k + (0 if left else len(seq) // 2)) % len(seq)]
+            run.put(un, c if c else run.black(un.fid))
         run.flush()
 
 
@@ -599,6 +938,8 @@ class RandomFlash(Effect):
         Param("tail_s", "number", 0.8, lo=0.05, hi=4, label="tail (s)", help="how long a flash takes to fade out"),
         Param("bit", "int", 3, lo=1, hi=64, help="pixels in one flash on a pixel bar"),
         Param("seed", "text", lambda ctx: ctx.what),
+        COLOURS,
+        Param("mixed", "bool", False, help="v8: each flash a random palette colour, never the light's last one"),
     ]
 
     def period(self, p: dict[str, Any]) -> float | None:
@@ -613,6 +954,8 @@ class RandomFlash(Effect):
         now = math.floor(run.t / dt)
         back = math.ceil(p["tail_s"] / dt) + 1
         lit: dict[tuple[str, int | None], float] = {}
+        tint: dict[tuple[str, int | None], Colour] = {}
+        mixed = p.get("mixed") and len(p.get("colours") or []) > 1
         for k in range(max(0, now - back), now + 1):
             age = run.t - k * dt
             if age < 0 or age > p["tail_s"]:
@@ -621,6 +964,7 @@ class RandomFlash(Effect):
             for j in range(p["count"]):
                 rng = random.Random(seed(p["seed"], k, j))
                 fid = fids[rng.randrange(len(fids))]
+                col = _flash_colour(p, fids, k, j) if mixed else None
                 n = run.pixels(fid)
                 if n > 1:
                     b = min(p["bit"], n)
@@ -629,11 +973,35 @@ class RandomFlash(Effect):
                 else:
                     keys = [(fid, None)]
                 for key in keys:
-                    lit[key] = max(lit.get(key, 0.0), lv)
+                    if lv >= lit.get(key, 0.0):
+                        lit[key] = lv
+                        if col is not None:
+                            tint[key] = col
         for un in units:
-            lv = lit.get((un.fid, un.pixel), lit.get((un.fid, None), 0.0))
-            run.put(un, mix(p["background"], p["colour"], lv))
+            key = (un.fid, un.pixel) if (un.fid, un.pixel) in lit else (un.fid, None)
+            lv = lit.get(key, 0.0)
+            run.put(un, mix(p["background"], tint.get(key, p["colour"]), lv))
         run.flush()
+
+
+def _flash_colour(p: dict[str, Any], fids: list[str], k: int, j: int, depth: int = 3) -> Colour:
+    """v8 Random flash (mixed): a random palette colour, never the one that light's previous flash had
+    (looked back a few flashes; enough to keep two in a row on one light apart)."""
+    cols = p["colours"]
+    rng = random.Random(seed(p["seed"], k, j))
+    fid = fids[rng.randrange(len(fids))]
+    ci = random.Random(seed(p["seed"], k, j, "mix")).randrange(len(cols))
+    if depth > 0:
+        for kk in range(k, k - 40, -1):
+            for jj in range(p["count"] - 1 if kk == k else p["count"] - 1, -1, -1):
+                if (kk, jj) >= (k, j):
+                    continue
+                if fids[random.Random(seed(p["seed"], kk, jj)).randrange(len(fids))] == fid:
+                    prev = _flash_colour(p, fids, kk, jj, depth - 1)
+                    if cols[ci] == prev:
+                        ci = (ci + 1) % len(cols)
+                    return cols[ci]
+    return cols[ci]
 
 
 RIDE = [Move, Palette, ColourFade, Split, Pulse, Twinkle, Comet, Bounce, Fill, Fire, Lightning, Police,

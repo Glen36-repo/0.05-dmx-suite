@@ -6,16 +6,45 @@ The auto show builds looks from **FX banks** for whatever rig you have, with no 
 
 - along the top: **Autopilot** on/off, mood **LOW / MID / HIGH** (or **Auto mood**: it follows the energy), **Hold**, **◀ Previous**, **Next look ▶**, and the energy bar
 - the layout strip shows what the lights are doing
-- **Move FX**, **Flash FX** (held while your finger is on them), **Colour FX** and the **Palette** bank across, **Drum FX** below; tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
+- **Move FX**, **Flash FX** (held while your finger is on them), **Colour FX** and the **Palette** bank across; tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
 - **Palette bank** (v7): a tile per palette (the seven built-ins and your own) with its colours and moods (LOW / MID / HIGH). Tap to play it now; it's excluded and kept just like FX types (below)
 - **Layers** (v7) under the energy bar: Move FX, Colour FX, Palette and Darkness, each with when it next changes. Tap one to **lock** it: it holds while the others keep changing (replaces Lock palette)
-- **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**), then **Done excluding**. Holding a type down for about half a second does the same at any time. Tap a red type again in Exclude mode, or hold it, to put it back. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock. Flash FX are only played by hand, so they can't be excluded
+- **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**, priority 0), then **Done excluding**. Tap a red type again in Exclude mode to put it back at the priority it had. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock. Flash FX are only played by hand, so they can't be excluded
+- **Hold a type down** (about half a second) **or right-click it** for its **settings** (v8, below). The small number on the right of each tile is its **priority**: tap the number to step it 1 → 2 → 3 → 4 → 5 → 1 (it doesn't play the tile). A dot top left means the tile has settings changed from the defaults
 - **Feel controls**: speed, fade, fan, size, shift, for everything or per bank
 - the **Haze** controls are here too, but they're separate: the auto show never touches haze
 - **Why did it do that?** lists the autopilot's last decisions with the reason for each
 - **Lights in the auto show**: how each light is used; change one or leave it out
 - **Learn**: tap Learn, tap any control, then hit a pad or press a pedal: it's mapped and saved
 - **Autopilot settings** (folded, v7): layer timing and between songs, saved with the rig
+
+## FX settings (v8)
+
+Hold or right-click a Move or Colour FX tile (or a palette) for its settings on this rig. Only what you change is saved; **Reset to defaults** clears it.
+
+- **Darkness**: **Follow** (the Darkness value, as before), **Exempt** (always plays fully lit, e.g. Static palette or Candle) or **Reduced** (only part of the Darkness value: at 50 %, Darkness 80 % darkens it like 40 %). A Move FX's setting applies to its heads' colour; a palette's to the whole look while it plays.
+- **Settings**: the effect's own (speed / period, size, spread, mirror, direction …). Empty = the bank's default, shown greyed in the box.
+- **Priority 0-5**: how often the autopilot picks it. Still random, but a 5 comes up about five times as often as a 1 (default 3). 0 = excluded (red). It applies after the look quality, contrast and no-repeat rules and your ratings, so a type can't follow itself and a 5 lands a little under five times a 1 in practice. While every tile in a bank is at the same priority the autopilot picks as before (best fit for the mood).
+- **Moods**: LOW / MID / HIGH it can run in. **Min / max time on screen**: how long a look with it stays (within the mood timer).
+- **Preview 10 s** plays the running look with this type (or palette) in it, then goes back. Not under gig lock.
+- **Duplicate** makes a **variant**: its own tile next to the original ("Fan out / in 2", rename it in the panel) with its own settings, priority and darkness, so a slow wide Fan and a fast tight Fan can both run. The autopilot picks it as its own type but never straight after its original (or the other way round). Variants can be played, mapped with Learn and deleted; the built-in types can only be excluded.
+- Under **gig lock** the panel shows the settings but can't change them; Exclude mode still works.
+
+In the rig file (format 8):
+
+```yaml
+autopilot:
+  fx:
+    fan: {priority: 4, darkness: exempt, moods: [mid, high], min_s: 20, params: {period_s: 8}}
+    police: {priority: 0, restore: 4}    # excluded; restore = the priority it goes back to
+  variants:
+    fan_v1: {of: fan, name: Fan slow, params: {period_s: 14, size: 0.4}}
+  palette_settings:
+    ice: {priority: 0}
+    white: {darkness: exempt}
+```
+
+Claude: `get_fx`, `save_fx`, `set_fx_priority`, `duplicate_fx`, `delete_fx`.
 
 ## The autopilot
 
@@ -25,12 +54,12 @@ It picks a Move FX + Colour FX + palette + ride settings and changes them on a t
 - **Mood** follows the energy unless you set it with a button or pedal (MIDI action `mood`, mood: low / mid / high / up / down / auto); with no drum MIDI it's manual
 - a **drum fill then a crash** changes the look early and fires a colour hit
 - a **build** (energy climbing) gets faster, bigger looks; a **breakdown** (energy falling) gets slower, sparser ones
-- **MASTER off**: drum flash owns the rig and the autopilot waits
+- **MASTER off**: the rig is dark (the kick light stays on) and the autopilot waits. With **DRUM** on the autopilot keeps running: the drum lights show its colours on each hit and lights left out of DRUM keep playing it
 - picking a show, scene or look by hand turns the autopilot off
 
 ### Layer timing (v7)
 
-A look has four layers: **Move FX**, **Colour FX** (the drum FX goes with it), **Palette** and **Darkness**.
+A look has four layers: **Move FX**, **Colour FX**, **Palette** and **Darkness**. (v11: there's no Drum FX layer any more.)
 
 - **Together** (default, as before): all four change at once on each look change.
 - **Staggered**: each layer runs its own clock, so something is always changing and there's never a hard cut. In Autopilot settings, set each layer to change every so many **seconds**, every so many **looks** (a look is the set's time: LOW 60 s, MID 40 s, HIGH 20 s), or only on a **new song** or a **new set**. **Spread** (± %) varies each interval at random so the layers don't line up again.
@@ -38,7 +67,14 @@ A look has four layers: **Move FX**, **Colour FX** (the drum FX goes with it), *
 - **Lock** a layer by tapping it on the page (or the `autopilot_lock` pedal action with `layer: move | colour | palette | darkness`): it holds while the rest keep changing, in both modes. The old `palette_lock` action locks the Palette layer.
 - Events still change the look at once: a fill and crash, a build or breakdown, **Next look** (the layers on a clock), a new song (all but **new set** layers), a new set (all but **new song** layers).
 
+### Changes keep the FX moving (v10)
+
+A change that keeps the Colour FX (a new palette, Move FX, Darkness or Feel) doesn't restart it: the FX carries on from where it was, and a new palette's colours blend in over the fade. Only a new **Colour FX** crossfades, and for at most 2 s or one bar (`autopilot: crossfade_cap_s`), or cuts on the next beat (`crossfade_cut_on_beat: true`). Now playing shows when a crossfade is running. Editing an FX's settings or priority, a palette's settings or the layer timing while the Autopilot runs is applied straight away: the Autopilot stays on and the look keeps playing. Any other rig edit rebuilds the look in place. Only picking a scene, show, look or pedal by hand turns the Autopilot off.
+
 ### Between songs
+
+**Builder** (v10): choose **Generated** for the gap look, Walk-on or Walk-off and build it from the FX tiles: **Static** (the palette's colour, heads parked on the kit) or **Moving** (the Colour FX and Move FX you pick), the palette, speed and fade. Only FX the rig can run are offered; haze is never touched. **Preview** plays it for 10 s, then goes back.
+
 
 No `activity` hits for the **no activity time** (4 s) = the song has ended: the lights fade to the **between-songs look**. A count-in (evenly spaced hits on an input with the `count_in` role, e.g. sticks or the hi-hat pedal) or the first hit = the song is starting: straight back into the show. **Walk-on** and **walk-off** looks play from their buttons, or when a setlist starts and after its last song. A badge shows **Between songs** and the time since the last hit.
 
@@ -54,7 +90,7 @@ In **Autopilot settings › Between songs** (v7, saved with the rig):
 
 ### Control priority
 
-Highest first: **1** blackout, **2** MASTER off (drum flash), **3** Flash FX and Override buttons, **4** hold (the look stays, the autopilot stops changing), **5** the autopilot or the running show. Pedals: `autopilot`, `hold`, `look_next`, `look_prev`, `mood`, `walk_on`, `walk_off`, plus `autopilot_fx`, `autopilot_palette`, `exclude_palette` (v7), `autopilot_lock` (v7, `layer:`), `palette_lock` and the faders `feel_speed`, `feel_fade`, `feel_fan`, `feel_size`, `feel_shift`.
+Highest first: **1** blackout, **2** MASTER off (a blackout but the kick light), **3** DRUM (drum lights flash on hits; v11), **4** Flash FX and Override buttons, **5** hold (the look stays, the autopilot stops changing), **6** the autopilot or the running show. Pedals: `autopilot`, `hold`, `look_next`, `look_prev`, `mood`, `walk_on`, `walk_off`, plus `autopilot_fx`, `autopilot_palette`, `exclude_palette` (v7), `autopilot_lock` (v7, `layer:`), `palette_lock` and the faders `feel_speed`, `feel_fade`, `feel_fan`, `feel_size`, `feel_shift`.
 
 Set `release_fade_s` in the rig file (e.g. `0.5`) and letting go of a higher level fades back to the one below (MASTER back on, blackout off, a held Flash FX) instead of cutting.
 
@@ -84,11 +120,10 @@ autopilot:
     ignore: [fcb_pad_1]
     look: {colour: static, palette: white, move: kit, feel: {speed: 0.5}}   # or {scene: talking}
   walk_on: {scene: intro}               # a generated look or a scene
-auto:
-  exclude_palettes: [ice]               # v7: palettes the autopilot never picks
+  palette_settings: {ice: {priority: 0}}   # v8: palettes the autopilot never picks (see FX settings)
 ```
 
-Show file format 7 (v7) moves `gap_s`, `count_in` and `talking` into `between:` (`talking` is its `look`). Older shows upgrade once when opened, with a backup; a comment on those three lines doesn't move with them.
+Show file format 8 (v8) moves format 7's `auto: exclude_fx` / `exclude_palettes` to priority 0 under `autopilot: fx` / `palette_settings`, renames the bank ids `sweep` / `sweep_dark` to `dir_wave` / `dir_wave_dark` wherever a look, preset or rating names them, and moves MIDI / kit triggers for Chase hit and Rig split hit to Colour hit (with a note in the log). Show file format 7 (v7) moves `gap_s`, `count_in` and `talking` into `between:` (`talking` is its `look`). Older shows upgrade once when opened, with a backup; a comment on those three lines doesn't move with them.
 
 Every decision (time, energy, mood, look, why) is saved per gig in `logs/decisions-YYYY-MM-DD.jsonl` in app data; Claude reads it with `autopilot_status`.
 
@@ -100,7 +135,7 @@ A preset is a saved look (FX + palette + ride settings). On the Autopilot page, 
 - in a setlist, a song can be a preset (`{name: Intro, preset: calm_warm}`), or the autopilot playing only some presets: `{name: Encore, presets: [band_groove, fire_wave], mood: high}` ("only these looks for this song")
 - MIDI action `preset` (preset: verse_blues) plays one from a pedal
 
-**Re-roll, keeping:** tick what you like about the look (move, colour, drum, palette, Feel controls) and press **Re-roll** for a new look that keeps them. **More like this** offers four variations of the look (same FX, other palettes and settings). **Save this look as a scene** writes what's playing as a normal scene to edit in the scene builder.
+**Re-roll, keeping:** tick what you like about the look (move, colour, palette, Feel controls) and press **Re-roll** for a new look that keeps them. **More like this** offers four variations of the look (same FX, other palettes and settings). **Save this look as a scene** writes what's playing as a normal scene to edit in the scene builder.
 
 ## The Review page
 
@@ -135,49 +170,91 @@ Haze is never part of the auto show. A new light joins as soon as it's patched. 
 auto:
   classes: {wash_3: strobe}
   exclude: [wash_4]
-  exclude_fx: [static, police]   # types the autopilot never picks (the Exclude… button writes this)
 ```
+
+FX types the autopilot never picks are priority 0 in `autopilot: fx` (v8; the Exclude… button writes it).
 
 ## The banks
 
-**Move FX** (heads, inside the head limits): pan sweep, tilt sweep, circle, figure 8, fan out/in, swim, float, centre/kit (a head point tagged `band`), random positions (head points tagged `safe`, moving dark), crossfire, audience sweep, ballyhoo, mirror sweep.
+**Move FX** (heads, inside the head limits and outside their zones): pan sweep, tilt sweep, circle, figure 8, fan out/in, swim, float, centre/kit (a head point tagged `band`), random positions (head points tagged `safe`, moving dark), crossfire, audience sweep, ballyhoo, mirror sweep (crossfire and mirror split the heads at the stage centreline, v8; if every head is on one side of it, by their own middle).
 
-**Colour FX:** static palette, rainbow, colour chase, chase in, chase out, carousel, sparkle, twinkle, colour fade, split, wave, pulse, random flash (pulses of light through random bits of the rig, several at once, each fading out); pixel bars: bounce, comet, fill/unfill; across the layout: gradient sweep, radial, plasma, bars, directional sweep (a band of colour crossing the rig, one direction per pass: left to right, right to left, top to bottom, bottom to top), sweep with dark between (the same over black, with the rig dark between passes); themed: fire, lightning, police.
+v8 adds:
+- **Fly-out**: from the kit out to the audience (left heads left, right heads right), hold, back.
+- **Converge / split**: the heads meet on the kit (then the singer, alternately), hold, split to the sides, hold.
+- **Beat stabs**: a new spot on every beat (or every snare hit: setting **on**).
+- **Pendulum**: pan swings, the beam rises at each end, fastest through the middle; mirrored.
+- **Spiral**, **Square / triangle / star** (setting **shape**), **Lissajous search** (a slow wander that never quite repeats: LOW, between songs).
+- **Tilt nod**: quick tilt dips on the beat while pan drifts. **Sky scan**: up into the ceiling, sweeping wide and crossing. **Contrast**: one head a circle, the next a figure 8 at another speed.
+- **Position**: hold on a saved point (one for all heads, or one each), with optional drift.
+- **Point tour**: round a list of saved points: in order, ping-pong or random (no repeats); hold (seconds, or beats with a tempo) and eased travel; **dark while travelling**; heads **together**, **offset** (each a step behind), **mirrored** (points named `…_l` / `…_r` swap sides at the centreline; no partner = together) or **per head** (own lists); **stagger**.
 
-**Drum-reactive** (from your named inputs' roles, MIDI only): kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour.
+v9 adds **stage space** for calibrated heads (see [Calibrating moving heads](calibration.md#effects-in-stage-space)): the setting **space** is **auto** (stage on calibrated heads, else head), **head** (pan / tilt, as before) or **stage** (shapes and directions in metres in the room, the same on every head however it's mounted). And **Follow**: the heads travel together along a path through your stage points (a leg every **beats**), or track a live target Claude sets; it needs a calibrated head.
 
-**Flash FX** (momentary): blinder, colour hit, strobe, blackout, freeze, flash and decay, chase hit, rig split hit. Map them to a pad or pedal with the MIDI action `flash_fx` (e.g. `{input: crash, action: flash_fx, fx: blinder}`): held while pressed, or for `length_ms`. They never touch the kick light or the haze, and the Flash FX blackout is not the BLACKOUT button: MASTER and haze carry on.
+The kit, singer and audience sides come from your saved points: a point picked in the FX settings, else one called `kit` / `drum_kit`, `singer`, `audience_l` / `stage_l`, `audience_r` / `stage_r`, else one tagged `kit`, `singer`, `left`, `right`, else a default spot. Beat-based moves follow the e-drum or tap tempo. Set up Position and Point tour in the FX settings panel (point dropdowns and lists) and **Duplicate** for more versions ("Position: singer", "Tour: audience sweep"). A Position or Point tour whose points aren't on this rig is greyed out; a missing point in a list is skipped (the show check says so).
+
+**Colour FX:** static palette, rainbow, colour chase, chase in, chase out, carousel, sparkle, twinkle, colour fade, split, wave, pulse, random flash (pulses of light through random bits of the rig, several at once, each fading out); pixel bars: bounce, comet, fill/unfill; across the layout: gradient sweep, radial (from the stage centre, v8), plasma, bars, directional wave (v8: was "directional sweep"; a band of colour crossing the rig, one direction per pass: left to right, right to left, top to bottom, bottom to top), directional wave, dark between (the same over black, with the rig dark between passes); themed: fire, lightning, police.
+
+v8: every Colour FX takes its colours from the playing **palette**: rainbow goes round the palette's colours (blending smoothly), lightning flashes a palette colour each burst, fire flickers between the palette's colours from darkest to brightest, police swaps the palette's first two. **Twinkle** is a starfield: palette-coloured points fading in and out on black. In the scene builder they keep their own colours (full rainbow, white lightning, fire colours) unless you give `colours`.
+
+v8 adds these Colour FX, all on the palette and all darkening with black that moves with them. "Down" and "across" are over the whole rig, by where each light and pixel is on the Layout grid (top of the grid = top), so a drop runs over every light in its path:
+- **Rain**: drops fall down the rig at random with fading tails (brightest colour at the head); Darkness: fewer drops, shorter tails.
+- **Stack**: blocks drop one at a time and pile up from the bottom until the rig is full, hold, clear; each block the next colour.
+- **Random fill** and **Random fill (mixed)**: lights or pixels pop on in random order until all are lit, then off again; one colour a fill, or mixed (a patchwork, never the same colour next to each other). Settings: scope, fill time, holds, pop, unfill, a pop per beat.
+- **Directional sweep**: a colour sweeps across (left / right, centre out / in, up / down) and everything behind it stays lit; the next sweep brings the next colour over it. (The old "Directional sweep" is now Directional wave.)
+- **Random flash (mixed)**, **Bounce (mixed)**, **Wave (mixed)**: a new palette colour every flash, every turn, every crest. Not picked when the palette has only one colour.
+- **Ripple**: rings of colour spread from random spots. **Sparkle dark**: everything lit, random bits blink off. **Glitter**: a slow palette base with white sparkles. **Aurora / ocean**: slow curtains of colour (LOW). **Candle**: a gentle flicker per light (LOW).
+- **Theatre chase** (one on, two off, crawling on the beat) and **Alternate** (odd / even swap two colours on the beat; the pair moves every 8 beats): they follow the e-drum or tap tempo.
+- **Collide** (vertical / horizontal): two colours run in from opposite ends of the rig, meet at the centreline and pull back. **Collide blend**: they run through each other and the overlap shows the two mixed as light (red + blue = magenta), until the whole rig is the mix.
+
+**Drum-reactive effects** (kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour) are no longer picked by the Autopilot (v11). They are still effects for scenes you build by hand (Scenes page); for drum hits lighting the rig use **DRUM** mode.
+
+**Flash FX** (momentary), in two rows from v8:
+- **Hit** (one-shot: a press plays it through; holding or letting go changes nothing): colour hit, flash and decay, **blinder hit** (full white, one short burst).
+- **Hold** (runs while the button or pedal is held, stops when you let go): blinder, strobe, blackout, freeze.
+
+MIDI pads and pedals follow the type: a Hit fires on the press, a Hold runs from press to release (a program change, which has no release, gives a Hold a short burst). Chase hit and rig split hit are gone; pads that used them fire colour hit. Map them to a pad or pedal with the MIDI action `flash_fx` (e.g. `{input: crash, action: flash_fx, fx: blinder}`): held while pressed, or for `length_ms`. They never touch the kick light or the haze, and the Flash FX blackout is not the BLACKOUT button: MASTER and haze carry on.
 
 There's no strobe rate limit: strobe and lightning run at the rate set.
 
 All of these are also ordinary effects in the scene builder (`move`, `palette`, `colour_fade`, `split`, `pulse`, `twinkle`, `comet`, `bounce`, `fill`, `fire`, `lightning`, `police`, `kick_pump`, `snare_hit`, `tom_roll`, `cymbal_shimmer`, `fill_build`, `velocity_colour`, `dir_sweep`, `random_flash`). In the scene builder, `dir_sweep` has **directions** (cycle, left_right, up_down, or one direction) and **gap** (the dark share of each pass); `random_flash` has flashes a second, **count** (started at a time), **tail** and **bit** (pixels per flash on a bar).
 
+### New and changed Colour FX (v10)
+
+- **Sound bars**: the rig as a jumping graphic-EQ meter. Each pixel bar is a band (left = low, right = high), lit from its own bottom up to its level; cells above are off. Drum hits jump the bands (kick on the left, snare and toms in the middle, hats and cymbals on the right, harder hits higher); levels fall back a cell at a time and **peak hold** keeps the top cell a moment. No drums: it jumps with the tempo; no tempo: free-running. Colours from the palette across the bands, or up each bar (green → yellow → red with that palette). Other lights are one cell stepping with the nearest band, or left out. Settings: direction (bottom / top / centre out), decay, peak hold and time, sensitivity, gradient, other lights, beats a step.
+- **Stack**: each pixel bar stacks along its own pixels from its own bottom, whichever way it's mounted; other lights stack in layout columns. Drop, hold and gap are in beats (tempo and speed fader); bars run out of step. Darkness shortens the hold and lengthens the gap.
+- **Ripple**: rings start on a light, spread as true circles until they reach the farthest light, light every light they pass at full and fade only at the end.
+- **Radial**: clear rings of palette colour on black, two at a time, travelling out from centre stage (or in), timed in beats.
+- **Directional sweep**: direction **Cycle** takes the next direction from a ticked list (L→R, R→L, down, up by default; centre out and out to centre can be ticked), in turn or at random (never twice in a row); each sweep brings the next palette colour.
+- **Fire**: a heat flicker that climbs the bars; on a palette of different hues each light keeps one colour and flickers in brightness, so there are no grey blends.
+- The **kick light** holds its last colour through an FX's dark steps and never takes white sparkles.
+- The **speed fader** changes the speed of every timed Colour FX.
+
 ## Rig size
 
-Each item says what it needs (heads, colour lights, pixels). Only what the rig can do is offered: two pars get colour fades, pulses, splits and the drum effects; add heads and the Move FX appear; add pixel bars and the pixel effects appear. Switching rig re-checks straight away.
+Each item says what it needs (heads, colour lights, pixels). Only what the rig can do is offered: two pars get colour fades, pulses and splits; add heads and the Move FX appear; add pixel bars and the pixel effects appear. Switching rig re-checks straight away.
 
 ## Feel controls
 
 - **Speed** (¼× to 4×), **fade** (how soft colour changes are), **fan** (spread across the lights), **size** (how big the movement, how wide the pixels, how dense the sparkle), **shift** (phase offset)
-- each can be set for everything and per bank (move, colour, drum) on top
+- each can be set for everything and per bank (move, colour) on top
 - a **palette** (Warm, Cool, Fire, Ice, Neon, White, Band colours or your own) is picked from the palette bank; lock the Palette layer to keep it
 
 ## Darkness
 
-**Darkness** (Autopilot page, under the Feel controls) makes the show darker by putting **black into the effects**, not by dimming. At 0 the looks play as programmed. As it goes up, sweeps get narrower lit bands, colour cycles and palettes get black slots (50 % = colour, black, colour, black), gradients and rainbows get gaps between colours, and still colour looks get a regular pattern of black lights or pixels (alternate, every third ...) that moves with the look's shift. At 100 % the rig is black.
+**Darkness** (Autopilot page, under the Feel controls) makes the show darker by putting **black into the effects**, not by dimming. From v10 it's in **perceived brightness**: 50 % looks half as bright, 25 % about ¾, 75 % about ¼ (the light kept is (1 − darkness)², the square law; `autopilot: darkness_exponent` changes it). Values saved before v10 are converted on load so shows look the same. At 0 the looks play as programmed. As it goes up, sweeps get narrower lit bands, colour cycles and palettes get black slots (50 % = colour, black, colour, black), gradients and rainbows get gaps between colours. From v8 the other Colour FX put black **into the effect** too, so it moves with it: the background goes black and each pulse (a wave crest, a comet lap, a bounce pass, a fill, a spark, a breath, a lightning burst) is the next palette colour or black. More Darkness, more black pulses; no light or bar segment stays off for the whole look. Sparkle and Twinkle simply spark half as often at 50 %. Fire and Plasma get dark patches that drift. Only a still single colour (e.g. the white for strobe lights) still gets a regular pattern of black lights that moves with the look's shift. At 100 % the rig is black.
 
 - **Black is colour off.** Dimmers stay where they were, MASTER still owns on/off, the haze is untouched, and there's no glow: black is 0.
 - The **kick light** is exempt and always plays its look. From v7 it takes the look's colour like every other light (the palette, or the colour FX running), instead of white.
 - Only the **Autopilot's** looks: hand-made scenes and shows play as made. **Override** sits above it and ignores it.
 - **Moving heads** keep moving while black.
-- With MASTER off a **drum hit** flashes what the pattern has lit; black slots stay black.
+- With **DRUM** on a **drum hit** flashes what the pattern has lit; black slots stay black.
 - The edge between lit and black is as soft as the look's **fade** (0 = a hard cut), and every change eases in over the same fade, so a pedal sweep never steps.
 - **Manual** (as before): the slider or pedal sets it; it holds until the next set change.
 - **Auto** (v7): two markers on the slider bar, **Min** and **Max**. Darkness moves between them on its own, on the Darkness layer (its own clock when staggered, each look when together), spending **Time at Max** (%) of the time at Max and the rest at Min. It stays at each marker at least one Darkness-layer interval, so it never flips back and forth. Moving the slider or pedal in Auto goes back to Manual (the page says so).
 - **Store for set** saves what's shown for LOW, MID or HIGH: the slider's value in Manual, or Auto with its markers and time at Max; changing set loads it.
 - **Pedal:** give an expression pedal CC the `darkness` role on the MIDI page (or map the `darkness` action to it). See [MIDI](midi-osc.md).
 
-Each layer of a look can carry its own `lit:` (0-100 %, default 100), and the autopilot renders `lit x (1 - darkness)`: a look at 60 % with Darkness at 50 % plays 30 % lit.
+Each layer of a look can carry its own `lit:` (0-100 %, default 100), and the autopilot renders `lit x (1 - darkness)²` (v10): a look at 60 % with Darkness at 50 % plays 15 % lit.
 
 In the rig file:
 

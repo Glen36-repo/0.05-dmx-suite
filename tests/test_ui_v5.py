@@ -224,14 +224,14 @@ def test_drum_kit_section_learn_live_and_unmapped(ui):
     import mido
 
     page, app, root, _ = ui
-    go(page, "midi")
+    go(page, "drum")  # v11: the Drum Kit is on the Drum page
     page.wait_for_selector("#kit-rows tr[data-input=snare]")
     assert "first change saves it" in page.inner_text("#kit-note")  # the view, nothing written yet
     page.click("#kit-rows tr[data-input=tom_2] button[data-learn]")
     page.wait_for_function("document.querySelector('#kit-learning').textContent.startsWith('Hit the')")
     app.router.handle_mido(mido.Message("note_on", channel=9, note=41, velocity=100), "TD-25")
     page.wait_for_function("document.querySelector('#kit-learning').textContent.includes('note 41')")
-    page.wait_for_function("document.querySelector('#kit-rows tr[data-input=tom_2] .notes').value === '41'")
+    page.wait_for_function("document.querySelector('#kit-rows tr[data-input=tom_2] .notes')?.value === '41'")
     assert yaml.safe_load((root / "inputs.yaml").read_text())["active_kit"] == "band_kit"  # saved as a real kit now
     app.router.handle_mido(mido.Message("note_on", channel=9, note=38, velocity=100), "TD-25")
     page.wait_for_selector("#kit-rows tr[data-input=snare].hit")
@@ -295,7 +295,7 @@ def test_midi_mappings_read_like_words(ui):
     go(page, "midi")
     page.wait_for_selector("#inputs td.mapped")
     text = " ".join(page.locator("#inputs td.mapped").all_inner_texts())
-    assert "['" not in text and "=" not in text and "Flash · bars · 120 ms" in text
+    assert "['" not in text and "=" not in text and "Flash · bars" in text and " ms" not in text  # v11: no per-pad time
 
 
 def test_danger_text_contrast_and_checkbox_size(ui):

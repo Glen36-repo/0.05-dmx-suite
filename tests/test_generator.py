@@ -164,10 +164,10 @@ def test_ratings_file_and_clear(app):
 
 
 def test_review_list_covers_what_the_rig_can_do(app):
-    r = app.review_looks(palette="warm", limit=1000)
+    r = app.review_looks(palette="warm", limit=5000)
     assert r["total"] == len(r["looks"]) > 50
     assert {lk["colour"] for lk in r["looks"]} >= {"static", "comet"}
-    moves = app.review_looks(bank="move", mood="high", palette="fire", limit=1000)["looks"]
+    moves = app.review_looks(bank="move", mood="high", palette="fire", limit=5000)["looks"]
     assert {lk["colour"] for lk in moves} == {"static"} and "ballyhoo" in {lk["move"] for lk in moves}
     app.rate_look(r["looks"][0], -1)
     assert app.review_looks(palette="warm")["looks"][0]["rating"] == -1
@@ -208,7 +208,7 @@ def test_style_limits(app):
     gen = app.generator("o")
     for _ in range(10):
         p = gen.pick("low", "opera")
-        assert p.colour in STYLES["opera"]["colour"] and p.palette == "white" and p.drum is None
+        assert p.colour in STYLES["opera"]["colour"] and p.palette == "white"
 
 
 def test_generate_show_from_a_mood_plan(app):
@@ -254,7 +254,7 @@ def test_generator_refused_under_gig_lock(app):
 
 
 def test_reroll_keeps_locked_parts(app):
-    app.ride_play({"move": "circle", "colour": "colour_chase", "drum": None, "palette": "fire", "ride": {"speed": 1.5}})
+    app.ride_play({"move": "circle", "colour": "colour_chase", "palette": "fire", "ride": {"speed": 1.5}})
     base = app.ride_pick
     for locks in (["colour"], ["move", "palette"], ["ride"], ["colour", "move", "palette"]):
         app.ride_play(base.to_dict())
@@ -265,7 +265,8 @@ def test_reroll_keeps_locked_parts(app):
                 assert new.ride.speed == 1.5
             else:
                 assert getattr(new, k) == getattr(base, k)
-        assert new.key() != base.key() or locks == ["ride"]
+        # v11: move + colour + palette locked leaves only the feel to re-roll (no drum part), so the key holds
+        assert new.key() != base.key() or locks in (["ride"], ["colour", "move", "palette"])
     with pytest.raises(ValueError):
         app.generator("x").reroll(base, ("laser",))
 
@@ -341,4 +342,4 @@ def app_claude_token():
 
 
 def test_every_fx_item_has_a_bank():
-    assert {i.bank for i in BY_ID.values()} == {"move", "colour", "drum", "flash"}
+    assert {i.bank for i in BY_ID.values()} == {"move", "colour", "flash"}  # v11: no drum bank

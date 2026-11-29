@@ -8,15 +8,17 @@ import random
 from typing import Any
 
 from ..look import LookError
-from .base import SPREAD_PARAMS, WAVEFORMS, Effect, Param, ParseCtx, Run, gapped, hue, mix, seed, wave
+from .base import BLACK, SPREAD_PARAMS, WAVEFORMS, Effect, Param, ParseCtx, Run, cycle, gapped, hue, mix, pulse_colour, seed, wave
 
 
 class Rainbow(Effect):
     name = "rainbow"
     label = "Rainbow"
-    help = "Colours go round the colour wheel; spread lays the rainbow across the lights."
+    help = ("Colours go round the colour wheel (or, v8, round a palette's colours); spread lays the rainbow "
+            "across the lights.")
     per_pixel = True
     params = [
+        Param("colours", "colours", min_items=1, help="v8: go round these (the Autopilot's palette) instead of the wheel"),
         Param("period_s", "number", 8.0, lo=0.05, label="period (s)", help="once round the wheel"),
         Param("spread", "number", 1.0, lo=0, hi=4, help="how much of the rainbow is across the lights at once"),
         Param("saturation", "number", 1.0, lo=0, hi=1, help="1 = full colour, lower = paler"),
@@ -27,15 +29,25 @@ class Rainbow(Effect):
     SEGMENTS = 6  # with lit < 1: red, yellow, green, cyan, blue, magenta with black gaps between
 
     def render(self, p: dict[str, Any], run: Run) -> None:
+        cols = p.get("colours")
+        sat = p["saturation"]
+        white = {"red": 1.0, "green": 1.0, "blue": 1.0}
         for un in run.units(True):
             x = run.t / p["period_s"] - p["spread"] * un.u
             lit = run.lit_of(un.fid)
+            if cols:  # v8: round the palette, blending smoothly; saturation pales it toward white
+                if lit >= 1.0:
+                    run.put(un, mix(white, cycle(cols, x), sat))
+                    continue
+                pseg = gapped(x, len(cols), lit)
+                run.put(un, run.black(un.fid, un.pixel) if pseg is None else mix(white, cols[pseg[0]], sat))
+                continue
             if lit >= 1.0:
-                run.put(un, hue(x, p["saturation"]))
+                run.put(un, hue(x, sat))
                 continue
             seg = gapped(x, self.SEGMENTS, lit)
             run.put(un, run.black(un.fid, un.pixel) if seg is None
-                    else hue((seg[0] + seg[1]) / self.SEGMENTS, p["saturation"]))
+                    else hue((seg[0] + seg[1]) / self.SEGMENTS, sat))
         run.flush()
 
 
@@ -50,13 +62,20 @@ class Sparkle(Effect):
         Param("density", "number", 0.15, lo=0, hi=1, help="share of lights lit at once"),
         Param("rate_hz", "number", 8.0, lo=0.1, hi=25, label="rate (Hz)", help="new patterns a second"),
         Param("seed", "text", lambda ctx: ctx.what),
+        Param("colours", "colours", min_items=1, help="v8 Darkness: each pulse a colour of these (the palette) or black"),
     ]
+    lit_aware = True  # v8: under Darkness each spark a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         slot = math.floor(run.t * p["rate_hz"])
         for un in run.units(True):
-            lit = random.Random(seed(p["seed"], un.fid, un.pixel, slot)).random() < p["density"]
-            run.put(un, p["colour"] if lit else p["background"])
+            on = random.Random(seed(p["seed"], un.fid, un.pixel, slot)).random() < p["density"]
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                run.put(un, p["colour"] if on else p["background"])
+                continue
+            c = pulse_colour(p, lit, slot, un.fid, un.pixel) if on else BLACK
+            run.put(un, c if c else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -72,13 +91,25 @@ class Wave(Effect):
         Param("spread", "number", 1.0, lo=0, hi=4, help="waves across the lights at once"),
         Param("waveform", "choice", "sine", choices=WAVEFORMS),
         Param("width", "number", 0.5, lo=0.01, hi=1, help="lit part of each wave (square, pulse)"),
+        Param("colours", "colours", min_items=1, help="v8 Darkness: each pulse a colour of these (the palette) or black"),
+        Param("mixed", "bool", False, help="v8: each crest a different palette colour"),
         *SPREAD_PARAMS,
     ]
+    lit_aware = True  # v8: under Darkness each crest a palette colour or black, on black
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         for un in run.units(True):
-            level = wave(p["waveform"], run.t / p["period_s"] - p["spread"] * un.u, p["width"])
-            run.put(un, mix(p["background"], p["colour"], level))
+            x = run.t / p["period_s"] - p["spread"] * un.u
+            level = wave(p["waveform"], x, p["width"])
+            lit = run.lit_of(un.fid)
+            if lit >= 1.0:
+                col = p["colour"]
+                if p.get("mixed") and p.get("colours"):  # v8 mixed: each crest the next palette colour
+                    col = p["colours"][math.floor(x) % len(p["colours"])]
+                run.put(un, mix(p["background"], col, level))
+                continue
+            c = pulse_colour(p, lit, math.floor(x))
+            run.put(un, mix(BLACK, c, level) if c and level > 0 else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -125,9 +156,7 @@ class Circle(Effect):
                 dp, dt = math.sin(a), math.sin(2 * a) / 2
             else:
                 dp, dt = math.cos(a), math.sin(a)
-            fl = run.fl(un.fid)
-            fl.pan = min(1.0, max(0.0, cp + r * dp))
-            fl.tilt = min(1.0, max(0.0, ct + r * dt))
+            run.aim(un, cp + r * dp, ct + r * dt)
 
 
 class FigureEight(Circle):

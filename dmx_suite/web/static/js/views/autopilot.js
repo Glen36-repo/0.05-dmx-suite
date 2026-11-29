@@ -1,11 +1,12 @@
 // Autopilot page (v3.4 "Ride page"): ride the auto show live. Autopilot, mood and hold along the top; Move FX,
-// Flash FX, Colour FX and (v7) the palette bank across; drum FX and ride faders below; the
+// Flash FX, Colour FX and (v7) the palette bank across; ride faders below (v11: no drum FX); the
 // haze controls stay alongside (separate: the auto show never touches haze). Big touch targets.
 // "Learn" makes any control MIDI/OSC-learnable: tap it, then hit a pad or press a pedal.
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
 import { LightGrid } from "../grid.js";
 import { t } from "../i18n.js";
+import { infoButton } from "../info.js";
 import { go, onLeave, onShow } from "../nav.js";
 import { picker } from "../picker.js";
 import { review } from "./review.js";
@@ -15,8 +16,8 @@ let fx = null; // /api/fx
 let grid = null;
 let learning = false;
 let excluding = false; // Exclude mode: a tap on a type leaves it out of the autopilot (or puts it back)
-const HOLD_MS = 600; // long-press on a type does the same, any time
-let bank = ""; // fader tab: "" = everything, or move / colour / drum
+const HOLD_MS = 600; // v8: long-press (or right-click) a type opens its settings panel
+let bank = ""; // fader tab: "" = everything, or move / colour
 const FADERS = ["speed", "fade", "fan", "size", "shift"];
 const CLASSES = ["head", "wash", "pixel", "strobe", "effect"];
 
@@ -30,28 +31,257 @@ function act(action, params = {}, level) {
 }
 
 function fxTitle(item) {
-  return `${item.label} · ${t("autopilot.busy", { n: Math.round(item.busy * 100) })}` + (item.excluded ? ` · ${t("autopilot.excluded_tip")}` : "");
+  return `${item.label} · ${t("autopilot.busy", { n: Math.round(item.busy * 100) })}` + (item.excluded ? ` · ${t("autopilot.excluded_tip")}` : "")
+    + ` · ${t("fxp.hold_tip")}`;
 }
 
-// a type button: tap plays it (or, in Exclude mode, leaves it out / puts it back); hold to exclude any time
-function fxButton(item, onClick, b = null, toggle = toggleExcluded) {
-  b = b || el("button", { class: "ride-fx" + (item.excluded ? " excluded" : ""), "data-fx": item.id, title: fxTitle(item) }, item.label);
+// v8: the priority badge (0-5) on a tile, its own touch target; a tap steps 1 -> 5 -> 1 (never to 0)
+function badge(item, b, key) {
+  const p = el("span", { class: "prio", role: "button", tabindex: 0, "data-prio": String(item.priority ?? 3),
+                         "aria-label": t("fxp.badge_tip", { n: item.priority ?? 3 }), title: t("fxp.badge_tip", { n: item.priority ?? 3 }) },
+    String(item.priority ?? 3));
+  const step = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (live.state?.gig_lock) return toast(t("fxp.locked"), true);
+    try {
+      const r = await api("POST", "/api/autopilot/fx", { action: "priority", ...key });
+      item.priority = r.priority;
+      item.excluded = r.priority === 0;
+      p.textContent = p.dataset.prio = String(r.priority);
+      p.title = t("fxp.badge_tip", { n: r.priority });
+      b.classList.toggle("excluded", item.excluded);
+    } catch (err) { toast(err.message, true); }
+  };
+  for (const ev of ["pointerdown", "pointerup"]) p.addEventListener(ev, (e) => e.stopPropagation()); // no long-press, no play
+  p.addEventListener("click", step);
+  p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") step(e); });
+  const dot = el("span", { class: "ovr" + (item.overridden ? "" : " hidden"), title: t("fxp.changed") });
+  b.append(dot, p);
+  return b;
+}
+
+// a type button: tap plays it (or, in Exclude mode, leaves it out / puts it back); hold or right-click for its settings
+function fxButton(item, onClick, b = null, toggle = toggleExcluded, key = { item: item.id }) {
+  b = b || el("button", { class: "ride-fx" + (item.excluded ? " excluded" : ""), "data-fx": item.id, title: fxTitle(item) },
+    el("span", { class: "lbl", text: item.label }));
+  badge(item, b, key);
   let timer = null, held = false;
   const cancel = () => { clearTimeout(timer); timer = null; };
   b.addEventListener("pointerdown", (e) => {
     if (e.button > 0) return;
     held = false;
     cancel();
-    timer = setTimeout(() => { held = true; timer = null; navigator.vibrate?.(15); toggle(item, b); }, HOLD_MS);
+    timer = setTimeout(() => { held = true; timer = null; navigator.vibrate?.(15); openPanel(key); }, HOLD_MS);
   });
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, cancel);
-  b.addEventListener("contextmenu", (e) => e.preventDefault()); // a long touch mustn't open the browser's menu
+  b.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!held) openPanel(key); }); // right-click; a long touch mustn't open the browser's menu
   b.addEventListener("click", (e) => {
     if (held) { held = false; e.preventDefault(); return; } // the long-press already did its job
     if (excluding && !learning) return toggle(item, b);
     onClick();
   });
   return b;
+}
+
+// ---------------------------------------------------------------- v8 FX settings panel
+
+const num0 = (v) => (v === "" || v === null || v === undefined ? null : +v);
+
+let panelPoints = []; // v8: the rig's saved points, for point settings
+
+// an ordered list of points: add from a dropdown, move up / down, remove (Point tour, per head lists)
+function pointList(value, onChange, max = 0) {
+  const box = el("div", { class: "fxp-plist" });
+  let list = [...(value || [])];
+  const draw = () => {
+    const add = el("select", { "aria-label": t("fxp.add_point") }, el("option", { value: "" }, t("fxp.add_point")),
+      ...panelPoints.map((n) => el("option", { value: n }, n)));
+    add.onchange = () => { if (add.value) { list = max === 1 ? [add.value] : [...list, add.value]; onChange(list); draw(); } };
+    box.replaceChildren(...list.map((n, i) => el("span", { class: "chip", "data-name": n }, n,
+      el("button", { type: "button", class: "link", title: t("fxp.up"), disabled: i === 0 || undefined,
+                     onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; onChange(list); draw(); } }, "▲"),
+      el("button", { type: "button", class: "link", title: t("fxp.remove"),
+                     onclick: () => { list.splice(i, 1); onChange(list); draw(); } }, "✕"))),
+    max && list.length >= max ? null : add);
+  };
+  draw();
+  return box;
+}
+
+function pointsInput(p, id) { // point (one), points (ordered list) or head_points (a list per moving head)
+  const has = p.value !== undefined && p.value !== null && JSON.stringify(p.value) !== JSON.stringify(p.default);
+  const box = el("div", { id, class: "fxp-points", "data-key": p.key, "data-kind": p.kind });
+  let val = has ? JSON.parse(JSON.stringify(p.value)) : null;
+  const put = () => { box.dataset.value = val === null || (Array.isArray(val) && !val.length) || (val && typeof val === "object" && !Array.isArray(val) && !Object.keys(val).length) ? "" : JSON.stringify(val); };
+  if (p.kind === "point") {
+    const sel = el("select", {}, el("option", { value: "" }, t("fxp.default", { v: p.default ?? t("fxp.none") })),
+      ...panelPoints.map((n) => el("option", { value: n }, n)));
+    sel.value = val || "";
+    sel.onchange = () => { val = sel.value || null; put(); };
+    box.append(sel);
+  } else if (p.kind === "points") {
+    box.append(pointList(val || [], (l) => { val = l; put(); }));
+  } else {
+    val = val || {};
+    const heads = (live.cat?.fixtures || []).filter((f) => f.moves).map((f) => f.id);
+    for (const h of heads) {
+      box.append(el("div", { class: "fxp-head-row" }, el("span", { class: "muted", text: h }),
+        pointList(val[h] || [], (l) => { if (l.length) val[h] = l; else delete val[h]; put(); })));
+    }
+  }
+  put();
+  return box;
+}
+
+function paramInput(p) {
+  const id = `fxp-p-${p.key}`;
+  if (["point", "points", "head_points"].includes(p.kind)) {
+    return el("div", { class: "fxp-field wide", title: p.help || "" }, el("span", { text: p.label }), pointsInput(p, id));
+  }
+  const has = p.value !== undefined && JSON.stringify(p.value) !== JSON.stringify(p.default);
+  let inp;
+  if (p.kind === "bool") {
+    inp = el("select", { id }, el("option", { value: "" }, t("fxp.default", { v: p.default ? t("fxp.on") : t("fxp.off") })),
+      el("option", { value: "true" }, t("fxp.on")), el("option", { value: "false" }, t("fxp.off")));
+    inp.value = has ? String(!!p.value) : "";
+  } else if (p.kind === "choice") {
+    inp = el("select", { id }, el("option", { value: "" }, t("fxp.default", { v: p.default ?? "" })),
+      ...(p.choices || []).map((c) => el("option", { value: c }, c)));
+    inp.value = has ? p.value : "";
+  } else if (p.kind === "choices") { // v10: tick several (e.g. the directions a Cycle goes through), kept in order
+    const pickd = new Set(has ? p.value : p.default || []);
+    inp = el("input", { id, type: "hidden" });
+    const put = () => { const l = (p.choices || []).filter((c) => pickd.has(c));
+      inp.value = JSON.stringify(l) === JSON.stringify(p.default) ? "" : l.join(","); };
+    const ticks = (p.choices || []).map((c) => el("label", { class: "tick" },
+      el("input", { type: "checkbox", checked: pickd.has(c) || undefined, "data-choice": c,
+                    onchange: (e) => { if (e.target.checked) pickd.add(c); else pickd.delete(c); put(); } }), c.replaceAll("_", " ")));
+    put();
+    inp.dataset.key = p.key;
+    inp.dataset.kind = p.kind;
+    return el("div", { class: "fxp-field wide", title: p.help || "" }, el("span", { text: p.label }), el("span", { class: "fxp-ticks" }, ...ticks), inp);
+  } else if (["number", "int", "angle"].includes(p.kind)) {
+    inp = el("input", { id, type: "number", step: p.kind === "int" ? 1 : "any", placeholder: p.default ?? "",
+                        ...(p.lo !== undefined ? { min: p.lo } : {}), ...(p.hi !== undefined ? { max: p.hi } : {}) });
+    inp.value = has ? p.value : "";
+  } else {
+    inp = el("input", { id, placeholder: p.default ?? "" });
+    inp.value = has ? p.value : "";
+  }
+  inp.dataset.key = p.key;
+  inp.dataset.kind = p.kind;
+  return el("label", { class: "fxp-field", for: id, title: p.help || "" }, el("span", { text: p.label }), inp);
+}
+
+function readParams(d) {
+  const out = {};
+  for (const inp of d.querySelectorAll("[data-key]")) {
+    if (inp.classList.contains("fxp-points")) { // v8 point settings keep their value as JSON
+      if (inp.dataset.value) out[inp.dataset.key] = JSON.parse(inp.dataset.value);
+      continue;
+    }
+    const v = inp.value;
+    if (v === "") continue;
+    const k = inp.dataset.kind;
+    out[inp.dataset.key] = k === "bool" ? v === "true" : ["number", "int", "angle"].includes(k) ? +v : v;
+  }
+  return out;
+}
+
+let panelKey = null;
+
+async function openPanel(key) {
+  let it;
+  try {
+    [it, panelPoints] = await Promise.all([api("POST", "/api/autopilot/fx", { action: "get", ...key }),
+      get("/api/points").then((r) => r.points.map((x) => x.name)).catch(() => [])]);
+  } catch (err) { return toast(err.message, true); }
+  panelKey = key;
+  const d = $("#fx-panel");
+  const locked = !!live.state?.gig_lock;
+  const pal = !!key.palette;
+  const dk = it.darkness === "follow" || it.darkness === "exempt" ? it.darkness : "reduced";
+  const dkLabels = { follow: t("fxp.dark_follow"), exempt: t("fxp.dark_exempt"), reduced: t("fxp.dark_reduced") };
+  const dkSel = el("select", { id: "fxp-dark" }, ...Object.entries(dkLabels).map(([v, label]) => el("option", { value: v }, label)));
+  dkSel.value = dk;
+  const dkVal = el("input", { id: "fxp-dark-val", type: "range", min: 0, max: 100, step: 5, value: dk === "reduced" ? Math.round(+it.darkness * 100) : 50,
+                              "aria-label": t("fxp.dark_share") });
+  const dkOut = el("span", { class: "muted", text: dkVal.value + " %" });
+  dkVal.oninput = () => (dkOut.textContent = dkVal.value + " %");
+  const showVal = () => { dkVal.closest("label").classList.toggle("hidden", dkSel.value !== "reduced"); };
+  dkSel.onchange = showVal;
+  const prio = el("select", { id: "fxp-prio" }, ...[0, 1, 2, 3, 4, 5].map((n) => el("option", { value: n }, n === 0 ? t("fxp.prio_0") : String(n))));
+  prio.value = String(it.priority ?? 3);
+  const moods = el("span", { class: "fxp-moods" }, ...MOODS.map((m) => el("label", { class: "check" },
+    el("input", { type: "checkbox", "data-mood": m, checked: (it.moods || []).includes(m) || undefined }),
+    el("span", { text: t("autopilot.mood_" + m) }))));
+  const minS = el("input", { id: "fxp-min", type: "number", min: 2, max: 3600, step: 1, value: it.min_s ?? "", placeholder: t("fxp.any") });
+  const maxS = el("input", { id: "fxp-max", type: "number", min: 2, max: 3600, step: 1, value: it.max_s ?? "", placeholder: t("fxp.any") });
+  const name = it.variant ? el("input", { id: "fxp-name", value: it.label }) : null;
+  const params = pal ? [] : (it.params || []).map(paramInput);
+  const btn = (id, label, onclick, cls = "") => el("button", { type: "button", id, class: cls, onclick }, label);
+  const save = async () => {
+    const ov = {};
+    const p = +prio.value;
+    if (p !== 3) ov.priority = p;
+    if (dkSel.value === "exempt") ov.darkness = "exempt";
+    else if (dkSel.value === "reduced") ov.darkness = +dkVal.value / 100;
+    if (!pal) {
+      const ms = MOODS.filter((m) => moods.querySelector(`[data-mood=${m}]`).checked);
+      if (!ms.length) return toast(t("fxp.need_mood"), true);
+      if (ms.join() !== (it.default_moods || MOODS).join()) ov.moods = ms;
+      if (num0(minS.value) !== null) ov.min_s = num0(minS.value);
+      if (num0(maxS.value) !== null) ov.max_s = num0(maxS.value);
+      const ps = readParams(d.querySelector(".fxp-params"));
+      if (Object.keys(ps).length) ov.params = ps;
+      if (name && name.value.trim()) ov.name = name.value.trim();
+    }
+    const r = await attempt(() => api("POST", "/api/autopilot/fx", { action: "save", ...key, overrides: ov }), t("fxp.saved", { name: it.label }));
+    if (r) { d.close(); load(); }
+  };
+  const children = [
+    el("h3", {}, name ? t("fxp.title_variant") : it.label, infoButton("autopilot.fx_settings")),
+    name ? el("label", { class: "fxp-field" }, el("span", { text: t("fxp.name") }), name) : null,
+    locked ? el("p", { class: "muted", text: t("fxp.locked") }) : null,
+    el("h4", { text: t("fxp.darkness") }),
+    el("div", { class: "fxp-row" }, el("label", { class: "fxp-field" }, el("span", { text: t("fxp.darkness_mode") }), dkSel),
+      el("label", { class: "fxp-field" }, el("span", { text: t("fxp.dark_share") }), dkVal, dkOut)),
+    params.length ? el("h4", { text: t("fxp.params") }) : null,
+    params.length ? el("div", { class: "fxp-params fxp-row" }, ...params) : el("div", { class: "fxp-params" }),
+    el("h4", { text: t("fxp.autopilot") }),
+    el("div", { class: "fxp-row" }, el("label", { class: "fxp-field" }, el("span", { text: t("fxp.priority") }), prio),
+      pal ? null : el("div", { class: "fxp-field" }, el("span", { text: t("fxp.moods") }), moods),
+      pal ? null : el("label", { class: "fxp-field" }, el("span", { text: t("fxp.min_s") }), minS),
+      pal ? null : el("label", { class: "fxp-field" }, el("span", { text: t("fxp.max_s") }), maxS)),
+    el("div", { class: "row wrap fxp-buttons" },
+      btn("fxp-save", t("fxp.save"), save, "primary"),
+      btn("fxp-preview", t("fxp.preview"), () => attempt(() => api("POST", "/api/autopilot/fx", { action: "preview", ...key }), (r) => r.message)),
+      btn("fxp-reset", t("fxp.reset"), async () => {
+        if (await attempt(() => api("POST", "/api/autopilot/fx", { action: "reset", ...key }), t("fxp.reset_done", { name: it.label }))) { d.close(); load(); }
+      }),
+      pal ? null : btn("fxp-dup", t("fxp.duplicate"), async () => {
+        const r = await attempt(() => api("POST", "/api/autopilot/fx", { action: "duplicate", ...key }), (x) => t("fxp.duplicated", { name: x.item.label }));
+        if (r) { await load(); openPanel({ item: r.id }); }
+      }),
+      it.variant ? btn("fxp-delete", t("fxp.delete"), async () => {
+        if (!confirm(t("fxp.delete_confirm", { name: it.label }))) return;
+        if (await attempt(() => api("POST", "/api/autopilot/fx", { action: "delete", ...key }), t("fxp.deleted", { name: it.label }))) { d.close(); load(); }
+      }, "danger-text") : null,
+      btn("fxp-close", t("fxp.close"), () => d.close())),
+  ].filter(Boolean);
+  d.replaceChildren(...children);
+  showVal();
+  if (locked) { // gig lock: read-only, no Preview
+    d.querySelectorAll("input, select, .fxp-plist button").forEach((x) => (x.disabled = true));
+    for (const id of ["fxp-save", "fxp-preview", "fxp-reset", "fxp-dup", "fxp-delete"]) { const b = d.querySelector("#" + id); if (b) b.disabled = true; }
+  }
+  if (!d.open) d.showModal();
+}
+
+function setBadge(b, n) {
+  const p = b.querySelector(".prio");
+  if (p) { p.textContent = p.dataset.prio = String(n); p.title = t("fxp.badge_tip", { n }); }
 }
 
 async function toggleExcluded(item, b) {
@@ -61,6 +291,9 @@ async function toggleExcluded(item, b) {
   b.title = fxTitle(item);
   try {
     await api("POST", "/api/autopilot/exclude", { item: item.id, excluded: want });
+    const now = (await api("POST", "/api/autopilot/fx", { action: "get", item: item.id })).priority; // put back: its old priority
+    item.priority = now;
+    setBadge(b, now);
     toast(t(want ? "autopilot.excluded_toast" : "autopilot.included_toast", { name: item.label }));
   } catch (err) {
     item.excluded = !want;
@@ -80,7 +313,7 @@ function palTile(key, p) {
   const b = el("button", { class: "ride-fx ride-pal-tile" + (p.excluded ? " excluded" : ""), "data-palette": key, title: palTitle(p) },
     el("span", { class: "pal-sw" }, ...p.swatches.map((c) => el("i", { style: `background:${c}` }))),
     el("span", { text: p.name }), el("span", { class: "tags", text: tags }));
-  return fxButton(p, () => act("autopilot_palette", { palette: key }), b, (item, btn) => togglePalette(key, item, btn));
+  return fxButton(p, () => act("autopilot_palette", { palette: key }), b, (item, btn) => togglePalette(key, item, btn), { palette: key });
 }
 async function togglePalette(key, p, b) {
   const want = !p.excluded;
@@ -89,6 +322,9 @@ async function togglePalette(key, p, b) {
   b.title = palTitle(p);
   try {
     await api("POST", "/api/autopilot/palette", { palette: key, excluded: want });
+    const now = (await api("POST", "/api/autopilot/fx", { action: "get", palette: key })).priority;
+    p.priority = now;
+    setBadge(b, now);
     toast(t(want ? "autopilot.excluded_toast" : "autopilot.included_toast", { name: p.name }));
   } catch (err) {
     p.excluded = !want;
@@ -106,16 +342,22 @@ function setExcluding(on) {
   if (on) toast(t("autopilot.exclude_help"));
 }
 
+// v8: a Hit plays through from the press (letting go changes nothing); a Hold runs while held
 function flashButton(item) {
-  const b = el("button", { class: "ride-fx flash", "data-flash": item.id }, item.label);
+  const hit = item.flash_type === "hit";
+  const b = el("button", { class: "ride-fx flash " + (hit ? "hit" : "hold"), "data-flash": item.id,
+                           "data-mark": hit ? t("autopilot.flash_hit") : t("autopilot.flash_hold"),
+                           "aria-description": hit ? t("autopilot.flash_hit_tip") : t("autopilot.flash_hold_tip"),
+                           title: hit ? t("autopilot.flash_hit_tip") : t("autopilot.flash_hold_tip") }, item.label);
   const down = (e) => {
     e.preventDefault();
     if (learning) return act("flash_fx", { fx: item.id });
     b.classList.add("on");
     api("POST", "/api/flashfx", { fx: item.id, down: true, colour: "show" }).catch((err) => toast(err.message, true));
+    if (hit) setTimeout(() => b.classList.remove("on"), 250);
   };
   const up = () => {
-    if (!b.classList.contains("on")) return;
+    if (!b.classList.contains("on") || hit) return;
     b.classList.remove("on");
     api("POST", "/api/flashfx", { fx: item.id, down: false }).catch(() => {});
   };
@@ -149,12 +391,11 @@ function render() {
     el("button", { class: "ride-fx" + (!pick.move ? " sel" : ""), "data-fx": "", onclick: () => act("autopilot_fx", { bank: "move", item: "" }) }, t("autopilot.no_move")),
     ...byBank("move").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "move", item: i.id }))));
   $("#ride-colour").replaceChildren(...byBank("colour").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "colour", item: i.id }))));
-  $("#ride-flash").replaceChildren(...byBank("flash").map(flashButton));
-  $("#ride-drum").replaceChildren(
-    el("button", { class: "ride-fx" + (!pick.drum ? " sel" : ""), "data-fx": "", onclick: () => act("autopilot_fx", { bank: "drum", item: "" }) }, t("autopilot.no_drum")),
-    ...byBank("drum").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "drum", item: i.id }))));
+  const flashRow = (typ, label) => el("div", { class: "flash-row", "data-type": typ }, el("h3", { text: label }),
+    el("div", { class: "ride-col" }, ...byBank("flash").filter((i) => i.flash_type === typ).map(flashButton)));
+  $("#ride-flash").replaceChildren(flashRow("hit", t("autopilot.flash_hit")), flashRow("hold", t("autopilot.flash_hold")));
   $("#ride-palettes").replaceChildren(...Object.entries(fx.palettes).map(([k, p]) => palTile(k, p)));
-  $("#ride-tabs").replaceChildren(...["", "move", "colour", "drum"].map((b) => el("button", {
+  $("#ride-tabs").replaceChildren(...["", "move", "colour"].map((b) => el("button", {
     class: b === bank ? "on" : "", onclick: () => { bank = b; render(); } }, b ? t("autopilot.bank_" + b) : t("autopilot.all_banks"))));
   $("#ride-faders").replaceChildren(...FADERS.map((k) => {
     const src = bank ? pick.bank_feel?.[bank] || { speed: 1, fade: 0.5, fan: 0.5, size: 0.5, shift: 0 } : pick.feel;
@@ -202,7 +443,7 @@ async function loadWhy() {
     title: t("autopilot.why_open"), onclick: () => { if (d.look.scene) return; review.jump = d.look; go("review"); } },
     el("span", { class: "muted", text: new Date(d.time * 1000).toLocaleTimeString("en-AU", { hour12: false }) }),
     el("b", { text: d.look.scene ? t("between.scene_look", { scene: live.cat?.scenes?.[d.look.scene] || d.look.scene })
-      : [d.look.move, d.look.colour, d.look.drum].filter(Boolean).join(" + ") + " · " + d.look.palette }),
+      : [d.look.move, d.look.colour].filter(Boolean).join(" + ") + " · " + d.look.palette }),
     el("span", { text: t("autopilot.why_line", { why: d.why, mood: t("autopilot.mood_" + d.mood), energy: Math.round(d.energy * 100) }) }))));
 }
 
@@ -261,9 +502,107 @@ let apDefaults = null;
 let inputs = [];
 function lookSelect(id, look) {
   const scenes = Object.entries(live.cat?.scenes || {}).filter(([k]) => !k.startsWith("preset:"));
-  return el("select", { id, "aria-label": t("between." + id.replace("bt-", "")) },
+  const sel = el("select", { id, "aria-label": t("between." + id.replace("bt-", "")) },
     el("option", { value: "", selected: !look?.scene || undefined }, t("between.generated")),
     ...scenes.map(([k, name]) => el("option", { value: k, selected: look?.scene === k || undefined }, name)));
+  sel.addEventListener("change", () => { // Generated opens its builder; a scene puts it away
+    const box = $(`#bt-build-${id.slice(3)}`);
+    if (!box) return;
+    box.classList.toggle("hidden", !!sel.value);
+    box.open = !sel.value;
+  });
+  return sel;
+}
+
+// v10 Between songs builder: Generated opens a small builder from the bank tiles (Colour FX, Palette, Move FX,
+// Feel speed and fade) with a Static / Moving switch: Static = the Static palette Colour FX with the heads
+// parked on the kit; Moving = the chosen FX. Saved as the `look` pick; only FX this rig can run are offered.
+const built = {}; // which ("look" | "walk_on" | "walk_off") -> {pick, mode, dirty}
+const BETWEEN_WHICH = { look: "between", walk_on: "walk_on", walk_off: "walk_off" };
+const speedToV = (s) => (Math.log(s) / Math.log(4) + 1) / 2; // 0.25-4, the middle = x1 (as the Feel faders)
+const vToSpeed = (v) => Math.round(4 ** (2 * v - 1) * 100) / 100;
+
+function canRun(id) {
+  return !!fx?.items.some((i) => i.id === id && i.available && !i.of);
+}
+function staticMove() {
+  return canRun("kit") ? "kit" : null; // heads parked on the kit (a rig without heads: nothing to park)
+}
+function initBuilt(which, cur, def) {
+  const src = cur && !cur.scene ? cur : def || {};
+  const pick = { colour: src.colour ?? "static", palette: src.palette || "warm", move: src.move ?? null,
+    feel: { speed: src.feel?.speed ?? 1, fade: src.feel?.fade ?? 0.5 } };
+  const mode = pick.colour === "static" && pick.move === staticMove() ? "static" : "moving";
+  // what Moving starts from when the saved look is static: the FX the rig can run
+  const firstOk = (bank, want) => (canRun(want) ? want : fx?.items.find((i) => i.bank === bank && i.available && !i.of)?.id || null);
+  const moving = mode === "moving" ? { colour: pick.colour, move: pick.move }
+    : { colour: firstOk("colour", "colour_fade"), move: firstOk("move", "swim") };
+  built[which] = { pick, mode, moving, dirty: false };
+}
+
+function builtLook(which) {
+  const b = built[which];
+  const p = { ...b.pick, feel: { ...b.pick.feel } };
+  if (b.mode === "static") Object.assign(p, { colour: "static", move: staticMove() });
+  else Object.assign(p, b.moving);
+  return p;
+}
+
+function tile(label, on, attrs, onclick) {
+  return el("button", { type: "button", class: "ride-fx" + (on ? " sel" : ""), title: label, "aria-pressed": on ? "true" : "false", ...attrs, onclick },
+    el("span", { class: "lbl", text: label }));
+}
+
+function lookBuilder(which, look) {
+  const box = el("details", { class: "bt-build" + (look?.scene ? " hidden" : ""), id: `bt-build-${which}`, "data-which": which });
+  const label = (bank, id) => fx.items.find((i) => i.bank === bank && i.id === id)?.label || id;
+  const sumText = () => { // "Moving · Colour chase · Swim · Cool", the look in one line while the builder is folded
+    const p = builtLook(which);
+    const move = !p.move ? t("between.build_no_move") : p.move === "kit" ? t("between.build_kit") : label("move", p.move);
+    return [t(built[which].mode === "static" ? "between.build_static" : "between.build_moving"), ...(built[which].mode === "moving" ? [label("colour", p.colour), move] : []),
+      fx.palettes[p.palette]?.name || p.palette].join(" · ");
+  };
+  const draw = () => {
+    const b = built[which];
+    const touch = (fn) => () => { fn(); b.dirty = true; draw(); };
+    const items = (bank) => fx.items.filter((i) => i.bank === bank && i.available && !i.of);
+    const seg = el("span", { class: "seg-row", role: "group", "aria-label": t("between.build_mode") },
+      ...["static", "moving"].map((m) => el("button", { type: "button", class: b.mode === m ? "on" : "", "data-mode": m,
+        "aria-pressed": b.mode === m ? "true" : "false", onclick: touch(() => { b.mode = m; }) }, t(m === "static" ? "between.build_static" : "between.build_moving"))));
+    const colour = el("div", { class: "ride-col", "data-bank": "colour" }, ...items("colour").map((i) =>
+      tile(i.label, b.moving.colour === i.id, { "data-fx": i.id }, touch(() => { b.moving.colour = i.id; }))));
+    const kit = canRun("kit");
+    const move = el("div", { class: "ride-col", "data-bank": "move" },
+      tile(t("between.build_no_move"), !b.moving.move, { "data-fx": "" }, touch(() => { b.moving.move = null; })),
+      ...(kit ? [tile(t("between.build_kit"), b.moving.move === "kit", { "data-fx": "kit" }, touch(() => { b.moving.move = "kit"; }))] : []),
+      ...items("move").filter((i) => i.id !== "kit").map((i) =>
+        tile(i.label, b.moving.move === i.id, { "data-fx": i.id }, touch(() => { b.moving.move = i.id; }))));
+    const pals = el("div", { class: "ride-col ride-pals", "data-bank": "palette" }, ...Object.entries(fx.palettes).map(([k, p]) => {
+      const x = tile(p.name, b.pick.palette === k, { "data-palette": k }, touch(() => { b.pick.palette = k; }));
+      x.classList.add("ride-pal-tile");
+      x.prepend(el("span", { class: "pal-sw" }, ...p.swatches.map((c) => el("i", { style: `background:${c}` }))));
+      return x;
+    }));
+    const fader = (k, v, out) => {
+      const name = k === "speed" ? t("between.build_speed") : t("between.build_fade");
+      const inp = el("input", { type: "range", min: 0, max: 1, step: 0.01, value: v, "data-feel": k, "aria-label": name });
+      inp.addEventListener("input", () => { b.pick.feel[k] = out(+inp.value); b.dirty = true; });
+      return el("label", { class: "ride-fader" }, el("span", { text: name }), inp);
+    };
+    const preview = el("button", { type: "button", class: "bt-preview", onclick: () => attempt(() => api("POST", "/api/autopilot/between_preview",
+      { which: BETWEEN_WHICH[which], look: builtLook(which) }), (r) => r.message) }, t("between.build_preview"));
+    const moving = b.mode === "moving";
+    box.replaceChildren(
+      el("summary", { class: "bt-sum" }, el("span", { text: t("between.build_edit") }), " ", el("b", { text: sumText() })),
+      el("div", { class: "row wrap" }, seg, el("span", { class: "muted", text: t(moving ? "between.build_moving_help" : "between.build_static_help") }), preview),
+      moving ? el("h4", { text: t("between.build_colour") }) : null, moving ? colour : null,
+      el("h4", { text: t("between.build_palette") }), pals,
+      moving ? el("h4", { text: t("between.build_move") }) : null, moving ? move : null,
+      el("h4", { text: t("between.build_feel") }),
+      el("div", { class: "ride-faders" }, fader("speed", speedToV(b.pick.feel.speed), vToSpeed), fader("fade", b.pick.feel.fade, (v) => v)));
+  };
+  draw();
+  return box;
 }
 function betweenSection() {
   const b = apCfg.between;
@@ -287,11 +626,13 @@ function betweenSection() {
       fieldId(t("between.fade_out"), num(b.fade_out, 0, 30, 0.1, t("between.fade_out")), "bt-fade-out"),
       el("span", { class: "muted", text: t("between.fade_help") })),
     el("div", { class: "row wrap" }, field(t("between.ignore"), ignore)),
-    el("div", { class: "row wrap" },
-      field(t("between.look"), lookSelect("bt-look", b.look)),
-      field(t("between.walk_on"), lookSelect("bt-walk_on", apCfg.walk_on)),
-      field(t("between.walk_off"), lookSelect("bt-walk_off", apCfg.walk_off))),
     el("p", { class: "muted", text: t("between.scene_help") }),
+    ...[["look", t("between.look")], ["walk_on", t("between.walk_on")], ["walk_off", t("between.walk_off")]].map(([w, name]) => {
+      const cur = w === "look" ? b.look : apCfg[w];
+      initBuilt(w, cur, apDefaults?.[w]);
+      return el("div", { class: "bt-look-row" }, el("div", { class: "row wrap" }, field(name, lookSelect("bt-" + w, cur))),
+        lookBuilder(w, cur));
+    }),
   ];
 }
 function fieldId(label, input, id) {
@@ -301,15 +642,20 @@ function fieldId(label, input, id) {
 function readBetween() {
   const v = (id) => $(id).value;
   const opt = (id) => (v(id) === "" ? null : +v(id));
-  const look = (id, cur, def) => (v(id) ? { scene: v(id) } : cur?.scene ? def : undefined);
+  // a scene; or the builder's look when it was touched or the saved look was a scene (v10); else unchanged
+  const look = (id, cur) => {
+    const w = id.slice(4);
+    if (v(id)) return { scene: v(id) };
+    return built[w]?.dirty || cur?.scene ? builtLook(w) : undefined;
+  };
   const out = {
     between: { on: $("#bt-on").checked, gap_s: +v("#bt-gap"), min_song_s: +v("#bt-min-song"), start: v("#bt-start"),
       count_in: +v("#bt-count"), fade_in: opt("#bt-fade-in"), fade_out: opt("#bt-fade-out"), ignore: $("#bt-ignore").value },
   };
-  const bl = look("#bt-look", apCfg.between.look, apDefaults.look);
+  const bl = look("#bt-look", apCfg.between.look);
   if (bl) out.between.look = bl;
   for (const k of ["walk_on", "walk_off"]) {
-    const l = look(`#bt-${k}`, apCfg[k], apDefaults[k]);
+    const l = look(`#bt-${k}`, apCfg[k]);
     if (l) out[k] = l;
   }
   return out;
@@ -424,12 +770,12 @@ function update(s) {
   $("#ap-state").textContent = [t("autopilot.mood_now", { mood: t("autopilot.mood_" + ap.mood) }),
     ap.paused ? t("autopilot.paused") : ap.between ? t("autopilot.between", { s: Math.round(ap.since_hit_s ?? 0) })
       : ap.next_change_s != null ? t("autopilot.next_in", { s: Math.round(ap.next_change_s) }) : "",
+    ap.crossfade?.running ? t("autopilot.crossfading", { s: ap.crossfade.left_s.toFixed(1) }) : "", // v10
     t("autopilot.priority_" + s.priority.top)].filter(Boolean).join(" · ");
   const now = ap.pick || pick;
-  // one green button per bank: the type running now ("No movement" / "No drum FX" when there's none)
+  // one green button per bank: the type running now ("No movement" when there's none)
   document.querySelectorAll("#ride-move [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === (now.move || "")));
   document.querySelectorAll("#ride-colour [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === now.colour));
-  document.querySelectorAll("#ride-drum [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === (now.drum || "")));
   document.querySelectorAll("#ride-palettes [data-palette]").forEach((b) => b.classList.toggle("sel", b.dataset.palette === now.palette));
   drawLayers(ap);
   if (grid) grid.update(s.fixtures, s.haze);

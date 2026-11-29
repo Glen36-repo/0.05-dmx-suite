@@ -1,5 +1,5 @@
-"""FX banks (v3.3): the Move FX, Colour FX, Flash FX and drum-reactive items the Ride page, the
-autopilot and the generator pick from. Each item is a registry effect with settings, plus:
+"""FX banks (v3.3): the Move FX, Colour FX and Flash FX items the Ride page, the
+autopilot and the generator pick from (v11: the drum-reactive bank is gone). Each item is a registry effect with settings, plus:
 
     needs   what the rig must have (rig size scaling): heads, colour lights, pixels, layout, lights
     busy    0-1, how much it draws the eye (look quality rules: one leads, the other supports)
@@ -9,7 +9,7 @@ autopilot and the generator pick from. Each item is a registry effect with setti
 Items are templates: `$palette` becomes the chosen palette's colours, `$colour` its first colour,
 `$colour2` its second, `$period` the period scaled by the ride speed.
 
-compose() turns a pick (move item + colour item + drum item + palette + ride settings) into a
+compose() turns a pick (move item + colour item + palette + ride settings) into a
 normal scene (layers), checked by parse_scene against every rule like any other scene.
 """
 
@@ -22,7 +22,7 @@ from typing import Any
 from .classify import AutoRig
 from .fixtures import ConfigError
 
-BANKS = ("move", "colour", "flash", "drum")
+BANKS = ("move", "colour", "flash")  # v11: no drum bank (DRUM mode is the only drum-driven lighting)
 MOODS = ("low", "mid", "high")
 
 
@@ -37,11 +37,20 @@ class Item:
     speed: str = "mid"  # still | slow | mid | fast
     moods: tuple[str, ...] = MOODS
     targets: str = "colour"  # which lights: colour | pixel | heads | all
+    # v8 per-rig settings (fxoverrides.py); the bank items carry the defaults
+    priority: int = 3  # 0-5 pick weight, 0 = excluded
+    darkness: Any = "follow"  # follow | exempt | 0-1 (Reduced)
+    min_s: float | None = None
+    max_s: float | None = None
+    of: str | None = None  # a variant: the item it copies (shares no-repeat with it)
+    overridden: bool = False
 
     def to_json(self) -> dict[str, Any]:
         return {"id": self.id, "bank": self.bank, "label": self.label, "needs": self.needs, "busy": self.busy,
                 "speed": self.speed, "moods": list(self.moods), "targets": self.targets,
-                "effect": self.layer.get("effect")}
+                "effect": self.layer.get("effect"), "flash_type": self.layer.get("type"),
+                "priority": self.priority, "darkness": self.darkness,
+                "min_s": self.min_s, "max_s": self.max_s, "of": self.of, "overridden": self.overridden}
 
 
 def _m(id_: str, label: str, pattern: str, busy: float, speed: str, moods: tuple[str, ...], period: float,
@@ -53,6 +62,11 @@ def _m(id_: str, label: str, pattern: str, busy: float, speed: str, moods: tuple
 def _c(id_: str, label: str, layer: dict[str, Any], busy: float, speed: str, moods: tuple[str, ...],
        needs: dict[str, int] | None = None, targets: str = "colour") -> Item:
     return Item(id_, "colour", label, layer, {"colour": 1, **(needs or {})}, busy, speed, moods, targets)
+
+
+def _p(id_: str, label: str, layer: dict[str, Any], *a: Any) -> Item:
+    """A v8 Colour FX on the palette."""
+    return _c(id_, label, {**layer, "colours": "$palette"}, *a)
 
 
 ITEMS: list[Item] = [
@@ -71,9 +85,28 @@ ITEMS: list[Item] = [
     _m("audience", "Audience sweep", "audience", 0.6, "mid", ("high",), 6, 0.3),
     _m("ballyhoo", "Ballyhoo", "ballyhoo", 0.95, "fast", ("high",), 3, 0.4),
     _m("mirror", "Mirror sweep", "pan_sweep", 0.45, "mid", ("mid", "high"), 7, 0.25, {"heads": 2}, mirror=True),
+    # v8 (item 11): kit / singer / audience from the rig's saved points (else default spots), limits and zones after
+    _m("fly_out", "Fly-out", "fly_out", 0.55, "mid", ("mid", "high"), 8, 0.0, {"heads": 2}),
+    _m("converge", "Converge / split", "converge", 0.5, "mid", ("mid", "high"), 10, 0.0, {"heads": 2}),
+    _m("beat_stabs", "Beat stabs", "beat_stabs", 0.8, "fast", ("high",), 2, 0.0, beats=1, spread=1.0),
+    _m("pendulum", "Pendulum", "pendulum", 0.45, "mid", ("mid", "high"), 6, 0.3, {"heads": 2}),
+    _m("spiral", "Spiral", "spiral", 0.5, "mid", ("mid", "high"), 10, 0.25),
+    _m("shape", "Square / triangle / star", "shape", 0.55, "mid", ("mid", "high"), 8, 0.2, shape="square"),
+    _m("lissajous", "Lissajous search", "lissajous", 0.2, "slow", ("low",), 30, 0.2),
+    _m("tilt_nod", "Tilt nod", "tilt_nod", 0.35, "mid", ("mid", "high"), 6, 0.15, beats=1),
+    _m("sky_scan", "Sky scan", "sky_scan", 0.7, "mid", ("high",), 5, 0.4, {"heads": 2}),
+    _m("contrast", "Contrast", "contrast", 0.6, "mid", ("mid", "high"), 6, 0.18, {"heads": 2}),
+    # v9 (Part D): heads track a path through the stage points together (calibrated heads only)
+    _m("follow", "Follow", "follow", 0.4, "slow", ("low", "mid"), 8, 0.2, {"calibrated": 1}, beats=8),
+    # v8 (item 15): on the rig's saved points; set up in the FX settings panel, Duplicate for more versions
+    Item("position", "move", "Position", {"effect": "move_points", "kind": "position"}, {"heads": 1}, 0.05, "still",
+         MOODS, "heads"),
+    Item("point_tour", "move", "Point tour", {"effect": "move_points", "kind": "tour", "hold_s": 4, "travel_s": 1.5,
+                                              "dark_travel": True}, {"heads": 1, "points": 2}, 0.4, "mid", MOODS, "heads"),
     # ---- Colour FX
     _c("static", "Static palette", {"effect": "palette", "colours": "$palette"}, 0.05, "still", MOODS),
-    _c("rainbow", "Rainbow", {"effect": "rainbow", "period_s": 10, "spread": 1}, 0.5, "mid", ("mid", "high"), {"colour": 2}),
+    _c("rainbow", "Rainbow", {"effect": "rainbow", "colours": "$palette", "period_s": 10, "spread": 1}, 0.5, "mid",
+       ("mid", "high"), {"colour": 2}),
     _c("colour_chase", "Colour chase", {"effect": "colour_chase", "colours": "$palette", "period_s": 4, "spread": 1},
        0.6, "mid", ("mid", "high"), {"colour": 2}),
     _c("chase_in", "Chase in", {"effect": "colour_chase", "colours": "$palette", "period_s": 3, "spread": 1,
@@ -82,62 +115,121 @@ ITEMS: list[Item] = [
                                   "direction": "centre_out"}, 0.6, "mid", ("mid", "high"), {"colour": 3}),
     _c("carousel", "Carousel", {"effect": "colour_chase", "colours": "$palette", "period_s": 12, "spread": 1, "fade": True},
        0.35, "slow", MOODS, {"colour": 2}),
-    _c("sparkle", "Sparkle", {"effect": "sparkle", "colour": "$colour", "background": "$colour2", "density": 0.15,
-                              "rate_hz": 8}, 0.7, "fast", ("mid", "high"), {"colour": 2}),
-    _c("twinkle", "Twinkle", {"effect": "twinkle", "colour": "$colour", "background": "$colour2", "period_s": 3},
-       0.3, "slow", ("low", "mid"), {"colour": 2}),
+    _c("sparkle", "Sparkle", {"effect": "sparkle", "colour": "$colour", "colours": "$palette", "background": "$colour2",
+                              "density": 0.15, "rate_hz": 8}, 0.7, "fast", ("mid", "high"), {"colour": 2}),
+    # v8: a starfield, palette-coloured points fading in and out on black
+    _c("twinkle", "Twinkle", {"effect": "twinkle", "colour": "$colour", "colours": "$palette", "background": "off",
+                              "period_s": 3}, 0.3, "slow", ("low", "mid"), {"colour": 2}),
     _c("colour_fade", "Colour fade", {"effect": "colour_fade", "colours": "$palette", "period_s": 8}, 0.15, "slow",
        ("low", "mid")),
     _c("split", "Split", {"effect": "split", "colours": "$palette", "mode": "sides", "period_s": 4}, 0.3, "mid", MOODS,
        {"colour": 2}),
-    _c("wave", "Wave", {"effect": "wave", "colour": "$colour", "background": "$colour2", "period_s": 3}, 0.45, "mid",
-       ("mid", "high"), {"colour": 2}),
-    _c("pulse", "Pulse", {"effect": "pulse", "colour": "$colour", "period_s": 4}, 0.2, "slow", ("low", "mid")),
-    _c("bounce", "Bounce", {"effect": "bounce", "colour": "$colour", "background": "$colour2", "period_s": 2},
-       0.55, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
-    _c("comet", "Comet", {"effect": "comet", "colour": "$colour", "background": "$colour2", "period_s": 1.5},
-       0.65, "fast", ("mid", "high"), {"pixels": 8}, "pixel"),
-    _c("fill", "Fill / unfill", {"effect": "fill", "colour": "$colour", "background": "$colour2", "period_s": 3},
-       0.5, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
-    _c("gradient", "Gradient sweep", {"effect": "gradient", "colours": "$palette", "mapping": "spatial"}, 0.35, "slow",
-       MOODS, {"colour": 3, "layout": 1}),
-    _c("radial", "Radial", {"effect": "radial", "colour": "$colour", "background": "$colour2"}, 0.5, "mid",
+    _c("wave", "Wave", {"effect": "wave", "colour": "$colour", "colours": "$palette", "background": "$colour2",
+                        "period_s": 3}, 0.45, "mid", ("mid", "high"), {"colour": 2}),
+    _c("pulse", "Pulse", {"effect": "pulse", "colour": "$colour", "colours": "$palette", "period_s": 4}, 0.2, "slow",
+       ("low", "mid")),
+    _c("bounce", "Bounce", {"effect": "bounce", "colour": "$colour", "colours": "$palette", "background": "$colour2",
+                            "period_s": 2}, 0.55, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
+    _c("comet", "Comet", {"effect": "comet", "colour": "$colour", "colours": "$palette", "background": "$colour2",
+                          "period_s": 1.5}, 0.65, "fast", ("mid", "high"), {"pixels": 8}, "pixel"),
+    _c("fill", "Fill / unfill", {"effect": "fill", "colour": "$colour", "colours": "$palette", "background": "$colour2",
+                                 "period_s": 3}, 0.5, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
+    # v10: every timed Colour FX carries its period_s (the effect's default), so the Feel speed fader acts on it
+    _c("gradient", "Gradient sweep", {"effect": "gradient", "colours": "$palette", "mapping": "spatial", "period_s": 8.0},
+       0.35, "slow", MOODS, {"colour": 3, "layout": 1}),
+    _c("radial", "Radial", {"effect": "radial", "colours": "$palette", "period_s": 1.0}, 0.5, "mid",
        ("mid", "high"), {"colour": 4, "layout": 1}),
-    _c("plasma", "Plasma / noise", {"effect": "noise", "colours": "$palette"}, 0.35, "slow", ("low", "mid"),
-       {"colour": 4, "layout": 1}),
-    _c("bars", "Bars", {"effect": "bars", "colour": "$colour", "background": "$colour2"}, 0.55, "mid", ("mid", "high"),
-       {"colour": 4, "layout": 1}),
-    _c("sweep", "Directional sweep", {"effect": "dir_sweep", "colour": "$colour", "background": "$colour2",
-                                      "period_s": 2.5, "width": 0.3}, 0.5, "mid", ("mid", "high"), {"colour": 3, "layout": 1}),
-    _c("sweep_dark", "Sweep, dark between", {"effect": "dir_sweep", "colour": "$colour", "period_s": 3, "width": 0.3,
-                                             "gap": 0.4}, 0.55, "mid", ("mid", "high"), {"colour": 3, "layout": 1}),
+    _c("plasma", "Plasma / noise", {"effect": "noise", "colours": "$palette", "period_s": 6.0}, 0.35, "slow",
+       ("low", "mid"), {"colour": 4, "layout": 1}),
+    _c("bars", "Bars", {"effect": "bars", "colour": "$colour", "background": "$colour2", "period_s": 2.0}, 0.55, "mid",
+       ("mid", "high"), {"colour": 4, "layout": 1}),
+    _c("dir_wave", "Directional wave", {"effect": "dir_sweep", "colour": "$colour", "background": "$colour2",
+                                        "period_s": 2.5, "width": 0.3}, 0.5, "mid", ("mid", "high"), {"colour": 3, "layout": 1}),
+    _c("dir_wave_dark", "Directional wave, dark between",
+       {"effect": "dir_sweep", "colour": "$colour", "period_s": 3, "width": 0.3, "gap": 0.4}, 0.55, "mid", ("mid", "high"),
+       {"colour": 3, "layout": 1}),
     _c("random_flash", "Random flash", {"effect": "random_flash", "colour": "$colour", "rate_hz": 6, "count": 2,
                                         "tail_s": 0.8}, 0.65, "fast", ("mid", "high"), {"colour": 3}),
-    _c("fire", "Fire", {"effect": "fire"}, 0.45, "mid", ("mid", "high")),
-    _c("lightning", "Lightning", {"effect": "lightning", "colour": "white"}, 0.7, "fast", ("high",)),
-    _c("police", "Police", {"effect": "police"}, 0.75, "fast", ("high",), {"colour": 2}),
-    # ---- drum-reactive (laid over the colour, MIDI only)
-    Item("kick_pump", "drum", "Kick pump", {"effect": "kick_pump", "colour": "$colour", "blend": "max"}, {"colour": 1},
-         0.3, "fast", ("mid", "high")),
-    Item("snare_hit", "drum", "Snare hit", {"effect": "snare_hit", "colour": "white", "blend": "max"}, {"colour": 1},
-         0.3, "fast", ("mid", "high")),
-    Item("tom_roll", "drum", "Tom roll", {"effect": "tom_roll", "colour": "$colour", "blend": "max"}, {"colour": 3},
-         0.3, "fast", ("mid", "high")),
-    Item("cymbal_shimmer", "drum", "Cymbal shimmer", {"effect": "cymbal_shimmer", "colour": "white", "blend": "max"},
-         {"colour": 2}, 0.3, "fast", ("mid", "high")),
-    Item("fill_build", "drum", "Fill build", {"effect": "fill_build", "colour": "$colour", "blend": "max"}, {"colour": 2},
-         0.4, "fast", ("high",)),
-    Item("velocity_colour", "drum", "Velocity colour", {"effect": "velocity_colour", "colours": "$palette"}, {"colour": 1},
-         0.25, "mid", MOODS),
+    # v8: every Colour FX takes the palette (fire darkest to brightest; lightning a palette colour a burst)
+    _c("fire", "Fire", {"effect": "fire", "colours": "$palette", "order": "dark_to_bright"}, 0.45, "mid", ("mid", "high")),
+    _c("lightning", "Lightning", {"effect": "lightning", "colours": "$palette"}, 0.7, "fast", ("high",)),
+    _c("police", "Police", {"effect": "police", "colours": "$palette"}, 0.75, "fast", ("high",), {"colour": 2}),
+    # v8 (items 4, 5, 7, 8, 10): over the whole rig by where each light and pixel is; mixed = a new palette
+    # colour every pulse (skipped when the palette has one colour). _p adds colours: $palette
+    _p("rain", "Rain", {"effect": "rain", "rate_hz": 5}, 0.55, "mid", MOODS, {"colour": 3, "layout": 1}),
+    _p("random_fill", "Random fill", {"effect": "random_fill"}, 0.5, "mid", ("mid", "high"), {"colour": 3}),
+    _p("random_fill_mixed", "Random fill (mixed)", {"effect": "random_fill", "mixed": True}, 0.55, "mid",
+       ("mid", "high"), {"colour": 3}),
+    _p("dir_fill", "Directional sweep", {"effect": "dir_fill", "direction": "cycle", "order": "in_turn"},
+       0.5, "mid", ("mid", "high"),
+       {"colour": 3, "layout": 1}),
+    _p("random_flash_mixed", "Random flash (mixed)", {"effect": "random_flash", "colour": "$colour", "mixed": True,
+                                                      "rate_hz": 6, "count": 2, "tail_s": 0.8},
+       0.65, "fast", ("mid", "high"), {"colour": 3}),
+    _p("bounce_mixed", "Bounce (mixed)", {"effect": "bounce", "colour": "$colour", "mixed": True, "period_s": 2},
+       0.55, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
+    _p("wave_mixed", "Wave (mixed)", {"effect": "wave", "colour": "$colour", "mixed": True, "period_s": 3}, 0.45,
+       "mid", ("mid", "high"), {"colour": 2}),
+    _p("ripple", "Ripple", {"effect": "ripple"}, 0.5, "mid", ("mid", "high"), {"colour": 4, "layout": 1}),
+    _p("stack", "Stack", {"effect": "stack"}, 0.5, "mid", ("mid", "high"), {"colour": 4, "layout": 1}),
+    # v10 item 11: a graphic-EQ meter - pixel bars are the bands, drum hits (or the tempo) jump them
+    _p("sound_bars", "Sound bars", {"effect": "sound_bars"}, 0.65, "fast", ("mid", "high"),
+       {"colour": 2, "pixels": 8, "layout": 1}),
+    _p("sparkle_dark", "Sparkle dark", {"effect": "sparkle_dark"}, 0.35, "mid", ("low", "mid"), {"colour": 2}),
+    _p("theatre_chase", "Theatre chase", {"effect": "theatre_chase", "step_beats": 1}, 0.55, "mid", ("mid", "high"),
+       {"colour": 4}),
+    _p("collide_v", "Collide (vertical)", {"effect": "collide", "axis": "vertical", "period_s": 4.0}, 0.55, "mid",
+       ("mid", "high"), {"colour": 3, "layout": 1}),
+    _p("collide_h", "Collide (horizontal)", {"effect": "collide", "axis": "horizontal", "period_s": 4.0}, 0.55, "mid",
+       ("mid", "high"), {"colour": 3, "layout": 1}),
+    _p("collide_blend_v", "Collide blend (vertical)",
+       {"effect": "collide", "axis": "vertical", "through": True, "period_s": 4.0},
+       0.5, "mid", ("mid", "high"), {"colour": 3, "layout": 1}),
+    _p("collide_blend_h", "Collide blend (horizontal)",
+       {"effect": "collide", "axis": "horizontal", "through": True, "period_s": 4.0},
+       0.5, "mid", ("mid", "high"), {"colour": 3, "layout": 1}),
+    _p("glitter", "Glitter", {"effect": "glitter"}, 0.4, "slow", ("low", "mid"), {"colour": 2}),
+    _p("aurora", "Aurora / ocean", {"effect": "aurora", "period_s": 20.0}, 0.2, "slow", ("low",),
+       {"colour": 3, "layout": 1}),
+    _p("candle", "Candle", {"effect": "candle"}, 0.1, "slow", ("low",)),
+    _p("alternate", "Alternate", {"effect": "alternate", "step_beats": 1}, 0.45, "mid", ("mid", "high"), {"colour": 2}),
+    # v11: the drum-reactive items (kick_pump, snare_hit, tom_roll, cymbal_shimmer, fill_build,
+    # velocity_colour) left the Autopilot; they are still effects for hand-built scenes (effects/ride.py)
 ]
 # Flash FX are momentary (flashfx.py); listed here so the Ride page and rig scaling see them too
+# v8: Hit (one-shot) first, then Hold (while held); `type` drives the bank's two rows and MIDI behaviour
 FLASH_ITEMS: list[Item] = [
-    Item(k, "flash", label, {"flash": k}, {"colour": 1} if k not in ("blackout", "freeze") else {}, busy, "fast", MOODS, "all")
-    for k, label, busy in (("blinder", "Blinder", 1.0), ("colour_hit", "Colour hit", 0.8), ("strobe", "Strobe", 1.0),
-                           ("blackout", "Blackout", 0.6), ("freeze", "Freeze", 0.2), ("flash_decay", "Flash and decay", 0.8),
-                           ("chase_hit", "Chase hit", 0.8), ("split_hit", "Rig split hit", 0.7))
+    Item(k, "flash", label, {"flash": k, "type": typ}, {"colour": 1} if k not in ("blackout", "freeze") else {}, busy,
+         "fast", MOODS, "all")
+    for k, label, busy, typ in (("colour_hit", "Colour hit", 0.8, "hit"), ("flash_decay", "Flash and decay", 0.8, "hit"),
+                                ("blinder_hit", "Blinder hit", 1.0, "hit"),
+                                ("blinder", "Blinder", 1.0, "hold"), ("strobe", "Strobe", 1.0, "hold"),
+                                ("blackout", "Blackout", 0.6, "hold"), ("freeze", "Freeze", 0.2, "hold"))
 ]
 BY_ID: dict[str, Item] = {i.id: i for i in [*ITEMS, *FLASH_ITEMS]}
+
+
+def lookup(x: str | None) -> Item | None:
+    """A bank item by id; a variant id (`fan_v2`, v8) gives its original (same busy, speed and needs) for
+    the quality rules when the rig's settings aren't to hand (AutoRig.item has the variant itself)."""
+    if not x:
+        return None
+    if x in BY_ID:
+        return BY_ID[x]
+    from .fxoverrides import VARIANT_ID
+
+    m = VARIANT_ID.match(x)
+    return BY_ID.get(m["of"]) if m else None
+
+
+def _points_ok(item: Item, ar: AutoRig, need: int) -> bool:
+    """v8 Position / Point tour: the points it names are on this rig (at least one), or it has enough of its own."""
+    lay = item.layer
+    named = ([lay["point"]] if lay.get("point") else []) + list(lay.get("points") or [])
+    named += [n for v in (lay.get("head_points") or {}).values() for n in (v if isinstance(v, list) else [v])]
+    if named:
+        return any(n in ar.point_names for n in named)
+    return len(ar.point_names) >= need
 
 
 def can_run(item: Item, ar: AutoRig) -> bool:
@@ -145,11 +237,15 @@ def can_run(item: Item, ar: AutoRig) -> bool:
     n = item.needs
     if n.get("heads", 0) > ar.count("head"):
         return False
+    if n.get("calibrated", 0) > ar.calibrated:  # v9: stage-space items
+        return False
     if n.get("colour", 0) > len(ar.colour_lights):
         return False
     if n.get("pixels", 0) > ar.pixels:
         return False
     if n.get("layout", 0) and not ar.has_layout:
+        return False
+    if item.layer.get("effect") == "move_points" and not _points_ok(item, ar, n.get("points", 0)):
         return False
     return n.get("lights", 0) <= sum(len(v) for c, v in ar.classes.items() if c != "kick")
 
@@ -157,7 +253,7 @@ def can_run(item: Item, ar: AutoRig) -> bool:
 def available(ar: AutoRig, bank: str | None = None, mood: str | None = None, *,
               skip_excluded: bool = False) -> list[Item]:
     """What this rig can run; `skip_excluded` also leaves out the types excluded for the autopilot."""
-    return [i for i in [*ITEMS, *FLASH_ITEMS] if can_run(i, ar) and (bank is None or i.bank == bank)
+    return [i for i in ar.all_items() if can_run(i, ar) and (bank is None or i.bank == bank)
             and (mood is None or mood in i.moods) and not (skip_excluded and i.id in ar.excluded_fx)]
 
 
@@ -213,15 +309,59 @@ def _fill(v: Any, cols: list[Any]) -> Any:
     return v
 
 
+# v10: Colour FX timed by more than one setting (no single period_s): the settings that are durations (divided by
+# the speed fader) and rates (multiplied). Effect time already follows the tempo, so these follow it too.
+TIMING: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "stack": (("drop_beats", "hold_beats", "gap_beats"), ()),
+    "ripple": (("ring_s",), ()),  # rate_hz: below, with the other rate effects
+    "dir_fill": (("sweep_s", "hold_s"), ()),
+    "random_fill": (("fill_s", "hold_full_s", "hold_empty_s", "pop_beats"), ()),
+    "theatre_chase": (("step_beats",), ()),
+    "alternate": (("step_beats",), ()),
+    "sparkle_dark": (("drift_s",), ("rate_hz",)),
+    "glitter": (("drift_s",), ("rate_hz",)),
+    "candle": ((), ("rate_hz",)),
+    "lightning": (("decay_s",), ("rate_hz",)),
+    "sound_bars": (("step_beats", "peak_s"), ("decay",)),  # v10 item 11
+}
+
+
+def _timing(out: dict[str, Any], speed: float) -> None:
+    """Scale an effect's TIMING settings by the speed fader (missing ones from the effect's defaults), kept in
+    the setting's limits."""
+    from . import effects
+
+    durations, rates = TIMING.get(str(out.get("effect")), ((), ()))
+    eff = effects.get(str(out.get("effect")))
+    if eff is None or speed == 1.0:
+        return
+    prm = {p.key: p for p in eff.params}
+    for keys, f in ((durations, 1 / speed), (rates, speed)):
+        for k in keys:
+            base = out.get(k, prm[k].default)
+            if base is None:
+                continue
+            v = float(base) * f
+            lo, hi = prm[k].lo, prm[k].hi
+            out[k] = round(min(hi if hi is not None else v, max(lo if lo is not None else v, v)), 4)
+
+
 def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[str, Any]:
     out = dict(layer)
+    if item.bank == "colour":
+        _timing(out, ride.speed)
     if "period_s" in out:
         out["period_s"] = round(max(0.2, float(out["period_s"]) / ride.speed), 3)
-    elif out.get("effect") in ("sparkle", "fire", "police", "random_flash"):
+    elif out.get("effect") in ("sparkle", "fire", "police", "random_flash", "rain", "ripple"):
         key = "rate_hz"
-        base = float(out.get(key, {"sparkle": 8, "fire": 6, "police": 2, "random_flash": 6}[out["effect"]]))
+        base = float(out.get(key, {"sparkle": 8, "fire": 6, "police": 2, "random_flash": 6, "rain": 5,
+                                   "ripple": 0.8}[out["effect"]]))
         out[key] = round(min(25.0, max(0.1, base * ride.speed)), 3)
-    if item.bank == "move":
+    if item.bank == "move" and out.get("effect") == "move_points":  # v8: points, not shapes: speed only
+        for k in ("hold_s", "travel_s"):
+            if k in out:
+                out[k] = round(max(0.0, float(out[k]) / ride.speed), 3)
+    elif item.bank == "move":
         out["size"] = round(min(0.5, float(out.get("size", 0.2)) * (0.4 + 1.2 * ride.size)), 4)
         if "spread" not in out:
             out["spread"] = round(ride.fan, 3)
@@ -265,33 +405,34 @@ class Pick:
 
     move: str | None = None
     colour: str | None = "static"
-    drum: str | None = None
     palette: str = "warm"
     ride: RideSettings = field(default_factory=RideSettings)
     bank_ride: dict[str, RideSettings] = field(default_factory=dict)  # per bank
 
     def key(self) -> str:
-        return f"{self.move or '-'}|{self.colour or '-'}|{self.drum or '-'}|{self.palette}"
+        # v11: the third part was the drum FX; kept as '-' so saved ratings of looks without one still match
+        return f"{self.move or '-'}|{self.colour or '-'}|-|{self.palette}"
 
     def to_dict(self) -> dict[str, Any]:
-        return {"move": self.move, "colour": self.colour, "drum": self.drum, "palette": self.palette,
+        return {"move": self.move, "colour": self.colour, "palette": self.palette,
                 "feel": self.ride.to_dict(), "bank_feel": {k: v.to_dict() for k, v in self.bank_ride.items()}}
 
     @staticmethod
     def from_dict(d: dict[str, Any]) -> Pick:
         d = norm_pick(d)
-        return Pick(d.get("move"), d.get("colour"), d.get("drum"), str(d.get("palette") or "warm"),
+        # v11: a `drum` key (old client, Claude, saved look) is dropped: the Autopilot has no drum layer
+        return Pick(d.get("move"), d.get("colour"), str(d.get("palette") or "warm"),
                     RideSettings.from_dict(d.get("feel")),
-                    {k: RideSettings.from_dict(v) for k, v in (d.get("bank_feel") or {}).items()})
+                    {k: RideSettings.from_dict(v) for k, v in (d.get("bank_feel") or {}).items() if k != "drum"})
 
 
 def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Autopilot") -> dict[str, Any]:
-    """Scene data for a pick on this rig: colour across the colour lights, movement on the heads,
-    drum layer on top. Items the rig can't run are left out (rig size scaling)."""
+    """Scene data for a pick on this rig: colour across the colour lights, movement on the heads
+    (v11: no drum layer). Items the rig can't run are left out (rig size scaling)."""
     cols = list(palette_colours) or ["white"]
     layers: list[dict[str, Any]] = []
     colour_ids = ar.colour_lights
-    ci = BY_ID.get(pick.colour) if pick.colour else None
+    ci = ar.item(pick.colour)
     if ci is not None and ci.bank == "colour" and can_run(ci, ar) and colour_ids:
         ride = combine(pick.ride, pick.bank_ride.get("colour"))
         lay = {k: _fill(v, cols) for k, v in copy.deepcopy(ci.layer).items()}
@@ -315,16 +456,36 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
     for c in ("strobe", "effect"):  # whites and effect lights: follow the first colour
         if ar.classes.get(c):
             layers.append({"fixtures": list(ar.classes[c]), "colour": cols[0] if c == "effect" else "white", "level": 0.6})
-    mi = BY_ID.get(pick.move) if pick.move else None
+    mi = ar.item(pick.move)
     heads = ar.classes.get("head", [])
     if mi is not None and mi.bank == "move" and can_run(mi, ar) and heads:
         ride = combine(pick.ride, pick.bank_ride.get("move"))
         layers.append({"fixtures": list(heads), **_apply_ride(copy.deepcopy(mi.layer), mi, ride)})
-    di = BY_ID.get(pick.drum) if pick.drum else None
-    if di is not None and di.bank == "drum" and can_run(di, ar) and colour_ids:
-        ride = combine(pick.ride, pick.bank_ride.get("drum"))
-        lay = {k: _fill(v, cols) for k, v in copy.deepcopy(di.layer).items()}
-        layers.append({"fixtures": colour_ids, **_apply_ride(lay, di, ride)})
     if not layers:
         layers.append({"fixtures": ["all"], "colour": "off"})
+    _darkness_shares(layers, ar, pick, ci, mi)
     return {"name": name, "layers": layers}
+
+
+def _darkness_shares(layers: list[dict[str, Any]], ar: AutoRig, pick: Pick, ci: Item | None, mi: Item | None) -> None:
+    """v8 FX settings: Darkness Follow / Exempt / Reduced per item and per palette, as each layer's
+    `darkness:` share (left out when everything follows, so looks are exactly as before)."""
+    from .fxoverrides import darkness_share, share
+
+    ps = share(ar.palette_darkness.get(pick.palette, "follow"))
+    cs = (darkness_share(ci) if ci is not None and ci.bank == "colour" else 1.0) * ps
+    ms = darkness_share(mi) if mi is not None and mi.bank == "move" else 1.0
+    heads = set(ar.classes.get("head", []))
+    for ly in layers:
+        if ly.get("effect") == "move" or "fixtures" not in ly or ly["fixtures"] == ["all"]:
+            continue
+        sh = cs
+        d: dict[str, float] = {}
+        if sh != 1.0:
+            d["*"] = round(sh, 4)
+        if ms != 1.0:  # a Move FX's own setting: its heads' colour
+            for f in ly["fixtures"]:
+                if f in heads:
+                    d[f] = round(sh * ms, 4)
+        if d:
+            ly["darkness"] = d if set(d) != {"*"} else d["*"]

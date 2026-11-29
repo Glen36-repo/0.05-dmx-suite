@@ -2,7 +2,7 @@
 
     mappings:
       - {type: program_change, channel: 1, number: 0, action: master_toggle}
-      - {type: note, channel: 10, number: 38, action: flash, fixtures: [bars], length_ms: 120, colour: show}
+      - {type: note, channel: 10, number: 38, action: flash, fixtures: [bars]}
       - {type: control_change, channel: 1, number: 7, action: grand_master}
 
 Channels are 1-16 as printed on the gear (mido uses 0-15).
@@ -34,10 +34,13 @@ ACTIONS: dict[str, set[str]] = {
     "master_on": set(),
     "master_off": set(),
     "master_toggle": set(),
+    "drum_on": set(),  # v11 DRUM mode (rule 2)
+    "drum_off": set(),
+    "drum_toggle": set(),
     "blackout_on": set(),
     "blackout_off": set(),
     "blackout_toggle": set(),
-    "flash": {"fixtures", "length_ms", "min_level"},  # v7: no colour (a hit shows the live look)
+    "flash": {"fixtures", "min_level"},  # v7: no colour (a hit shows the live look); v11: no length_ms (Drum page)
     "grand_master": set(),
     "sub_master": {"kind"},
     "flash_level": set(),
@@ -82,13 +85,16 @@ ACTIONS: dict[str, set[str]] = {
     "feel_size": set(),
     "feel_shift": set(),
     "darkness": set(),  # v6: Autopilot darkness, a CC (expression pedal) or OSC fader
+    "follow_x": set(),  # v9: the Follow Move FX's target across the stage, a CC or OSC fader
+    "follow_y": set(),  # v9: ... and back (downstage -> upstage)
     "preset": {"preset"},  # v3.5: play a preset
 }
 CONTINUOUS = {"grand_master", "sub_master", "flash_level", "speed", "step_speed", "step_fade",
-              "feel_speed", "feel_fade", "feel_fan", "feel_size", "feel_shift", "darkness"}  # need a CC or OSC
+              "feel_speed", "feel_fade", "feel_fan", "feel_size", "feel_shift", "darkness",
+              "follow_x", "follow_y"}  # need a CC or OSC
 AUTOPILOT_ACTIONS = {"autopilot", "hold", "look_next", "look_prev", "mood", "walk_on", "walk_off", "autopilot_fx",
                      "autopilot_palette", "exclude_palette", "autopilot_lock", "palette_lock", "feel_speed", "feel_fade",
-                     "feel_fan", "feel_size", "feel_shift", "darkness", "preset"}
+                     "feel_fan", "feel_size", "feel_shift", "darkness", "preset", "follow_x", "follow_y"}
 RIDE_ACTIONS = AUTOPILOT_ACTIONS  # v3 name
 # v3 action names (Ride page, busking) still load; v4 writes the new ones (show file format 6)
 ACTION_ALIASES = {"busk": "override", "ride_fx": "autopilot_fx", "ride_palette": "autopilot_palette",
@@ -217,8 +223,8 @@ def validate(m: Mapping, input_type: str | None = None) -> None:
         raise ConfigError(f"{where}: mood needs mood: low, mid, high, up, down or auto")
     if m.action == "autopilot" and m.params.get("state", "toggle") not in ("on", "off", "toggle"):
         raise ConfigError(f"{where}: autopilot state is on, off or toggle")
-    if m.action == "autopilot_fx" and (m.params.get("bank") not in ("move", "colour", "drum") or not m.params.get("item")):
-        raise ConfigError(f"{where}: autopilot_fx needs bank (move, colour, drum) and item")
+    if m.action == "autopilot_fx" and (m.params.get("bank") not in ("move", "colour") or not m.params.get("item")):
+        raise ConfigError(f"{where}: autopilot_fx needs bank (move or colour) and item")  # v11: no drum bank
     if m.action == "haze_preset" and not m.params.get("preset"):
         raise ConfigError(f"{where}: haze_preset needs preset (a haze preset's name)")
     if m.action == "preset" and not m.params.get("preset"):

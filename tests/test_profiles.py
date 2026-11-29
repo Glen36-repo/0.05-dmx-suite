@@ -220,15 +220,21 @@ def test_intensity_zero_is_dark_under_generic():
 # ------------------------------------------------------------------ rule 2: drum flash
 
 
-def test_rule2_band_flashes_with_master_off():
+def test_rule2_band_flashes_with_drum_on():
     e, view, _ = build("0.05_band")
-    e.set_master(False)
+    assert not e.flash(["bar_1"], 127)  # v11: DRUM off - hits do nothing
+    assert e.set_drum(True)
+    assert view("bar_1", "green", 0) == 0  # DRUM on: a drum light is dark but for hits
     assert e.flash(["bar_1"], 127)
     assert view("bar_1", "green", 0) == 255  # v7: the look's colour (bars are green), opened for the hit
+    e.set_master(False)
+    assert not e.flash(["bar_1"], 127)  # v11: MASTER off - no drum flash
+    assert view("bar_1", "green", 0) == 0
 
 
 def test_rule2_generic_has_no_drum_flash():
     e, view, _ = build("generic")
+    assert not e.set_drum(True) and not e.drum  # v11: no DRUM mode without rule 2
     e.set_master(False)
     before = bytes(e.frames[0])
     assert not e.flash(["bar_1"], 127)
@@ -243,9 +249,10 @@ def test_rule3_band_kick_ignores_master():
     e, view, _ = build("0.05_band")
     e.set_master(False)
     assert view.emitters("kick") == [255, 128, 0]  # rig kick_colour
-    assert e.flash(["kick", "bar_1"], 127)
-    assert view.emitters("kick") == [255, 128, 0]  # flashes never drive it
-    assert view("bar_1", "green", 0) == 255
+    e.set_drum(True)
+    assert not e.flash(["kick", "bar_1"], 127)  # v11: MASTER off - no drum flash
+    assert view.emitters("kick") == [255, 128, 0]  # MASTER off + DRUM on: the kick light stays on
+    assert view("bar_1", "green", 0) == 0
 
 
 def test_rule3_generic_kick_is_an_ordinary_light():
@@ -262,8 +269,9 @@ def test_rule3_custom_exempt_list():
     assert view("wash", "dimmer") == 255 and view("wash", "blue") == 255
     assert view.emitters("kick") == [0, 0, 0]  # no longer exempt: MASTER off darkens it
     blue = view("wash", "blue")
-    assert e.flash(["wash", "bar_1"], 127)
-    assert view("wash", "blue") == blue  # exempt fixtures never flash: they keep their own look
+    e.set_drum(True)
+    assert not e.flash(["wash", "bar_1"], 127)  # v11: MASTER off - no drum flash
+    assert view("wash", "blue") == blue  # exempt: MASTER off doesn't touch it, DRUM can't flash it
 
 
 def test_find_darkens_exempt_fixtures():

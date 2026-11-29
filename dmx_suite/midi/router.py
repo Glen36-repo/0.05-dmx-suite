@@ -68,10 +68,12 @@ class MidiRouter:
         self.busk: Callable[[str, str, bool, float | None], str] | None = None  # App.busk
         self.flash_fx: Callable[[dict[str, Any], bool, bool], str] | None = None  # App.flash_fx_input
         self.ride: Callable[[str, dict[str, Any], float | None], str] | None = None  # App.ride_action (v3.4)
+        self.echo: Any = None  # v10: busk_midi.EchoGuard - our own MIDI out sends, never routed when they loop back
         # (action, params, callback, port fragment the mapping is tied to)
         self._learn: tuple[str, dict[str, Any], Callable[[Mapping], None] | None, str | None] | None = None
         # learn an input's message: (input id, callback with the learned message)
         self._learn_input: tuple[str, Callable[[dict[str, Any]], None] | None] | None = None
+        self.test_hit = False  # v11: a Drum page test hit is being routed (it never feeds the tempo)
         self.input_listeners: list[InputListener] = []  # every named input hit (auto show, step scenes, calibration)
         self.new_inputs: list[str] = []  # inputs MIDI learn made in memory, written when the map is saved
         self._lock = threading.Lock()
@@ -125,7 +127,11 @@ class MidiRouter:
             if m.type == "clock":
                 self.monitor.clock()
             return self._clock(m)
-        result, names = self._route(m, port)
+        if (self.echo is not None and m.type in ("note", "program_change", "control_change")
+                and self.echo.is_echo(port, m.type, m.channel, m.number, m.value, m.pressed)):
+            result, names = "ignored: our own MIDI out coming back (loop guard)", list[str]()
+        else:
+            result, names = self._route(m, port)
         kind = f"osc {m.address}" if m.type == "osc" else m.raw_type
         roles = sorted({r for i in self.inputs.inputs.values() if i.name in names for r in i.roles})
         self.monitor.add(
@@ -166,7 +172,7 @@ class MidiRouter:
         if m.type == "other":
             return "ignored", []
         tempo = self.shows.tempo if self.shows is not None else None
-        if (tempo is not None and tempo.source == "drums" and not self.inputs.has_role("kick")
+        if (tempo is not None and tempo.source == "drums" and not self.inputs.has_role("kick") and not self.test_hit
                 and m.type == "note" and m.pressed and m.number == tempo.config.kick_note):
             tempo.hit(["kick"], m.value, self.engine.clock())  # no named kick: the rig's kick note (v3)
         named = self._named(m, port)
@@ -319,14 +325,19 @@ class MidiRouter:
             vel = m.value if m.type == "note" else 127
             if inp is not None and m.type == "note":
                 vel = max(1, round(inp.strength(vel) * 127))  # calibrated velocity curve (linear = as hit)
-            ok = e.flash(fixtures, vel, int(p.get("length_ms", 100)), float(p.get("min_level", FLASH_MIN_LEVEL)))
-            return f"flash {','.join(p['fixtures'])} vel {vel}" if ok else "flash ignored (MASTER on)"
+            ok = e.flash(fixtures, vel, None, float(p.get("min_level", FLASH_MIN_LEVEL)))  # v11: the Drum page's Flash time
+            if ok:
+                return f"flash {','.join(p['fixtures'])} vel {vel}"
+            return "flash ignored (" + ("MASTER off" if not e.master else "DRUM off" if not e.drum else "blackout") + ")"
         if a in SHOW_ACTIONS:
             return self._show_action(a, p)
         simple = {
             "master_on": lambda: e.set_master(True),
             "master_off": lambda: e.set_master(False),
             "master_toggle": e.toggle_master,
+            "drum_on": lambda: e.set_drum(True),
+            "drum_off": lambda: e.set_drum(False),
+            "drum_toggle": e.toggle_drum,
             "blackout_on": lambda: e.set_blackout(True),
             "blackout_off": lambda: e.set_blackout(False),
             "blackout_toggle": e.toggle_blackout,
@@ -334,11 +345,13 @@ class MidiRouter:
             "haze_manual": e.haze_toggle_manual,
             "haze_pulse": lambda: e.haze_mode("pulse"),
         }
-        simple[a]()
-        if a.startswith("master") and self.shows is not None:
-            self.shows.save()  # a restart comes back with the same MASTER state
+        res: Any = simple[a]()
+        if (a.startswith("master") or a.startswith("drum_")) and self.shows is not None:
+            self.shows.save()  # a restart comes back with the same MASTER (v11: and DRUM) state
         if a == "master_toggle":
             return f"MASTER {'on' if e.master else 'off'}"
+        if a.startswith("drum_"):
+            return f"DRUM {'on' if e.drum else 'off'}" if res is not False else "DRUM: this rig's profile has no drum flash"
         if a == "blackout_toggle":
             return f"blackout {'on' if e.blackout else 'off'}"
         return a
