@@ -1940,6 +1940,21 @@ class App:
         self.reload()
         return {"backup": bid, "config": self.autopilot.cfg}
 
+    def follow_axis(self, axis: str, v: float) -> str:
+        """v9: the Follow target from a CC: x 0-1 = across the stage (left edge -> right edge), y 0-1 = back
+        (front edge -> back); the other axis stays where it is (the middle of the stage to start)."""
+        geo = getattr(self.files.palettes, "stage", None)
+        if geo is None:
+            return "follow: no calibrated heads (Heads > Calibrate heads)"
+        v = min(1.0, max(0.0, v))
+        x, y, z = geo.follow or geo.centre
+        if axis == "x":
+            x = (v - 0.5) * geo.size[0]
+        else:
+            y = v * geo.size[1]
+        geo.follow = (round(x, 3), round(y, 3), z)
+        return f"follow {x:.1f} m across, {y:.1f} m back"
+
     def ride_action(self, action: str, p: dict[str, Any], level: float | None = None) -> str:
         """Autopilot page controls (v3 Ride page), from the page, MIDI or OSC."""
         from .fxbanks import RANGES
@@ -1975,6 +1990,8 @@ class App:
         if action == "preset":
             self.play_preset(str(p.get("preset")))
             return f"preset {p.get('preset')}"
+        if action in ("follow_x", "follow_y"):  # v9: a CC / fader moves the Follow target across / back
+            return self.follow_axis(action[-1], level if level is not None else float(p.get("value", 50)) / 100)
         if action == "darkness":  # v6: live, eased; the look carries on (no re-play)
             v = level if level is not None else float(p.get("value", 0)) / 100
             got = self.darkness.set(v, "cc" if level is not None else str(p.get("source") or "slider"))
@@ -2626,6 +2643,11 @@ class App:
             "devices": self.devices(),
         }
 
+    def _stage_view(self) -> dict[str, Any] | None:
+        from .stagepoints import view
+
+        return view(self.engine.rig, getattr(self.files.palettes, "stage", None))
+
     def catalogue(self) -> dict[str, Any]:
         """Names for the UI's buttons and lists."""
         f = self.files
@@ -2657,6 +2679,8 @@ class App:
             "centre_auto": dict(zip(("x", "y"), self.engine.rig.layout_centre())) if self.engine.rig.centre is None
             else None,
             "layout_problems": self.layout_problems(),
+            "stage": self._stage_view(),  # v9: calibrated heads, stage points, room zones (null: no calibration)
+            "mounts": {f.id: m for f in self.engine.rig.fixtures if (m := self.engine.rig.head_mount(f.id))},  # v9
             "head_limits": {f.id: {"pan": list(self.engine.rig.limit(f.id).pan), "tilt": list(self.engine.rig.limit(f.id).tilt)}
                             for f in self.engine.rig.fixtures if f.type.has("pan") and not f.type.colour_only},
             "rig_name": self.names[0],

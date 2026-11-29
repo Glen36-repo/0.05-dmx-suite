@@ -184,3 +184,18 @@ def set_follow(app: Any, at: g.Vec3 | None) -> dict[str, Any]:
         raise ValueError("no calibrated heads: calibrate them first (Heads > Calibrate heads)")
     geo.follow = None if at is None else (float(at[0]), float(at[1]), float(at[2]))
     return {"follow": list(geo.follow) if geo.follow else None}
+
+
+def view(rig: Any, geo: StageGeo | None = None) -> dict[str, Any] | None:
+    """v9 F: what the stage views draw (metres): stage size, calibrated heads' poses, stage points, room zones,
+    the live Follow target. None when no head is calibrated (the views draw nothing extra)."""
+    g_ = stage_geo(rig)
+    if g_ is None:
+        return None
+    from .stagecal import room_zone_dict
+
+    return {"width": g_.size[0], "depth": g_.size[1],
+            "heads": {f: p.to_dict() for f, p in g_.poses.items()},
+            "points": {n: list(a) for n, a in g_.at.items()},
+            "room_zones": [room_zone_dict(b) for b in rig.room_zones],
+            "follow": list(geo.follow) if geo is not None and geo.follow is not None else None}

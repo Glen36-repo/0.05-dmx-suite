@@ -3,6 +3,7 @@ import { ago, hue, universesOf } from "../addrmap.js";
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { LightGrid } from "../grid.js";
+import { attachStage } from "../stagelayer.js";
 import { t } from "../i18n.js";
 import { fillIcons } from "../icons.js";
 import { onLeave, onShow } from "../nav.js";
@@ -118,6 +119,7 @@ export function init() {
     $("#layout-fit").classList.toggle("primary", !grid.fitted); // zoomed by hand: Fit brings it all back
   };
   grid = new LightGrid($("#layout-grid"), { edit: true, onChange: updateSelection, onView: syncView, onCentre: showCentre });
+  attachStage(grid, { edit: true }); // v9: stage points and room zones in metres (drag to move; calibrated rigs)
   // v8 stage centrelines: drag on the grid, type a value, or back to the middle of the lights
   const typed = () => grid.setCentre({ x: +$("#centre-x").value || 0, y: +$("#centre-y").value || 0 });
   $("#centre-x").onchange = typed;
