@@ -751,6 +751,18 @@ class App:
         g = self.seen.doc["groups"].get(gid)
         return g["colour"] if g else None
 
+    def input_colours(self) -> dict[str, str]:
+        """v12.1: each named input's Seen list group colour - the group of a row heard for it (kit page, MIDI map)."""
+        out: dict[str, str] = {}
+        groups = self.seen.doc["groups"]
+        for rid, r in sorted(self.seen.rows.items(), key=lambda x: x[1].get("last", 0)):
+            g = groups.get(self.seen.group_of(rid, r))
+            if g is None:
+                continue
+            for i in self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", "")):
+                out[i.id] = g["colour"]
+        return out
+
     def midi_send(self, port: str, kind: str, channel: int, number: int, value: int = 0) -> str:
         self.require_unlocked("a MIDI test send")
         return self._midi_out(port, kind, channel, number, value, "test send")
@@ -2173,7 +2185,7 @@ class App:
                                          "age_s": round(time.time() - r["last"], 1)}
         return {"active": active, "derived": derived, "kits": {k: v.to_dict() for k, v in kits.items()},
                 "live": live, "unmapped": sorted(unmapped.values(), key=lambda x: x["age_s"]),
-                "learning": self.kit_learning, "roles": list(KIT_ROLES)}
+                "learning": self.kit_learning, "roles": list(KIT_ROLES), "colours": self.input_colours()}
 
     def save_kit(self, kid: str, data: dict[str, Any], activate: bool = False, note: str = "") -> dict[str, Any]:
         """Write a kit. The first kit save of a show turns the drum-input view into a real kit (migration):
@@ -2794,7 +2806,7 @@ class App:
         for rid, r in list(self.seen.rows.items()):
             gid = self.seen.group_of(rid, r)
             tag = doc["tags"].get(rid) or {}
-            row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag,
+            row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag, "hand": rid in doc["rows"],
                    "note": note_name(r["number"]) if r["type"] == "note" else ""}
             if device and device.lower() not in r["port"].lower():
                 continue

@@ -436,7 +436,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     row["mapped"] = m.label() if m else None
                 devices = [{"id": d.id, "name": d.name, "port": d.port, "channel": d.channel, "inputs": d.inputs}
                            for d in ins.devices.values()]
-                return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root)})
+                return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root),
+                                        "colours": app.input_colours()})  # v12.1: Seen list group colours
             if path == "/api/calibration":  # v9: the calibration wizard's state
                 return self._json(200, app.calibration.status())
             if path == "/api/curves/match":  # v10: the match wizard's state
@@ -771,6 +772,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return
                 version, state = live.wait(seen, live.tick_s * 2)
                 midi = [asdict(e) for e in app.monitor.since(seq)]
+                for m in midi:  # v12.1: the Seen list group colour on the MIDI page's monitor too
+                    m["colour"] = app.seen_colour(m["port"], m["type"], m["channel"], m["number"])
                 parts = []
                 if version != seen:
                     parts.append(f'"state": {state}')

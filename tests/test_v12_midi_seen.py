@@ -171,3 +171,17 @@ def test_seen_tools_are_tools():
     server = build_server(DmxTools(shows=SHOWS, url="http://127.0.0.1:9", token=CLAUDE))
     names = {x.name for x in asyncio.run(server.list_tools())}
     assert {"list_midi_seen", "tag_midi_seen", "clear_midi_seen", "save_midi_group", "delete_midi_group"} <= names
+
+
+def test_most_specific_rule_wins():
+    """v12.1: a note-range rule beats a broader device rule whatever the group order; ties go to file order."""
+    s = sl.SeenList()
+    s.doc = sl.check_doc({"groups": {"drums": {"rules": [{"device": "TD-25"}]},
+                                     "toms": {"rules": [{"device": "TD-25", "low": 41, "high": 50}]},
+                                     "ch10": {"rules": [{"channel": 10}]}}})
+    a = s.hit("TD-25", "note_on", 10, 45, 100)
+    b = s.hit("TD-25", "note_on", 10, 38, 100)
+    c = s.hit("Pad", "note_on", 10, 38, 100)
+    assert s.group_of(a, s.rows[a]) == "toms"
+    assert s.group_of(b, s.rows[b]) == "drums"  # one condition each: the first group in the file
+    assert s.group_of(c, s.rows[c]) == "ch10"
