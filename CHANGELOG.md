@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v12.1 fixes)
+
+### Fixed
+- **Claude's tools after an update.** `get_guide` and `now_playing` now say which build of the tools Claude is running and which build the app is, and warn when they differ: an app updated while the Claude app kept running its old tools (so v12's MIDI Seen list, `set_palette_moods` and `set_drum_exclude` looked missing). Restart the Claude app after updating. Every tool the guide names is checked against the tools Claude has, both ways, so the two can't drift apart again.
+
 ## Unreleased (UI polish: Perform pages)
 
 ### Changed

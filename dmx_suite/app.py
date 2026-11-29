@@ -4,6 +4,7 @@ Shared by the console, the browser UI and the Claude (MCP) API.
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import re
@@ -3435,7 +3436,17 @@ class App:
             "rig": e.rig.name,
             "midi_inputs": self.midi_inputs.status() if self.midi_inputs is not None else [],
             "devices": self.devices(),
+            "build": self._build(),  # v12.1: the MCP server compares its tools with this
         }
+
+    @staticmethod
+    @functools.cache
+    def _build() -> dict[str, str]:
+        """Worked out once when the engine starts (a Claude app started before an update has another one)."""
+        from . import __version__
+        from .claude_tools import tools_build
+
+        return {"version": __version__, "tools": tools_build()}
 
     def _stage_view(self) -> dict[str, Any] | None:
         from .stagepoints import view

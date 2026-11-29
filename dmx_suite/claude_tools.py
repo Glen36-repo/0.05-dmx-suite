@@ -219,7 +219,47 @@ NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td
 Every save keeps the previous file in .backups/ (list_backups, restore_backup); undo_last_change
 undoes your own last change (never one made at the laptop).
 Gig lock (set by the band at the laptop): read only, no preview, no haze changes.
+
+TOOLS (every tool you have; after an app update, restart the Claude app so new ones load):
+  read: get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx, get_quality_rules,
+    autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets, get_alerts, list_inputs,
+    list_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
+    list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
+  shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
+    preview_look, generate, save_preset, undo_last_change, restore_backup
+  palettes: save_palette_entry, set_palette_moods, delete_palette_entry, play_palette, exclude_palette
+  autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
+    save_fx, set_fx_priority, duplicate_fx, delete_fx
+  drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
+    set_tempo_params, save_input, rename_input, list_midi_seen, tag_midi_seen, clear_midi_seen,
+    save_midi_group, delete_midi_group
+  fixtures / rig: save_fixture_type, save_fixture, delete_fixture, set_layout, save_layout_position,
+    set_fixture_look, set_curve, set_min_on, fade_test, match_start, match_set, match_save, save_head_zone,
+    delete_head_zone, set_head_limits
+  heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
+    save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
+  haze: set_haze, save_haze_settings
+  outputs: set_output, set_device, assign_node, run_test_pattern, stop_test_pattern, fault_find, check_outputs,
+    test_output_methods
 """
+
+
+def tools_build() -> str:
+    """This build's tool set, as a short id: the MCP server and the engine each work it out when they start, so a
+    Claude app still running the tools from before an update can be told apart (v12.1)."""
+    import hashlib
+
+    from . import __version__
+
+    return f"{__version__}+{hashlib.sha1(GUIDE.encode()).hexdigest()[:8]}"
+
+
+def guide_tool_names() -> list[str]:
+    """The tool names in the guide's TOOLS section (a test checks them against the MCP server, both ways)."""
+    import re
+
+    part = GUIDE.split("\nTOOLS (", 1)[1].split("\n", 1)[1]
+    return re.findall(r"[a-z][a-z0-9_]*[a-z0-9]", re.sub(r"^\s*[A-Za-z /]+:", "", part, flags=re.M))
 
 
 def guide() -> str:
@@ -359,8 +399,25 @@ class DmxTools:
 
     # ------------------------------------------------------------------ read
 
+    def build_check(self) -> dict[str, Any]:
+        """This tool set's build against the running engine's (v12.1): a stale Claude app shows as a warning."""
+        mine = tools_build()
+        try:
+            engine = (self._call("GET", "/api/state").get("build") or {}).get("tools")
+        except Exception:  # noqa: BLE001 - the engine isn't running: nothing to compare
+            engine = None
+        out: dict[str, Any] = {"tools": mine, "engine": engine}
+        if engine and engine != mine:
+            out["warning"] = ("the app was updated since Claude started its tools (tools " + mine + ", app " + engine
+                              + "): quit and restart the Claude app so the new tools load")
+        return out
+
     def get_guide(self) -> str:
-        return guide()
+        b = self.build_check()
+        head = f"Build: tools {b['tools']}" + (f", app {b['engine']}" if b["engine"] else "")
+        if b.get("warning"):
+            head += f"\nWARNING: {b['warning']}"
+        return head + "\n\n" + guide()
 
     def list_fixtures(self) -> str:
         patch = load_patch(self.shows / "fixtures.yaml")
@@ -974,6 +1031,10 @@ class DmxTools:
         s = self._live("GET", "/api/state")
         keep = {k: s[k] for k in ("describe", "master", "drum", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s",
                                   "rig")}
+        b = self.build_check()
+        keep["build"] = {"tools": b["tools"], "app": b["engine"]}
+        if b.get("warning"):
+            keep["build"]["warning"] = b["warning"]
         return _dump(keep)
 
     def node_health(self) -> str:
