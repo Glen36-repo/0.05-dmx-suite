@@ -535,3 +535,133 @@ def test_glitter_sparkles_skip_the_kick_light(files):
     wash = [pl(i * 0.05).fixtures["wash_l"].colour for i in range(100)]
     assert all(c.get("blue", 0) == 0 for c in kick)
     assert any(c.get("blue", 0) > 0.9 for c in wash)  # the others still sparkle white
+
+
+# ------------------------------------------------------------------ Fire
+
+HOT = ["#ff1000", "#ff5a00", "#ffa000"]
+COOLMIX = ["#0040ff", "#00ff40", "#ff40c0"]  # blue / green / pink: not a ramp
+
+
+def _units_colours(look, units):
+    for u in units:
+        fl = look.fixtures[u.fid]
+        yield u, (fl.pixels[u.pixel] if u.pixel is not None else fl.colour)
+
+
+def _palette_times_level(c, palette):
+    """c is one of the palette colours times a level (no blends, no grey)."""
+    for pc in palette:
+        lv = max(c.values()) / max(pc.values())
+        if all(abs(c.get(k, 0.0) - pc.get(k, 0.0) * lv) < 1e-6 for k in set(c) | set(pc)):
+            return True
+    return False
+
+
+def test_fire_is_ramp():
+    from dmx_suite.effects.ride import is_ramp
+
+    pal = load_show(SHOWS).palettes
+    assert is_ramp([pal.colour(c, "t") for c in HOT])
+    assert is_ramp([pal.colour(c, "t") for c in [*HOT, "white"]])  # white at the hot end
+    assert not is_ramp([pal.colour(c, "t") for c in COOLMIX])
+
+
+def test_fire_mixed_hues_are_palette_hue_times_level(files, rig):
+    pl = player(files, rig, {"effect": "fire", "colours": COOLMIX, "order": "dark_to_bright"}, ALL)
+    units = pl._units_for(0, True)
+    palette = [files.palettes.colour(c, "t") for c in COOLMIX]
+    hues = {}
+    levels = set()
+    for i in range(200):
+        for u, c in _units_colours(pl(i * 0.05), units):
+            if lit(c, 0.0):
+                assert _palette_times_level(c, palette), c
+                hues.setdefault(u.fid, set()).add(tuple(round(v / max(c.values()), 3) for v in
+                                                        (c.get("red", 0), c.get("green", 0), c.get("blue", 0))))
+                levels.add(round(max(c.values()), 2))
+            else:
+                assert level(c) == 0.0
+    assert all(len(h) == 1 for h in hues.values())  # each light / bar keeps one colour ...
+    assert len({next(iter(h)) for h in hues.values()}) == 3  # ... the lights between them use the whole palette
+    assert len(levels) > 10  # and flicker in brightness
+
+
+def test_fire_one_colour_flickers_in_brightness(files, rig):
+    pl = player(files, rig, {"effect": "fire", "colours": ["#ff4000"]}, ALL)
+    units = pl._units_for(0, True)
+    red = files.palettes.colour("#ff4000", "t")
+    levels = []
+    for i in range(100):
+        for _, c in _units_colours(pl(i * 0.05), units):
+            if lit(c, 0.0):
+                assert _palette_times_level(c, [red])
+                levels.append(max(c.values()))
+    assert min(levels) < 0.5 < max(levels)
+
+
+def test_fire_ramp_uses_the_palette_dark_to_bright_with_black_when_cold(files, rig):
+    pl = player(files, rig, {"effect": "fire", "colours": HOT, "order": "dark_to_bright"}, ALL)
+    units = pl._units_for(0, True)
+    greens, black = [], 0
+    for i in range(200):
+        for _, c in _units_colours(pl(i * 0.05), units):
+            if lit(c, 0.0):
+                assert c.get("blue", 0) == 0
+                greens.append(c.get("green", 0) / c["red"])
+            else:
+                black += 1
+    assert min(greens) < 0.1 and max(greens) > 0.4  # from the red end to the amber end
+    assert black > 0
+
+
+def test_fire_heat_is_a_small_random_walk(files, rig):
+    pl = player(files, rig, {"effect": "fire", "colours": ["#ff4000"]}, ("washes", "heads"))
+    prev = None
+    worst = 0.0
+    for i in range(400):  # 40 Hz frames
+        look = pl(i * 0.025)
+        now = {f: level(look.fixtures[f].colour) for f in ("wash_l", "wash_r", "mh_a", "uking_l")}
+        if prev:
+            worst = max(worst, *(abs(now[f] - prev[f]) for f in now if now[f] and prev[f]))
+        prev = now
+    assert worst < 0.2  # no jumps across the range from one frame to the next
+
+
+def test_fire_climbs_the_bars(files, rig):
+    """The bottom's flicker shows at the top a little later (heat rising), and the bottom is hotter."""
+    pl = player(files, rig, {"effect": "fire", "colours": ["#ff4000"], "rate_hz": 6}, ("bars",))
+    dt = 0.01
+    for f in ("bar_1", "bar_2"):  # across and upright
+        bottom, top = BOTTOM_UP[f][0], BOTTOM_UP[f][-1]
+        lo, hi = [], []
+        for i in range(1500):
+            px = pl(i * dt).fixtures[f].pixels
+            lo.append(level(px[bottom]))
+            hi.append(level(px[top]))
+        assert sum(lo) > 1.3 * sum(hi)  # cooling as it rises
+
+        def corr(lag, lo=lo, hi=hi):
+            a, b = lo[: len(lo) - lag], hi[lag:]
+            ma, mb = sum(a) / len(a), sum(b) / len(b)
+            return sum((x - ma) * (y - mb) for x, y in zip(a, b))
+
+        best = max(range(0, 60), key=corr)
+        assert 10 <= best <= 50, best  # the top follows the bottom by ~0.25 s (1.5 flicker steps at 6 Hz)
+
+
+def test_fire_darkness_more_embers_and_speed(files, rig):
+    from dmx_suite.fxbanks import BY_ID, RideSettings, _apply_ride
+
+    def dark_share(d):
+        pl = player(files, rig, {"effect": "fire", "colours": HOT}, ALL, darkness=(lambda now: d) if d else None)
+        units = pl._units_for(0, True)
+        n = off = 0
+        for i in range(100):
+            for _, c in _units_colours(pl(i * 0.05), units):
+                n += 1
+                off += not lit(c, 0.0)
+        return off / n
+
+    assert dark_share(0.5) > dark_share(0) + 0.2
+    assert _apply_ride(dict(BY_ID["fire"].layer), BY_ID["fire"], RideSettings(speed=2.0))["rate_hz"] == 12.0

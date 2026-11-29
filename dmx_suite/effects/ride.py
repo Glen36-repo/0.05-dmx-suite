@@ -21,7 +21,6 @@ from .base import (
     ParseCtx,
     Run,
     Unit,
-    blend_dark,
     brightness,
     mix,
     pulse_colour,
@@ -567,45 +566,106 @@ class Fill(Effect):
         run.flush()
 
 
+def _hue_sat(c: Colour) -> tuple[float, float]:
+    """Hue (0-1) and saturation of a colour, white and amber folded into RGB."""
+    w, a = c.get("white", 0.0), c.get("amber", 0.0)
+    r, g, b = c.get("red", 0.0) + w + a, c.get("green", 0.0) + w + 0.5 * a, c.get("blue", 0.0) + w
+    hi, lo = max(r, g, b), min(r, g, b)
+    if hi <= 0 or hi == lo:
+        return 0.0, 0.0
+    d = hi - lo
+    h = ((g - b) / d) % 6 if hi == r else ((b - r) / d + 2 if hi == g else (r - g) / d + 4)
+    return h / 6, d / hi
+
+
+def is_ramp(cols: list[Colour], max_deg: float = 60.0) -> bool:
+    """Do the colours, darkest to brightest, make a ramp: each next to the next no more than `max_deg` apart in hue
+    (near-white / grey colours fit anywhere)? Red / orange / amber / white does; blue / green / pink doesn't."""
+    by = sorted(cols, key=brightness)
+    for a, b in zip(by, by[1:]):
+        (ha, sa), (hb, sb) = _hue_sat(a), _hue_sat(b)
+        if sa < 0.2 or sb < 0.2:
+            continue
+        d = abs(ha - hb) % 1.0
+        if min(d, 1 - d) * 360 > max_deg:
+            return False
+    return True
+
+
+def _noise(key: int, x: float) -> float:
+    """Smooth value noise 0-1 along x (random knots at whole numbers, smoothstep between): no jumps."""
+    i = math.floor(x)
+    f = x - i
+    f = f * f * (3 - 2 * f)
+    a = random.Random(key * 1000003 + i).random()
+    b = random.Random(key * 1000003 + i + 1).random()
+    return a + (b - a) * f
+
+
 class Fire(Effect):
-    lit_aware = True  # v8: black slots in the flicker, so dark embers move about
+    lit_aware = True  # v8: dark embers under Darkness (v10: more of them)
     name = "fire"
     label = "Fire"
-    help = "Flickering reds and oranges (or, v8, a palette's colours, darkest to brightest)."
+    help = ("Flames from a heat model: each light's heat flickers as a small random walk and shows through the palette, "
+            "darkest = cool, brightest = hot, black when cold; on pixel bars the heat sparks at the bottom and climbs "
+            "the bar, cooling. A palette of different hues: each light keeps one colour and flickers in brightness.")
     per_pixel = True
     params = [
         Param("colours", "colours", ["#ff1000", "#ff5a00", "#ffa000"], min_items=1),
-        Param("rate_hz", "number", 6.0, lo=0.5, hi=25, label="flicker (Hz)"),
+        Param("rate_hz", "number", 6.0, lo=0.5, hi=25, label="flicker (Hz)", help="follows the speed fader"),
         Param("order", "choice", "as_given", choices=("as_given", "dark_to_bright"),
-              help="dark_to_bright: sort the colours so the flicker runs from the darkest to the brightest"),
+              help="dark_to_bright: sort the colours into a ramp from the darkest (cool) to the brightest (hot)"),
         Param("seed", "text", lambda ctx: ctx.what),
     ]
+    COLD = 0.15  # heat below this is black
+    COOL = 0.6  # heat lost from a bar's bottom to its top
+    RISE = 1.5  # flicker steps for heat to climb a whole bar
+    EMBERS = 1.5  # how fast the dark embers under Darkness move about, times the flicker rate
+
+    def heat(self, key: int, x: float) -> float:
+        """Heat 0-1 at flicker position x: a slow and a quick random walk together."""
+        return 0.6 * _noise(key, x * 0.5) + 0.4 * _noise(key + 7, x)
 
     def render(self, p: dict[str, Any], run: Run) -> None:
-        cols = list(p["colours"])
+        from .barline import along, bar_lines
+
+        units = run.units(True)
+        if not units:
+            return
+        cols = [c for c in p["colours"] if c and max(c.values(), default=0.0) > 0]  # black slots aren't fire
+        cols = cols or [{"red": 1.0, "green": 0.25}]
         if p["order"] == "dark_to_bright":
             cols.sort(key=brightness)
-        if len(cols) == 1:
-            cols = [scale(cols[0], 0.5), cols[0]]  # one colour: flicker between half and full
-        base = cols
-        for un in run.units(True):
-            x = run.t * p["rate_hz"]
-            i = math.floor(x)
-
-            def at(k: int) -> float:
-                return random.Random(seed(p["seed"], un.fid, un.pixel, k)).random()
-
-            a, b = at(i), at(i + 1)
-            v = a + (b - a) * (x - i)
-            lit = run.lit_of(un.fid)
-            if lit < 1.0:  # v8: black embers in the flicker, moving about
-                c = blend_dark(with_black(base, lit), v, cyclic=False)
-                run.put(un, scale(c, 0.55 + 0.45 * v) if c else run.black(un.fid, un.pixel))
+        ramp = len(cols) > 1 and is_ramp(cols)
+        own: dict[str, Colour] = {}  # not a ramp: each light / bar keeps one palette colour
+        for un in units:
+            own.setdefault(un.fid, cols[len(own) % len(cols)])
+        up: dict[int, float] = {}
+        for line in bar_lines(units, run.cells).values():
+            up.update(along(line))
+        x = run.t * p["rate_hz"]
+        sd = seed(p["seed"])
+        for un in units:
+            if id(un) in up:  # a bar: heat sparks at its bottom and climbs its own pixels, cooling
+                s = up[id(un)]
+                h = self.heat(seed(sd, un.fid), x - s * self.RISE) * (1 - self.COOL * s)
+                h += 0.15 * (_noise(seed(sd, un.fid, un.pixel), x * 2) - 0.5)
+            else:
+                h = self.heat(seed(sd, un.fid, un.pixel), x)
+            if h <= self.COLD:
+                run.put(un, BLACK)
                 continue
-            cols = base
-            pos = v * (len(cols) - 1)
-            j = min(len(cols) - 2, int(pos))
-            run.put(un, scale(mix(cols[j], cols[j + 1], pos - j), 0.55 + 0.45 * v))
+            lit = run.lit_of(un.fid)
+            if lit < 1.0 and _noise(seed(sd, un.fid, un.pixel, "ember"), x * self.EMBERS) < 1 - lit:
+                run.put(un, run.black(un.fid, un.pixel))  # Darkness: more dark embers, flickering about
+                continue
+            v = min(1.0, (h - self.COLD) / (1 - self.COLD))
+            if ramp:  # through the palette, darkest to brightest, getting brighter
+                pos = v * (len(cols) - 1)
+                j = min(len(cols) - 2, int(pos))
+                run.put(un, scale(mix(cols[j], cols[j + 1], pos - j), 0.35 + 0.65 * v))
+            else:  # one colour (this light's), brightness only: hues never jump or blend through grey
+                run.put(un, scale(cols[0] if len(cols) == 1 else own[un.fid], 0.25 + 0.75 * v))
         run.flush()
 
 
