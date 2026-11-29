@@ -14,6 +14,8 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
   - **Calibrate heads**: **Back** and **Skip this step** on every step.
   - **Heads focus walk**: **Back** to the previous head.
   - **Drum Kit learn**: **Cancel** an armed learn.
+- Claude: `set_drum` works again (it was refused); new `set_drum_exclude` sets the lights left out of DRUM mode. `save_autopilot_settings` names an unknown setting and says how to leave palettes out, and accepts `excluded_palettes: [..]` (stored as priority 0; each palette must exist).
+- A palette with a black slot (`#000000`) no longer leaves the kick light black: it takes the first colour that isn't black. Black slots still play as colour off.
 
 ## Unreleased (v11: DRUM mode)
 

@@ -132,7 +132,11 @@ def parse_config(d: Any) -> dict[str, Any]:
         raise ConfigError(f"autopilot: settings are {', '.join(DEFAULTS)}")
     d = fold_between(d)
     if set(d) - set(DEFAULTS):
-        raise ConfigError(f"autopilot: settings are {', '.join(DEFAULTS)}")
+        bad = sorted(set(d) - set(DEFAULTS))
+        hint = (" To leave palettes out, give them priority 0: palette_settings: {gold: {priority: 0}} "
+                "(or Claude's exclude_palette)." if any("palette" in b or "exclude" in b for b in bad) else "")
+        raise ConfigError(f"autopilot: unknown setting{'s' if len(bad) > 1 else ''} {', '.join(bad)}.{hint} "
+                          f"The settings are {', '.join(DEFAULTS)}")
     from .fxbanks import norm_pick
 
     d = {k: (_norm_look(v, f"autopilot {k}", norm_pick) if k in ("walk_on", "walk_off") else v) for k, v in d.items()}

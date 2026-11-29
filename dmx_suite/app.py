@@ -1343,7 +1343,9 @@ class App:
         data = compose(pick, auto_rig(self.engine.rig), list(sets[key]["colours"]), name)
         sc = parse_scene(data, self.files.patch, pal, name)
         if sets[key]["colours"]:  # v10: the kick light's colour until the FX gives it one (kicklight.py)
-            self.engine.rules.kick.palette = pal.colour(sets[key]["colours"][0], f"palette {key}")
+            cols = [pal.colour(c, f"palette {key}") for c in sets[key]["colours"]]
+            # v12 8: a black slot (#000000) is colour off, so the kick light takes the first colour that isn't
+            self.engine.rules.kick.palette = next((c for c in cols if any(v > 0.004 for v in c.values())), cols[0])
         return sc, data
 
     def ride_play(self, pick_data: dict[str, Any], fade_s: float | None = None, by: str = "ride") -> dict[str, Any]:

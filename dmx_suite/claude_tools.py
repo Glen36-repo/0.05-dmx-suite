@@ -45,7 +45,8 @@ Profile rules: each rig file has a `profile:` ("0.05_band", or "generic"); now_p
 2. "0.05 band" (v11): DRUM on = drum hits open their (non-excluded) lights onto the playing look (a gate, no
    colour of its own; level from the pad's min_level, default 0.6, to full), then cut / fade to black; MASTER
    off = no drum flash (a blackout but the kick light). Lights excluded from DRUM mode (rig `drum: exclude`)
-   keep the look. set_drum turns it on / off. "generic": no drum flash, no DRUM.
+   keep the look. set_drum turns it on / off; set_drum_exclude sets the lights left out (e.g. [kick] keeps the
+   kick logo light lit under DRUM). "generic": no drum flash, no DRUM.
 3. "0.05 band": MASTER never affects the kick-drum light (`master_exempt`); under DRUM it flashes like any
    other light unless excluded.
 Fixture definition:
@@ -483,10 +484,17 @@ class DmxTools:
 
     def set_drum(self, on: bool) -> str:
         """v11 DRUM mode (rule 2): on = drum lights dark but for drum hits, excluded lights keep the look."""
-        self._live("POST", "/api/control", {"cmd": "drum", "on": bool(on)})
-        s = self._live("GET", "/api/state")
-        tail = "" if s.get("master") else " (MASTER is off: no drum flash until it's back on)"
-        return f"DRUM {'on' if s.get('drum') else 'off'}{tail}"
+        v = self._live("POST", "/api/drum", {"action": "set", "on": bool(on)})  # v12: /api/control isn't Claude's
+        tail = "" if v.get("master") else " (MASTER is off: no drum flash until it's back on)"
+        return f"DRUM {'on' if v.get('drum') else 'off'}{tail}"
+
+    def set_drum_exclude(self, fixtures: Any) -> str:
+        """v12 8: lights left out of DRUM mode (fixture ids / groups / kinds); [] = none."""
+        if isinstance(fixtures, str):
+            fixtures = [f.strip() for f in fixtures.split(",") if f.strip()]
+        r = self._live("POST", "/api/drum", {"action": "settings", "settings": {"exclude": list(fixtures or [])}})
+        return (f"saved (backup {r.get('backup')}): left out of DRUM mode: {', '.join(r['excluded']) or 'none'}; "
+                f"{len(r['drum_lights'])} drum lights")
 
     def set_autopilot(self, darkness: float) -> str:
         r = self._live("POST", "/api/darkness", {"value": darkness})
@@ -559,12 +567,36 @@ class DmxTools:
                 data[k] = v
         if not data:
             raise StoreError("no autopilot settings given")
+        if rig not in self.local.names("rig"):
+            raise StoreError(f"no rig {rig!r} (rigs: {', '.join(self.local.names('rig'))})")
         cur = self.local.read("rig", rig)
+        if "excluded_palettes" in data:  # v12 8: shorthand for palette_settings priority 0
+            data = self._palette_exclusions(data, cur.get("autopilot") or {})
         try:
             cur["autopilot"] = merge_settings(cur.get("autopilot"), data)
         except ConfigError as e:
             raise StoreError(str(e)) from e
         return self._write("PUT", f"/api/store/rig/{rig}", {"data": cur}, lambda: self.local.put("rig", rig, cur))
+
+    def _palette_exclusions(self, data: dict[str, Any], cur: dict[str, Any]) -> dict[str, Any]:
+        from .palettes import CURATED
+
+        names = data.pop("excluded_palettes")
+        if isinstance(names, str):
+            names = [names]
+        if not isinstance(names, list):
+            raise StoreError("excluded_palettes is a list of palette names, e.g. [gold, nrl_bears]")
+        known = set(CURATED) | set((self.local.read("palettes") or {}).get("palettes") or {})
+        unknown = [n for n in names if n not in known]
+        if unknown:
+            raise StoreError(f"no palette {', '.join(map(repr, unknown))} (palettes: {', '.join(sorted(known))})")
+        ps = {**(cur.get("palette_settings") or {}), **(data.get("palette_settings") or {})}
+        for n in names:
+            old = dict(ps.get(n) or {})
+            if old.get("priority", 3) != 0:
+                old.update(restore=old.get("priority", 3), priority=0)
+            ps[n] = old
+        return {**data, "palette_settings": ps}
 
     def generate(self, kind: str, settings_yaml: str) -> str:
         b = {**_yaml(settings_yaml or "{}", "generator settings"), "kind": kind}

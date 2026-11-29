@@ -158,6 +158,13 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_drum(on)
 
     @tool
+    def set_drum_exclude(fixtures: list[str]) -> str:
+        """Lights left out of DRUM mode (fixture ids, groups or kinds, e.g. ["kick"] to keep the kick logo light
+        lit under DRUM, or ["movers"]); they keep playing the look and ignore drum hits. [] = none left out.
+        Saved to the rig (backed up); refused under gig lock."""
+        return t.set_drum_exclude(fixtures)
+
+    @tool
     def tap_tempo() -> str:
         """One tap on the beat (two or more set the tempo; following the drums, a tap seeds the tracker)."""
         return t.tap_tempo()
