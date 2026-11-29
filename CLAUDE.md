@@ -87,4 +87,6 @@ v11 (brief `docs/v11-brief.md`, plan `docs/v11-plan.md`; one branch `v11` on `v1
 
 v12 (brief `docs/v12-brief.md`, plan `docs/v12-plan.md`; one branch `v12` on `main`): curves save at once (7.1), Skip / Back on every multi-step flow (7.2), MCP fixes (8), palette moods (Low / Mid / High per palette), palette cycling in every Colour FX (`palcycle.py`), filament lamp fades (`filament.py`) and the PAR chase / PAR bump Colour FX (`effects/par.py`), Perform → Masters, MIDI Seen list with groups (`midi/seen.py`, `midi_seen.yaml`). Show file format 12.
 
+v12.1 (`docs/v12.1-fixes.md`, plan section in `docs/v12-plan.md`; part 0 of `v13-build`): MCP build check, Seen list Tag / groups, shared stage view (`js/stageview.js`), Flash FX off the Autopilot (Override `flashfx` buttons), Between songs switch, Masters desk, HAZE button + Perform › Haze with Auto presets.
+
 Haze is never touched by the autopilot, presets, generator or Flash FX. Every v3 feature gets rule tests under both profiles (`tests/rulecheck.py`).

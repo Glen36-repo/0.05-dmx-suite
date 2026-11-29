@@ -144,5 +144,12 @@ Baseline (29/11/2026, this container): `pytest` 2286 collected, all pass (one Pl
 | 14 | Old v4 presets `{name, mode, level}` | Still load and work; Auto presets add `pulse_on_s`, `pulse_every_s`, `variation_pct`, `boost_level`, `boost_s`. Starters Light / Medium / Heavy when a rig has none |
 | 15 | Format | No bump in v12.1: every addition is a new optional key; v13's bump to 13 covers them (an older app refuses a format 13 rig) |
 
-### Changes on build
-(filled in as each item lands)
+### Changes on build (30/11/2026)
+1. **Item 1**: no registration bug found; the fix is the build check + guide TOOLS section + both-ways test. A real MCP-side tool (`list_midi_seen` etc.) was always there.
+2. **Item 2**: `activity` and `darkness` are offered too (they were valid roles all along); Darkness only for a CC / OSC row. A kit pad (inputs under `kits:`) is tagged by name only - the Drum Kit owns it.
+3. **Item 3**: a real bug found on the way: Tag's group picker defaulted to the row's current group, which pinned the row there and kept a tagged drum out of its sub-group; it now defaults to "by the rules" unless the row was set by hand. The MIDI page's monitor never showed group colours (the feed lacked them): fixed. Drag to a group isn't built (brief: "if built").
+4. **Item 8**: the two views now share a 230 px box (the Autopilot's), so the Live stage view got smaller; Live keeps Hide stage. Same frame → byte-identical screenshots (test).
+5. **Item 7**: the Autopilot fired **Colour hit** on a drum fill-and-crash - removed with the bank. Flash FX had no on-screen home left, so Override pages get a **Flash FX** button type (`type: flashfx, action: <kind>`). The palette bank is three rows running sideways (scrolls beyond the width); the page's 1200 px max width is lifted. Stage view box unchanged at 1366 px (1162 × 230, recorded before the change).
+6. **Item 5**: the switch saves through the store with the gig lock lifted for that change only (`store.recovery()`, as the v4 interface swap).
+7. **Item 4**: native range inputs turned upright (`writing-mode`), not a custom element: touch, mouse and keyboard come free; wheel / Shift / double-click added. No flash / solo buttons (none exist, as in v12).
+8. **Item 6**: the haze controls also left the Autopilot page (it had Off / Manual / Pulse / Boost) - one place only. The Live level fader is a live control (not saved), like the masters. Daily on-time is kept in app data (`<state>.haze_time.json`, today only). "Hold-to-boost vs timed" is the existing boost length (0 = held).
