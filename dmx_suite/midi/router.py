@@ -158,16 +158,6 @@ class MidiRouter:
             return []
         return self.inputs.match(m.type, m.channel, m.number, port, m.value, m.pressed)
 
-    def _is_kick(self, m: Incoming, port: str) -> bool:
-        """Tempo from the kick: any input with the kick role (v3), or the rig's kick note."""
-        if m.type != "note" or not m.pressed:
-            return False
-        tempo = self.shows.tempo
-        if self.inputs.has_role("kick"):
-            return any("kick" in i.roles and i.accepts(m.value, True)
-                       for i in self.inputs.candidates("note", m.channel, m.number, port))
-        return m.number == tempo.config.kick_note
-
     def _route(self, m: Incoming, port: str = "") -> tuple[str, list[str]]:
         if m.type == "other":
             return "ignored", []

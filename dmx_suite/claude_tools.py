@@ -312,13 +312,6 @@ class DmxTools:
         finally:
             self.call_label = saved
 
-    def _online(self) -> bool:
-        try:
-            self._call("GET", "/api/catalogue")
-            return True
-        except Offline:
-            return False
-
     def _live(self, method: str, path: str, body: Any = None) -> Any:
         try:
             return self._call(method, path, body)

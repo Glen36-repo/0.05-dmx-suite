@@ -8,6 +8,11 @@ dist/
 build/
 .pio/
 .vscode/
+.idea/
+.mypy_cache/
+.ruff_cache/
+.env
+.claude/settings.local.json
 logs/
 *.log
 .state.json

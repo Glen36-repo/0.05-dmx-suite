@@ -21,10 +21,6 @@ def _mix(a: Colour, b: Colour, f: float) -> Colour:
     return {k: a.get(k, 0.0) * (1 - f) + b.get(k, 0.0) * f for k in set(a) | set(b)}
 
 
-def _scale(c: Colour, f: float) -> Colour:
-    return {k: v * f for k, v in c.items()}
-
-
 def _pixels(fl: FixtureLook, n: int) -> list[Colour]:
     if fl.pixels:
         return [fl.pixels[i] if i < len(fl.pixels) else {} for i in range(n)]
