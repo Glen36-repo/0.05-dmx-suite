@@ -2,7 +2,7 @@
 
 Repo: Glen36-repo/0.05-dmx-suite. Saved as `docs/v10-brief.md` on branch `v10` (from `v9`). Builds on v9 — start once v9 is merged.
 
-Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, and set fixture size and shape on the layout (item 10). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
+Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, set fixture size and shape on the layout (item 10), and add a Sound bars colour FX (item 11). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
 
 Background (28/11):
 - On the rig, fades and dull parts look much brighter on the real lights than in the simulator.
@@ -76,6 +76,21 @@ Background (28/11):
 - Under gig lock: read-only.
 - MCP / API: `set_fixture_look {fixture | type, size?, shape?}`.
 
+## 11. Colour FX — Sound bars (EQ meter)
+- New Colour FX in the Colour bank: the rig looks like a jumping graphic-EQ display.
+- Each bar fixture (e.g. LCB803) = one band. Its segment cells light from one end up to the band's current level; cells above the level are fully off (no background glow).
+- Band order follows the layout, left → right = low → high.
+- Level per band jumps up on a hit, then falls back cell by cell (decay). Optional **peak hold**: the top cell stays lit briefly, then drops.
+- Drive (no audio input — uses what the suite already has):
+  - Drum hits (v6 drum MIDI): kick → low bands, snare / toms → mid, hats / cymbals → high; hit velocity sets jump height.
+  - No drum hits: tempo-synced random levels each beat, with small random wobble between beats.
+  - No tempo: free-running random.
+- Colour: gradient across the bands from the active palette (like cyan → blue → purple → magenta). Option: gradient up each bar instead (classic green → yellow → red meter).
+- Non-bar fixtures (pars, heads): one cell; brightness steps with its band level and colour comes from the gradient. Option to exclude them from the FX.
+- FX panel settings (v8 item 14 panel): direction (from bottom / top / centre-out), decay speed, peak hold on/off + time, sensitivity, gradient mode (across / up).
+- Colour only — no movement. Goes through darkness (item 7), output curve (item 3), MASTER and head limits like every other FX.
+- Simulator draws it with the layout size / shape (item 10), so it looks like the EQ display.
+
 ## Acceptance (on the rig)
 - Simulator vs real at 10 / 25 / 50 / 75 %: after the match wizard, each step judged a close match by eye in a dark room, for LCB803 and MHL36.
 - Autopilot fades and dull passages look about as bright in the simulator as on the rig.
@@ -84,9 +99,12 @@ Background (28/11):
 - Darkness slider at 25 / 50 / 75 % reads as roughly ¾ / ½ / ¼ brightness on the rig.
 - Colour fade on an RGB fixture holds its hue to black.
 - Layout: resize and change shape on one fixture, a multi-selection and a fixture type; change shows in the layout editor, Stage view and simulator, survives a restart; a v9 rig file opens unchanged.
+- Sound bars: with drums, kick jumps the left bars, cymbals the right, levels fall back smoothly with peak hold; without drums it moves with the tempo; cells above the level are fully off; matches in the simulator.
 
 ## Open items
 1. Simulator mapping: confirm in code how DMX is currently drawn (plan step 1).
 2. Existing shows: perceived darkness makes the same slider setting darker than in v9 (50 % → 25 % mean light, was ~50 %). Convert saved darkness values on load so shows look the same, or leave as is and re-tune.
 3. Fixture menus: which rig fixtures have their own dimmer curve setting, and what they're set to now.
 4. Glow / bloom strength default — tune on the rig.
+5. Sound bars: LCB803 bars mounted vertical or horizontal on stage, and which end is the bottom.
+6. Sound bars: drum-to-band mapping above OK, or set per kit in the kit settings.
