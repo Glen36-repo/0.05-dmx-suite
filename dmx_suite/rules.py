@@ -36,6 +36,7 @@ from typing import Any
 from .colourmix import brightness, mix, nearest_slot
 from .faders import Masters
 from .fixtures import DMX_CHANNELS, EMITTER_FINE, EMITTERS, Channel, Fixture, Kind
+from .kicklight import KickHold
 from .look import Colour, FixtureLook, Look
 from .rig import Rig
 
@@ -94,6 +95,7 @@ class RuleLayer:
         self.out_position: dict[str, tuple[float, float]] = dict(self.position)  # where heads really point (zones)
         self._curves: dict[str, Any] = {}  # v10: fixture id -> (output curve, min on) or None (linear 8-bit)
         self.now = 0.0
+        self.kick = KickHold()  # v10: rule 3 lights hold their last colour through the FX's black (kicklight.py)
 
     def render(self, look: Look, state: ControlState, masters: Masters) -> dict[int, bytearray]:
         frames = {u: bytearray(DMX_CHANNELS) for u in self.rig.universes}
@@ -131,7 +133,7 @@ class RuleLayer:
         if st.blackout:
             pass
         elif fx.id in self.rig.exempt:  # rule 3: MASTER doesn't touch exempt fixtures (kick light)
-            colour = fl.colour if fl and fl.colour else self.rig.kick_colour
+            colour = self.kick.colour(fx.id, fl, self.rig)
             pixels = fl.pixels if fl else None
             use_look = fl is not None
             if st.gate_all:

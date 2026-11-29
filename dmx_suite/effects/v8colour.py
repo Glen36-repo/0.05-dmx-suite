@@ -529,7 +529,8 @@ class Glitter(Effect):
             if not base:
                 out(run, un, None, dark=True)
                 continue
-            spark = random.Random(seed(p["seed"], un.fid, un.pixel, slot)).random() < p["density"]
+            # v10: white-only sparkles never land on the kick light (rule 3 lights, kicklight.py)
+            spark = un.fid not in run.exempt and random.Random(seed(p["seed"], un.fid, un.pixel, slot)).random() < p["density"]
             out(run, un, WHITE if spark else scale(base, 0.75))
         run.flush()
 

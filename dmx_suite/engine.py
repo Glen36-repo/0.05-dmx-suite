@@ -101,8 +101,9 @@ class Engine:
         with self.lock:
             old = self.rig
             self.rig = rig
-            held = self.rules.position
+            held, kick = self.rules.position, self.rules.kick
             self.rules = RuleLayer(rig)
+            self.rules.kick = kick  # v10: the kick light keeps the colour it holds
             for fid in self.rules.position:
                 if fid in held and fid in old.present:
                     self.rules.position[fid] = held[fid]

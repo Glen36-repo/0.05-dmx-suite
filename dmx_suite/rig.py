@@ -141,6 +141,7 @@ class Rig:
     head_limits: dict[str, HeadLimit] = field(default_factory=dict)
     haze: HazeConfig = field(default_factory=HazeConfig)
     kick_colour: dict[str, float] = field(default_factory=lambda: {"red": 1.0, "green": 1.0, "blue": 1.0})
+    kick_colour_set: bool = False  # v10: the rig file sets kick_colour (else it's only the white fallback, kicklight.py)
     startup_master: bool = True
     nodes: list[tuple[str, str]] = field(default_factory=list)  # (mac, name)
     outputs: list[dict[str, Any]] = field(default_factory=list)  # v4: each has `universe` (0 when not given)
@@ -321,6 +322,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         head_limits=limits,
         haze=haze,
         kick_colour=kick,
+        kick_colour_set=bool(data.get("kick_colour")),
         startup_master=bool((data.get("startup") or {}).get("master", True)),
         nodes=[(n["mac"].upper(), n.get("name", "")) for n in data.get("nodes") or []],
         outputs=outputs,

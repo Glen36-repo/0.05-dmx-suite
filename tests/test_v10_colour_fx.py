@@ -404,3 +404,134 @@ def test_fx_panel_saves_cycle_ticks():
                                                                                 "order": "random"}
     with pytest.raises(ConfigError):
         check_params(it, {"cycle": ["sideways"]}, "t")
+
+
+# ------------------------------------------------------------------ the kick light
+
+MIXED = ["#ff0040", "#00a0ff", "#40ff00"]
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def _kick_bytes(e):
+    fx = e.rig.patch.fixtures["kick"]
+    return [e.frames[fx.universe][fx.slot(ch)] for ch in fx.type.channels if ch.role in ("red", "green", "blue")]
+
+
+def _run_kick(files, item, colours, seconds=60.0, fps=5, darkness=None):
+    from dmx_suite.classify import auto_rig
+    from dmx_suite.engine import Engine
+    from dmx_suite.fxbanks import Pick, compose
+    from dmx_suite.output import LogDriver
+
+    r = files.rig
+    data = compose(Pick(colour=item, palette="x"), auto_rig(r), colours)
+    sc = parse_scene(data, r.patch, files.palettes, "ap")
+    clock = _Clock()
+    e = Engine(r, [LogDriver()], parse_look_empty(r), clock=clock)
+    e.rules.kick.palette = files.palettes.colour(colours[0], "t")  # as App.compose does
+    e.set_source(ScenePlayer(sc, r, clock(), darkness=darkness))
+    out = []
+    for i in range(int(seconds * fps)):
+        clock.t = 1000.0 + i / fps
+        e.tick()
+        out.append(_kick_bytes(e))
+    return out
+
+
+def parse_look_empty(r):
+    from dmx_suite.look import parse_look
+
+    return parse_look({}, r.patch)
+
+
+def _colour_items(files):
+    from dmx_suite.classify import auto_rig
+    from dmx_suite.fxbanks import ITEMS, can_run
+
+    ar = auto_rig(files.rig)
+    return [i.id for i in ITEMS if i.bank == "colour" and can_run(i, ar)]
+
+
+def test_kick_never_white_or_black_across_every_colour_item(files):
+    assert "kick" in files.rig.exempt  # the shipped rig: 0.05 band profile, kick light MASTER-exempt (rule 3)
+    bad = {}
+    for item in _colour_items(files):
+        for rgb in _run_kick(files, item, MIXED):
+            if max(rgb) == 0 or min(rgb) > 200:
+                bad[item] = rgb
+                break
+    assert not bad, bad
+
+
+@pytest.mark.parametrize("item", ["theatre_chase", "stack", "rain", "ripple", "random_fill", "sparkle", "sparkle_dark",
+                                  "glitter", "lightning", "radial", "colour_chase"])
+def test_kick_one_colour_palette_holds_its_colour(files, item):
+    seen = {tuple(rgb) for rgb in _run_kick(files, item, ["#ff2000"], seconds=30, fps=8)}
+    assert all(max(c) > 0 for c in seen)  # never black
+    assert all(not (c[1] > 200 and c[2] > 200) for c in seen)  # never white: only the palette's red (at a level)
+    assert all(c[2] == 0 for c in seen)
+
+
+def test_kick_holds_its_last_colour_through_dark_steps(files):
+    """Theatre chase: the kick light's own copy is off two steps in three; it stays on the colour it last had."""
+    frames = _run_kick(files, "theatre_chase", MIXED, seconds=12, fps=20)
+    want = {(255, 0, 64), (0, 160, 255), (64, 255, 0)}
+    assert {tuple(c) for c in frames} <= want
+    assert len({tuple(c) for c in frames}) >= 2  # it still changes colour when the FX gives it a new one
+
+
+def test_kick_stays_lit_under_full_darkness(files):
+    assert all(max(c) > 0 for c in _run_kick(files, "stack", MIXED, seconds=20, darkness=lambda now: 1.0))
+
+
+def test_kick_hold_rules():
+    from dmx_suite.kicklight import KickHold
+    from dmx_suite.look import FixtureLook
+
+    class R:
+        kick_colour = {"red": 1.0, "green": 1.0, "blue": 1.0}
+        kick_colour_set = False
+
+    k, r = KickHold(), R()
+    assert k.colour("kick", None, r) == r.kick_colour  # nothing ever ran: the white fallback
+    k.palette = {"red": 0.2}
+    assert k.colour("kick", FixtureLook(), r) == {"red": 0.2}  # a look, no colour yet: the palette's first colour
+    assert k.colour("kick", FixtureLook(colour={"blue": 1.0}), r) == {"blue": 1.0}
+    assert k.colour("kick", FixtureLook(colour={"blue": 0.1}), r) == {"blue": 0.1}  # fading out
+    assert k.colour("kick", FixtureLook(colour={}), r) == {"blue": 1.0}  # black: held, at the stretch's peak
+    assert k.colour("kick", None, r) == {"red": 0.2}  # nothing running, rig sets no kick_colour: the palette's
+    r.kick_colour_set = True
+    assert k.colour("kick", None, r) == r.kick_colour  # the rig's own kick_colour when nothing runs
+
+
+def test_kick_palette_set_by_app_compose(tmp_path):
+    import shutil
+
+    from dmx_suite.app import App
+    from dmx_suite.fxbanks import Pick
+    from dmx_suite.output import LogDriver
+
+    root = tmp_path / "shows"
+    shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups"))
+    a = App(load_show(root), [LogDriver()], clock=_Clock())
+    pal = a.files.palettes
+    key = next(iter(pal.sets))
+    a.compose(Pick(colour="stack", palette=key))
+    assert a.engine.rules.kick.palette == pal.colour(pal.sets[key]["colours"][0], "t")
+
+
+def test_glitter_sparkles_skip_the_kick_light(files):
+    pl = ScenePlayer(parse_scene({"layers": [{"fixtures": ["kick", "washes"], "effect": "glitter",
+                                              "colours": ["#ff0000"], "density": 0.5}]},
+                                 files.patch, files.palettes, "t"), files.rig, 0.0)
+    kick = [pl(i * 0.05).fixtures["kick"].colour for i in range(100)]
+    wash = [pl(i * 0.05).fixtures["wash_l"].colour for i in range(100)]
+    assert all(c.get("blue", 0) == 0 for c in kick)
+    assert any(c.get("blue", 0) > 0.9 for c in wash)  # the others still sparkle white

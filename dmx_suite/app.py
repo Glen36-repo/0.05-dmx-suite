@@ -1246,7 +1246,10 @@ class App:
         sets = pal.sets
         key = pick.palette if pick.palette in sets else next(iter(sets))
         data = compose(pick, auto_rig(self.engine.rig), list(sets[key]["colours"]), name)
-        return parse_scene(data, self.files.patch, pal, name), data
+        sc = parse_scene(data, self.files.patch, pal, name)
+        if sets[key]["colours"]:  # v10: the kick light's colour until the FX gives it one (kicklight.py)
+            self.engine.rules.kick.palette = pal.colour(sets[key]["colours"][0], f"palette {key}")
+        return sc, data
 
     def ride_play(self, pick_data: dict[str, Any], fade_s: float | None = None, by: str = "ride") -> dict[str, Any]:
         """Play a Ride look now: FX + palette + ride settings (the Ride page; the autopilot uses it too)."""
