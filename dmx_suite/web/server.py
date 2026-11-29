@@ -1009,6 +1009,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     settings.view3d_reopen(bool(body["reopen"]))
                 st = settings.save_view3d_window(str(body.get("view", "1")), body.get("state") or {})
                 return self._json(200, {"state": st})
+            if path == "/api/view3d/select" and method == "POST":  # v13: the selection shared by the 3D and main windows
+                return self._json(200, app.view3d_select(list(body.get("ids") or []), str(body.get("by", "")),
+                                                         bool(body.get("focus"))))
             if path == "/api/view3d/place" and method == "POST":  # v13: 3D places (refused under gig lock)
                 return self._json(200, app.set_place3d(body.get("positions") or {}, bool(body.get("confirm")),
                                                        body.get("rig") or None))

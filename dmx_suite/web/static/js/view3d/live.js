@@ -45,7 +45,7 @@ export function install(view) {
       if (!view.data) return;
       if (d.files_rev !== undefined && d.files_rev !== view.data.files_rev && !live.reloading) {
         live.reloading = true; // the show files changed: places, types or props may have
-        view.loadStatic().finally(() => { live.reloading = false; spills.forEach((m) => m.removeFromParent()); spills = new Map(); });
+        view.loadStatic().finally(() => { live.reloading = false; spills.forEach((m) => m?.removeFromParent()); spills = new Map(); });
       }
       live.prev = live.cur;
       live.cur = decodeAll(view.data, universes(d.u));

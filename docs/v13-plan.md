@@ -120,3 +120,11 @@ Listed in the build summary; the synthetic checks above cover what can be checke
 4. Travel: full-travel time × (1 + 9 × (1 − pt_speed)), so the slowest speed is ten times the type's figure (open item 6: measure the MHL36).
 5. Head limit fans (overlay): a fan of 2.5 m lines across the pan limits at the tilt limit.
 
+**Part E (30/11/2026)**
+1. Selection: `POST /api/view3d/select {ids, by}`; the main window reads it from the state feed (`view3d.selected`, `by`, `select_seq`) and the 3D window from its frame feed. The **Layout page** follows and sends; the scene editor's light picker doesn't (it picks layer targets, not a selection to share) - noted for later.
+2. **Room zone face drag is not built in 3D**: zones are drawn (red audience box) and edited where they already are (the v9 wizard step 7 / the v10 zone editor on the Layout page). Stage points drag on the floor; Follow drags its target.
+3. Drag on the floor puts each light on the 5 cm grid (Shift = free); PageUp / PageDown set height (the "vertical handle"); arrow keys nudge 5 cm (Shift 1 cm).
+4. Setup edits are a local draft (Undo / Redo) until **Save** (one backed-up write); **Confirm all** saves and marks every light confirmed.
+5. The tape-measure list opens as a printable page (light, x from centre, y from the stage front, height, pose).
+6. Bug found on the way: the Part C spill clean-up failed on a re-load after Save (a light without spill); fixed here.
+

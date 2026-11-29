@@ -121,6 +121,12 @@ def test_every_ui_text_key_exists():
     used |= {"v3d.on", "v3d.off", "v3d.why_master", "v3d.why_blackout"}  # ternaries (the regex above needs [a-z]+ keys)
     used |= {f"v3d.st_{k}" for k in ("master", "drum", "blackout")}
     used |= {f"v3d.haze_{k}" for k in ("auto", "fixed")} | {f"v3d.travel_{k}" for k in ("real", "instant")}  # Part D
+    # Part E (view3d/setup.js)
+    used |= {f"v3d.helper_{k}" for k in ("row", "mirror", "height", "bars")}
+    used |= {f"v3d.pose_{k}" for k in ("floor", "stand", "standing", "flat", "hung", "upright", "kick")}
+    used |= {f"v3d.prop_{k}" for k in ("box", "cylinder", "person", "kit", "amp", "mic")}
+    used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}
+    used |= {"v3d.confirmed", "v3d.saved", "v3d.setup_tip", "v3d.aim_tip"}
     # v12.1 Haze tab (views/haze.js): field labels, hints, blocks, modes, pause reasons built at run time
     hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
           "boost_cooldown_s", "max_on_s", "rest_s", "min_gap_s", "warm_up_s", "auto_off_min", "mood_link", "mood_every_low",

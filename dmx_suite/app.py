@@ -3624,13 +3624,27 @@ class App:
                 "haze": {"level": round(getattr(h, "_out", 0.0), 3), "mode": h.mode.value}, "describe": self.ctl.describe(),
                 "look": {"colour": pick.colour, "move": pick.move, "palette": pick.palette} if self.ctl.mode == "ride" else None,
                 "files_rev": self.files_rev, "selected": list(getattr(self, "view3d_selected", [])),
+                "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0),
+                "running": self.ctl.mode != "look",
                 "focus": getattr(self, "view3d_focus", None), "gig_lock": bool(self.gig_lock),
                 "follow": getattr(getattr(self.files.palettes, "stage", None), "follow", None)}
+
+    def view3d_select(self, ids: list[str], by: str = "", focus: bool = False) -> dict[str, Any]:
+        """v13: the lights selected in a 3D window or on the Layout page; the other side follows (through the state
+        feed and the 3D frame feed - one route for browser and desktop windows alike). focus = "show this light"."""
+        known = set(self.engine.rig.patch.fixtures)
+        self.view3d_selected = [i for i in ids if i in known]
+        self.view3d_focus = self.view3d_selected[0] if focus and self.view3d_selected else None
+        self.view3d_select_by = by
+        self.view3d_select_seq = getattr(self, "view3d_select_seq", 0) + 1
+        self.engine._wake.set()
+        return {"selected": self.view3d_selected, "seq": self.view3d_select_seq}
 
     def view3d_state(self) -> dict[str, Any]:
         hub = getattr(self, "frames3d", None)
         return {"open": hub.clients if hub is not None else 0, "selected": list(getattr(self, "view3d_selected", [])),
-                "focus": getattr(self, "view3d_focus", None), "requests": getattr(self, "view3d_requests", 0)}
+                "focus": getattr(self, "view3d_focus", None), "requests": getattr(self, "view3d_requests", 0),
+                "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0)}
 
     def open_3d(self, view: str = "1") -> str:
         """v13 (MIDI open_3d, Claude open_3d): the desktop app opens / focuses the 3D window itself; a browser
