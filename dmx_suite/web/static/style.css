@@ -878,3 +878,20 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .cal-zone { fill: rgb(229 85 85 / 25%); stroke: var(--bad, #e55); stroke-width: 0.03; } /* v9 room zones */
 .cal-zone.black { fill: rgb(0 0 0 / 60%); stroke-dasharray: 0.1 0.08; }
 .cal-zones input[type=number] { width: 4.5em; }
+/* v9 stage layer on the stage views (metres; calibrated rigs) */
+.stage-layer .st-outline { fill: none; stroke: rgb(255 255 255 / 35%); stroke-width: 2; stroke-dasharray: 8 6; pointer-events: none; }
+.stage-layer .st-zone { fill: rgb(229 85 85 / 18%); stroke: var(--bad, #e55); stroke-width: 2; pointer-events: none; }
+.stage-layer .st-zone-hit { fill: none; stroke: transparent; stroke-width: 16; cursor: move; pointer-events: stroke; }
+.stage-layer .st-zone.black { fill: rgb(0 0 0 / 45%); stroke-dasharray: 6 4; }
+.stage-layer .st-point circle { fill: var(--ok, #2a6); stroke: #fff; stroke-width: 2; cursor: grab; }
+.stage-layer .st-head { fill: #fff; stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+.stage-layer .st-label { fill: var(--fg, #ddd); font-size: 13px; pointer-events: none; }
+.grid-host.following { cursor: crosshair; outline: 2px solid var(--ok, #2a6); }
+/* v9 Heads page: a hung head's pad upside down; small top / side views */
+.pad .area.flip { transform: scaleY(-1); } /* the pointer maths flips with it (headmount.up) */
+.pad .area.flip .xh span { display: inline-block; transform: scaleY(-1); }
+.mini-view { width: 120px; height: 48px; flex: none; }
+.mini-view .mv-stage { fill: rgb(255 255 255 / 8%); stroke: rgb(255 255 255 / 40%); stroke-width: 0.05; }
+.mini-view .mv-floor { stroke: rgb(255 255 255 / 40%); stroke-width: 0.05; }
+.mini-view .mv-beam { stroke: var(--accent); stroke-width: 0.12; }
+.mini-view .mv-head { fill: #fff; }

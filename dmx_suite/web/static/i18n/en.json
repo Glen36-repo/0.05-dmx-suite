@@ -1731,5 +1731,9 @@
  "cal.add_zone": "Add a zone",
  "cal.zone_new": "Zone",
  "cal.safe_park": "Safe park: on blackout, heads point at the floor just in front of them",
- "cal.zones_uncal": "Some heads aren't calibrated: room zones can't guard them."
+ "cal.zones_uncal": "Some heads aren't calibrated: room zones can't guard them.",
+ "live.stage_metres": "Stage",
+ "live.stage_metres_tip": "Show the stage in metres: where the calibrated heads are, their beams to the floor, stage points and room zones",
+ "live.follow": "Follow",
+ "live.follow_tip": "Drag on the stage to send the heads running the Follow Move FX there; untick to send them back along their path"
 }

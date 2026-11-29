@@ -99,3 +99,101 @@ def test_room_zones_step(ui):
         page.wait_for_timeout(100)
     assert rig["room_zones"][0]["z"] == [1.0, 2.0] and rig["calibration"]["safe_park"] is True
     page.click("#cal-close")
+
+
+# ---------------------------------------------------------------- v9 F: views
+
+HUNG_F = g.HeadPose((-1.5, 3.0, 3.0), (math.pi, 0.0, 0.3))
+UP_F = g.HeadPose((2.0, 3.5, 1.5), (0.0, 0.0, -0.4))
+
+
+def calibrated(page, app, root):
+    data = app.store.read("rig", app.names[0])
+    data["calibration"] = {"stage": {"width": 6, "depth": 4}, "heads": {"mh_a": HUNG_F.to_dict(), "mh_b": UP_F.to_dict()}}
+    data.setdefault("positions", {})["spot"] = {"at": [0.5, 2.0, 0.0]}
+    data["room_zones"] = [{"name": "Riser", "x": [-1.0, 1.0], "y": [1.0, 2.0], "z": [0.0, 2.0]}]
+    app.store.put("rig", app.names[0], data, "test")
+    app.reload()
+    page.evaluate("location.reload()")
+    page.wait_for_selector("body.ready", timeout=10000)
+
+
+def rig_file(app, root):
+    return yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
+
+
+def poll(page, fn, tries=50):
+    for _ in range(tries):
+        v = fn()
+        if v:
+            return v
+        page.wait_for_timeout(100)
+    return fn()
+
+
+def drag(page, sel, dx, dy, edge=False):
+    box = page.locator(sel).first.bounding_box()
+    x, y = (box["x"] + 4, box["y"] + box["height"] / 2) if edge else (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y + dy, steps=6)
+    page.mouse.up()
+
+
+def test_js_head_model_matches_python(ui):
+    page, *_ = ui
+    for pose in (HUNG_F, UP_F):
+        for pan, tilt in ((0.5, 0.6), (0.42, 0.7), (0.6, 0.55)):
+            js = page.evaluate("""async ([pose, pan, tilt]) => {
+                const m = await import('/static/js/stagegeo.js');
+                return m.hit(pose, pan, tilt, 0); }""", [pose.to_dict(), pan, tilt])
+            py = g.beam_hit(pose, pan, tilt)
+            assert (js is None) == (py is None)
+            if py is not None:
+                assert g.norm(g.sub(tuple(js), py)) < 0.001
+
+
+def test_layout_stage_layer_and_drags(ui):
+    page, app, root, _errors = ui
+    calibrated(page, app, root)
+    go(page, "layout")
+    page.wait_for_selector("#layout-grid .stage-layer [data-stage-point='spot']", state="attached")
+    assert page.locator("#layout-grid .stage-layer [data-stage-head='mh_a']").count() == 1
+    assert page.locator("#layout-grid .stage-layer [data-zone='Riser']").count() == 1
+    drag(page, "#layout-grid .stage-layer [data-stage-point='spot'] circle", 60, 0)
+    moved = poll(page, lambda: rig_file(app, root)["positions"]["spot"]["at"][0] > 0.6)
+    assert moved, rig_file(app, root)["positions"]["spot"]
+    page.wait_for_timeout(500)  # the layer redraws once the saved point comes back
+    page.wait_for_selector("#layout-grid .stage-layer [data-zone-hit='Riser']", state="attached")
+    drag(page, "#layout-grid .stage-layer [data-zone-hit='Riser']", 0, -40, edge=True)  # by its edge, upstage
+    assert poll(page, lambda: rig_file(app, root)["room_zones"][0]["y"][0] > 1.05), rig_file(app, root)["room_zones"]
+
+
+def test_live_follow_drag(ui):
+    page, app, root, _errors = ui
+    calibrated(page, app, root)
+    go(page, "live")
+    page.wait_for_selector("#live-follow", state="visible")
+    page.check("#live-follow")
+    box = page.locator("#live-grid svg.lightgrid").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2 + 30, box["y"] + box["height"] / 2, steps=4)
+    page.mouse.up()
+    assert poll(page, lambda: app.files.palettes.stage.follow is not None)
+    page.uncheck("#live-follow")
+    assert poll(page, lambda: app.files.palettes.stage.follow is None)
+
+
+def test_heads_pad_follows_the_mount(ui):
+    page, app, root, _errors = ui
+    calibrated(page, app, root)
+    go(page, "heads")
+    page.wait_for_selector("[data-pad='mh_a'] .area.flip")
+    assert page.locator("[data-pad='mh_b'] .area.flip").count() == 0  # upright: as before
+    assert page.locator("[data-mini='mh_a']").count() == 1
+    # a press near the top of a hung head's pad is low tilt (the pad is upside down)
+    box = page.locator("[data-pad='mh_a'] .area").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.1)
+    assert poll(page, lambda: "mh_a" in app.engine.position_override)
+    assert app.engine.position_override["mh_a"][1] < 0.2
