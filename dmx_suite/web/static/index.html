@@ -20,7 +20,7 @@
   <button id="drum" class="toggle drum perform" data-i18n="top.drum" data-i18n-title="top.drum_tip"></button>
   <button id="blackout" class="toggle danger perform" data-i18n="top.blackout"></button>
   <button class="lock" id="giglock" data-i18n="top.giglock" data-i18n-title="top.giglock_tip"></button>
-  <button class="bell" id="bell" data-i18n-title="alerts.bell_tip"><span aria-hidden="true">🔔</span><span id="bell-count"></span></button>
+  <button class="bell" id="bell" data-i18n-title="alerts.bell_tip"><span aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></span><span id="bell-count"></span></button>
 </header>
 <div class="health-row"><div class="health" id="health" data-i18n-title="top.health_tip"></div><button type="button" class="info" data-info="top.status" aria-expanded="false">ⓘ</button></div>
 <div class="banners" id="banners" aria-live="assertive"></div>
@@ -33,28 +33,28 @@
 
 <div class="shell">
   <nav class="menu" id="menu" aria-label="Pages">
-    <button class="collapse" id="collapse" data-i18n-title="menu.collapse"><span class="ic">☰</span></button>
+    <button class="collapse" id="collapse" data-i18n-title="menu.collapse"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span></button>
     <div class="menu-group" data-i18n="menu.group_perform"></div>
-    <button data-page="live" class="on"><span class="ic">◉</span><span class="lbl" data-i18n="menu.live"></span></button>
-    <button data-page="autopilot"><span class="ic">◎</span><span class="lbl" data-i18n="menu.autopilot"></span></button>
-    <button data-page="drum"><span class="ic">◈</span><span class="lbl" data-i18n="menu.drum"></span></button>
-    <button data-page="masters"><span class="ic">≡</span><span class="lbl" data-i18n="menu.masters"></span></button>
-    <button data-page="override"><span class="ic">◍</span><span class="lbl" data-i18n="menu.override"></span></button>
+    <button data-page="live" class="on"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg></span><span class="lbl" data-i18n="menu.live"></span></button>
+    <button data-page="autopilot"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span><span class="lbl" data-i18n="menu.autopilot"></span></button>
+    <button data-page="drum"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8"/><path d="m3 3 7 6M21 3l-7 6"/></svg></span><span class="lbl" data-i18n="menu.drum"></span></button>
+    <button data-page="masters"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg></span><span class="lbl" data-i18n="menu.masters"></span></button>
+    <button data-page="override"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3"/><path d="M14 3v4M8 10v4M16 17v4"/></svg></span><span class="lbl" data-i18n="menu.override"></span></button>
     <div class="menu-group" data-i18n="menu.group_build"></div>
-    <button data-page="scenes"><span class="ic">◆</span><span class="lbl" data-i18n="menu.scenes"></span></button>
-    <button data-page="shows"><span class="ic">▶</span><span class="lbl" data-i18n="menu.shows"></span></button>
-    <button data-page="review" class="extra"><span class="ic">★</span><span class="lbl" data-i18n="menu.review"></span></button>
-    <button data-page="palettes" class="extra"><span class="ic">◐</span><span class="lbl" data-i18n="menu.palettes"></span></button>
+    <button data-page="scenes"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg></span><span class="lbl" data-i18n="menu.scenes"></span></button>
+    <button data-page="shows"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 12h11M4 18h7"/><path d="m16 15 5 3-5 3v-6Z"/></svg></span><span class="lbl" data-i18n="menu.shows"></span></button>
+    <button data-page="review" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg></span><span class="lbl" data-i18n="menu.review"></span></button>
+    <button data-page="palettes" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z"/></svg></span><span class="lbl" data-i18n="menu.palettes"></span></button>
     <div class="menu-group" data-i18n="menu.group_rig"></div>
-    <button data-page="layout" class="extra"><span class="ic">▦</span><span class="lbl" data-i18n="menu.layout"></span></button>
-    <button data-page="fixtures" class="extra"><span class="ic">⊞</span><span class="lbl" data-i18n="menu.fixtures"></span></button>
-    <button data-page="heads" class="extra"><span class="ic">✥</span><span class="lbl" data-i18n="menu.heads"></span></button>
-    <button data-page="midi" class="extra"><span class="ic">♪</span><span class="lbl" data-i18n="menu.midi"></span></button>
+    <button data-page="layout" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span class="lbl" data-i18n="menu.layout"></span></button>
+    <button data-page="fixtures" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M15 14c.2-1 .7-1.7 1.5-2.5A5 5 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/></svg></span><span class="lbl" data-i18n="menu.fixtures"></span></button>
+    <button data-page="heads" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20"/><path d="m9 5 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg></span><span class="lbl" data-i18n="menu.heads"></span></button>
+    <button data-page="midi" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span class="lbl" data-i18n="menu.midi"></span></button>
     <div class="menu-group" data-i18n="menu.group_system"></div>
-    <button data-page="monitor" class="extra"><span class="ic">⌁</span><span class="lbl" data-i18n="menu.monitor"></span></button>
-    <button data-page="setup" class="extra"><span class="ic">⚙</span><span class="lbl" data-i18n="menu.setup"></span></button>
-    <button data-page="files" class="extra"><span class="ic">▤</span><span class="lbl" data-i18n="menu.files"></span></button>
-    <button id="menu-more" class="more" aria-expanded="false"><span class="ic">⋯</span><span class="lbl" data-i18n="menu.more"></span></button>
+    <button data-page="monitor" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span class="lbl" data-i18n="menu.monitor"></span></button>
+    <button data-page="setup" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></span><span class="lbl" data-i18n="menu.setup"></span></button>
+    <button data-page="files" class="extra"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span><span class="lbl" data-i18n="menu.files"></span></button>
+    <button id="menu-more" class="more" aria-expanded="false"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></span><span class="lbl" data-i18n="menu.more"></span></button>
   </nav>
 
   <main>

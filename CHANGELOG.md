@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (UI polish: Perform pages)
+
+### Changed
+- **Three text sizes.** Interface text uses 12 px (details, chips, counts), 14 px (body, buttons, labels, headings) and 18 px (MASTER, DRUM, BLACKOUT and the DRUM page key) instead of about twenty sizes. Readouts on the Monitor test screens and the diagrams keep their own sizes. Bold text is at most semi-bold.
+- **Menu and bell icons** are one set of thin line icons instead of mixed symbols and an emoji.
+- **Section headings** are in sentence case (Scenes, Move FX, Drum kit) instead of spaced capitals.
+- **Live page:** the stage toolbar is one aligned row that wraps on a phone instead of running off the screen. Scene tiles have more room, and their Play button is a dark key; only the playing tile lights up.
+- **Header:** Gig lock and the bell are the same height as MASTER, DRUM and BLACKOUT. MASTER (green) and DRUM (blue) keep their place and colours.
+- **Autopilot:** Learn and Exclude match the height of the other buttons in the top row. **Override:** the "no panels yet" message uses the page width.
+
 ## Unreleased (v12: PAR Colour FX, palette cycling, palette moods, Masters, MIDI Seen list)
 
 ### Added

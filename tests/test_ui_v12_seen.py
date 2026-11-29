@@ -66,3 +66,13 @@ def test_seen_list_under_gig_lock(ui):
     assert page.is_disabled("#seen-clear-all") and page.is_disabled("#seen-list [data-tag='TD-25|note|10|71']")
     app.set_gig_lock(False)
     assert not errors
+
+
+def test_monitor_rows_have_every_column(ui):
+    page, app, root, errors = ui
+    go(page, "midi")
+    _note(app, 38)
+    page.wait_for_selector("#monitor tr")
+    cells = page.eval_on_selector("#monitor tr", "tr => [...tr.cells].map(c => c.textContent)")
+    assert len(cells) == 8 and cells[1] == "TD-25" and cells[2] == "10" and cells[4] == "38", cells
+    assert not errors
