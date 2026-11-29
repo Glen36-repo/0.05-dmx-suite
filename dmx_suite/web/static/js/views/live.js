@@ -3,14 +3,15 @@ import { api, cmd, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
 import { sceneTile } from "../scenetile.js";
-import { LightGrid, sim } from "../grid.js";
-import { attachStage } from "../stagelayer.js";
+import { sim } from "../grid.js";
+import { StageView } from "../stageview.js";
 import { initHazePanel, renderHazePanel } from "../hazepanel.js";
 import { t } from "../i18n.js";
 import { go } from "../nav.js";
 import { live, onCatalogue, onState } from "../state.js";
 
 let grid;
+let view; // v12.1: the shared stage view (same component as the Autopilot page)
 
 // the stage view folds away to bring shows, scenes and the setlist up (folded by default on a phone)
 function stageFold(folded) {
@@ -23,10 +24,12 @@ function stageFold(folded) {
 
 function buildCatalogue(cat) {
   if (!grid) {
-    grid = new LightGrid($("#live-grid"), { centre: remember.get("live.centrelines", false) });
-    attachStage(grid, { show: remember.get("live.stage", true) }); // v9: the stage in metres (calibrated rigs)
+    view = new StageView($("#live-grid"), { centre: remember.get("live.centrelines", false),
+      stage: { show: remember.get("live.stage", true) }, // v9: the stage in metres (calibrated rigs)
+      marks: (s) => Object.keys(s.override?.lights || {}) }); // lights held by Override buttons
+    grid = view.grid;
   }
-  grid.build(cat);
+  view.build(cat);
   for (const x of document.querySelectorAll("#page-live .stage-only")) x.classList.toggle("hidden", !cat.stage); // v9
   const sv = $("#live-stage");
   sv.checked = grid.stageLayer.show;
@@ -117,8 +120,7 @@ function render(s) {
   $$("[data-haze]").forEach((b) => b.classList.toggle("sel", h.mode === b.dataset.haze));
   renderHazePanel(h);
 
-  grid.update(s.fixtures, s.haze);
-  grid.mark(Object.keys(s.override?.lights || {})); // lights held by Override buttons
+  view.update(s);
 }
 
 export function init() {

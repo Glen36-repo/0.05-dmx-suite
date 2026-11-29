@@ -4,7 +4,7 @@
 // "Learn" makes any control MIDI/OSC-learnable: tap it, then hit a pad or press a pedal.
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
-import { LightGrid } from "../grid.js";
+import { StageView } from "../stageview.js";
 import { t } from "../i18n.js";
 import { infoButton } from "../info.js";
 import { go, onLeave, onShow } from "../nav.js";
@@ -834,7 +834,7 @@ function update(s) {
   document.querySelectorAll("#ride-colour [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === now.colour));
   document.querySelectorAll("#ride-palettes [data-palette]").forEach((b) => b.classList.toggle("sel", b.dataset.palette === now.palette));
   drawLayers(ap);
-  if (grid) grid.update(s.fixtures, s.haze);
+  if (grid) grid.update(s);
   const lastT = ap.last?.time;
   if (lastT && lastT !== lastDecision) { lastDecision = lastT; loadWhy(); }
 }
@@ -876,7 +876,7 @@ export function init() {
   boost.addEventListener("pointerup", up);
   boost.addEventListener("pointerleave", up);
   onCatalogue((cat) => {
-    grid = grid || new LightGrid($("#ride-grid"));
+    grid = grid || new StageView($("#ride-grid")); // v12.1: the one stage view (Live uses it too)
     grid.build(cat);
   });
   onState(update);
