@@ -1,5 +1,5 @@
-"""FX banks (v3.3): the Move FX, Colour FX, Flash FX and drum-reactive items the Ride page, the
-autopilot and the generator pick from. Each item is a registry effect with settings, plus:
+"""FX banks (v3.3): the Move FX, Colour FX and Flash FX items the Ride page, the
+autopilot and the generator pick from (v11: the drum-reactive bank is gone). Each item is a registry effect with settings, plus:
 
     needs   what the rig must have (rig size scaling): heads, colour lights, pixels, layout, lights
     busy    0-1, how much it draws the eye (look quality rules: one leads, the other supports)
@@ -9,7 +9,7 @@ autopilot and the generator pick from. Each item is a registry effect with setti
 Items are templates: `$palette` becomes the chosen palette's colours, `$colour` its first colour,
 `$colour2` its second, `$period` the period scaled by the ride speed.
 
-compose() turns a pick (move item + colour item + drum item + palette + ride settings) into a
+compose() turns a pick (move item + colour item + palette + ride settings) into a
 normal scene (layers), checked by parse_scene against every rule like any other scene.
 """
 
@@ -22,7 +22,7 @@ from typing import Any
 from .classify import AutoRig
 from .fixtures import ConfigError
 
-BANKS = ("move", "colour", "flash", "drum")
+BANKS = ("move", "colour", "flash")  # v11: no drum bank (DRUM mode is the only drum-driven lighting)
 MOODS = ("low", "mid", "high")
 
 
@@ -193,19 +193,8 @@ ITEMS: list[Item] = [
        {"colour": 3, "layout": 1}),
     _p("candle", "Candle", {"effect": "candle"}, 0.1, "slow", ("low",)),
     _p("alternate", "Alternate", {"effect": "alternate", "step_beats": 1}, 0.45, "mid", ("mid", "high"), {"colour": 2}),
-    # ---- drum-reactive (laid over the colour, MIDI only)
-    Item("kick_pump", "drum", "Kick pump", {"effect": "kick_pump", "colour": "$colour", "blend": "max"}, {"colour": 1},
-         0.3, "fast", ("mid", "high")),
-    Item("snare_hit", "drum", "Snare hit", {"effect": "snare_hit", "colour": "white", "blend": "max"}, {"colour": 1},
-         0.3, "fast", ("mid", "high")),
-    Item("tom_roll", "drum", "Tom roll", {"effect": "tom_roll", "colour": "$colour", "blend": "max"}, {"colour": 3},
-         0.3, "fast", ("mid", "high")),
-    Item("cymbal_shimmer", "drum", "Cymbal shimmer", {"effect": "cymbal_shimmer", "colour": "white", "blend": "max"},
-         {"colour": 2}, 0.3, "fast", ("mid", "high")),
-    Item("fill_build", "drum", "Fill build", {"effect": "fill_build", "colour": "$colour", "blend": "max"}, {"colour": 2},
-         0.4, "fast", ("high",)),
-    Item("velocity_colour", "drum", "Velocity colour", {"effect": "velocity_colour", "colours": "$palette"}, {"colour": 1},
-         0.25, "mid", MOODS),
+    # v11: the drum-reactive items (kick_pump, snare_hit, tom_roll, cymbal_shimmer, fill_build,
+    # velocity_colour) left the Autopilot; they are still effects for hand-built scenes (effects/ride.py)
 ]
 # Flash FX are momentary (flashfx.py); listed here so the Ride page and rig scaling see them too
 # v8: Hit (one-shot) first, then Hold (while held); `type` drives the bank's two rows and MIDI behaviour
@@ -416,29 +405,30 @@ class Pick:
 
     move: str | None = None
     colour: str | None = "static"
-    drum: str | None = None
     palette: str = "warm"
     ride: RideSettings = field(default_factory=RideSettings)
     bank_ride: dict[str, RideSettings] = field(default_factory=dict)  # per bank
 
     def key(self) -> str:
-        return f"{self.move or '-'}|{self.colour or '-'}|{self.drum or '-'}|{self.palette}"
+        # v11: the third part was the drum FX; kept as '-' so saved ratings of looks without one still match
+        return f"{self.move or '-'}|{self.colour or '-'}|-|{self.palette}"
 
     def to_dict(self) -> dict[str, Any]:
-        return {"move": self.move, "colour": self.colour, "drum": self.drum, "palette": self.palette,
+        return {"move": self.move, "colour": self.colour, "palette": self.palette,
                 "feel": self.ride.to_dict(), "bank_feel": {k: v.to_dict() for k, v in self.bank_ride.items()}}
 
     @staticmethod
     def from_dict(d: dict[str, Any]) -> Pick:
         d = norm_pick(d)
-        return Pick(d.get("move"), d.get("colour"), d.get("drum"), str(d.get("palette") or "warm"),
+        # v11: a `drum` key (old client, Claude, saved look) is dropped: the Autopilot has no drum layer
+        return Pick(d.get("move"), d.get("colour"), str(d.get("palette") or "warm"),
                     RideSettings.from_dict(d.get("feel")),
-                    {k: RideSettings.from_dict(v) for k, v in (d.get("bank_feel") or {}).items()})
+                    {k: RideSettings.from_dict(v) for k, v in (d.get("bank_feel") or {}).items() if k != "drum"})
 
 
 def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Autopilot") -> dict[str, Any]:
-    """Scene data for a pick on this rig: colour across the colour lights, movement on the heads,
-    drum layer on top. Items the rig can't run are left out (rig size scaling)."""
+    """Scene data for a pick on this rig: colour across the colour lights, movement on the heads
+    (v11: no drum layer). Items the rig can't run are left out (rig size scaling)."""
     cols = list(palette_colours) or ["white"]
     layers: list[dict[str, Any]] = []
     colour_ids = ar.colour_lights
@@ -471,19 +461,13 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
     if mi is not None and mi.bank == "move" and can_run(mi, ar) and heads:
         ride = combine(pick.ride, pick.bank_ride.get("move"))
         layers.append({"fixtures": list(heads), **_apply_ride(copy.deepcopy(mi.layer), mi, ride)})
-    di = ar.item(pick.drum)
-    if di is not None and di.bank == "drum" and can_run(di, ar) and colour_ids:
-        ride = combine(pick.ride, pick.bank_ride.get("drum"))
-        lay = {k: _fill(v, cols) for k, v in copy.deepcopy(di.layer).items()}
-        layers.append({"fixtures": colour_ids, **_apply_ride(lay, di, ride)})
     if not layers:
         layers.append({"fixtures": ["all"], "colour": "off"})
-    _darkness_shares(layers, ar, pick, ci, mi, di)
+    _darkness_shares(layers, ar, pick, ci, mi)
     return {"name": name, "layers": layers}
 
 
-def _darkness_shares(layers: list[dict[str, Any]], ar: AutoRig, pick: Pick, ci: Item | None, mi: Item | None,
-                     di: Item | None) -> None:
+def _darkness_shares(layers: list[dict[str, Any]], ar: AutoRig, pick: Pick, ci: Item | None, mi: Item | None) -> None:
     """v8 FX settings: Darkness Follow / Exempt / Reduced per item and per palette, as each layer's
     `darkness:` share (left out when everything follows, so looks are exactly as before)."""
     from .fxoverrides import darkness_share, share
@@ -491,13 +475,11 @@ def _darkness_shares(layers: list[dict[str, Any]], ar: AutoRig, pick: Pick, ci: 
     ps = share(ar.palette_darkness.get(pick.palette, "follow"))
     cs = (darkness_share(ci) if ci is not None and ci.bank == "colour" else 1.0) * ps
     ms = darkness_share(mi) if mi is not None and mi.bank == "move" else 1.0
-    ds = (darkness_share(di) if di is not None and di.bank == "drum" else 1.0) * ps
     heads = set(ar.classes.get("head", []))
-    drum_fx = di.layer.get("effect") if di is not None and di.bank == "drum" else None
     for ly in layers:
         if ly.get("effect") == "move" or "fixtures" not in ly or ly["fixtures"] == ["all"]:
             continue
-        sh = ds if drum_fx is not None and ly.get("effect") == drum_fx else cs
+        sh = cs
         d: dict[str, float] = {}
         if sh != 1.0:
             d["*"] = round(sh, 4)

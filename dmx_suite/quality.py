@@ -3,7 +3,7 @@ without code and read by Claude. Defaults below; `quality.yaml` in the show fold
 part of them (same shape).
 
     busy:           an item's busy score (0-1) overrides; items default to their bank table value
-    max_busy:       the move + colour + drum busy scores together may not go over this
+    max_busy:       the move + colour busy scores together may not go over this
     lead_busy:      above this an item "leads"; never two leads at once (one leads, the other supports)
     mood_speeds:    which item speeds suit each mood
     speed_gap:      move and colour speeds at most this many steps apart (slow, mid, fast)
@@ -86,7 +86,7 @@ class Quality:
 
     def combo_issues(self, pick: Pick, mood: str) -> list[str]:
         """Why this combination breaks the rules (empty = fine)."""
-        items: list[Item] = [i for x in (pick.move, pick.colour, pick.drum) if x and (i := lookup(x)) is not None]
+        items: list[Item] = [i for x in (pick.move, pick.colour) if x and (i := lookup(x)) is not None]
         out = []
         total = sum(self.busy(i) for i in items)
         if total > self.r["max_busy"] + 1e-9:

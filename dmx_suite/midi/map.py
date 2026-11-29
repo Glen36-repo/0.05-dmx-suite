@@ -220,8 +220,8 @@ def validate(m: Mapping, input_type: str | None = None) -> None:
         raise ConfigError(f"{where}: mood needs mood: low, mid, high, up, down or auto")
     if m.action == "autopilot" and m.params.get("state", "toggle") not in ("on", "off", "toggle"):
         raise ConfigError(f"{where}: autopilot state is on, off or toggle")
-    if m.action == "autopilot_fx" and (m.params.get("bank") not in ("move", "colour", "drum") or not m.params.get("item")):
-        raise ConfigError(f"{where}: autopilot_fx needs bank (move, colour, drum) and item")
+    if m.action == "autopilot_fx" and (m.params.get("bank") not in ("move", "colour") or not m.params.get("item")):
+        raise ConfigError(f"{where}: autopilot_fx needs bank (move or colour) and item")  # v11: no drum bank
     if m.action == "haze_preset" and not m.params.get("preset"):
         raise ConfigError(f"{where}: haze_preset needs preset (a haze preset's name)")
     if m.action == "preset" and not m.params.get("preset"):

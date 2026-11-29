@@ -1111,7 +1111,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
                 pick = Pick.from_dict(body.get("pick") or {})
                 ar = app.rig_auto()
-                bad = [x for x in (pick.move, pick.colour, pick.drum) if x and ar.item(x) is None]
+                bad = [x for x in (pick.move, pick.colour) if x and ar.item(x) is None]
                 if bad:
                     raise ApiError(400, f"unknown FX item(s): {', '.join(bad)}")
                 _, scene = app.compose(pick)

@@ -76,13 +76,13 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def list_fx() -> str:
-        """The FX banks (Move, Colour, Flash, drum-reactive) for the running rig: each item's busy score, speed,
+        """The FX banks (Move, Colour, Flash; v11: no drum bank) for the running rig: each item's busy score, speed,
         moods and whether this rig can run it (rig size scaling); how the lights are classified; the palettes."""
         return t.list_fx()
 
     @tool
     def preview_look(pick_yaml: str, seconds: float = 10, darkness: float | None = None) -> str:
-        """Try an auto-show look on the rig: '{move: pan_sweep, colour: colour_chase, drum: kick_pump,
+        """Try an auto-show look on the rig: '{move: pan_sweep, colour: colour_chase,
         palette: cool, feel: {speed: 1, fan: 0.5, size: 0.5}, mood: mid}'. Says what the look quality rules
         think. darkness (0-100 %): see the look at that Darkness without touching the live value. Not during
         gig lock. Haze is never part of a look."""

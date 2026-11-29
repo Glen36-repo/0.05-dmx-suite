@@ -4,7 +4,7 @@ shows instead of playing live. Same FX banks, classification, palettes, quality 
 - capture: what's showing now as a scene (a Ride / autopilot look as its layers; anything else as a
   still of every light)
 - generate scenes: mood, style, palette, how many -> that many scenes for the running rig
-- lock and re-roll: keep the parts you like (move, colour, drum, palette, ride) and re-roll the
+- lock and re-roll: keep the parts you like (move, colour, palette, ride) and re-roll the
   rest; "more like this" keeps the FX and varies the rest
 - generate a show: sets with steps, repeats and fades from a mood plan (verse low, chorus high...)
 - per song: a starter show for each setlist song from its name, mood and BPM
@@ -27,19 +27,17 @@ from .fxbanks import Item, Pick, RideSettings, available, compose
 from .quality import Quality
 
 STYLES: dict[str, dict[str, Any]] = {
-    # allowed items by bank (None = any the rig can do), palettes by tag, ride feel
-    "rock": {"move": None, "colour": None, "drum": ["kick_pump", "snare_hit", "fill_build", "cymbal_shimmer"],
-             "palette_tags": ["band", "high", "warm"], "feel": {"speed": 1.2, "size": 0.7}},
+    # allowed items by bank (None = any the rig can do), palettes by tag, ride feel (v11: no drum bank)
+    "rock": {"move": None, "colour": None, "palette_tags": ["band", "high", "warm"], "feel": {"speed": 1.2, "size": 0.7}},
     "ballad": {"move": ["float", "swim", "kit", "pan_sweep"], "colour": ["colour_fade", "twinkle", "static", "pulse", "carousel"],
-               "drum": [], "palette_tags": ["low", "warm", "cool"], "feel": {"speed": 0.6, "size": 0.35, "fade": 0.9}},
+               "palette_tags": ["low", "warm", "cool"], "feel": {"speed": 0.6, "size": 0.35, "fade": 0.9}},
     "acoustic": {"move": ["float", "swim", "kit"], "colour": ["static", "colour_fade", "twinkle", "split", "carousel"],
-                 "drum": [], "palette_tags": ["warm", "low", "mid"], "feel": {"speed": 0.7, "size": 0.4, "fade": 0.8}},
-    "opera": {"move": ["pan_sweep", "kit", "float"], "colour": ["static", "colour_fade"], "drum": [],
+                 "palette_tags": ["warm", "low", "mid"], "feel": {"speed": 0.7, "size": 0.4, "fade": 0.8}},
+    "opera": {"move": ["pan_sweep", "kit", "float"], "colour": ["static", "colour_fade"],
               "palette_tags": ["white"], "feel": {"speed": 0.5, "size": 0.3, "fade": 1.0}},
-    "dance": {"move": None, "colour": None, "drum": ["kick_pump", "velocity_colour", "snare_hit"],
-              "palette_tags": ["high", "cool"], "feel": {"speed": 1.4, "size": 0.8}},
+    "dance": {"move": None, "colour": None, "palette_tags": ["high", "cool"], "feel": {"speed": 1.4, "size": 0.8}},
 }
-LOCKS = ("move", "colour", "drum", "palette", "feel")
+LOCKS = ("move", "colour", "palette", "feel")
 PLAN_DEFAULT = [("verse", "low", 2), ("chorus", "high", 2), ("verse", "low", 2), ("chorus", "high", 2), ("bridge", "mid", 1),
                 ("chorus", "high", 2)]
 
@@ -69,11 +67,9 @@ class Generator:
         ok: list[str | None] = [i.id for i in available(self.ctx.ar, bank, mood, skip_excluded=self.autopilot)]
         allow = (style or {}).get(bank)
         if allow is not None:
-            ok = [x for x in ok if x in allow] or ([] if bank == "drum" else ok)
+            ok = [x for x in ok if x in allow] or ok
         if bank == "move":
             return [*ok] or [None]
-        if bank == "drum":
-            return [None, None, *ok]
         return [*ok] or ["static"]
 
     def _palettes(self, mood: str, style: dict[str, Any] | None, palette: str | None) -> list[str]:
@@ -93,13 +89,16 @@ class Generator:
         ride = RideSettings.from_dict((st or {}).get("feel"))
         moves = self._items("move", mood, st)
         colours = self._items("colour", mood, st)
-        drums = self._items("drum", mood, st) if mood != "low" else [None]
         pals = self._palettes(mood, st, palette)
         q, avoid = self.ctx.quality, avoid or set()
         pal_cols = {k: v.get("resolved", []) for k, v in self.ctx.palettes.items()}
         best, best_score = None, -1e9
+        # v11: with move, colour and palette all locked the look's key can't change (there's no drum part left to
+        # re-roll), so only the feel is new: the "never the same look back" check is off then
+        if {"move", "colour", "palette"} <= set(locks):
+            avoid = set()
         for _ in range(240):
-            p = Pick(self.rng.choice(moves), self.rng.choice(colours), self.rng.choice(drums), self.rng.choice(pals), ride)
+            p = Pick(self.rng.choice(moves), self.rng.choice(colours), self.rng.choice(pals), ride)
             if base is not None:
                 for k in locks:
                     if k == "feel":
@@ -116,7 +115,7 @@ class Generator:
             score = (2.5 if r > 0 else -4.0 if r < 0 else 0.0) + self.rng.random()
             if score > best_score:
                 best, best_score = p, score
-        return best or Pick(moves[0], colours[0], None, pals[0], ride)
+        return best or Pick(moves[0], colours[0], pals[0], ride)
 
     def reroll(self, base: Pick, locks: tuple[str, ...], mood: str = "mid") -> Pick:
         """Keep the locked parts, re-roll the rest (never the same look back)."""
@@ -135,7 +134,7 @@ class Generator:
                                 fade=base.ride.fade, fan=round(self.rng.uniform(0.2, 0.9), 3),
                                 size=round(self.rng.uniform(0.3, 0.8), 3), shift=round(self.rng.random() * 0.5, 3))
             ride.speed = max(0.25, min(4.0, ride.speed))
-            p = Pick(base.move, base.colour, base.drum, self.rng.choice(pals), ride)
+            p = Pick(base.move, base.colour, self.rng.choice(pals), ride)
             out.append(p)
         return out
 

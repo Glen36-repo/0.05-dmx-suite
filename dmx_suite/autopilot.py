@@ -14,7 +14,7 @@ A look changes:
   (`count_in` hits, evenly spaced) or any activity = song starting, straight back into the show
 
 It never touches haze (looks can't hold haze, rule 5), moves heads only through Move FX (dark
-between points), and pauses while MASTER is off (drum flash) or a hold is on. Everything uses a
+between points), and pauses while MASTER is off (blackout, v11) or a hold is on. Everything uses a
 seeded random generator, so a recorded session replays identically.
 
 Every decision is logged (time, energy, mood, look, why) in memory and, per gig, in
@@ -115,7 +115,7 @@ DEFAULTS: dict[str, Any] = {
     "crossfade_cut_on_beat": False,
     "darkness_exponent": 2.0,  # v10: Darkness in perceived brightness (light = perceived ^ exponent)
 }
-LAYERS: tuple[str, ...] = ("move", "colour", "palette", "darkness")  # v7; the drum FX item rides with colour
+LAYERS: tuple[str, ...] = ("move", "colour", "palette", "darkness")  # v7 (v11: no drum FX layer)
 PICK_LAYERS = ("move", "colour", "palette")
 SCHEDULE_KEYS = ("every_s", "every_looks", "on")
 TARGET_BUSY = {"low": 0.3, "mid": 0.75, "high": 1.15}
@@ -240,7 +240,7 @@ def parse_config(d: Any) -> dict[str, Any]:
             if set(p) != {"scene"} or not isinstance(p["scene"], str) or not p["scene"]:
                 raise ConfigError(f"autopilot {k}: {{scene: <scene id>}} on its own")
             continue
-        for bank in ("move", "colour", "drum"):
+        for bank in ("move", "colour"):
             if p.get(bank) and p[bank] not in BY_ID:
                 raise ConfigError(f"autopilot {k}: unknown FX item {p[bank]!r}")
             if p.get(bank) and BY_ID[p[bank]].bank != bank:  # v10: the builder's banks (never a Flash FX)
@@ -249,7 +249,7 @@ def parse_config(d: Any) -> dict[str, Any]:
     return out
 
 
-LOOK_KEYS = {"colour", "move", "drum", "palette", "feel", "bank_feel"}
+LOOK_KEYS = {"colour", "move", "palette", "feel", "bank_feel"}  # v11: no drum (format 11 drops it)
 
 
 def _check_look_pick(p: dict[str, Any], where: str) -> None:
@@ -597,7 +597,7 @@ class Autopilot:
             last = self.energy.last("activity", now)  # v7: ignored inputs don't count
             if not st.mood_manual and last is not None:
                 self._follow_energy(e)
-            if self.master_off():  # MASTER off: drum flash owns the rig; the autopilot waits
+            if self.master_off():  # MASTER off: the rig is dark (v11: a blackout but the kick light); the autopilot waits
                 st.next_change = max(st.next_change, now + 1.0)
                 for k in st.layer_next:
                     st.layer_next[k] = max(st.layer_next[k], now + 1.0)
@@ -776,11 +776,10 @@ class Autopilot:
             cands = [Pick.from_dict(pres[k]) for k in self.st.allowed if k in pres]
         else:
             # excluded types (auto: exclude_fx) are never picked; a bank with nothing left plays nothing
-            # (move, drum) or its least busy type that isn't excluded (colour)
+            # (move) or its least busy type that isn't excluded (colour). v11: no drum FX layer
             moves: list[str | None] = [i.id for i in available(ar, "move", mood, skip_excluded=True)] or [None]
             colours = ([i.id for i in available(ar, "colour", mood, skip_excluded=True)]
                        or [i.id for i in available(ar, "colour", None, skip_excluded=True)] or ["static"])
-            drums = [None, None] + ([i.id for i in available(ar, "drum", mood, skip_excluded=True)] if mood != "low" else [])
             pals = self._palettes_for(mood)
             # v8 priority: see _by_priority (after the quality rules)
             prio = {"move": {x: ar.item(x).priority if x else 3 for x in moves},
@@ -791,17 +790,15 @@ class Autopilot:
             cur: Any = self.st.pick or self.playing()
             keep = set() if layers is None or cur is None else {k for k in PICK_LAYERS if k not in layers}
             weighted = [k for k in weighted if k not in keep]
-            if not keep:  # a whole look (v6 order of random draws, so seeded runs replay identically)
+            if not keep:  # a whole look (v6 order of random draws; v11 dropped the drum draw)
                 for _ in range(320):
-                    cands.append(Pick(self.rng.choice(moves), self.rng.choice(colours), self.rng.choice(drums),
-                                      self.rng.choice(pals), ride))
+                    cands.append(Pick(self.rng.choice(moves), self.rng.choice(colours), self.rng.choice(pals), ride))
             else:  # v7: swap only some layers (a staggered clock keeps the playing feel; an event sets its own)
                 if trigger == "timer":
                     ride = cur.ride
                 for _ in range(320):
                     p = Pick(cur.move if "move" in keep else self.rng.choice(moves),
                              cur.colour if "colour" in keep else self.rng.choice(colours),
-                             cur.drum if "colour" in keep else self.rng.choice(drums),
                              cur.palette if "palette" in keep else self.rng.choice(pals), ride,
                              dict(cur.bank_ride))
                     cands.append(p)
@@ -832,7 +829,7 @@ class Autopilot:
             if not q.contrast_ok(last, p, pal_data) and not (self.st.allowed and len(cands) == 1):
                 rejected += 1
                 continue
-            busy = sum(q.busy(_item(x)) for x in (p.move, p.colour, p.drum) if x)
+            busy = sum(q.busy(_item(x)) for x in (p.move, p.colour) if x)
             score = (w["mood_match"] + w["busy_fit"] * (1 - min(1.0, abs(busy - TARGET_BUSY[mood])))
                      + (w["liked"] if r > 0 else w["disliked"] if r < 0 else 0) + self.rng.random())
             passing.append((p, score))

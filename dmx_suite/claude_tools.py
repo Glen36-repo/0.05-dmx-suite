@@ -149,7 +149,7 @@ HEAD POINTS (v3, per rig file `positions:`): named aim points, e.g. drum_kit, au
   description, tags (band, audience, safe, floor, ceiling...), a rough stage place {x, y, z} and
   per-head pan/tilt 0-1. Scenes name them (`position: drum_kit`, sweep from/to). list_points shows
   them with descriptions: use them to work out where to aim. A head a point doesn't cover stays put.
-PRESETS AND GENERATOR (v3.5): presets.yaml {presets: {id: {name, tags, pick: {move, colour, drum,
+PRESETS AND GENERATOR (v3.5): presets.yaml {presets: {id: {name, tags, pick: {move, colour,
   palette, feel}}}} (starter presets built in). Show step {preset: id, hold_s}; setlist song
   {name, preset: id} or {name, presets: [ids], mood} (the autopilot plays only those for that song).
   generate kind scenes {mood, style rock|ballad|acoustic|opera|dance, palette, count, prefix, seed},
@@ -196,8 +196,9 @@ FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
   never right after its original); delete_fx removes a variant. set_fx_priority sets 0-5 or steps 1-5.
-AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash, drum-reactive), how the
-  lights are classified, and the palettes. preview_look tries a pick {move, colour, drum, palette, feel:
+AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash), how the
+  lights are classified, and the palettes. v11: the Autopilot has no drum FX (DRUM mode is the only
+  drum-driven lighting; the drum effects stay for hand-built scenes). preview_look tries a pick {move, colour, palette, feel:
   {speed, fade, fan, size, shift}, mood} and says what the look quality rules think (get_quality_rules,
   save_quality_rules tune them: busy scores, one lead at a time, mood speeds, contrast, palettes).
 NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td25: kick, snare,

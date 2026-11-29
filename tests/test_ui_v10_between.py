@@ -85,7 +85,7 @@ def test_build_static_walk_on_and_walk_off(ui):
     page.click(f"{o} [data-bank=move] [data-fx=kit]")  # Moving colour, heads still parked
     page.click("#ap-settings-save")
     got = _saved(app, root, "walk_on", {"colour": "static", "move": "kit", "palette": "fire"})
-    assert set(got) <= {"colour", "move", "palette", "feel", "drum"}
+    assert set(got) <= {"colour", "move", "palette", "feel"}
     off = _saved(app, root, "walk_off", {"move": "kit"})
     assert off["colour"] != "static" or off["move"] == "kit"
 

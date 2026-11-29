@@ -6,7 +6,7 @@ The auto show builds looks from **FX banks** for whatever rig you have, with no 
 
 - along the top: **Autopilot** on/off, mood **LOW / MID / HIGH** (or **Auto mood**: it follows the energy), **Hold**, **◀ Previous**, **Next look ▶**, and the energy bar
 - the layout strip shows what the lights are doing
-- **Move FX**, **Flash FX** (held while your finger is on them), **Colour FX** and the **Palette** bank across, **Drum FX** below; tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
+- **Move FX**, **Flash FX** (held while your finger is on them), **Colour FX** and the **Palette** bank across; tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
 - **Palette bank** (v7): a tile per palette (the seven built-ins and your own) with its colours and moods (LOW / MID / HIGH). Tap to play it now; it's excluded and kept just like FX types (below)
 - **Layers** (v7) under the energy bar: Move FX, Colour FX, Palette and Darkness, each with when it next changes. Tap one to **lock** it: it holds while the others keep changing (replaces Lock palette)
 - **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**, priority 0), then **Done excluding**. Tap a red type again in Exclude mode to put it back at the priority it had. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock. Flash FX are only played by hand, so they can't be excluded
@@ -20,7 +20,7 @@ The auto show builds looks from **FX banks** for whatever rig you have, with no 
 
 ## FX settings (v8)
 
-Hold or right-click a Move, Colour or Drum FX tile (or a palette) for its settings on this rig. Only what you change is saved; **Reset to defaults** clears it.
+Hold or right-click a Move or Colour FX tile (or a palette) for its settings on this rig. Only what you change is saved; **Reset to defaults** clears it.
 
 - **Darkness**: **Follow** (the Darkness value, as before), **Exempt** (always plays fully lit, e.g. Static palette or Candle) or **Reduced** (only part of the Darkness value: at 50 %, Darkness 80 % darkens it like 40 %). A Move FX's setting applies to its heads' colour; a palette's to the whole look while it plays.
 - **Settings**: the effect's own (speed / period, size, spread, mirror, direction …). Empty = the bank's default, shown greyed in the box.
@@ -59,7 +59,7 @@ It picks a Move FX + Colour FX + palette + ride settings and changes them on a t
 
 ### Layer timing (v7)
 
-A look has four layers: **Move FX**, **Colour FX** (the drum FX goes with it), **Palette** and **Darkness**.
+A look has four layers: **Move FX**, **Colour FX**, **Palette** and **Darkness**. (v11: there's no Drum FX layer any more.)
 
 - **Together** (default, as before): all four change at once on each look change.
 - **Staggered**: each layer runs its own clock, so something is always changing and there's never a hard cut. In Autopilot settings, set each layer to change every so many **seconds**, every so many **looks** (a look is the set's time: LOW 60 s, MID 40 s, HIGH 20 s), or only on a **new song** or a **new set**. **Spread** (± %) varies each interval at random so the layers don't line up again.
@@ -135,7 +135,7 @@ A preset is a saved look (FX + palette + ride settings). On the Autopilot page, 
 - in a setlist, a song can be a preset (`{name: Intro, preset: calm_warm}`), or the autopilot playing only some presets: `{name: Encore, presets: [band_groove, fire_wave], mood: high}` ("only these looks for this song")
 - MIDI action `preset` (preset: verse_blues) plays one from a pedal
 
-**Re-roll, keeping:** tick what you like about the look (move, colour, drum, palette, Feel controls) and press **Re-roll** for a new look that keeps them. **More like this** offers four variations of the look (same FX, other palettes and settings). **Save this look as a scene** writes what's playing as a normal scene to edit in the scene builder.
+**Re-roll, keeping:** tick what you like about the look (move, colour, palette, Feel controls) and press **Re-roll** for a new look that keeps them. **More like this** offers four variations of the look (same FX, other palettes and settings). **Save this look as a scene** writes what's playing as a normal scene to edit in the scene builder.
 
 ## The Review page
 
@@ -206,7 +206,7 @@ v8 adds these Colour FX, all on the palette and all darkening with black that mo
 - **Theatre chase** (one on, two off, crawling on the beat) and **Alternate** (odd / even swap two colours on the beat; the pair moves every 8 beats): they follow the e-drum or tap tempo.
 - **Collide** (vertical / horizontal): two colours run in from opposite ends of the rig, meet at the centreline and pull back. **Collide blend**: they run through each other and the overlap shows the two mixed as light (red + blue = magenta), until the whole rig is the mix.
 
-**Drum-reactive** (from your named inputs' roles, MIDI only): kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour.
+**Drum-reactive effects** (kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour) are no longer picked by the Autopilot (v11). They are still effects for scenes you build by hand (Scenes page); for drum hits lighting the rig use the drum flash.
 
 **Flash FX** (momentary), in two rows from v8:
 - **Hit** (one-shot: a press plays it through; holding or letting go changes nothing): colour hit, flash and decay, **blinder hit** (full white, one short burst).
@@ -231,12 +231,12 @@ All of these are also ordinary effects in the scene builder (`move`, `palette`, 
 
 ## Rig size
 
-Each item says what it needs (heads, colour lights, pixels). Only what the rig can do is offered: two pars get colour fades, pulses, splits and the drum effects; add heads and the Move FX appear; add pixel bars and the pixel effects appear. Switching rig re-checks straight away.
+Each item says what it needs (heads, colour lights, pixels). Only what the rig can do is offered: two pars get colour fades, pulses and splits; add heads and the Move FX appear; add pixel bars and the pixel effects appear. Switching rig re-checks straight away.
 
 ## Feel controls
 
 - **Speed** (¼× to 4×), **fade** (how soft colour changes are), **fan** (spread across the lights), **size** (how big the movement, how wide the pixels, how dense the sparkle), **shift** (phase offset)
-- each can be set for everything and per bank (move, colour, drum) on top
+- each can be set for everything and per bank (move, colour) on top
 - a **palette** (Warm, Cool, Fire, Ice, Neon, White, Band colours or your own) is picked from the palette bank; lock the Palette layer to keep it
 
 ## Darkness

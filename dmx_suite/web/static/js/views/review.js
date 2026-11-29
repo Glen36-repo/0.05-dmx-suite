@@ -13,7 +13,7 @@ let offset = 0;
 let timer = null;
 export const review = { jump: null }; // a look to open (from the Ride page's decision log)
 
-const label = (lk) => [lk.move || t("review.no_move"), lk.colour, lk.drum].filter(Boolean).join(" + ") + " · " + lk.palette;
+const label = (lk) => [lk.move || t("review.no_move"), lk.colour].filter(Boolean).join(" + ") + " · " + lk.palette;
 
 async function load() {
   const qs = new URLSearchParams({ mood: $("#rv-mood").value, bank: $("#rv-bank").value, palette: $("#rv-palette").value,
@@ -40,7 +40,7 @@ function render() {
 function play() {
   const lk = list.looks[index];
   if (!lk) return;
-  attempt(() => api("POST", "/api/autopilot/play", { pick: { move: lk.move, colour: lk.colour, drum: lk.drum || null, palette: lk.palette }, fade_s: 0.5 }));
+  attempt(() => api("POST", "/api/autopilot/play", { pick: { move: lk.move, colour: lk.colour, palette: lk.palette }, fade_s: 0.5 }));
 }
 
 async function rate(v) {

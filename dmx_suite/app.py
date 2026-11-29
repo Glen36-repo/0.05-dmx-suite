@@ -1351,7 +1351,7 @@ class App:
         fade = (pick.ride.fade * 4.0) if fade_s is None else fade_s
         issues = self.quality().combo_issues(pick, "mid")
         self.ride_pick = pick
-        label = " + ".join(x for x in (pick.move, pick.colour, pick.drum) if x) + f" · {pick.palette}"
+        label = " + ".join(x for x in (pick.move, pick.colour) if x) + f" · {pick.palette}"
         if by == "replay":  # v10: rebuilt after an edit - labelled as it was
             by = "autopilot" if self.autopilot.st.on and self.autopilot.st.pick == pick else "look"
         prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
@@ -2406,8 +2406,8 @@ class App:
         if action == "autopilot_fx":
             bank, item = p.get("bank"), p.get("item")
             it = self.rig_auto().item(item) if item else None
-            if bank not in ("move", "colour", "drum") or (item and (it is None or it.bank != bank)):
-                raise ValueError("autopilot_fx needs bank move/colour/drum and an FX item")
+            if bank not in ("move", "colour") or (item and (it is None or it.bank != bank)):  # v11: no drum bank
+                raise ValueError("autopilot_fx needs bank move/colour and an FX item")
             setattr(pick, bank, item or None)
         elif action == "autopilot_palette":
             if p.get("palette") not in self.files.palettes.sets:

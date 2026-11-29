@@ -137,12 +137,6 @@
   "261d4b663684",
   "27ec47324a87"
  ],
- "ref|cymbal_shimmer": [
-  "a822258ea8f1",
-  "98167067b349",
-  "e1da652b329d",
-  "9039da3bd8df"
- ],
  "ref|dir_fill": [
   "709f3f481fe1",
   "27e6339007e6",
@@ -179,12 +173,6 @@
   "efb14e30dd00",
   "ab2a1b6845bd"
  ],
- "ref|fill_build": [
-  "81ea81a30dd7",
-  "6c00c02279a6",
-  "c1440afa4823",
-  "638d8c8a5243"
- ],
  "ref|fire": [
   "81f3713f77d8",
   "1af2ca53a24d",
@@ -220,12 +208,6 @@
   "0a7f5958cf26",
   "7a3a18bf9d39",
   "079005d6a00d"
- ],
- "ref|kick_pump": [
-  "6d20b7b79ab7",
-  "3a6bd3bf43c4",
-  "3a6bd3bf43c4",
-  "7f90bd199968"
  ],
  "ref|kit": [
   "9039da3bd8df",
@@ -359,12 +341,6 @@
   "bbfaff78b420",
   "b372178cbf7d"
  ],
- "ref|snare_hit": [
-  "6111237f8b7e",
-  "e188ab37da27",
-  "e188ab37da27",
-  "9039da3bd8df"
- ],
  "ref|sound_bars": [
   "c67f0ce4e953",
   "cbee943297eb",
@@ -431,23 +407,11 @@
   "2468c416fc6a",
   "b65bfbe71c1d"
  ],
- "ref|tom_roll": [
-  "9039da3bd8df",
-  "796b10d70211",
-  "9bd4448a84fc",
-  "beeed8fcc12d"
- ],
  "ref|twinkle": [
   "1239a7331026",
   "420a07df7238",
   "fccaad86e558",
   "1f9c653768bd"
- ],
- "ref|velocity_colour": [
-  "ab3bb273d750",
-  "b1b668fc4d65",
-  "b1b668fc4d65",
-  "7647daace40b"
  ],
  "ref|wave": [
   "4fba1b4ad0e1",
@@ -491,18 +455,6 @@
   "ee5be85fcd84",
   "5749cac1a8e0"
  ],
- "small|cymbal_shimmer": [
-  "bd23f814f7c8",
-  "fc2e9c0eef7c",
-  "85b1bcf36599",
-  "bd23f814f7c8"
- ],
- "small|fill_build": [
-  "bd23f814f7c8",
-  "bd23f814f7c8",
-  "f23b206bed60",
-  "bd23f814f7c8"
- ],
  "small|fire": [
   "9553f8f80e80",
   "5dcfbab9e277",
@@ -514,12 +466,6 @@
   "a2fbb0a4a435",
   "ef39feae0ee3",
   "0e6c8a51d6ff"
- ],
- "small|kick_pump": [
-  "1aa7c08cc468",
-  "15dc20bd256a",
-  "15dc20bd256a",
-  "0dfdc78eed10"
  ],
  "small|lightning": [
   "d396b43ab82f",
@@ -544,12 +490,6 @@
   "a45b3acb8131",
   "632028841082",
   "4d7c348263a2"
- ],
- "small|snare_hit": [
-  "afccfbe74f32",
-  "2d76c7493409",
-  "2d76c7493409",
-  "bd23f814f7c8"
  ],
  "small|sparkle": [
   "55a4ede8dd69",
@@ -580,12 +520,6 @@
   "3b341525b493",
   "8ae7498b01f4",
   "8ae7498b01f4"
- ],
- "small|velocity_colour": [
-  "e1d18762f955",
-  "e1d127e71409",
-  "e1d127e71409",
-  "4e049d60c3d0"
  ],
  "small|wave": [
   "661ecc772c41",

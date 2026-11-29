@@ -22,7 +22,7 @@ import yaml
 
 from .fixtures import ConfigError
 
-FORMAT = 10
+FORMAT = 11
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
@@ -299,12 +299,99 @@ def _rig_9_to_10(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+# Format 10 -> 11 (v11): the Autopilot has no Drum FX layer any more (DRUM mode is the only drum-driven
+# lighting). Saved drum picks, drum FX settings / variants, drum ratings and `autopilot_fx {bank: drum}`
+# mappings are dropped, each with a log note. The drum effects themselves stay for hand-built scenes. The new
+# rig `drum:` block (DRUM mode settings) is additive.
+
+DRUM_ITEMS = ("kick_pump", "snare_hit", "tom_roll", "cymbal_shimmer", "fill_build", "velocity_colour")
+
+
+def _note_11(where: str, what: str) -> None:
+    import logging
+
+    logging.getLogger(__name__).warning("%s: %s dropped (v11: the Autopilot has no Drum FX; use DRUM mode)", where, what)
+
+
+def _drum_of(k: Any) -> bool:
+    """A drum bank item id, or a v8 variant of one (`kick_pump_v2`)."""
+    if not isinstance(k, str):
+        return False
+    from .fxoverrides import VARIANT_ID
+
+    m = VARIANT_ID.match(k)
+    return k in DRUM_ITEMS or bool(m and m["of"] in DRUM_ITEMS)
+
+
+def _pick_11(p: Any, where: str) -> None:
+    if not isinstance(p, dict):
+        return
+    if "drum" in p:
+        _note_11(where, f"drum FX {p.pop('drum')!r}")
+    for k in ("bank_feel", "bank_ride"):
+        if isinstance(p.get(k), dict) and "drum" in p[k]:
+            p[k].pop("drum")
+            _note_11(where, "drum feel")
+
+
+def _rig_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    ap = d.get("autopilot")
+    if not isinstance(ap, dict):
+        return d
+    for k in ("walk_on", "walk_off"):
+        _pick_11(ap.get(k), f"rig autopilot {k}")
+    if isinstance(ap.get("between"), dict):
+        _pick_11(ap["between"].get("look"), "rig autopilot between look")
+    fx = ap.get("fx")
+    if isinstance(fx, dict):
+        for k in [k for k in fx if _drum_of(k)]:
+            fx.pop(k)
+            _note_11("rig autopilot fx", f"settings for {k}")
+    var = ap.get("variants")
+    if isinstance(var, dict):
+        for k in [k for k, v in var.items() if isinstance(v, dict) and _drum_of(v.get("of"))]:
+            var.pop(k)
+            _note_11("rig autopilot variants", f"variant {k}")
+    return d
+
+
+def _presets_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    for k, v in (d.get("presets") or {}).items():
+        if isinstance(v, dict):
+            _pick_11(v.get("pick"), f"preset {k}")
+    return d
+
+
+def _ratings_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    looks = d.get("looks")
+    if isinstance(looks, dict):
+        for k in [k for k in looks if isinstance(k, str) and k.count("|") == 3 and k.split("|")[2] != "-"]:
+            looks.pop(k)
+            _note_11("ratings", f"rating of {k}")
+    return d
+
+
+def _midi_10_to_11(d: dict[str, Any]) -> dict[str, Any]:
+    maps = d.get("mappings")
+    if isinstance(maps, list):
+        keep = []
+        for m in maps:
+            if isinstance(m, dict) and m.get("action") == "autopilot_fx" and m.get("bank") == "drum":
+                _note_11(f"MIDI map {m.get('input') or m.get('note') or m.get('address') or 'autopilot_fx'}",
+                         f"autopilot_fx drum {m.get('item')!r}")
+                continue
+            keep.append(m)
+        d["mappings"] = keep
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
-    "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10},
+    "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
+            10: _rig_10_to_11},
     "fixtures": {3: _fixtures_3_to_4},
-    "presets": {5: _presets_5_to_6, 7: _presets_7_to_8},
-    "ratings": {7: _ratings_7_to_8},
-    "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8},
+    "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
+    "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},
+    "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8, 10: _midi_10_to_11},
     "inputs": {6: _inputs_6_to_7, 7: _inputs_7_to_8},
 }
 

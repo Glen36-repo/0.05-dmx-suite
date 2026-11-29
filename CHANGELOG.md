@@ -2,6 +2,15 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v11: DRUM mode)
+
+### Fixed
+- **Colour FX no longer freeze on one colour with no drums.** The Autopilot used to add a Drum FX to most looks; **Velocity colour** held its first colour at full on every light when no drum was hit, so the Colour FX underneath looked stuck ("all lights the same colour", seen on Rainbow). The Autopilot no longer has a Drum FX layer.
+
+### Removed
+- **Drum FX bank** from the Autopilot page, picking, Re-roll / More like this, presets, the generator, the Review page and the `autopilot_fx` action (MIDI, API, Claude). Kick pump, Snare hit, Tom roll, Cymbal shimmer, Fill build and Velocity colour are still effects for scenes you build by hand. Saved drum picks, drum FX settings, ratings and `autopilot_fx` drum mappings are dropped when a show is opened (the log says what). Mood and look changes from drum fills and energy work as before.
+- Show file format 11.
+
 ## Unreleased (v10: intensity curves, layout look, Sound bars, v8 / v9 fixes)
 
 ### Added

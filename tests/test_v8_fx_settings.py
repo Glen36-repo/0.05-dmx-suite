@@ -53,7 +53,7 @@ def test_config_checks():
            ({"fx": {"fan": {"speed": 1}}}, "settings are"),
            ({"variants": {"fan_v1": {"name": "x"}}}, "needs of"),
            ({"variants": {"fan": {"of": "fan"}}}, "isn't an FX type"),
-           ({"variants": {"strobe_v1": {"of": "strobe"}}}, "not a Move, Colour or Drum"),
+           ({"variants": {"strobe_v1": {"of": "strobe"}}}, "not a Move or Colour"),
            ({"palette_settings": {"ice": {"params": {}}}}, "settings are")]
     for d, msg in bad:
         with pytest.raises(ConfigError, match=msg):
@@ -161,7 +161,7 @@ def test_priority_is_pick_weight(app):
     """chase_in / chase_out: same busy, speed and moods, so only the priority differs."""
     app.set_fx_priority("chase_in", 5)
     app.set_fx_priority("chase_out", 1)
-    c = collections.Counter(p.colour for p in changes(app, 2000))
+    c = collections.Counter(p.colour for p in changes(app, 4000))  # v11: 2000 gave only ~100 of the pair
     ratio = c["chase_in"] / max(1, c["chase_out"])
     # about 5x: a type can't follow itself (contrast rules), which pulls the busiest a little down
     assert 3.5 <= ratio <= 6.5, (c["chase_in"], c["chase_out"])

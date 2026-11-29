@@ -1,5 +1,5 @@
 // Autopilot page (v3.4 "Ride page"): ride the auto show live. Autopilot, mood and hold along the top; Move FX,
-// Flash FX, Colour FX and (v7) the palette bank across; drum FX and ride faders below; the
+// Flash FX, Colour FX and (v7) the palette bank across; ride faders below (v11: no drum FX); the
 // haze controls stay alongside (separate: the auto show never touches haze). Big touch targets.
 // "Learn" makes any control MIDI/OSC-learnable: tap it, then hit a pad or press a pedal.
 import { api, attempt, cmd, get, toast } from "../api.js";
@@ -17,7 +17,7 @@ let grid = null;
 let learning = false;
 let excluding = false; // Exclude mode: a tap on a type leaves it out of the autopilot (or puts it back)
 const HOLD_MS = 600; // v8: long-press (or right-click) a type opens its settings panel
-let bank = ""; // fader tab: "" = everything, or move / colour / drum
+let bank = ""; // fader tab: "" = everything, or move / colour
 const FADERS = ["speed", "fade", "fan", "size", "shift"];
 const CLASSES = ["head", "wash", "pixel", "strobe", "effect"];
 
@@ -394,11 +394,8 @@ function render() {
   const flashRow = (typ, label) => el("div", { class: "flash-row", "data-type": typ }, el("h3", { text: label }),
     el("div", { class: "ride-col" }, ...byBank("flash").filter((i) => i.flash_type === typ).map(flashButton)));
   $("#ride-flash").replaceChildren(flashRow("hit", t("autopilot.flash_hit")), flashRow("hold", t("autopilot.flash_hold")));
-  $("#ride-drum").replaceChildren(
-    el("button", { class: "ride-fx" + (!pick.drum ? " sel" : ""), "data-fx": "", onclick: () => act("autopilot_fx", { bank: "drum", item: "" }) }, t("autopilot.no_drum")),
-    ...byBank("drum").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "drum", item: i.id }))));
   $("#ride-palettes").replaceChildren(...Object.entries(fx.palettes).map(([k, p]) => palTile(k, p)));
-  $("#ride-tabs").replaceChildren(...["", "move", "colour", "drum"].map((b) => el("button", {
+  $("#ride-tabs").replaceChildren(...["", "move", "colour"].map((b) => el("button", {
     class: b === bank ? "on" : "", onclick: () => { bank = b; render(); } }, b ? t("autopilot.bank_" + b) : t("autopilot.all_banks"))));
   $("#ride-faders").replaceChildren(...FADERS.map((k) => {
     const src = bank ? pick.bank_feel?.[bank] || { speed: 1, fade: 0.5, fan: 0.5, size: 0.5, shift: 0 } : pick.feel;
@@ -446,7 +443,7 @@ async function loadWhy() {
     title: t("autopilot.why_open"), onclick: () => { if (d.look.scene) return; review.jump = d.look; go("review"); } },
     el("span", { class: "muted", text: new Date(d.time * 1000).toLocaleTimeString("en-AU", { hour12: false }) }),
     el("b", { text: d.look.scene ? t("between.scene_look", { scene: live.cat?.scenes?.[d.look.scene] || d.look.scene })
-      : [d.look.move, d.look.colour, d.look.drum].filter(Boolean).join(" + ") + " · " + d.look.palette }),
+      : [d.look.move, d.look.colour].filter(Boolean).join(" + ") + " · " + d.look.palette }),
     el("span", { text: t("autopilot.why_line", { why: d.why, mood: t("autopilot.mood_" + d.mood), energy: Math.round(d.energy * 100) }) }))));
 }
 
@@ -535,7 +532,6 @@ function initBuilt(which, cur, def) {
   const src = cur && !cur.scene ? cur : def || {};
   const pick = { colour: src.colour ?? "static", palette: src.palette || "warm", move: src.move ?? null,
     feel: { speed: src.feel?.speed ?? 1, fade: src.feel?.fade ?? 0.5 } };
-  if (src.drum) pick.drum = src.drum; // a drum FX set in the YAML is kept
   const mode = pick.colour === "static" && pick.move === staticMove() ? "static" : "moving";
   // what Moving starts from when the saved look is static: the FX the rig can run
   const firstOk = (bank, want) => (canRun(want) ? want : fx?.items.find((i) => i.bank === bank && i.available && !i.of)?.id || null);
@@ -777,10 +773,9 @@ function update(s) {
     ap.crossfade?.running ? t("autopilot.crossfading", { s: ap.crossfade.left_s.toFixed(1) }) : "", // v10
     t("autopilot.priority_" + s.priority.top)].filter(Boolean).join(" · ");
   const now = ap.pick || pick;
-  // one green button per bank: the type running now ("No movement" / "No drum FX" when there's none)
+  // one green button per bank: the type running now ("No movement" when there's none)
   document.querySelectorAll("#ride-move [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === (now.move || "")));
   document.querySelectorAll("#ride-colour [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === now.colour));
-  document.querySelectorAll("#ride-drum [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === (now.drum || "")));
   document.querySelectorAll("#ride-palettes [data-palette]").forEach((b) => b.classList.toggle("sel", b.dataset.palette === now.palette));
   drawLayers(ap);
   if (grid) grid.update(s.fixtures, s.haze);

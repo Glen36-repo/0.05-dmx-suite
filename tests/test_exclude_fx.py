@@ -39,8 +39,8 @@ def picks(app, moods=("low", "mid", "high"), n=25):
 
 
 def test_config_accepts_known_types_only(app):
-    cfg = parse_config({"fx": {k: {"priority": 0} for k in ("static", "police", "pan_sweep", "kick_pump")}})
-    assert sorted(cfg["fx"]) == ["kick_pump", "pan_sweep", "police", "static"]
+    cfg = parse_config({"fx": {k: {"priority": 0} for k in ("static", "police", "pan_sweep")}})
+    assert sorted(cfg["fx"]) == ["pan_sweep", "police", "static"]
     with pytest.raises(ConfigError, match="unknown FX type 'nope'"):
         parse_config({"fx": {"nope": {"priority": 0}}})
     with pytest.raises(ConfigError, match="Flash FX"):
@@ -56,13 +56,12 @@ def test_excluded_types_are_never_picked(app):
     colours = [i.id for i in available(ar, "colour")]
     moves = [i.id for i in available(ar, "move")]
     out_c, out_m = colours[: len(colours) // 2], moves[: len(moves) // 2]
-    for k in out_c + out_m + ["kick_pump"]:
+    for k in out_c + out_m:
         app.exclude_fx(k, True)
-    assert set(excluded(app)) == set(out_c + out_m + ["kick_pump"])  # saved in the rig file
+    assert set(excluded(app)) == set(out_c + out_m)  # saved in the rig file
     got = picks(app)
     assert not {p.colour for p in got} & set(out_c)
     assert not {p.move for p in got} & set(out_m)
-    assert "kick_pump" not in {p.drum for p in got}
     cat = {i["id"]: i for i in app.fx_catalogue()["items"]}
     assert all(cat[k]["excluded"] for k in out_c) and not cat[colours[-1]]["excluded"]
 
@@ -93,7 +92,7 @@ def test_reroll_and_more_skip_excluded(app):
         if i.id != keep:
             app.exclude_fx(i.id, True)
     for _ in range(6):
-        app.reroll(["move", "drum", "palette", "feel"], "mid")
+        app.reroll(["move", "palette", "feel"], "mid")
         assert app.ride_pick.colour == keep
     assert {p["colour"] for p in app.more_like_this(6)} <= {keep}
 

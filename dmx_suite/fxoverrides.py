@@ -206,7 +206,7 @@ def parse(fx: Any, variants: Any, palette_settings: Any = None) -> tuple[dict[st
             raise ConfigError(f"autopilot variants {k}: needs of: <FX type> (the item it copies)")
         item = BY_ID.get(str(v["of"]))
         if item is None or item.bank == "flash":
-            raise ConfigError(f"autopilot variants {k}: of {v['of']!r} is not a Move, Colour or Drum FX type")
+            raise ConfigError(f"autopilot variants {k}: of {v['of']!r} is not a Move or Colour FX type")
         if k in BY_ID or not re.fullmatch(r"[a-z0-9_]+", k):
             raise ConfigError(f"autopilot variants {k}: an id of lower-case letters, digits and _ that isn't an FX type")
         name = v.get("name")
