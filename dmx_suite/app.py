@@ -2208,6 +2208,77 @@ class App:
         self.router.learn_input(f"kit {kid} {piece}/{zone}", learned)
         return dict(state)
 
+    # ------------------------------------------------------------------ DRUM mode (v11)
+
+    def drum_pads(self) -> list[dict[str, Any]]:
+        """The drum flash mappings (kit zones and the MIDI map): which pad flashes which lights, for how long."""
+        out: list[dict[str, Any]] = []
+        for m in self.router.map.mappings:
+            if m.action != "flash":
+                continue
+            inp = self.router.inputs.inputs.get(m.input) if m.input else None
+            notes = list(inp.numbers) if inp is not None else [m.number] if m.type == "note" else []
+            out.append({"input": m.input, "name": inp.name if inp is not None else f"note {m.number}",
+                        "notes": notes, "channel": inp.channel if inp is not None else m.channel,
+                        "roles": list(inp.roles) if inp is not None else [], "fixtures": list(m.params.get("fixtures") or []),
+                        "length_ms": m.params.get("length_ms"), "min_level": m.params.get("min_level"),
+                        "from_kit": m.from_kit})
+        return out
+
+    def drum_view(self) -> dict[str, Any]:
+        """The Drum page: DRUM state, settings, drum / excluded lights, pads, and the last drum notes heard."""
+        e, rig = self.engine, self.engine.rig
+        heard = [{"time": x.time, "note": x.number, "name": x.note, "velocity": x.value, "input": x.input,
+                  "result": x.result, "port": x.port}
+                 for x in list(self.monitor.entries)[-60:] if x.type == "note_on" and x.value > 0][-16:]
+        return {"drum": e.drum, "available": rig.profile.drum_flash, "master": e.master, "blackout": e.blackout,
+                "settings": rig.drum.to_dict(), "drum_lights": sorted(rig.drum_lights),
+                "excluded": sorted(rig.drum_excluded), "pads": self.drum_pads(), "heard": heard}
+
+    def save_drum(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Write the rig's `drum:` settings (checked, backed up, gig-locked) and apply them from the next hit."""
+        from .rig import DRUM_KEYS, parse_drum
+
+        if not isinstance(changes, dict) or set(changes) - DRUM_KEYS:
+            raise ValueError(f"drum settings are {', '.join(sorted(DRUM_KEYS))}")
+        rig_name = self.names[0]
+        data = self.store.read("rig", rig_name)
+        block = {**(data.get("drum") or {}), **changes}
+        parse_drum(block, self.engine.rig.patch)
+        data["drum"] = block
+        bid = self.store.put("rig", rig_name, data, f"drum settings on rig {rig_name}")
+        self.reload()
+        return {"backup": bid, **self.drum_view()}
+
+    def drum_hit(self, input_id: str | None = None, velocity: int = 110, note: int | None = None,
+                 channel: int | None = None) -> str:
+        """A test button: a drum hit on a pad (named input, or a note / channel), through the same MIDI route as
+        the real pad (velocity curve, flash, tempo, energy, triggers; shown in the MIDI monitor as `test`).
+        No pad: every drum light at once. A live control, like the setup page's flash test."""
+        from .midi.router import Incoming
+
+        vel = max(1, min(127, int(velocity)))
+        if input_id is None and note is None:
+            ok = self.engine.flash(sorted(self.engine.rig.drum_lights), vel)
+            return "flash all drum lights" if ok else self._drum_ignored()
+        if input_id is not None:
+            inp = self.router.inputs.inputs.get(input_id)
+            if inp is None or inp.type != "note" or not inp.numbers:
+                raise ValueError(f"no drum pad {input_id!r}")
+            note, channel = inp.numbers[0], inp.channel or channel or 10
+            port = inp.port or "test"
+        else:
+            port = "test"
+        res = self.router.handle(Incoming("note", int(channel or 10), int(note or 0), vel, True, "note_on"), port)
+        self.router.handle(Incoming("note", int(channel or 10), int(note or 0), 0, False, "note_off"), port)
+        return res
+
+    def _drum_ignored(self) -> str:
+        e = self.engine
+        why = ("no drum flash in this rig's profile" if not e.rig.profile.drum_flash else "MASTER off" if not e.master
+               else "blackout" if e.blackout else "DRUM off")
+        return f"flash ignored ({why})"
+
     # ------------------------------------------------------------------ tempo from the drums (v6 Part B)
 
     def tempo_view(self, debug: bool = False) -> dict[str, Any]:

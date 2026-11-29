@@ -55,6 +55,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/check", "/api/generate",
                  "/api/test", "/api/cycle", "/api/faultfind", "/api/darkness", "/api/tempo",
                  "/api/kits",  # v5 / v6
+                 "/api/drum",  # v11 DRUM mode: settings (a store edit, gig-locked), test hits
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
@@ -387,6 +388,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.kit_view())
             if path == "/api/kits/export":
                 return self._json(200, {"kit": q.get("kit", ""), "yaml": app.export_kit(q.get("kit", ""))})
+            if path == "/api/drum":  # v11 Drum page
+                return self._json(200, app.drum_view())
             if path == "/api/tempo":  # v6: beat clock status (+ tracker debug for the Input Monitor)
                 return self._json(200, app.tempo_view(q.get("debug") == "1"))
             if path == "/api/outputs/check":  # v5: USB DMX (Open) checklist, run now
@@ -943,6 +946,25 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                                                                                   str(body.get("zone", "head")),
                                                                                   bool(body.get("add")))})
                 raise ApiError(400, "kits action: save, piece, active, new, import, learn")
+            if path == "/api/drum" and method == "POST":  # v11: DRUM on / off, settings, test hits
+                act = str(body.get("action", ""))
+                try:
+                    if act == "set":
+                        ok = app.engine.set_drum(bool(body.get("on")))
+                        if not ok:
+                            raise ApiError(409, "DRUM: this rig's profile has no drum flash (rule 2)")
+                        app.ctl.save()
+                        return self._json(200, {"ok": True, **app.drum_view()})
+                    if act == "settings":
+                        return self._json(200, {"ok": True, **app.save_drum(body.get("settings") or {})})
+                    if act == "hit":
+                        note = body.get("note")
+                        res = app.drum_hit(body.get("input"), int(body.get("velocity", 110)),
+                                           None if note is None else int(note), body.get("channel"))
+                        return self._json(200, {"ok": True, "result": res})
+                except (ValueError, ConfigError) as e:
+                    raise ApiError(400, str(e)) from e
+                raise ApiError(400, "drum action: set, settings or hit")
             if path == "/api/tempo" and method == "POST":  # v6: tap, source, tracker settings
                 act = str(body.get("action", ""))
                 if act == "tap":

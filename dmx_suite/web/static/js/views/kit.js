@@ -1,4 +1,4 @@
-// Drum Kit (v6 Part C) on the MIDI page: the drummer's kit defined once. Each zone is one named input:
+// Drum Kit (v6 Part C; v11: on the Drum page, was the MIDI page): the drummer's kit defined once. Each zone is one named input:
 // notes (Learn: hit the pad), role, tempo weight, velocity floor, in tempo, drum flash target, trigger.
 // Hits light their row; notes heard that aren't in the kit are listed. Writes go through the store
 // (validated, backed up, gig-locked).
@@ -133,6 +133,6 @@ export function init() {
     const pid = $("#kit-add-piece").value.trim(), zid = $("#kit-add-zone").value.trim() || "head";
     if (pid) change(pid, zid, { notes: [], role: "trigger_only" });
   };
-  onShow("midi", () => { load(); clearInterval(timer); timer = setInterval(poll, 400); });
-  onLeave("midi", () => clearInterval(timer));
+  onShow("drum", () => { load(); clearInterval(timer); timer = setInterval(poll, 400); }); // v11: on the Drum page
+  onLeave("drum", () => clearInterval(timer));
 }

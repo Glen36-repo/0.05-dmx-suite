@@ -28,3 +28,17 @@ Map DRUM to a pedal or a pad like any other action: MIDI learn `drum_toggle` (or
 - DRUM on: flashed like every other drum light, in the scene's colour.
 - Left out of DRUM: stays lit under the Autopilot.
 - MASTER off with DRUM on: stays on (no drum flash with MASTER off).
+
+## The Drum page (Perform › Drum)
+
+Everything drum-related is on one page:
+
+- **DRUM** on / off (the same as the top-bar button), with what it means right now (on, off, or MASTER off).
+- **Flash time** (ms, default 120): how long a hit holds the light on. A pad that has its own time keeps it; its test button shows it.
+- **Fade tail** (on / off) and **Tail** (ms): after the flash time the light fades to black instead of cutting. A new hit during the flash or the tail starts it again at full.
+- **Left out of DRUM**: tick lights, kinds (e.g. Moving heads) or groups. They keep running the Autopilot while DRUM is on and ignore drum hits, even a pad mapped to them. Saved with the rig (not the set). Default: none.
+- **Test hits**: a button per drum pad, and **All drum lights**, at the **Velocity** set. Each one is a hit sent through the same route as the real pad (velocity curve, flash, tempo, energy, triggers) and shows in the MIDI monitor and under **Drum notes heard** as `test`. Turn DRUM on (and MASTER on) to see them flash.
+- **Drum notes heard**: the last drum notes arriving, which input they were and what they did.
+- **Drum Kit**: the drummer's kit, pads, notes, Learn and which lights each pad flashes (see [MIDI and OSC](midi-osc.md)). It used to be on the MIDI page.
+
+Settings are rig changes: saved with a backup, and locked under Gig lock (DRUM itself and the test hits still work).

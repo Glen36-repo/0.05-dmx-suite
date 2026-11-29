@@ -4,6 +4,9 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ## Unreleased (v11: DRUM mode)
 
+### Added
+- **Drum page** (Perform › Drum): DRUM on / off, **Flash time**, **Fade tail**, lights **Left out of DRUM**, **Test hits** (a button per drum pad plus All drum lights, at a chosen velocity, sent through the real MIDI route so you can check DRUM without the kit), the drum notes heard, and the **Drum Kit** (moved from the MIDI page).
+
 ### Changed
 - **Drum flash moved from MASTER off to the new DRUM button.** The blue **DRUM** button sits beside MASTER: with DRUM on, the drum lights are dark and each mapped drum hit flashes them onto the playing look (its colours, never a colour of its own); with DRUM off, drum hits do nothing. **MASTER off is now a blackout**: everything is dark but the kick light, and drum hits don't flash. If you used MASTER off for drum flash, use DRUM.
 - Under DRUM the **kick light** is flashed like any other light (in the scene's colour); with MASTER off it stays on as before.

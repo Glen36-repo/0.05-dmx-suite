@@ -89,3 +89,17 @@ drum:
 
 ## Tests (summary)
 - Full suite + `ruff` + `mypy` before every commit; UI tests (Playwright) where the browser is available.
+
+## Changes on build (29/11/2026)
+1. **Item 0**: the six drum items left `fxbanks` entirely (not just the Autopilot's picking), so the generator, presets, Review page and `autopilot_fx` lose them too; their effects stay in the registry for scenes. Golden `golden_v3_fx.json` lost the 11 drum entries, all others unchanged. The seeded-session golden (`v6_autopilot_decisions.json`) was re-recorded (one fewer random draw per candidate). Two statistical tests were seed-noise sensitive after the draw change and got longer samples (`test_priority_is_pick_weight` 2000 → 4000 picks: long run 5.1×; staggered spread 600 → 1800 s: long run 3 %). Re-roll with move + colour + palette all locked now only changes the feel (there's no drum part left to make the key differ).
+2. **Soak test** measures the whole set of colour lights: the remaining ≥ 3 s holds after item 0 are all fully dark (Darkness Auto at max between effect gaps), so the test counts lit holds only. v10-build: 37 lit holds, every one with a drum item.
+3. **Rule layer**: one DRUM branch before the exempt branch; the kick light uses `KickHold` for its colour while gated, so it shows the held scene colour on a hit. MASTER off still clears every flash.
+4. **Rule matrix** (`tests/rulecheck.py`): rule 3 is checked with DRUM off; a new rule 2 check runs DRUM on (drum lights dark, excluded lights unchanged), then MASTER off (hits refused, everything but exempt dark), and checks Generic refuses DRUM.
+5. **v1 golden frames**: the `flash` scenario now runs DRUM on, MASTER on (was MASTER off); only `full|flash` and `small|flash` changed.
+6. **Test hits** (asked for during the build): buttons per pad and All drum lights on the Drum page, through the real MIDI route. Not in the brief; added to item 2.
+7. **Per-pad flash time**: the brief's single Flash time is the rig default; the shipped MIDI map gives most pads their own `length_ms` (120-250 ms), which still wins. The Drum page says how many pads keep their own time and shows it on their test buttons.
+8. **Python Playwright** was installed in this session so the 190 browser tests run (they were skipped in the baseline here); 3 v5 / v8 UI tests are timing-flaky under 8 parallel workers and pass on their own (also on v10-build).
+
+## Open items after the build
+- On the rig: flash time / tail defaults, and whether the per-pad `length_ms` in the shipped MIDI map should be cleared so the Drum page's Flash time drives every pad.
+- Test hits feed the tempo tracker and energy like a real hit; if that gets in the way mid-gig, give them a flag to skip tempo / energy.

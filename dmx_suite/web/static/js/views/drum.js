@@ -1,0 +1,109 @@
+// Drum page (v11, Perform › Drum): everything drum-related. DRUM on / off (rule 2: drum hits flash the drum
+// lights; MASTER off = no flash), flash time, fade tail, lights left out of DRUM mode (tick-box picker),
+// test buttons that send a hit through the same MIDI route as the real pad, the notes heard, and the Drum Kit
+// (kit.js, moved here from the MIDI page). Settings are rig edits (store: checked, backed up, gig-locked).
+import { api, attempt, get } from "../api.js";
+import { $, el } from "../dom.js";
+import { t } from "../i18n.js";
+import { onLeave, onShow } from "../nav.js";
+import { lightItems, picker } from "../picker.js";
+import { live as state } from "../state.js";
+
+let view = null;
+let timer = null;
+let shownExclude = "";
+
+const vel = () => +$("#drum-vel").value || 110;
+
+async function save(settings) {
+  const r = await attempt(() => api("POST", "/api/drum", { action: "settings", settings }));
+  if (r) { view = r; draw(); }
+}
+
+async function hit(body) {
+  const r = await attempt(() => api("POST", "/api/drum", { action: "hit", velocity: vel(), ...body }));
+  if (r) $("#drum-test-result").textContent = r.result;
+}
+
+function drawExclude() {
+  const key = JSON.stringify([view.settings.exclude, state.cat?.fixtures?.length]);
+  if (key === shownExclude) return;
+  shownExclude = key;
+  const { items, groups } = lightItems(state.cat?.fixtures, state.cat?.groups || {});
+  const was = JSON.stringify(view.settings.exclude);
+  const p = picker({ items: items.filter((i) => i.id !== "all"), groups, value: view.settings.exclude, label: t("drum.exclude") });
+  p.id = "drum-exclude-picker";
+  p.addEventListener("toggle", () => { // saved once the picker closes
+    if (p.open || JSON.stringify(p.value) === was) return;
+    save({ exclude: p.value });
+  });
+  $("#drum-exclude").replaceChildren(p);
+}
+
+function drawTests() {
+  const pads = view.pads || [];
+  $("#drum-tests").replaceChildren(
+    el("button", { class: "drum-hit all", "data-hit": "", onclick: () => hit({}) }, t("drum.hit_all")),
+    ...pads.map((p) => el("button", {
+      class: "drum-hit", "data-hit": p.input || `note:${p.notes[0]}`,
+      title: t("drum.hit_tip", { lights: p.fixtures.join(", ") || "-", notes: p.notes.join(" ") || "-" }),
+      onclick: () => hit(p.input ? { input: p.input } : { note: p.notes[0], channel: p.channel }),
+    }, p.name, p.length_ms != null ? el("small", { class: "muted pad-ms", text: ` ${p.length_ms} ms` }) : "")));
+  const own = pads.filter((p) => p.length_ms != null).length;
+  $("#drum-own-ms").textContent = own ? t("drum.own_ms", { n: own }) : "";
+}
+
+function drawLive() {
+  const s = state.state;
+  const on = !!view.drum;
+  $("#drum-toggle").classList.toggle("on", on);
+  $("#drum-toggle").setAttribute("aria-pressed", on);
+  $("#drum-toggle").disabled = !view.available;
+  $("#drum-state").textContent = !view.available ? t("drum.unavailable")
+    : !(s?.master ?? view.master) ? t("drum.master_off") : on ? t("drum.on") : t("drum.off");
+  $("#drum-heard").replaceChildren(...(view.heard || []).slice().reverse().map((h) => el("li", {},
+    el("span", { class: "muted", text: new Date(h.time * 1000).toLocaleTimeString("en-AU", { hour12: false }) }),
+    el("b", { text: `${h.note} ${h.name || ""}` }), el("span", { text: `${h.input || ""} · vel ${h.velocity}${h.port === "test" ? " · test" : ""}` }),
+    el("span", { class: "muted", text: h.result }))));
+}
+
+function draw() {
+  if (!view) return;
+  const st = view.settings;
+  if (document.activeElement !== $("#drum-flash-ms")) $("#drum-flash-ms").value = st.flash_ms;
+  if (document.activeElement !== $("#drum-tail-ms")) $("#drum-tail-ms").value = st.tail_ms;
+  $("#drum-tail").checked = st.tail;
+  $("#drum-tail-ms").disabled = !st.tail;
+  $("#drum-lights").textContent = t("drum.lights", { n: view.drum_lights.length, excluded: view.excluded.join(", ") || t("picker.none") });
+  drawExclude();
+  drawTests();
+  drawLive();
+}
+
+async function load() {
+  view = await get("/api/drum").catch(() => null);
+  draw();
+}
+
+async function poll() {
+  const v = await get("/api/drum").catch(() => null);
+  if (!v) return;
+  const changed = JSON.stringify([v.settings, v.pads, v.available]) !== JSON.stringify([view?.settings, view?.pads, view?.available]);
+  view = v;
+  if (changed) draw(); else drawLive();
+}
+
+export function init() {
+  $("#drum-toggle").onclick = async () => {
+    const r = await attempt(() => api("POST", "/api/drum", { action: "set", on: !view?.drum }));
+    if (r) { view = r; drawLive(); }
+  };
+  $("#drum-flash-ms").onchange = (e) => save({ flash_ms: +e.target.value });
+  $("#drum-tail").onchange = (e) => save({ tail: e.target.checked });
+  $("#drum-tail-ms").onchange = (e) => save({ tail_ms: +e.target.value });
+  const showVel = () => { $("#drum-vel-v").textContent = vel(); };
+  $("#drum-vel").oninput = showVel;
+  showVel();
+  onShow("drum", () => { shownExclude = ""; load(); clearInterval(timer); timer = setInterval(poll, 400); });
+  onLeave("drum", () => clearInterval(timer));
+}

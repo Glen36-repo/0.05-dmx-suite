@@ -39,7 +39,7 @@ On the MIDI page, the **Inputs** section lists every device. **Learn** sets an i
 
 ## Drum Kit
 
-The **Drum Kit** section (MIDI page) is the drummer's kit, defined once: the tempo, drum flashes and trigger pads all read it.
+The **Drum Kit** section (v11: on the **Drum** page, Perform › Drum; it was on the MIDI page) is the drummer's kit, defined once: the tempo, drum flashes and trigger pads all read it.
 
 - **Pieces and zones:** kick, snare (head, rim, cross-stick), hi-hat (closed, pedal, open), toms (head, rim), crashes, ride (bow, bell, edge), china / splash, extra pads, a tap pad. **Add piece** for anything else; ✕ removes a zone.
 - **Learn:** press Learn on a zone and hit that pad: its note is stored (and taken off any other zone). **+ note** adds a second note to the same zone.

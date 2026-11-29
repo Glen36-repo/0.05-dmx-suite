@@ -194,7 +194,7 @@ def test_theme_switch(ui):
     assert page.locator("link[href='/static/themes/005/theme.css']").count() == 1
 
 
-PAGES = ("live", "autopilot", "override", "scenes", "shows", "review", "palettes", "layout", "fixtures", "heads", "midi",
+PAGES = ("live", "autopilot", "drum", "override", "scenes", "shows", "review", "palettes", "layout", "fixtures", "heads", "midi",
          "monitor", "setup", "files")
 
 

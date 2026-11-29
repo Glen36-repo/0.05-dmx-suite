@@ -37,6 +37,7 @@
     <div class="menu-group" data-i18n="menu.group_perform"></div>
     <button data-page="live" class="on"><span class="ic">◉</span><span class="lbl" data-i18n="menu.live"></span></button>
     <button data-page="autopilot"><span class="ic">◎</span><span class="lbl" data-i18n="menu.autopilot"></span></button>
+    <button data-page="drum"><span class="ic">◈</span><span class="lbl" data-i18n="menu.drum"></span></button>
     <button data-page="override"><span class="ic">◍</span><span class="lbl" data-i18n="menu.override"></span></button>
     <div class="menu-group" data-i18n="menu.group_build"></div>
     <button data-page="scenes"><span class="ic">◆</span><span class="lbl" data-i18n="menu.scenes"></span></button>
@@ -655,25 +656,7 @@
       </div>
       <div id="input-edit"></div>
       <div id="inputs"></div>
-      <h2><span data-i18n="kit.title"></span> <button type="button" class="info" data-info="kit" aria-expanded="false">ⓘ</button></h2>
-      <div class="row wrap">
-        <select id="kit-pick" data-i18n-title="kit.active"></select>
-        <span id="kit-chan" class="muted"></span>
-        <button id="kit-new" class="mini" data-i18n="kit.new_gm"></button>
-        <button id="kit-export" class="mini" data-i18n="kit.export"></button>
-        <button id="kit-import" class="mini" data-i18n="kit.import"></button>
-        <span id="kit-note" class="muted"></span>
-      </div>
-      <div id="kit-learning" class="mon-flag hidden"></div>
-      <div class="table-scroll"><table class="grid-table kit-table">
-        <thead><tr><th data-i18n="kit.piece"></th><th data-i18n="kit.zone"></th><th data-i18n="kit.notes"></th><th data-i18n="kit.role"></th>
-          <th data-i18n="kit.weight"></th><th data-i18n="kit.floor"></th><th data-i18n="kit.tempo"></th><th data-i18n="kit.flash"></th>
-          <th data-i18n="kit.trigger"></th><th></th></tr></thead>
-        <tbody id="kit-rows"></tbody></table></div>
-      <div class="row wrap"><input id="kit-add-piece" maxlength="40" data-i18n-placeholder="kit.add_placeholder">
-        <input id="kit-add-zone" maxlength="40" value="head" data-i18n-title="kit.zone">
-        <button id="kit-add" class="mini" data-i18n="kit.add"></button></div>
-      <div id="kit-unmapped" class="mon-flag hidden"></div>
+      <p class="muted" data-i18n="midi.kit_moved"></p>
       <h2><span data-i18n="midi.monitor"></span> <button type="button" class="info" data-info="midi.monitor" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap">
         <button id="midi-pause" data-i18n="midi.pause"></button>
@@ -700,6 +683,49 @@
         </tr></thead><tbody id="map"></tbody></table>
         <button id="map-save" data-i18n="midi.save"></button>
       </details>
+    </section>
+
+    <!-- DRUM (v11): everything drum-related -->
+    <section id="page-drum" class="page">
+      <h2><span data-i18n="drum.title"></span> <button type="button" class="info" data-info="drum" aria-expanded="false">ⓘ</button></h2>
+      <div class="row wrap">
+        <button id="drum-toggle" class="toggle drum perform" data-i18n="top.drum"></button>
+        <span id="drum-state" class="muted"></span>
+      </div>
+      <div class="row wrap drum-settings">
+        <label class="ap-field"><span data-i18n="drum.flash_ms"></span><input type="number" class="num" id="drum-flash-ms" min="10" max="2000" step="10"> ms</label>
+        <label class="check"><input type="checkbox" id="drum-tail"><span data-i18n="drum.tail"></span></label>
+        <label class="ap-field"><span data-i18n="drum.tail_ms"></span><input type="number" class="num" id="drum-tail-ms" min="20" max="2000" step="10"> ms</label>
+        <span class="ap-field"><span data-i18n="drum.exclude"></span><span id="drum-exclude"></span></span>
+      </div>
+      <p class="muted"><span id="drum-lights"></span> <span id="drum-own-ms"></span></p>
+      <h2><span data-i18n="drum.test"></span> <button type="button" class="info" data-info="drum.test" aria-expanded="false">ⓘ</button></h2>
+      <div class="row wrap">
+        <label class="ap-field"><span data-i18n="drum.velocity"></span><input type="range" id="drum-vel" min="1" max="127" value="110"><b id="drum-vel-v"></b></label>
+      </div>
+      <div class="row wrap drum-tests" id="drum-tests"></div>
+      <div class="muted" id="drum-test-result"></div>
+      <h2 data-i18n="drum.heard"></h2>
+      <ol class="drum-heard" id="drum-heard"></ol>
+      <h2><span data-i18n="kit.title"></span> <button type="button" class="info" data-info="kit" aria-expanded="false">ⓘ</button></h2>
+      <div class="row wrap">
+        <select id="kit-pick" data-i18n-title="kit.active"></select>
+        <span id="kit-chan" class="muted"></span>
+        <button id="kit-new" class="mini" data-i18n="kit.new_gm"></button>
+        <button id="kit-export" class="mini" data-i18n="kit.export"></button>
+        <button id="kit-import" class="mini" data-i18n="kit.import"></button>
+        <span id="kit-note" class="muted"></span>
+      </div>
+      <div id="kit-learning" class="mon-flag hidden"></div>
+      <div class="table-scroll"><table class="grid-table kit-table">
+        <thead><tr><th data-i18n="kit.piece"></th><th data-i18n="kit.zone"></th><th data-i18n="kit.notes"></th><th data-i18n="kit.role"></th>
+          <th data-i18n="kit.weight"></th><th data-i18n="kit.floor"></th><th data-i18n="kit.tempo"></th><th data-i18n="kit.flash"></th>
+          <th data-i18n="kit.trigger"></th><th></th></tr></thead>
+        <tbody id="kit-rows"></tbody></table></div>
+      <div class="row wrap"><input id="kit-add-piece" maxlength="40" data-i18n-placeholder="kit.add_placeholder">
+        <input id="kit-add-zone" maxlength="40" value="head" data-i18n-title="kit.zone">
+        <button id="kit-add" class="mini" data-i18n="kit.add"></button></div>
+      <div id="kit-unmapped" class="mon-flag hidden"></div>
     </section>
 
     <!-- SETUP -->

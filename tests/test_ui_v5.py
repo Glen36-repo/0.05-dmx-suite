@@ -224,7 +224,7 @@ def test_drum_kit_section_learn_live_and_unmapped(ui):
     import mido
 
     page, app, root, _ = ui
-    go(page, "midi")
+    go(page, "drum")  # v11: the Drum Kit is on the Drum page
     page.wait_for_selector("#kit-rows tr[data-input=snare]")
     assert "first change saves it" in page.inner_text("#kit-note")  # the view, nothing written yet
     page.click("#kit-rows tr[data-input=tom_2] button[data-learn]")

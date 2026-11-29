@@ -491,7 +491,7 @@ def test_kit_flash_picker_and_min_level(ui):
     import yaml
 
     page, app, root, _ = ui
-    go(page, "midi")
+    go(page, "drum")  # v11: the Drum Kit is on the Drum page
     flash = "#kit-rows [data-flash=snare]"
     page.wait_for_selector(flash)
     assert page.inner_text(f"{flash} .picker-text") == "bars"  # the shipped snare flashes the bars group
