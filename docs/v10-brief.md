@@ -1,6 +1,6 @@
 # 0.05 DMX Suite — v10 brief (28/11/2026)
 
-Repo: Glen36-repo/0.05-dmx-suite. Saved as `docs/v10-brief.md` on branch `v10` (from `v9`). Builds on v9 — start once v9 is merged.
+Repo: Glen36-repo/0.05-dmx-suite. Saved as `docs/v10-brief.md` on branch `v10` (briefs only, like `v8` / `v9`). Code base: `v9-f-views` (top of the v8 / v9 PR stack) — start once v8 / v9 testing is done.
 
 Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, set fixture size and shape on the layout (item 10), add a Sound bars colour FX (item 11), and fix the bugs and gaps found testing v8 / v9 on the rig (item 12). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
 
@@ -92,7 +92,7 @@ Background (28/11):
 - Simulator draws it with the layout size / shape (item 10), so it looks like the EQ display.
 
 ## 12. Bugs from v8 / v9 testing (on the rig, 29/11)
-Code refs per bug (read on branches `v8-d-colour-fx`, `v8-e-flash`, `v9-b-wizard`, `v9-e-room-zones`). Fix in v8 / v9 if they're still open, otherwise here.
+Code refs per bug (read on branches `v8-d-colour-fx`, `v8-e-flash`, `v9-b-wizard`, `v9-e-room-zones`, `v9-f-views`). Fix in v8 / v9 if they're still open, otherwise here.
 
 **Stack**
 - Each pixel bar is its own stack, along the bar's own pixels (its own top / bottom — v8 item 11), whatever way it's mounted. Today it stacks by layout height over 4 fixed strips, so a horizontal bar fills as one block and a bar crossing a strip edge splits in two.
@@ -216,6 +216,13 @@ Code refs per bug (read on branches `v8-d-colour-fx`, `v8-e-flash`, `v9-b-wizard
   - The playing scene's tile highlighted; previewing shows a countdown on the Preview button.
 - Check the Shows row and other tile grids (palettes, presets, FX banks) for the same squeeze.
 
+**Between songs: generated look can't be edited** (Autopilot page → Between songs, `autopilot.js` `lookSelect` / `readBetween`; `autopilot.py` `between.look`, `walk_on`, `walk_off`)
+- Today: the gap look (and walk on / walk off) dropdown offers **Generated** or a saved scene. Generated is fixed in `DEFAULTS` (gap: static white, heads parked on the kit) and can only be changed in the rig YAML — anything else means building a scene first.
+- Change: choosing Generated opens a small builder using the bank tiles: **Colour FX**, **Palette**, **Move FX** (incl. none / park on kit), speed and fade (Feel), and a **Static / Moving** switch (Static = Static palette colour FX, heads parked; Moving = the chosen FX). Saved as the `look` pick, as the YAML already allows.
+- Same builder for Walk on and Walk off.
+- **Preview** button: plays the gap look for 10 s, then back.
+- Only FX the rig can run are offered (rig size scaling); colour only, never haze (rules unchanged).
+
 **All bank items**
 - Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
 
@@ -242,6 +249,7 @@ Code refs per bug (read on branches `v8-d-colour-fx`, `v8-e-flash`, `v9-b-wizard
 - Zones: on a tablet and a laptop, draw, move, resize (every handle) and type exact values for a rectangle and a circle; switch shape; copy to another head; Undo; a missed click never makes a new zone; changes survive a restart without pressing Save; room zones work the same.
 - Override MIDI: a button sends a PC and a note (on / off) to a set port and channel, a fader sends a CC; all show in Monitor > MIDI out; a lighting + MIDI button does both; unplugged port warns, lighting still works.
 - Scene tiles: every scene name readable (2 lines max), detail line under it, Play and Preview buttons along the bottom, on a laptop and a phone; no text squeezed beside a button.
+- Between songs: set the generated gap look to a moving Colour FX + palette + Move FX, and another time to Static; stop drumming past the gap: the rig fades to that look; first hit / count-in brings the show back; Preview plays it; same for walk on / off.
 - Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
@@ -251,7 +259,7 @@ Code refs per bug (read on branches `v8-d-colour-fx`, `v8-e-flash`, `v9-b-wizard
 4. Glow / bloom strength default — tune on the rig.
 5. Sound bars: LCB803 bars mounted vertical or horizontal on stage, and which end is the bottom.
 6. Sound bars: drum-to-band mapping above OK, or set per kit in the kit settings.
-7. Branches: `v8` and `v9` don't contain `v8colour.py` — check the v8 part branches (`v8-a` … `v8-e`) are merged into `v8`, and `v8` into `v9`, before testing v9 or starting v10.
+7. Branches: `v8`, `v9` and `v10` hold the briefs / plans only. The code is the stacked PRs #23–#32 (`v8-a` … `v9-f-views`, open, aimed at `main`), so `v9-f-views` is the latest full build (v7 + v8 + v9). v10's build branches start from `v9-f-views` (or `main` once the stack is merged). `v8-rig-test` (on-rig test list) is outside the stack.
 8. Static spells: seen with the Autopilot only, or also when picking looks by hand on the Ride page (hand picks are whole looks, so they'd point at a different cause)?
 9. Override MIDI: what it sends to (mixer, sampler, backing tracks …), to add a matching test.
 10. Fire: which palettes looked wrong, to add to the Fire test.
