@@ -1286,6 +1286,83 @@ class App:
         self._xfade_note(now, fade if cut_at is None else 0.0, kind)
         return {"ok": True, "playing": label, "issues": issues, "scene": data}
 
+    # ------------------------------------------------------------------ v10: intensity curves (items 2-4, 9)
+
+    def curves_view(self) -> dict[str, Any]:
+        """Every fixture type's light and output curve (and this rig's override), minimum on and 16-bit status."""
+        from .intensity import is_linear, samples, to_yaml
+
+        rig = self.engine.rig
+        used = {f.type.key for f in rig.fixtures}
+        out = {}
+        for k, t in rig.patch.types.items():
+            if t.kind == Kind.HAZE:
+                continue
+            oc = rig.curves.get(k, {}).get("output", t.output_curve)
+            fine = t.fine_colour or (t.fine_dimmer and t.pixels <= 1)
+            out[k] = {"name": t.name, "in_rig": k in used, "light_curve": to_yaml(t.light_curve),
+                      "light_curve_backup": to_yaml(t.light_curve_backup) if t.light_curve_backup is not None else None,
+                      "fixture_curve_mode": t.fixture_curve_mode, "output_curve": to_yaml(oc),
+                      "type_output_curve": to_yaml(t.output_curve), "rig_override": k in rig.curves,
+                      "min_on": round(t.min_on * 100, 2), "fine": fine,
+                      "warning": None if fine or is_linear(oc) else "8-bit with a curve: few steps near black",
+                      "output_samples": samples(oc, 11), "light_samples": samples(t.light_curve, 11)}
+        return {"types": out, "rig": rig.name}
+
+    def set_curve(self, type_key: str, which: str, curve: Any, scope: str = "type") -> dict[str, Any]:
+        """A type's light or output curve (a name or 2-11 points in %), or with scope 'rig' this rig's output
+        curve for the type (None / 'default' = back to the type's). Checked, backed up; refused under gig lock."""
+        from .intensity import LIGHT_NAMED, NAMED, parse_curve, to_yaml
+
+        rig = self.engine.rig
+        if type_key not in rig.patch.types:
+            raise ValueError(f"no fixture type {type_key!r}")
+        if which not in ("light", "output"):
+            raise ValueError("which is light or output")
+        if scope == "rig":
+            if which != "output":
+                raise ValueError("only the output curve has a per-rig override")
+            data = self.store.read("rig", self.names[0])
+            cv = dict(data.get("curves") or {})
+            if curve in (None, "", "default"):
+                cv.pop(type_key, None)
+            else:
+                cv[type_key] = {"output": to_yaml(parse_curve(curve, f"{type_key} output", NAMED))}
+            if cv:
+                data["curves"] = cv
+            else:
+                data.pop("curves", None)
+            bid = self.store.put("rig", self.names[0], data, f"curves: {type_key} output on rig {self.names[0]}")
+        else:
+            c = parse_curve(curve, f"{type_key} {which}_curve", LIGHT_NAMED if which == "light" else NAMED)
+            data = self.store.read("fixtures", "fixtures")
+            t = dict(data["types"][type_key])
+            if which == "light" and to_yaml(c) != t.get("light_curve", "linear"):
+                t["light_curve_backup"] = t.get("light_curve", "linear")
+            t[f"{which}_curve"] = to_yaml(c)
+            data["types"][type_key] = t
+            bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} {which} curve")
+        self.reload()
+        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+
+    def set_min_on(self, type_key: str, value: float) -> dict[str, Any]:
+        """A type's minimum on (0-50 %): below it the level sent is 0."""
+        data = self.store.read("fixtures", "fixtures")
+        if type_key not in data.get("types", {}):
+            raise ValueError(f"no fixture type {type_key!r}")
+        v = float(value)
+        if not 0 <= v <= 50:
+            raise ValueError("min_on is 0-50 (%)")
+        t = dict(data["types"][type_key])
+        if v:
+            t["min_on"] = v
+        else:
+            t.pop("min_on", None)
+        data["types"][type_key] = t
+        bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} minimum on {v} %")
+        self.reload()
+        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+
     # ------------------------------------------------------------------ v10: edits never stop the Autopilot
 
     def _replay_ride(self) -> bool:

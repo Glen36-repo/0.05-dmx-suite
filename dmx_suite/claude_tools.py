@@ -167,6 +167,12 @@ HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the H
   "*" entry for every head. Move FX fly_out, converge, beat_stabs, pendulum, spiral, shape, lissajous, tilt_nod,
   sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
   params point / points / head_points (names of saved points) via save_fx.
+CURVES (v10): output curve = what is sent (linear default; square law evens a fade on an LED), light curve = what the
+  fixture does with DMX (simulator and Darkness only). list_curves; set_curve {type, which light | output, curve:
+  linear | square | log | s_curve | [2-11 points %], scope type | rig}; set_min_on {type, value %}; fade_test
+  {fixture | type, mode ramp | steps, seconds} (stop with mode stop); match_start {type}, match_set {step 0-3,
+  value light %}, match_save fit the light curve from the person's matches (show stopped, no gig lock). Autopilot
+  Darkness is perceived brightness: 50 % looks half as bright (a quarter of the light).
 CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 2 m square or marks_yaml} sets the
   stage and tape marks (metres: x left -> right, y downstage -> upstage, z up, origin front-centre at floor level);
   move a head onto a mark (Heads page pad, or pan / tilt here), then calibration_aim {fixture, mark}; 3+ marks per
@@ -770,6 +776,26 @@ class DmxTools:
         body = {"rig": rig or None, "fixture": fixture, "pan": pan, "tilt": tilt}  # none: the running rig
         return self._write("POST", "/api/store/head_limits", body,
                            lambda: self.local.put_head_limits(self._rig_name(rig), fixture, pan, tilt))
+
+    # ------------------------------------------------------------------ v10 intensity curves
+
+    def list_curves(self) -> str:
+        return _dump(self._live("GET", "/api/curves"))
+
+    def set_curve(self, type: str, which: str, curve: Any, scope: str = "type") -> str:  # noqa: A002 - the API's word
+        r = self._live("POST", "/api/curves", {"type": type, "which": which, "curve": curve, "scope": scope})
+        return f"saved (backup {r['backup']}): {type} {which} curve {r['light_curve' if which == 'light' else 'output_curve']}"
+
+    def set_min_on(self, type: str, value: float) -> str:  # noqa: A002
+        r = self._live("POST", "/api/curves", {"action": "set_min_on", "type": type, "value": value})
+        return f"saved (backup {r['backup']}): {type} minimum on {r['min_on']} %"
+
+    def fade_test(self, **kw: Any) -> str:
+        return _dump(self._live("POST", "/api/fadetest", {k: v for k, v in kw.items() if v is not None}))
+
+    def match(self, action: str, **kw: Any) -> str:
+        body = {"action": action, **{k: v for k, v in kw.items() if v is not None}}
+        return _dump(self._live("POST", "/api/curves/match", body))
 
     def calibration(self, action: str, **kw: Any) -> str:
         """v9 calibration wizard, on the running app only (it moves and lights the heads)."""

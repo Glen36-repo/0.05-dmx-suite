@@ -481,6 +481,51 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         Also on the Heads page (sliders under each pad). Not under gig lock. Default: the running rig."""
         return t.set_head_limits(fixture, pan, tilt, rig)
 
+    # ------------------------------------------------------------------ v10 intensity curves
+
+    @tool
+    def list_curves() -> str:
+        """Every fixture type's light curve (what the fixture does with DMX), output curve (what the software
+        sends; this rig's override if any), minimum on, 16-bit status and the 8-bit + curve warning."""
+        return t.list_curves()
+
+    @tool
+    def set_curve(type: str, which: str, curve: str = "", points: list[float] | None = None, scope: str = "type") -> str:  # noqa: A002
+        """Set a fixture type's curve. which: light | output. curve: linear | square | log | s_curve (log is output
+        only), or points = 2-11 values in % at evenly spaced levels (custom). scope rig (output only) = this rig's
+        override; curve 'default' clears it. Linear output sends exactly what v9 sent. Refused under gig lock."""
+        return t.set_curve(type, which, points if points else curve, scope)
+
+    @tool
+    def set_min_on(type: str, value: float) -> str:  # noqa: A002
+        """A fixture type's minimum on, 0-50 %: a level below it is sent as 0, so fades end at true black."""
+        return t.set_min_on(type, value)
+
+    @tool
+    def fade_test(fixture: str = "", type: str = "", mode: str = "ramp", seconds: float = 8.0) -> str:  # noqa: A002
+        """Fade test on a fixture or every fixture of a type: mode ramp (0 -> 100 -> 0 % over seconds, repeating)
+        or steps (10 / 25 / 50 / 75 / 100 %), white, the rest off (MASTER must be on); mode stop ends it. Show
+        stopped, not under gig lock."""
+        if mode == "stop":
+            return t.fade_test(action="stop")
+        return t.fade_test(action="start", fixture=fixture or None, type=type or None, mode=mode, seconds=seconds)
+
+    @tool
+    def match_start(type: str) -> str:  # noqa: A002
+        """Match wizard: light one fixture of the type at 10 % (then 25 / 50 / 75 %) so the person can match the
+        on-screen swatch to the real light. Show stopped, not under gig lock."""
+        return t.match("start", type=type)
+
+    @tool
+    def match_set(step: int, value: float, next: bool = True) -> str:  # noqa: A002
+        """The person's match at a step (0-3): the light they matched in % (0-100); next moves on to the next step."""
+        return t.match("set", step=step, value=max(0.0, min(100.0, value)) / 100, next=next)
+
+    @tool
+    def match_save() -> str:
+        """Fit the type's light curve from the matches and save it (the previous curve is kept for Undo)."""
+        return t.match("save")
+
     @tool
     def calibration_status() -> str:
         """v9 moving-head calibration: stage, tape marks, aims taken, solved and saved heads (position, mount,

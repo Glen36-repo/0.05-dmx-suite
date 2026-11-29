@@ -114,13 +114,14 @@ class Matcher:
         return self.status()
 
     def set(self, step: int, value: float) -> dict[str, Any]:
-        """The person's match for a step: light 0-1 (the swatch) - or % when above 1."""
+        """The person's match for a step: the swatch's light, 0-1."""
         self._need()
         if not 0 <= step < len(STEPS):
             raise ValueError(f"step is 0-{len(STEPS) - 1}")
         v = float(value)
-        v = v / 100 if v > 1 else v
-        self.values[step] = max(0.0, min(1.0, v))
+        if not 0 <= v <= 1:
+            raise ValueError("value is the matched light, 0-1")
+        self.values[step] = v
         return self.status()
 
     def go(self, step: int) -> dict[str, Any]:

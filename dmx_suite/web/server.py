@@ -428,6 +428,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.matcher.status())
             if path == "/api/fadetest":  # v10: the fade test's state
                 return self._json(200, app.fade_test.status())
+            if path == "/api/curves":  # v10: every type's curves
+                return self._json(200, app.curves_view())
             if path == "/api/zones":  # v7: the running rig's exclusion zones and which heads are held at one
                 return self._json(200, app.zones_view())
             if path == "/api/points":  # head points of the running rig, plus what each is used by
@@ -847,6 +849,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.matcher.action(body))
             if path == "/api/fadetest" and method == "POST":  # v10 fade test (refused under gig lock)
                 return self._json(200, app.fade_test.action(body))
+            if path == "/api/curves" and method == "POST":  # v10: set a curve / minimum on (store edits: gig lock)
+                if body.get("action") == "set_min_on":
+                    return self._json(200, app.set_min_on(str(body["type"]), body["value"]))
+                return self._json(200, app.set_curve(str(body["type"]), str(body.get("which", "output")),
+                                                     body.get("curve", body.get("points")), str(body.get("scope", "type"))))
             if path == "/api/control" and method == "POST":
                 return self._json(200, control(app, body.get("cmd", ""), body))
             if path == "/api/validate/scene" and method == "POST":  # read-only check, allowed under gig lock
