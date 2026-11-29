@@ -38,6 +38,7 @@
     <button data-page="live" class="on"><span class="ic">◉</span><span class="lbl" data-i18n="menu.live"></span></button>
     <button data-page="autopilot"><span class="ic">◎</span><span class="lbl" data-i18n="menu.autopilot"></span></button>
     <button data-page="drum"><span class="ic">◈</span><span class="lbl" data-i18n="menu.drum"></span></button>
+    <button data-page="masters"><span class="ic">≡</span><span class="lbl" data-i18n="menu.masters"></span></button>
     <button data-page="override"><span class="ic">◍</span><span class="lbl" data-i18n="menu.override"></span></button>
     <div class="menu-group" data-i18n="menu.group_build"></div>
     <button data-page="scenes"><span class="ic">◆</span><span class="lbl" data-i18n="menu.scenes"></span></button>
@@ -97,8 +98,7 @@
         <button data-cmd="song" data-song="next" data-i18n="live.next_song"></button>
       </div>
       <ol class="songs" id="songs"></ol>
-      <h2><span data-i18n="live.masters"></span> <button type="button" class="info" data-info="live.masters" aria-expanded="false">ⓘ</button></h2>
-      <div class="faders" id="faders"></div>
+      <p class="row"><button type="button" class="link" id="grand-readout" data-i18n-title="live.grand_readout_tip"></button></p>
       <h2 data-i18n="live.haze"></h2>
       <div class="row wrap">
         <button data-haze="off" data-i18n="haze.off"></button>
@@ -691,6 +691,13 @@
         </tr></thead><tbody id="map"></tbody></table>
         <button id="map-save" data-i18n="midi.save"></button>
       </details>
+    </section>
+
+    <!-- MASTERS (v12): every master fader in one place -->
+    <section id="page-masters" class="page">
+      <h2><span data-i18n="masters.title"></span> <button type="button" class="info" data-info="live.masters" aria-expanded="false">ⓘ</button></h2>
+      <div class="faders" id="faders"></div>
+      <div class="row wrap"><button id="masters-all" data-i18n="masters.all"></button></div>
     </section>
 
     <!-- DRUM (v11): everything drum-related -->
