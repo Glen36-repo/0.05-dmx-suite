@@ -6,6 +6,7 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ### Fixed
 - **Claude's tools after an update.** `get_guide` and `now_playing` now say which build of the tools Claude is running and which build the app is, and warn when they differ: an app updated while the Claude app kept running its old tools (so v12's MIDI Seen list, `set_palette_moods` and `set_drum_exclude` looked missing). Restart the Claude app after updating. Every tool the guide names is checked against the tools Claude has, both ways, so the two can't drift apart again.
+- **Tag from the Seen list no longer rejected.** The Tag dialog offered roles (Pedal, Trigger only) the input check didn't accept, so tagging an FCB1010 pedal failed with "roles are kick, snare…". The dialog and the check now use one list (adds Pedal, Button, Fader; Trigger only is a Drum Kit pad setting, not a role), the role is optional, and the message names the role sent. Tagging a message a named input already covers renames that input instead of failing with a clash, and a refused Tag writes nothing.
 
 ## Unreleased (UI polish: Perform pages)
 

@@ -2815,8 +2815,10 @@ class App:
             c = counts.setdefault(r["group"], {"rows": 0, "last": 0.0})
             c["rows"] += 1
             c["last"] = max(c["last"], r["last"])
+        from .midi.named import CONTINUOUS_ROLES, TAG_ROLES
+
         return {"rows": rows, "groups": groups, "group_counts": counts, "total": len(self.seen.rows),
-                "locked": bool(self.gig_lock)}
+                "locked": bool(self.gig_lock), "roles": list(TAG_ROLES), "cc_roles": list(CONTINUOUS_ROLES)}
 
     def _seen_doc_edit(self, change: Any, note: str) -> str:
         """Read midi_seen.yaml, change it, write it (backed up; refused under gig lock), then reload the list."""
@@ -2835,6 +2837,8 @@ class App:
         `action`, a MIDI-map entry for that input. A drum role puts it in its sub-group (kick -> Kick)."""
         import re as _re
 
+        from .midi.map import ACTIONS, Mapping
+        from .midi.named import CONTINUOUS_ROLES, TAG_ROLES
         from .midi.seen import ROLE_GROUPS
 
         self.require_unlocked("MIDI Seen list tags")
@@ -2842,18 +2846,36 @@ class App:
         if r is None:
             raise ValueError(f"no row {rid!r} in the Seen list")
         label = (name or "").strip()
+        role = (role or "").strip()
+        # v12.1: everything is checked before anything is written, so a refused Tag leaves nothing half-done
+        if role and role not in TAG_ROLES:
+            raise ValueError(f"role {role!r} isn't one of {', '.join(TAG_ROLES)}; a role is optional (leave it empty "
+                             "for a pedal, button or fader)")
+        if role in CONTINUOUS_ROLES and r["type"] not in ("control_change", "osc"):
+            raise ValueError(f"role {role!r} needs a CC (e.g. an expression pedal); this row is a {r['type']}")
+        if action and action not in ACTIONS:
+            raise ValueError(f"unknown action {action!r}")
+        if group and group not in self.seen.doc["groups"]:
+            raise ValueError(f"no group {group!r}")
         out: dict[str, Any] = {"id": rid}
         if label or role:
-            iid = _re.sub(r"[^a-z0-9_]+", "_", (label or f"{role}_{r['number']}").lower()).strip("_")[:40] or "input"
-            msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
-                   "address": r.get("address", "")}
-            self._write_input(iid, msg, device=None, roles=[role] if role else None, label=label or None)
+            # a message a named input already claims (e.g. an FCB1010 pedal the device file names) re-tags that
+            # input rather than adding a second one that would clash with it
+            have = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
+            devs = (self.store.read("inputs").get("devices") or {}).values()
+            own = {k for v in devs for k in ((v or {}).get("inputs") or {})}
+            iid = next((i.id for i in have if i.id in own), None)
+            kit = next((i.id for i in have if i.id not in own), None)
+            if iid is None and kit is not None and not action:
+                iid = kit  # a drum kit pad: the kit page owns it, the tag just names the row
+            else:
+                if iid is None:
+                    iid = _re.sub(r"[^a-z0-9_]+", "_", (label or f"{role}_{r['number']}").lower()).strip("_")[:40] or "input"
+                msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
+                       "address": r.get("address", "")}
+                self._write_input(iid, msg, device=None, roles=[role] if role else None, label=label or None)
             out["input"] = iid
             if action:  # and map it in one step: input -> action in the running MIDI map, saved
-                from .midi.map import ACTIONS, Mapping
-
-                if action not in ACTIONS:
-                    raise ValueError(f"unknown action {action!r}")
                 self.router.map.add(Mapping("input", 0, 0, action, {}, input=iid))
                 self.save_midi_map()
                 out["action"] = action

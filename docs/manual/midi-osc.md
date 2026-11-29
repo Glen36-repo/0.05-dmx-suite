@@ -118,7 +118,7 @@ The monitor lists every MIDI and OSC message, the input it is ("Kick, vel 98") a
 
 **MIDI page › Seen** has one row for every different MIDI or OSC message the app has heard: the device, type, channel and number, when it was first and last heard, how many times, its last value, and what it's mapped to (or **unmapped**). A row flashes when its message arrives.
 
-- **Tag** a row to give it a name and a role (kick, snare, hat, tom, cymbal, tap tempo, pedal…) and, if you like, map it to an action in one step. It becomes a named input, the same as Learn makes.
+- **Tag** a row to give it a name and, if you like, a role (kick, snare, hat, tom, cymbal, tap tempo, count-in, activity, pedal, button, fader; Darkness only for a CC such as an expression pedal) and map it to an action in one step. It becomes a named input, the same as Learn makes. The role is optional: a pedal, button or fader can be tagged with just a name. If a named input already covers that message (e.g. an FCB1010 pedal from the device file), Tag renames that input instead of adding a second one. A refused Tag (a role the app doesn't know, an unknown action) changes nothing.
 - **Clear** (✕) removes a row; **Clear unmapped** and **Clear all** remove many. Clearing never removes a mapping, a group or a tag, and a message comes back when it's heard again.
 - **Filter** by device, channel, type, group, or mapped / unmapped / tagged; **sort** by last seen, number or group.
 

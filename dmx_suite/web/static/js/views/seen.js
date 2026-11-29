@@ -15,7 +15,6 @@ let lastSeen = {}; // row id -> last time drawn (a row that moved on flashes)
 const chosen = new Set(); // rows ticked for Set group
 let tagging = null; // row id with the Tag form open
 let editingGroup = null; // group id with its editor open
-const ROLES = ["", "kick", "snare", "hat", "tom", "cymbal", "tap", "pedal", "count_in", "trigger_only"];
 const TYPES = ["note", "control_change", "program_change", "osc"];
 
 const filters = () => ({
@@ -45,7 +44,10 @@ async function act(body, ok) {
 
 function tagForm(r) {
   const name = el("input", { id: "seen-tag-name", value: r.tag?.name || "", placeholder: t("seen.tag_name"), "aria-label": t("seen.tag_name"), maxlength: 40 });
-  const role = el("select", { id: "seen-tag-role", "aria-label": t("seen.role") }, ...ROLES.map((x) => el("option", { value: x, selected: x === (r.tag?.role || "") || undefined },
+  // v12.1: the roles the save accepts, from the server (one list); a CC-only role only for a CC / OSC row
+  const cc = r.type === "control_change" || r.type === "osc";
+  const roles = ["", ...(view.roles || []).filter((x) => cc || !(view.cc_roles || []).includes(x))];
+  const role = el("select", { id: "seen-tag-role", "aria-label": t("seen.role") }, ...roles.map((x) => el("option", { value: x, selected: x === (r.tag?.role || "") || undefined },
     x ? t("seen.role_" + x) : t("seen.role_none"))));
   const a = live.cat?.actions || [];
   const actions = (Array.isArray(a) ? [...a] : Object.keys(a)).sort();

@@ -102,7 +102,7 @@ def test_round_trip(inputs):
     ({"devices": {"k": {"inputs": {"x": {"type": "note"}}}}}, "needs notes"),
     ({"devices": {"k": {"inputs": {"x": {"notes": [200]}}}}}, "0-127"),
     ({"devices": {"k": {"inputs": {"x": {"notes": [1], "channel": 17}}}}}, "channel 1-16"),
-    ({"devices": {"k": {"inputs": {"x": {"notes": [1], "roles": ["bass"]}}}}}, "roles are"),
+    ({"devices": {"k": {"inputs": {"x": {"notes": [1], "roles": ["bass"]}}}}}, "role .bass. isn.t one of"),
     ({"devices": {"k": {"inputs": {"x": {"notes": [1], "velocity": [90, 10]}}}}}, "velocity"),
     ({"devices": {"k": {"inputs": {"x": {"notes": [1], "curve": {"quiet": 90, "loud": 10}}}}}}, "must rise"),
     ({"devices": {"k": {"inputs": {"x": {"type": "osc", "address": "btn"}}}}}, "starts with /"),
