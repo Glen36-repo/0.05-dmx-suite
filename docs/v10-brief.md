@@ -123,6 +123,13 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Up / down use the layout height over the whole rig; on pixel bars they run along each bar's own pixels (as Stack).
 - Default for the bank item: Cycle, in turn.
 
+**Kick light goes white at random** (`rules.py`, rule 3 exempt branch; `fxbanks.compose` kick layer)
+- Cause: the kick light gets its own copy of the Colour FX (v7). Whenever that FX puts black on it (chase gaps, Theatre chase off steps, Stack / Rain / Ripple / Random fill empty, Sparkle on a one-colour palette, black pulses), the output falls back to `rig.kick_colour`, which defaults to **white**: `colour = fl.colour if fl and fl.colour else self.rig.kick_colour` — an empty colour `{}` counts as "no colour".
+- Fix: the kick light never goes black or white from the FX. When the FX gives black, it **holds its last colour**; it changes colour only when the FX gives it a new (non-black) colour.
+- White-only accents (Glitter sparkles, Lightning, Strobe class, snare / cymbal white) never land on the kick light.
+- `kick_colour` is only used when there's no look at all (nothing running); default = first colour of the current palette, white only if set.
+- Still MASTER-exempt and Darkness-exempt (rule 3); drum flash and Flash FX still skip it.
+
 **All bank items**
 - Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
 
@@ -139,6 +146,7 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Ripple: rings start on a light, spread as circles over the whole rig, every light they pass clearly lights, fade at the end.
 - Radial: clear rings travel out from centre stage (in, with inward on), visible on the rig and in the simulator; speed fader and tempo change the speed.
 - Directional sweep on Cycle: four sweeps go L→R, R→L, U→D, D→U, each a new palette colour wiping over the last; Random never repeats a direction back to back.
+- Kick light: run every Colour FX for a minute each (incl. Theatre chase, Stack, Rain, Ripple, Sparkle on a one-colour palette): it never goes white or black unless the palette is white; holds its colour through the FX's dark steps.
 - Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
