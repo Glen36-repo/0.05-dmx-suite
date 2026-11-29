@@ -231,7 +231,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Save an FX type's settings on the running rig, e.g. item fan, overrides_yaml
         '{priority: 4, darkness: exempt, moods: [mid, high], min_s: 20, params: {period_s: 8}}'. Only what you
         give is stored (the rest stays default); '{}' resets it. For a variant, `name` renames it. Palette tiles
-        take priority and darkness. Not during gig lock."""
+        take priority and darkness. Colour FX (v12) also take palette_cycle: {cycle, lock_primary, random_pct
+        0-100, every: cycle | beats | bars, every_n} (how its colour slots move through the palette) and filament:
+        {rise_ms, fall_ms, warm_dim} or false (PAR lamp fades; on by default for the PAR FX). The rig default for
+        cycling is save_autopilot_settings palette_cycle. Not during gig lock."""
         return t.save_fx(item, overrides_yaml, palette)
 
     @tool

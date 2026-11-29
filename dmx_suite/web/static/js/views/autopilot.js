@@ -221,6 +221,28 @@ async function openPanel(key) {
   const name = it.variant ? el("input", { id: "fxp-name", value: it.label }) : null;
   const params = pal ? [] : (it.params || []).map(paramInput);
   const btn = (id, label, onclick, cls = "") => el("button", { type: "button", id, class: cls, onclick }, label);
+  // v12 Colour FX: palette cycling (how the colour slots move through the palette) and lamp fades (filament)
+  const pc = it.palette_cycle, pcDef = it.palette_cycle_default || {};
+  const chk = (id, on) => el("input", { type: "checkbox", id, checked: on || undefined });
+  const cyc = pc ? {
+    cycle: chk("fxp-cycle", pc.cycle), lock: chk("fxp-lock", pc.lock_primary),
+    random: el("input", { id: "fxp-random", type: "range", min: 0, max: 100, step: 5, value: pc.random_pct, "aria-label": t("fxp.random") }),
+    every: el("select", { id: "fxp-every" }, ...["cycle", "beats", "bars"].map((v) => el("option", { value: v, selected: v === pc.every || undefined }, t("fxp.every_" + v)))),
+    n: el("input", { id: "fxp-every-n", type: "number", min: 1, max: 64, step: 1, value: pc.every_n, class: "num" }),
+  } : null;
+  const randomOut = cyc ? el("span", { class: "muted", text: cyc.random.value + " %" }) : null;
+  if (cyc) {
+    cyc.random.oninput = () => (randomOut.textContent = cyc.random.value + " %");
+    const showN = () => cyc.n.classList.toggle("hidden", cyc.every.value === "cycle");
+    cyc.every.onchange = showN;
+    showN();
+  }
+  const fil = it.filament;
+  const lamp = pc ? {
+    on: chk("fxp-fil", !!fil), warm: chk("fxp-warm", fil?.warm_dim),
+    rise: el("input", { id: "fxp-rise", type: "number", min: 0, max: 10000, step: 10, value: fil?.rise_ms ?? 120, class: "num" }),
+    fall: el("input", { id: "fxp-fall", type: "number", min: 0, max: 10000, step: 10, value: fil?.fall_ms ?? 450, class: "num" }),
+  } : null;
   const save = async () => {
     const ov = {};
     const p = +prio.value;
@@ -235,6 +257,18 @@ async function openPanel(key) {
       if (num0(maxS.value) !== null) ov.max_s = num0(maxS.value);
       const ps = readParams(d.querySelector(".fxp-params"));
       if (Object.keys(ps).length) ov.params = ps;
+      if (cyc) { // only what differs from the rig's default is saved
+        const now = { cycle: cyc.cycle.checked, lock_primary: cyc.lock.checked, random_pct: +cyc.random.value, every: cyc.every.value,
+                      every_n: Math.max(1, Math.min(64, Math.round(+cyc.n.value || 4))) };
+        const diff = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== pcDef[k]));
+        if (Object.keys(diff).length) ov.palette_cycle = diff;
+      }
+      if (lamp) {
+        const spec = { rise_ms: +lamp.rise.value || 0, fall_ms: +lamp.fall.value || 0, warm_dim: lamp.warm.checked };
+        const same = fil && spec.rise_ms === fil.rise_ms && spec.fall_ms === fil.fall_ms && spec.warm_dim === !!fil.warm_dim;
+        if (!lamp.on.checked) { if (it.filament_default) ov.filament = false; }
+        else if (!(same && it.filament_default && !it.overrides?.filament)) ov.filament = spec;
+      }
       if (name && name.value.trim()) ov.name = name.value.trim();
     }
     let pm = null; // v12: a palette's moods are saved with the palette (palettes.yaml), not the rig
@@ -254,6 +288,18 @@ async function openPanel(key) {
     el("h4", { text: t("fxp.darkness") }),
     el("div", { class: "fxp-row" }, el("label", { class: "fxp-field" }, el("span", { text: t("fxp.darkness_mode") }), dkSel),
       el("label", { class: "fxp-field" }, el("span", { text: t("fxp.dark_share") }), dkVal, dkOut)),
+    cyc ? el("h4", { text: t("fxp.palette_cycle") }, infoButton("autopilot.palette_cycle")) : null,
+    cyc ? el("div", { class: "fxp-row" },
+      el("label", { class: "check" }, cyc.cycle, el("span", { text: t("fxp.cycle") })),
+      el("label", { class: "check" }, cyc.lock, el("span", { text: t("fxp.lock_primary") })),
+      el("label", { class: "fxp-field" }, el("span", { text: t("fxp.random") }), cyc.random, randomOut),
+      el("label", { class: "fxp-field" }, el("span", { text: t("fxp.every") }), cyc.every, cyc.n)) : null,
+    lamp ? el("h4", { text: t("fxp.lamp") }) : null,
+    lamp ? el("div", { class: "fxp-row" },
+      el("label", { class: "check" }, lamp.on, el("span", { text: t("fxp.lamp_on") })),
+      el("label", { class: "fxp-field" }, el("span", { text: t("fxp.rise") }), lamp.rise),
+      el("label", { class: "fxp-field" }, el("span", { text: t("fxp.fall") }), lamp.fall),
+      el("label", { class: "check" }, lamp.warm, el("span", { text: t("fxp.warm_dim") }))) : null,
     params.length ? el("h4", { text: t("fxp.params") }) : null,
     params.length ? el("div", { class: "fxp-params fxp-row" }, ...params) : el("div", { class: "fxp-params" }),
     el("h4", { text: t("fxp.autopilot") }),
