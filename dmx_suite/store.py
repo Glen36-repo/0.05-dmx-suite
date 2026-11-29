@@ -104,7 +104,7 @@ class ShowStore:
             return self.root / "panels.yaml"
         if kind == "inputs":
             return self.root / "inputs.yaml"
-        if kind in ("quality", "presets", "ratings"):
+        if kind in ("quality", "presets", "ratings", "midi_seen"):
             return self.root / f"{kind}.yaml"
         if kind not in FOLDERS:
             raise StoreError(f"unknown kind {kind!r}")
@@ -122,7 +122,7 @@ class ShowStore:
         """Current-format data, without `version:` (writes add it back)."""
         p = self.path(kind, name)
         if not p.exists():
-            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings"):
+            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings", "midi_seen"):
                 return {}
             raise StoreError(f"no {kind} {name!r}")
         try:

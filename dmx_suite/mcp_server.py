@@ -158,6 +158,39 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_drum(on)
 
     @tool
+    def list_midi_seen(filter: str = "", group: str = "") -> str:  # noqa: A002
+        """The MIDI Seen list: one row per distinct MIDI / OSC message ever received (device, type, channel,
+        number, hits, last value, what it's mapped to, group, tag). filter e.g. "device=TD-25, channel=10, unmapped"
+        (also type=note|control_change|program_change|osc, mapped, tagged); group = a group id."""
+        return t.list_midi_seen(filter, group)
+
+    @tool
+    def tag_midi_seen(id: str, name: str = "", role: str = "", map: str = "", group: str = "") -> str:  # noqa: A002
+        """Tag a Seen list row (its id from list_midi_seen): name and role (kick, snare, hat, tom, cymbal, tap,
+        pedal...) make it a named input like MIDI learn; map = a MIDI action for it in one step (e.g. tap_tempo);
+        group = put it in a group. A drum role puts it in its own sub-group. Refused under gig lock."""
+        return t.tag_midi_seen(id, name, role, map, group)
+
+    @tool
+    def clear_midi_seen(what: str = "row", id: str = "", group: str = "") -> str:  # noqa: A002
+        """Clear Seen list rows: what = row (id), group (group), all or unmapped. Rows only: mappings, groups and
+        tags stay, and a cleared message comes back when it's heard again. Refused under gig lock."""
+        return t.clear_midi_seen(what, id, group)
+
+    @tool
+    def save_midi_group(name: str, colour: str = "", rules: list[dict] | None = None, label: str = "",
+                        mute: bool | None = None) -> str:
+        """A Seen list group: name = its id (lower case), label = the name shown, colour #rrggbb, rules = auto-group
+        rules [{device, channel, type, low, high}] (e.g. [{device: TD-25}, {channel: 10}]), mute = hide its rows.
+        The colour shows wherever those messages show (Drum page, MIDI monitor). Refused under gig lock."""
+        return t.save_midi_group(name, colour, rules, label, mute)
+
+    @tool
+    def delete_midi_group(name: str) -> str:
+        """Delete a Seen list group (its rows go back to the auto-group rules). Refused under gig lock."""
+        return t.delete_midi_group(name)
+
+    @tool
     def set_drum_exclude(fixtures: list[str]) -> str:
         """Lights left out of DRUM mode (fixture ids, groups or kinds, e.g. ["kick"] to keep the kick logo light
         lit under DRUM, or ["movers"]); they keep playing the look and ignore drum hits. [] = none left out.

@@ -128,6 +128,10 @@ def test_every_ui_text_key_exists():
     used |= {f"timing.{d}" for d in ("vcp", "d2xx", "unknown")}  # v5: driver type in the timing line
     used |= {f"ff.a_{a}" for a in ("yes", "no", "pass", "fail", "skip", "restart")}  # v5: fault-find answers (v12 skip)
     used |= {f"fxp.every_{e}" for e in ("cycle", "beats", "bars")}  # v12: palette cycle change point
+    used |= {f"seen.state_{x}" for x in ("all", "mapped", "unmapped", "tagged")}  # v12: Seen list filters / sort
+    used |= {f"seen.sort_{x}" for x in ("last", "number", "group")}
+    used |= {f"seen.role_{x}" for x in ("kick", "snare", "hat", "tom", "cymbal", "tap", "pedal", "count_in", "trigger_only")}
+    used |= {f"seen.type_{x}" for x in ("note", "control_change", "program_change", "osc")}
     used |= {f"darkness.src_{s}" for s in ("default", "set", "slider", "cc", "claude")}  # v6: darkness source
     used |= {"tempo2.freewheel", "tempo2.locked", "tempo2.empty_hits", "tempo2.empty_other"}  # v6: tempo state
     used |= {f"kit.role_{r}" for r in ("kick", "snare", "hat", "tom", "cymbal", "tap", "count_in", "trigger_only")}

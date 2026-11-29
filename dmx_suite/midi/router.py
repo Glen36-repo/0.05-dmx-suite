@@ -67,6 +67,7 @@ class MidiRouter:
         self.monitor = monitor or MidiMonitor()
         self.busk: Callable[[str, str, bool, float | None], str] | None = None  # App.busk
         self.flash_fx: Callable[[dict[str, Any], bool, bool], str] | None = None  # App.flash_fx_input
+        self.seen: Any = None  # v12: the MIDI Seen list (midi/seen.py), set by the app
         self.ride: Callable[[str, dict[str, Any], float | None], str] | None = None  # App.ride_action (v3.4)
         self.echo: Any = None  # v10: busk_midi.EchoGuard - our own MIDI out sends, never routed when they loop back
         # (action, params, callback, port fragment the mapping is tied to)
@@ -133,6 +134,14 @@ class MidiRouter:
         else:
             result, names = self._route(m, port)
         kind = f"osc {m.address}" if m.type == "osc" else m.raw_type
+        seen = getattr(self, "seen", None)
+        if seen is not None:  # v12: the MIDI Seen list (one row per distinct message)
+            try:
+                seen.hit(port, kind, m.channel, m.number, m.value, m.address,
+                         to=result if result != "unmapped" and not result.startswith("ignored") else "",
+                         names=", ".join(names))
+            except Exception:  # noqa: BLE001 - the list never stops the MIDI
+                pass
         roles = sorted({r for i in self.inputs.inputs.values() if i.name in names for r in i.roles})
         self.monitor.add(
             MonitorEntry(time.time(), port, m.channel, kind, m.number, m.value, result, ", ".join(names),

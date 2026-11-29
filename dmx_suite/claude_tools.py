@@ -501,6 +501,42 @@ class DmxTools:
         tail = "" if v.get("master") else " (MASTER is off: no drum flash until it's back on)"
         return f"DRUM {'on' if v.get('drum') else 'off'}{tail}"
 
+    # v12: the MIDI Seen list
+    def list_midi_seen(self, filter: str = "", group: str = "") -> str:  # noqa: A002 - the API's word
+        q = {"group": group}
+        for part in [p.strip() for p in (filter or "").split(",") if p.strip()]:  # "device=TD-25, channel=10, unmapped"
+            k, _, v = part.partition("=")
+            if v:
+                q[k.strip()] = v.strip()
+            elif k in ("mapped", "unmapped", "tagged"):
+                q["state"] = k
+        from urllib.parse import urlencode
+
+        r = self._live("GET", "/api/midi/seen?" + urlencode({k: v for k, v in q.items() if v}))
+        keys = ("id", "port", "type", "channel", "number", "note", "count", "value", "to", "names", "group", "tag")
+        rows = [{k: x[k] for k in keys if x.get(k) not in (None, "", {})} for x in r["rows"][:200]]
+        return _dump({"rows": rows, "groups": {k: {"name": g["name"], "colour": g["colour"], "rules": g["rules"]}
+                                               for k, g in r["groups"].items()}, "total": r["total"]})
+
+    def tag_midi_seen(self, id: str, name: str = "", role: str = "", map: str = "", group: str = "") -> str:  # noqa: A002
+        body = {"action": "tag", "id": id, "name": name, "role": role, "map": map, "group": group}
+        r = self._live("POST", "/api/midi/seen", body)
+        made = (f": input {r['input']}" if r.get("input") else "") + (f" -> {r['action']}" if r.get("action") else "")
+        return f"tagged {id}{made}"
+
+    def clear_midi_seen(self, what: str = "row", id: str = "", group: str = "") -> str:  # noqa: A002
+        r = self._live("POST", "/api/midi/seen", {"action": "clear", "what": what, "id": id or None, "group": group or None})
+        return f"cleared {r['cleared']} row(s); {r['total']} left (mappings, groups and tags are kept)"
+
+    def save_midi_group(self, name: str, colour: str = "", rules: Any = None, label: str = "", mute: bool | None = None) -> str:
+        r = self._live("POST", "/api/midi/seen", {"action": "save_group", "group": name, "name": label, "colour": colour,
+                                                  "rules": rules, "mute": mute})
+        return f"saved group {r['group']} (backup {r['backup']})"
+
+    def delete_midi_group(self, name: str) -> str:
+        r = self._live("POST", "/api/midi/seen", {"action": "delete_group", "group": name})
+        return f"deleted group {name} (backup {r['backup']}); its rows go back to the rules"
+
     def set_drum_exclude(self, fixtures: Any) -> str:
         """v12 8: lights left out of DRUM mode (fixture ids / groups / kinds); [] = none."""
         if isinstance(fixtures, str):

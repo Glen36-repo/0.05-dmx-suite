@@ -81,6 +81,12 @@ class App:
         self.router.busk = self.busk  # MIDI / OSC action `busk`
         self.router.input_listeners.append(self._input_hit)  # step scenes waiting on an input (v3.2)
         self.router.flash_fx = self.flash_fx_input  # MIDI / OSC action flash_fx (v3.3)
+        from .midi.seen import SeenList
+
+        # v12: the MIDI Seen list - rows in app data next to the resume state, groups / tags in the show
+        self.seen = SeenList(state_path.with_suffix(".midi_seen.json") if state_path else None)
+        self.router.seen = self.seen
+        self._load_seen_doc(files.root)
         self.midi_echo = EchoGuard()  # v10: our own MIDI sends coming back round a loop are never routed
         self.router.echo = self.midi_echo
         self._midi_latched: set[str] = set()  # v10: midi widgets latched on (panel/widget)
@@ -726,7 +732,23 @@ class App:
         from dataclasses import asdict
 
         mon = self.monitor if direction != "out" else self.midi_out_monitor
-        return [asdict(e) for e in mon.query(n, port, channel, kind, unmapped, since)]
+        rows = [asdict(e) for e in mon.query(n, port, channel, kind, unmapped, since)]
+        if direction != "out":  # v12: each message's Seen list group colour (None = no group)
+            for r in rows:
+                r["colour"] = self.seen_colour(r["port"], r["type"], r["channel"], r["number"])
+        return rows
+
+    def seen_colour(self, port: str, kind: str, channel: int, number: int) -> str | None:
+        """v12: the colour of the Seen list group a message belongs to (rules, by hand or a drum role), else None."""
+        from .midi.seen import fold, row_id
+
+        address = kind[4:] if kind.startswith("osc ") else ""
+        typ = "osc" if address else fold(kind)
+        rid = row_id(port, typ, channel, number, address)
+        row = self.seen.rows.get(rid) or {"port": port, "type": typ, "channel": channel, "number": number}
+        gid = self.seen.group_of(rid, row)
+        g = self.seen.doc["groups"].get(gid)
+        return g["colour"] if g else None
 
     def midi_send(self, port: str, kind: str, channel: int, number: int, value: int = 0) -> str:
         self.require_unlocked("a MIDI test send")
@@ -1196,7 +1218,19 @@ class App:
         try:
             return self._do_reload()
         finally:  # after the new files are in place, so a screen that sees the new number fetches them
+            self._load_seen_doc(self.files.root)
             self.files_rev += 1
+
+    def _load_seen_doc(self, root: Path) -> None:
+        """v12: midi_seen.yaml (groups, rules, tags) into the Seen list; a bad file leaves the last good one."""
+        from .midi.seen import check_doc
+        from .versions import read_doc
+
+        p = Path(root) / "midi_seen.yaml"
+        try:
+            self.seen.doc = check_doc(read_doc(p, "midi_seen") if p.exists() else None)
+        except Exception:  # noqa: BLE001 - check_all reports it on save
+            log.warning("midi_seen.yaml not loaded", exc_info=True)
 
     def _do_reload(self) -> list[str]:
         """Pick up edited show files without stopping. A changed patch or rig (fixtures, addresses,
@@ -2129,10 +2163,13 @@ class App:
         ch = kit.channel if kit else 0
         known = {n for k in ([kit] if kit else []) for _, z in k.zones() for n in z.notes}
         unmapped: dict[int, dict[str, Any]] = {}
-        for e in self.monitor.query(300):
-            if e.type in ("note", "note_on") and e.value > 0 and (ch in (0, e.channel)) and e.result == "unmapped" \
-                    and e.number not in known and now - e.time < 60:
-                unmapped[e.number] = {"note": e.number, "name": e.note, "velocity": e.value, "age_s": round(now - e.time, 1)}
+        from .midi.monitor import note_name
+
+        for r in list(self.seen.rows.values()):  # v12: from the MIDI Seen list (one row per note)
+            if r["type"] == "note" and r.get("velocity") and ch in (0, r["channel"]) and not r.get("mapped") \
+                    and r["number"] not in known and time.time() - r["last"] < 60:
+                unmapped[r["number"]] = {"note": r["number"], "name": note_name(r["number"]), "velocity": r["velocity"],
+                                         "age_s": round(time.time() - r["last"], 1)}
         return {"active": active, "derived": derived, "kits": {k: v.to_dict() for k, v in kits.items()},
                 "live": live, "unmapped": sorted(unmapped.values(), key=lambda x: x["age_s"]),
                 "learning": self.kit_learning, "roles": list(KIT_ROLES)}
@@ -2307,7 +2344,7 @@ class App:
         """The Drum page: DRUM state, settings, drum / excluded lights, pads, and the last drum notes heard."""
         e, rig = self.engine, self.engine.rig
         heard = [{"time": x.time, "note": x.number, "name": x.note, "velocity": x.value, "input": x.input,
-                  "result": x.result, "port": x.port}
+                  "result": x.result, "port": x.port, "colour": self.seen_colour(x.port, x.type, x.channel, x.number)}
                  for x in list(self.monitor.entries)[-60:] if x.type == "note_on" and x.value > 0][-16:]
         return {"drum": e.drum, "available": rig.profile.drum_flash, "master": e.master, "blackout": e.blackout,
                 "settings": rig.drum.to_dict(), "drum_lights": sorted(rig.drum_lights),
@@ -2685,45 +2722,10 @@ class App:
         """Arm input learn: the next message becomes input `name`'s (new inputs go in `device`).
         add=True adds the note to the ones it has (snare head + rim)."""
         self.require_unlocked("MIDI learn")
-        from .midi.named import suggest
 
         def learned(msg: dict[str, Any]) -> None:
-            data = self.store.read("inputs")
-            devs = data.setdefault("devices", {}) or {}
-            data["devices"] = devs
-            did = next((d for d, v in devs.items() if name in ((v or {}).get("inputs") or {})), None) or device or "learned"
-            dev = devs.setdefault(did, {"name": did.replace("_", " ").title(), "inputs": {}})
-            dev.setdefault("inputs", {})
-            entry = dict(dev["inputs"].get(name) or {})
-            if msg["type"] == "osc":
-                entry.update({"type": "osc", "address": msg["address"]})
-                for k in ("notes", "number", "numbers", "channel", "port", "velocity"):
-                    entry.pop(k, None)
-            else:
-                same = entry.get("type") == msg["type"]
-                entry["type"] = msg["type"]
-                entry.pop("address", None)
-                if msg["type"] == "note":
-                    had = entry.get("notes") if same and add else []
-                    entry["notes"] = list(dict.fromkeys([*(had or []), msg["number"]]))
-                    entry.pop("number", None)
-                else:
-                    entry["number"] = msg["number"]
-                    entry.pop("notes", None)
-                    entry.pop("velocity", None)
-                if msg["channel"] != dev.get("channel"):
-                    entry["channel"] = msg["channel"]
-                else:
-                    entry.pop("channel", None)
-                if msg.get("port") and dev.get("port") is None and entry.get("port"):
-                    entry["port"] = msg["port"]
-            if "name" not in entry:
-                entry["name"] = suggest(msg["type"], msg["channel"], msg["number"], msg.get("address") or "")[1]
-            dev["inputs"][name] = entry
             try:
-                with self.store.acting("ui"):
-                    self.store.put("inputs", "", data, f"learn input {name}")
-                self.reload()
+                self._write_input(name, msg, device, add)
             except Exception as e:  # e.g. the message is already another input's: say so in the monitor
                 log.warning("input learn for %s refused: %s", name, e)
                 self.learn_error = str(e)
@@ -2731,6 +2733,194 @@ class App:
         self.learn_error = ""
         self.router.learn_input(name, learned)
         return f"hit the pad or press the pedal for {name}"
+
+    def _write_input(self, name: str, msg: dict[str, Any], device: str | None = None, add: bool = False,
+                     roles: list[str] | None = None, label: str | None = None) -> None:
+        """A named input from a message (Learn, and v12 Seen list Tag), written to inputs.yaml and reloaded."""
+        from .midi.named import suggest
+
+        data = self.store.read("inputs")
+        devs = data.setdefault("devices", {}) or {}
+        data["devices"] = devs
+        did = next((d for d, v in devs.items() if name in ((v or {}).get("inputs") or {})), None) or device or "learned"
+        dev = devs.setdefault(did, {"name": did.replace("_", " ").title(), "inputs": {}})
+        dev.setdefault("inputs", {})
+        entry = dict(dev["inputs"].get(name) or {})
+        if msg["type"] == "osc":
+            entry.update({"type": "osc", "address": msg["address"]})
+            for k in ("notes", "number", "numbers", "channel", "port", "velocity"):
+                entry.pop(k, None)
+        else:
+            same = entry.get("type") == msg["type"]
+            entry["type"] = msg["type"]
+            entry.pop("address", None)
+            if msg["type"] == "note":
+                had = entry.get("notes") if same and add else []
+                entry["notes"] = list(dict.fromkeys([*(had or []), msg["number"]]))
+                entry.pop("number", None)
+            else:
+                entry["number"] = msg["number"]
+                entry.pop("notes", None)
+                entry.pop("velocity", None)
+            if msg["channel"] != dev.get("channel"):
+                entry["channel"] = msg["channel"]
+            else:
+                entry.pop("channel", None)
+            if msg.get("port") and dev.get("port") is None and entry.get("port"):
+                entry["port"] = msg["port"]
+        if label:
+            entry["name"] = label
+        elif "name" not in entry:
+            entry["name"] = suggest(msg["type"], msg["channel"], msg["number"], msg.get("address") or "")[1]
+        if roles:
+            entry["roles"] = list(dict.fromkeys([*roles, *(entry.get("roles") or [])]))
+        dev["inputs"][name] = entry
+        with self.store.acting("ui"):
+            self.store.put("inputs", "", data, f"learn input {name}")
+        self.reload()
+
+    # ------------------------------------------------------------------ v12: MIDI Seen list
+
+    def seen_view(self, device: str = "", channel: int | None = None, type_: str = "", group: str = "",
+                  state: str = "", sort: str = "last") -> dict[str, Any]:
+        """Every distinct message heard, with its group (colour), tag and what it's mapped to; filtered and sorted."""
+        from .midi.monitor import note_name
+        from .midi.seen import UNKNOWN
+
+        doc = self.seen.doc
+        groups = {**{k: {"id": k, **v} for k, v in doc["groups"].items()}, "unknown": dict(UNKNOWN, rules=[], mute=False)}
+        rows = []
+        for rid, r in list(self.seen.rows.items()):
+            gid = self.seen.group_of(rid, r)
+            tag = doc["tags"].get(rid) or {}
+            row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag,
+                   "note": note_name(r["number"]) if r["type"] == "note" else ""}
+            if device and device.lower() not in r["port"].lower():
+                continue
+            if channel is not None and r["channel"] != channel:
+                continue
+            if type_ and r["type"] != type_:
+                continue
+            if group and gid != group:
+                continue
+            hide = {"mapped": not r.get("mapped"), "unmapped": bool(r.get("mapped")), "tagged": not tag}
+            if hide.get(state, False):
+                continue
+            rows.append(row)
+        key = {"number": lambda x: (x["type"], x["channel"], x["number"]), "group": lambda x: (x["group"], -x["last"])}
+        rows.sort(key=key.get(sort, lambda x: -x["last"]))
+        counts: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            c = counts.setdefault(r["group"], {"rows": 0, "last": 0.0})
+            c["rows"] += 1
+            c["last"] = max(c["last"], r["last"])
+        return {"rows": rows, "groups": groups, "group_counts": counts, "total": len(self.seen.rows),
+                "locked": bool(self.gig_lock)}
+
+    def _seen_doc_edit(self, change: Any, note: str) -> str:
+        """Read midi_seen.yaml, change it, write it (backed up; refused under gig lock), then reload the list."""
+        from .midi.seen import check_doc
+
+        with self.store.edit():
+            doc = check_doc(self.store.read("midi_seen") or None)
+            change(doc)
+            doc = check_doc(doc)
+            bid = self.store.put("midi_seen", "", {k: v for k, v in doc.items() if v}, note)
+        self._load_seen_doc(self.files.root)
+        return bid
+
+    def seen_tag(self, rid: str, name: str = "", role: str = "", action: str = "", group: str = "") -> dict[str, Any]:
+        """Tag a row: a name and role, and / or map it in one step - a named input (as Learn makes) plus, with
+        `action`, a MIDI-map entry for that input. A drum role puts it in its sub-group (kick -> Kick)."""
+        import re as _re
+
+        from .midi.seen import ROLE_GROUPS
+
+        self.require_unlocked("MIDI Seen list tags")
+        r = self.seen.rows.get(rid)
+        if r is None:
+            raise ValueError(f"no row {rid!r} in the Seen list")
+        label = (name or "").strip()
+        out: dict[str, Any] = {"id": rid}
+        if label or role:
+            iid = _re.sub(r"[^a-z0-9_]+", "_", (label or f"{role}_{r['number']}").lower()).strip("_")[:40] or "input"
+            msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
+                   "address": r.get("address", "")}
+            self._write_input(iid, msg, device=None, roles=[role] if role else None, label=label or None)
+            out["input"] = iid
+            if action:  # and map it in one step: input -> action in the running MIDI map, saved
+                from .midi.map import ACTIONS, Mapping
+
+                if action not in ACTIONS:
+                    raise ValueError(f"unknown action {action!r}")
+                self.router.map.add(Mapping("input", 0, 0, action, {}, input=iid))
+                self.save_midi_map()
+                out["action"] = action
+
+        def change(doc: dict[str, Any]) -> None:
+            if label or role:
+                doc["tags"][rid] = {k: v for k, v in (("name", label), ("role", role), ("input", out.get("input"))) if v}
+            if role in ROLE_GROUPS and role not in doc["groups"]:
+                doc["groups"][role] = {"name": role.title(), "colour": ROLE_GROUPS[role], "rules": [], "mute": False}
+            if group:
+                if group not in doc["groups"]:
+                    raise ValueError(f"no group {group!r}")
+                doc["rows"][rid] = group
+
+        out["backup"] = self._seen_doc_edit(change, f"Seen list: tag {rid}")
+        return out
+
+    def seen_set_group(self, ids: list[str], group: str | None) -> dict[str, Any]:
+        """Put rows in a group by hand (overrides the rules); group None / '' = back to the rules."""
+        self.require_unlocked("MIDI Seen list groups")
+
+        def change(doc: dict[str, Any]) -> None:
+            if group and group not in doc["groups"]:
+                raise ValueError(f"no group {group!r}")
+            for rid in ids:
+                if group:
+                    doc["rows"][rid] = group
+                else:
+                    doc["rows"].pop(rid, None)
+
+        return {"backup": self._seen_doc_edit(change, f"Seen list: {len(ids)} rows to {group or 'their rules'}")}
+
+    def save_midi_group(self, gid: str, name: str = "", colour: str = "", rules: Any = None,
+                        mute: bool | None = None) -> dict[str, Any]:
+        """A Seen list group: name, colour (#rrggbb), auto-group rules ({device, channel, type, low, high}), mute."""
+        self.require_unlocked("MIDI Seen list groups")
+
+        def change(doc: dict[str, Any]) -> None:
+            g = dict(doc["groups"].get(gid) or {"name": name or gid, "rules": [], "mute": False})
+            if name:
+                g["name"] = name
+            if colour:
+                g["colour"] = colour
+            if rules is not None:
+                g["rules"] = rules
+            if mute is not None:
+                g["mute"] = bool(mute)
+            doc["groups"][gid] = g
+
+        return {"backup": self._seen_doc_edit(change, f"Seen list: group {gid}"), "group": gid}
+
+    def delete_midi_group(self, gid: str) -> dict[str, Any]:
+        self.require_unlocked("MIDI Seen list groups")
+
+        def change(doc: dict[str, Any]) -> None:
+            if gid not in doc["groups"]:
+                raise ValueError(f"no group {gid!r}")
+            doc["groups"].pop(gid)
+            doc["rows"] = {k: v for k, v in doc["rows"].items() if v != gid}
+
+        return {"backup": self._seen_doc_edit(change, f"Seen list: delete group {gid}")}
+
+    def seen_clear(self, what: str, rid: str | None = None, group: str | None = None) -> dict[str, Any]:
+        """Clear rows (never a mapping, group or tag): row, group, all or unmapped. A cleared message that comes
+        again is back."""
+        self.require_unlocked("clearing the MIDI Seen list")
+        n = self.seen.clear(what, rid, group, mapped={k for k, r in self.seen.rows.items() if r.get("mapped")})
+        return {"cleared": n, "total": len(self.seen.rows)}
 
     def calibrate(self, name: str, level: str, action: str = "start") -> dict[str, Any]:
         """Velocity calibration: `start` listens to input `name`; play it at `level` (quiet, normal

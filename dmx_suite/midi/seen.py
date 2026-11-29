@@ -148,7 +148,8 @@ class SeenList:
     # ------------------------------------------------------------------ hits
 
     def hit(self, port: str, raw_type: str, channel: int, number: int, value: int, address: str = "",
-            now: float | None = None) -> str | None:
+            now: float | None = None, to: str = "", names: str = "") -> str | None:
+        """Count a message. `to`: what it did (an action / input), "" = unmapped; `names`: named inputs it matched."""
         typ = fold(raw_type) if not raw_type.startswith("osc") else "osc"
         if typ not in TYPES:
             return None
@@ -161,7 +162,11 @@ class SeenList:
                                       "address": address, "first": t, "last": t, "count": 0, "value": value}
                 self._cap()
             r["last"], r["value"] = t, value
+            if value and typ == "note":
+                r["velocity"] = value  # the last note-on's velocity (a note-off is value 0)
             r["count"] += 1
+            r["to"], r["names"] = to, names  # what it's mapped to now (as of its last hit)
+            r["mapped"] = bool(to or names)
             self._dirty = True
         if time.monotonic() - self._saved_at >= SAVE_EVERY_S:
             self.save()

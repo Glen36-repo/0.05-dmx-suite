@@ -65,6 +65,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/layout/look",  # v10 layout size / shape (a store edit)
                  "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
                  "/api/palettes/moods",  # v12: palette moods (a store edit)
+                 "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -408,6 +409,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.monitor_midi(q.get("dir", "in"), int(q.get("n", 200)), int(q.get("since", 0)),
                                                         q.get("port") or None, int(ch) if ch else None, q.get("type") or None,
                                                         q.get("unmapped") == "1"))
+            if path == "/api/midi/seen":  # v12: the MIDI Seen list (read-only, also under gig lock)
+                ch = q.get("channel")
+                return self._json(200, app.seen_view(q.get("device", ""), int(ch) if ch else None, q.get("type", ""),
+                                                     q.get("group", ""), q.get("state", ""), q.get("sort", "last")))
             if path == "/api/monitor/channels":
                 return self._json(200, app.channel_names(int(q.get("u", 0))))
             if path == "/api/frame":  # one look at what an interface sent (Monitor, Claude)
@@ -950,6 +955,22 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 if act == "learn_cancel":  # v12 7.2
                     return self._json(200, {"ok": True, "learning": app.kit_learn_cancel()})
                 raise ApiError(400, "kits action: save, piece, active, new, import, learn, learn_cancel")
+            if path == "/api/midi/seen" and method == "POST":  # v12: tag / group / clear (refused under gig lock)
+                act = str(body.get("action", ""))
+                if act == "tag":  # name / role, map (an action for the new input), group
+                    return self._json(200, app.seen_tag(str(body.get("id", "")), str(body.get("name", "")),
+                                                        str(body.get("role", "")), str(body.get("map") or ""),
+                                                        str(body.get("group", ""))))
+                if act == "group":
+                    return self._json(200, app.seen_set_group(list(body.get("ids") or []), body.get("group") or None))
+                if act == "save_group":
+                    return self._json(200, app.save_midi_group(str(body.get("group", "")), str(body.get("name", "")),
+                                                               str(body.get("colour", "")), body.get("rules"), body.get("mute")))
+                if act == "delete_group":
+                    return self._json(200, app.delete_midi_group(str(body.get("group", ""))))
+                if act == "clear":
+                    return self._json(200, app.seen_clear(str(body.get("what", "row")), body.get("id"), body.get("group")))
+                raise ApiError(400, "Seen list action: tag, group, save_group, delete_group, clear")
             if path == "/api/drum" and method == "POST":  # v11: DRUM on / off, settings, test hits
                 act = str(body.get("action", ""))
                 try:

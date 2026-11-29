@@ -665,6 +665,23 @@
       <div id="input-edit"></div>
       <div id="inputs"></div>
       <p class="muted" data-i18n="midi.kit_moved"></p>
+      <!-- v12: the Seen list -->
+      <h2><span data-i18n="seen.title"></span> <button type="button" class="info" data-info="seen" aria-expanded="false">ⓘ</button></h2>
+      <p class="muted hidden" id="seen-locked" data-i18n="seen.locked"></p>
+      <div class="row wrap seen-filters">
+        <input id="seen-device" data-i18n-placeholder="seen.device_ph" data-i18n-title="seen.device_tip" class="narrow">
+        <select id="seen-channel" data-i18n-title="seen.channel_tip"></select><select id="seen-type" data-i18n-title="seen.type_tip"></select>
+        <select id="seen-group" data-i18n-title="seen.group_tip"></select>
+        <select id="seen-state" data-i18n-title="seen.state_tip"></select><select id="seen-sort" data-i18n-title="seen.sort_tip"></select>
+        <span class="muted" id="seen-count"></span>
+      </div>
+      <div class="row wrap">
+        <button id="seen-clear-unmapped" data-i18n="seen.clear_unmapped"></button>
+        <button id="seen-clear-all" class="danger-text" data-i18n="seen.clear_all"></button>
+        <select id="seen-to-group" data-i18n-title="seen.to_group_tip"></select><button id="seen-set-group" data-i18n="seen.set_group"></button>
+        <button id="seen-new-group" data-i18n="seen.new_group"></button>
+      </div>
+      <div id="seen-list" class="seen-list"></div>
       <h2><span data-i18n="midi.monitor"></span> <button type="button" class="info" data-info="midi.monitor" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap">
         <button id="midi-pause" data-i18n="midi.pause"></button>

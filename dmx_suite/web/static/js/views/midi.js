@@ -18,7 +18,7 @@ function addRows(rows) {
     const ms = String(Math.floor((r.time * 1000) % 1000)).padStart(3, "0");
     const time = new Date(r.time * 1000).toLocaleTimeString("en-AU", { hour12: false }) + "." + ms;
     body.prepend(el("tr", {},
-      el("td", { text: time }), el("td", { text: r.port }), el("td", { text: r.channel }), el("td", { text: r.type }),
+      el("td", { text: time, style: r.colour ? `box-shadow: inset 4px 0 0 ${r.colour}` : "" }), // v12: Seen list group colour el("td", { text: r.port }), el("td", { text: r.channel }), el("td", { text: r.type }),
       el("td", { text: r.number }), el("td", { text: r.value }),
       el("td", { class: "input-name", text: r.input || "" }),
       el("td", { class: r.result === "unmapped" ? "unmapped" : "hit", text: r.result })));
