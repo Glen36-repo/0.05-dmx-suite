@@ -272,7 +272,8 @@ function aimStep(action = "aim") {
     el("tbody", {}, ...heads.map((h) => el("tr", {}, el("th", { text: h }), ...marks.map((m) => {
       const done = !!aims[h]?.[m];
       const skip = !done && (skipped[h] || []).includes(m);
-      const label = t(done ? "cal.cell_done" : skip ? "cal.cell_skipped" : "cal.cell_todo", { head: h, mark: m });
+      const args = { head: h, mark: m };
+      const label = done ? t("cal.cell_done", args) : skip ? t("cal.cell_skipped", args) : t("cal.cell_todo", args);
       return el("td", {}, el("button", {
         class: `cal-cell${done ? " done" : ""}${skip ? " skipped" : ""}${h === head && m === mark ? " on" : ""}`,
         "data-cell": `${h}|${m}`, "aria-label": label, title: skip ? label : null,
