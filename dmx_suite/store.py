@@ -70,7 +70,7 @@ class Change:
 class ShowStore:
     def __init__(self, root: str | Path, locked: Any = None) -> None:
         self.root = Path(root)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()  # re-entrant: edit() holds it across a read and the write that follows
         self._locked = locked or (lambda: False)  # gig lock check (callable)
         self._local = threading.local()
         self.undo_stack: list[Change] = []
@@ -837,6 +837,11 @@ class ShowStore:
             self.undo_stack.append(c)
             return c.info(self.root)
 
+    def edit(self) -> threading.RLock:
+        """Hold across a read and the put that follows, so two quick edits to one file can't undo each other
+        (v12: the web server handles requests on parallel threads)."""
+        return self._lock
+
     def put(self, kind: str, name: str, data: Any, note: str = "") -> str:
         if isinstance(data, str):
             try:
@@ -872,6 +877,10 @@ class ShowStore:
         if section not in sections.get(kind, ()):
             raise StoreError(f"{kind} sections: {sections.get(kind)}")
         self._check_name(name)
+        with self._lock:
+            return self._put_entry(kind, section, name, value)
+
+    def _put_entry(self, kind: str, section: str, name: str, value: Any) -> str:
         data = self.read(kind)
         data.setdefault(section, {})
         if value is None:

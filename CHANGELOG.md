@@ -2,6 +2,12 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v12: PAR Colour FX, palette cycling, palette moods, Masters, MIDI Seen list)
+
+### Fixed
+- **Curves no longer go back to Linear.** On Fixtures › Rig (Intensity curves) and in the fixture type editor, the output curve, light curve and minimum on only changed the page until **Save rig** / **Save type** was pressed, so leaving the page lost them. They now save as soon as you pick them (backed up like every save), are applied to the output at once, and the page always shows what's saved. A curve picked for another rig than the running one is saved to that rig.
+- Two quick edits to the same show file (e.g. a curve and Save type together) can no longer undo each other.
+
 ## Unreleased (v11: DRUM mode)
 
 ### Added

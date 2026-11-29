@@ -1403,9 +1403,17 @@ class App:
                       "output_samples": samples(oc, 11), "light_samples": samples(t.light_curve, 11)}
         return {"types": out, "rig": rig.name}
 
-    def set_curve(self, type_key: str, which: str, curve: Any, scope: str = "type") -> dict[str, Any]:
-        """A type's light or output curve (a name or 2-11 points in %), or with scope 'rig' this rig's output
-        curve for the type (None / 'default' = back to the type's). Checked, backed up; refused under gig lock."""
+    def set_curve(self, type_key: str, which: str, curve: Any, scope: str = "type",
+                  rig_name: str | None = None) -> dict[str, Any]:
+        """A type's light or output curve (a name or 2-11 points in %), or with scope 'rig' a rig's output curve for
+        the type (None / 'default' = back to the type's; rig_name defaults to the running rig). Checked, backed up,
+        saved at once (v12 7.1); refused under gig lock."""
+        with self.store.edit():  # read and write as one step (v12); the reload after, outside the store lock
+            bid = self._set_curve(type_key, which, curve, scope, rig_name)
+        self.reload()
+        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+
+    def _set_curve(self, type_key: str, which: str, curve: Any, scope: str, rig_name: str | None) -> str:
         from .intensity import LIGHT_NAMED, NAMED, parse_curve, to_yaml
 
         rig = self.engine.rig
@@ -1416,7 +1424,8 @@ class App:
         if scope == "rig":
             if which != "output":
                 raise ValueError("only the output curve has a per-rig override")
-            data = self.store.read("rig", self.names[0])
+            target = rig_name or self.names[0]
+            data = self.store.read("rig", target)
             cv = dict(data.get("curves") or {})
             if curve in (None, "", "default"):
                 cv.pop(type_key, None)
@@ -1426,7 +1435,7 @@ class App:
                 data["curves"] = cv
             else:
                 data.pop("curves", None)
-            bid = self.store.put("rig", self.names[0], data, f"curves: {type_key} output on rig {self.names[0]}")
+            bid = self.store.put("rig", target, data, f"curves: {type_key} output on rig {target}")
         else:
             c = parse_curve(curve, f"{type_key} {which}_curve", LIGHT_NAMED if which == "light" else NAMED)
             data = self.store.read("fixtures", "fixtures")
@@ -1436,8 +1445,7 @@ class App:
             t[f"{which}_curve"] = to_yaml(c)
             data["types"][type_key] = t
             bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} {which} curve")
-        self.reload()
-        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+        return bid
 
     def set_fixture_look(self, fixture: str | list[str] | None = None, type_key: str | None = None,
                          size: float | None = None, cell: str | None = None) -> dict[str, Any]:
@@ -1487,6 +1495,12 @@ class App:
 
     def set_min_on(self, type_key: str, value: float) -> dict[str, Any]:
         """A type's minimum on (0-50 %): below it the level sent is 0."""
+        with self.store.edit():  # read and write as one step (v12); the reload after, outside the store lock
+            bid = self._set_min_on(type_key, value)
+        self.reload()
+        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+
+    def _set_min_on(self, type_key: str, value: float) -> str:
         data = self.store.read("fixtures", "fixtures")
         if type_key not in data.get("types", {}):
             raise ValueError(f"no fixture type {type_key!r}")
@@ -1499,9 +1513,7 @@ class App:
         else:
             t.pop("min_on", None)
         data["types"][type_key] = t
-        bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} minimum on {v} %")
-        self.reload()
-        return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
+        return self.store.put("fixtures", "fixtures", data, f"curves: {type_key} minimum on {v} %")
 
     # ------------------------------------------------------------------ v10: edits never stop the Autopilot
 

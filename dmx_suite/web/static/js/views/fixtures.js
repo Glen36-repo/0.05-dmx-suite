@@ -91,10 +91,21 @@ function curveRows() {
     return el("tr", { "data-type": k },
       el("td", { text: ty.name || k }),
       el("td", {}, el("div", { class: "row" },
-        curveSelect(OUTPUT_CURVES, over, (v) => {
-          rig.curves ||= {};
-          if (v === "") delete rig.curves[k]; else rig.curves[k] = { output: v };
-          if (!Object.keys(rig.curves).length) delete rig.curves;
+        curveSelect(OUTPUT_CURVES, over, async (v) => {
+          // v12 7.1: saved at once (it used to wait for Save rig and was lost on leaving the page)
+          const setCurve = (o) => {
+            o.curves ||= {};
+            if (v === "") delete o.curves[k]; else o.curves[k] = { output: v };
+            if (!Object.keys(o.curves).length) delete o.curves;
+          };
+          setCurve(rig); // the form has it at once, so a Save rig in the meantime writes the same value
+          const r = await attempt(() => api("POST", "/api/curves", { type: k, which: "output", curve: v || "default", scope: "rig", rig: rigName }),
+            t("curves.saved", { type: ty.name || k }));
+          if (r) {
+            const base = JSON.parse(rigSaved); // other unsaved edits on the form stay unsaved
+            setCurve(base);
+            rigSaved = JSON.stringify(base);
+          }
           renderRig(); rigDirty();
         }, [["", t("curves.type_default", { c: curveName(own, t) })]]),
         curveGraph(cur, ty.light_curve || "linear", null, 40))),
@@ -281,9 +292,11 @@ function renderTypes() {
       field(t("fixtures.pan_range"), num(ty.pan_range, (v) => { if (v === undefined) delete ty.pan_range; else ty.pan_range = v; dirty(); }, { step: 1 })),
       field(t("fixtures.tilt_range"), num(ty.tilt_range, (v) => { if (v === undefined) delete ty.tilt_range; else ty.tilt_range = v; dirty(); }, { step: 1 })),
       // v10 intensity curves (custom curves come from the Match wizard; shown as Custom)
-      field(t("curves.output"), curveSelect(OUTPUT_CURVES, ty.output_curve, (v) => { setOr(ty, "output_curve", v, "linear"); renderTypes(); })),
-      field(t("curves.light"), curveSelect(LIGHT_CURVES, ty.light_curve, (v) => { setOr(ty, "light_curve", v, "linear"); renderTypes(); })),
-      field(t("curves.min_on"), num(ty.min_on, (v) => { setOr(ty, "min_on", v, 0); dirty(); }, { min: 0, max: 50, step: 0.5 })),
+      // v12 7.1: curves and minimum on save at once (not with Save type), so leaving the page keeps them
+      field(t("curves.output"), curveSelect(OUTPUT_CURVES, ty.output_curve, (v) => saveTypeCurve(typeKey, "output_curve", v))),
+      field(t("curves.light"), curveSelect(LIGHT_CURVES, ty.light_curve, (v) => saveTypeCurve(typeKey, "light_curve", v))),
+      field(t("curves.min_on"), el("input", { type: "number", value: ty.min_on ?? "", class: "num", min: 0, max: 50, step: 0.5,
+        onchange: (e) => saveTypeCurve(typeKey, "min_on", e.target.value === "" ? 0 : +e.target.value) })),
       field(t("curves.fixture_mode"), el("input", { value: ty.fixture_curve_mode || "", placeholder: t("curves.fixture_mode_ph"),
         oninput: (e) => { setOr(ty, "fixture_curve_mode", e.target.value.trim(), ""); dirty(); } })),
       // v10: how lights of this type are drawn on the layout (each light can override it on the Layout page)
@@ -353,6 +366,32 @@ function slotTable(ty, key, title, colours) {
       ty[key][`slot${n}`] = colours ? { value: 0, colour: "#ffffff" } : 0;
       renderTypes();
     } }, t("fixtures.add_slot")));
+}
+
+// v12 7.1: one curve setting of a type, saved at once; the rest of the type's unsaved edits stay unsaved
+async function saveTypeCurve(key, field, v) {
+  setOr(doc.types[key], field, v, field === "min_on" ? 0 : "linear"); // at once, so a Save type meanwhile agrees
+  const body = field === "min_on" ? { action: "set_min_on", type: key, value: v }
+    : { type: key, which: field === "light_curve" ? "light" : "output", curve: v || "linear", scope: "type" };
+  const r = await attempt(() => api("POST", "/api/curves", body), t("curves.saved", { type: doc.types[key]?.name || key }));
+  if (r) {
+    const fresh = (await get("/api/store/fixtures")).types[key] || {};
+    const CURVE = ["output_curve", "light_curve", "light_curve_backup", "min_on"];
+    const mine = doc.types[key];
+    if (mine) {
+      for (const f of CURVE) { if (fresh[f] === undefined) delete mine[f]; else mine[f] = fresh[f]; }
+      // the saved copy takes the file's curve fields and keeps its other fields, in the edited copy's key order
+      // (the unsaved check compares JSON text, and two quick saves can add the fields in a different order)
+      const base = JSON.parse(saved);
+      const old = base.types[key] || {};
+      const keys = [...new Set([...Object.keys(mine), ...Object.keys(old)])];
+      base.types[key] = Object.fromEntries(keys.map((f) => [f, CURVE.includes(f) ? fresh[f] : old[f]]).filter(([, v]) => v !== undefined));
+      saved = JSON.stringify(base);
+    }
+    dirty(); // no redraw: the control already shows the value, and a redraw would drop what's being typed
+  } else {
+    renderTypes(); // refused: show what's saved
+  }
 }
 
 async function saveType() {

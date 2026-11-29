@@ -1761,6 +1761,7 @@
  "live.stage_metres_tip": "Show the stage in metres: where the calibrated heads are, their beams to the floor, stage points and room zones",
  "live.follow": "Follow",
  "live.follow_tip": "Drag on the stage to send the heads running the Follow Move FX there; untick to send them back along their path",
+ "curves.saved": "Saved: {type} curve",
  "curves.linear": "Linear",
  "curves.square": "Square law",
  "curves.log": "Log",

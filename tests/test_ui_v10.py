@@ -7,6 +7,14 @@ import yaml
 from test_ui import browser, fixtures_page, go, ui  # noqa: F401 - pytest fixtures
 
 
+def _until(page, check, n=400):  # v12: several saves (and toasts) per edit, so poll the file
+    for _ in range(n):
+        if check():
+            return True
+        page.wait_for_timeout(25)
+    return check()
+
+
 def test_rig_page_output_curve(ui):
     page, app, root, errors = ui
     fixtures_page(page, "rig")
@@ -16,19 +24,19 @@ def test_rig_page_output_curve(ui):
     row.locator("select").select_option("square")
     page.wait_for_selector("#fx-curves tr[data-type=lcb803] .warn-text:not(:empty)")  # 8-bit + curve warning
     old_row = row.element_handle()
-    page.click("#fx-rig-save")
-    page.wait_for_selector("#toast:not(.hidden)")
-    data = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
-    assert data["curves"] == {"lcb803": {"output": "square"}}
-    assert app.engine.rig.output_curve("bar_1") == "square"  # live
+    page.click("#fx-rig-save")  # v12: the curve is already saved; Save rig writes the same value
+
+    def curves():
+        return yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8")).get("curves")
+
+    assert _until(page, lambda: curves() == {"lcb803": {"output": "square"}})
+    assert _until(page, lambda: app.engine.rig.output_curve("bar_1") == "square")  # live
     # the toast shows before the page reloads the rig and redraws the form: edit the redrawn row
     page.wait_for_function("r => !r.isConnected", arg=old_row)
     row = page.locator("#fx-curves tr[data-type=lcb803]")
     row.locator("select").select_option("")  # back to the type default
-    page.evaluate("document.querySelector('#toast').classList.add('hidden')")
     page.click("#fx-rig-save")
-    page.wait_for_selector("#toast:not(.hidden)")
-    assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
+    assert _until(page, lambda: curves() is None)
     assert not errors
 
 
@@ -40,11 +48,13 @@ def test_type_editor_curves(ui):
     out = labels.filter(has_text="Output curve").locator("select")
     out.select_option("s_curve")
     labels.filter(has_text="Minimum on").locator("input").fill("2")
-    page.click("#fx-type-save")
-    page.wait_for_selector("#toast:not(.hidden)")
-    t = yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["starcolor72"]
-    assert t["output_curve"] == "s_curve" and t["min_on"] == 2
-    assert app.engine.rig.patch.types["starcolor72"].min_on == 0.02
+    page.click("#fx-type-save")  # v12: the curve and minimum on also save on their own
+
+    def ty():
+        return yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["starcolor72"]
+
+    assert _until(page, lambda: ty().get("output_curve") == "s_curve" and ty().get("min_on") == 2)
+    assert _until(page, lambda: app.engine.rig.patch.types["starcolor72"].min_on == 0.02)
     assert not errors
 
 

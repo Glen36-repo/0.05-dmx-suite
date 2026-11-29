@@ -865,7 +865,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 if body.get("action") == "set_min_on":
                     return self._json(200, app.set_min_on(str(body["type"]), body["value"]))
                 return self._json(200, app.set_curve(str(body["type"]), str(body.get("which", "output")),
-                                                     body.get("curve", body.get("points")), str(body.get("scope", "type"))))
+                                                     body.get("curve", body.get("points")), str(body.get("scope", "type")),
+                                                     body.get("rig") or None))
             if path == "/api/control" and method == "POST":
                 return self._json(200, control(app, body.get("cmd", ""), body))
             if path == "/api/validate/scene" and method == "POST":  # read-only check, allowed under gig lock
