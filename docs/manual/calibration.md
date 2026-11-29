@@ -35,7 +35,14 @@ You need at least 4 marks. **Use the standard square** puts them 2 m apart, with
 
 Tick **Add a fifth mark** for M5 at the back centre (3.5 m back). With 5 or more marks the app can tell you which mark was aimed badly.
 
-Or type your own marks. A mark can be off the floor (on a riser or the back wall): give its height under **Up**.
+Or type your own marks. A mark can be off the floor (on a riser or the back wall): give its height under **Up**. The drawing moves as you type; two marks with the same name are flagged and Save waits until they're different.
+
+**Wall and ceiling marks** (v10): floor-standing heads often can't reach floor marks near them. Each head needs at least 3 marks it can reach, not in a straight line and spread wide, so add a few off the floor:
+
+- **Above mark**: pick a mark (e.g. M1) and a height: a new mark `M1-up` straight above it (a plumb line or laser up from the tape).
+- **On back wall**: across (x) and height; it sits on the back wall at the stage depth (change it if the wall isn't there). Named W1, W2 …
+
+They're drawn with their own symbol and height on the top view, and a small side view shows the heights. A good set: the standard square plus 2-3 back-wall marks at about head height.
 
 ### Measuring the heads' real ranges
 
@@ -43,7 +50,7 @@ The app normally takes each head's pan and tilt range from its fixture type (the
 
 ## Aiming
 
-The grid shows each head against each mark (✓ = aimed). Tap a square to aim that head at that mark: only that head lights up.
+The grid shows each head against each mark (✓ = aimed). Tap a square to aim that head at that mark: every head already aimed at that mark goes there too, lit, so all the aimed beams land on the mark together and a bad aim stands out. The head you tapped is the one the pad moves (to its saved aim if it has one, else where it was); re-aim it to overwrite. Heads not aimed at the mark, or that skipped it (the square says *skipped*; tap to aim anyway), stay dark.
 
 - Drag the pad until the spot sits on the tape. **Fine** makes a drag move a tenth as far.
 - Arrow keys nudge it; **Shift** with an arrow key is the smallest step.

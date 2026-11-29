@@ -2,6 +2,35 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v10: intensity curves, layout look, Sound bars, v8 / v9 fixes)
+
+### Added
+- **The simulator shows real light.** It used to paint the DMX value straight to the screen, so 50 % looked like about 22 % light. Now it works out the light (DMX → the fixture's light curve → light → screen), so fades and dim passages look about as bright as on the rig. Lit lights get a soft **glow**, the stage is a near-black **Dark room** (default on), and the Live page has **Display gain** (±1 stop) and **Glow** sliders, kept on each screen, never in the rig.
+- **Intensity curves** (Fixtures > Rig > Intensity curves): per fixture type an **Output curve** (what the software sends: Linear, Square law, Log, S-curve or custom), with an override for this rig, and a **Light curve** (what the fixture does with DMX, for the simulator and Darkness). Linear is the default and sends exactly what v9 sent. Square law makes a fade on an LED look even top to bottom. A colour fade keeps its hue. 16-bit colour or dimmer channels are used where the fixture has them, and an 8-bit fixture with a curve is warned. **Minimum on**: a level below it is sent as 0, so a fade ends at true black, no flicker.
+- **Match**: fit a fixture type's light curve so the screen matches the real light. One fixture lights at 10 / 25 / 50 / 75 %; move a slider until the swatch matches it; Save. **Undo** puts back the previous curve.
+- **Fade test**: a 0 → 100 → 0 % ramp or 10 / 25 / 50 / 75 / 100 % steps on a light or a whole fixture type, with each light's simulated swatch and the curves with the point moving along them.
+- **Layout size and shape**: each light can be drawn 0.5–3× and as a square or a circle (Layout page > Look, or drag the handle on the selection; several at once). Fixture types have a default. Bars scale as a whole and each segment takes the shape. The Stage view and simulator draw it the same way, and the glow follows it.
+- **Sound bars** Colour FX: a jumping graphic-EQ meter. Each pixel bar is a band (left = low), lit from its own bottom. Drum hits jump the bands: kick on the left, snare and toms in the middle, hats and cymbals on the right. Levels fall back a cell at a time, with optional peak hold. With no drums it moves with the tempo, or free-running. Colours come from the palette, across the bands or up each bar.
+- **Override page MIDI**: a MIDI button type, and a MIDI part on every button and fader. Note, CC or Program change to a MIDI out port and channel; several messages per button, sent in order. A fader sends a scaled CC. **Test** sends it. An unplugged port warns, and the lighting still works. Sent messages show in Monitor > MIDI out.
+- **Between songs builder**: the generated gap, walk-on and walk-off looks are built from the FX tiles: Colour FX, palette, Move FX (or park on the kit), speed, fade, Static / Moving, with **Preview**.
+- **Calibration**: **Above mark** (e.g. `M1-up` at 3.2 m over M1) and **On back wall** marks, drawn with their heights and a small side view.
+- Claude: `list_curves`, `set_curve`, `set_min_on`, `fade_test`, `match_start`, `match_set`, `match_save`, `set_fixture_look`.
+
+### Changed
+- **Autopilot Darkness is in perceived brightness**: 50 % looks half as bright, 25 % about ¾, 75 % about ¼ (square law; exponent in the advanced settings). Saved darkness values are converted on load, so existing shows look as they did.
+- **Autopilot changes no longer restart the FX.** A palette, move, darkness or Feel change keeps the Colour FX running on its own clock; a new palette blends its colours in. Only a new Colour FX crossfades, for at most 2 s or 1 bar, or cuts on the beat. Now playing shows when a crossfade runs.
+- **Editing an FX (settings, priority, palette settings, layer timing), or any rig edit, leaves the Autopilot on** and the look playing; only a real hand pick turns it off.
+- **Stack**: each pixel bar stacks along its own pixels from its own bottom, whichever way it's mounted; other lights stack in layout columns. Drops are in beats and follow the tempo and the speed fader; bars run out of step.
+- **Ripple**: rings start on a light, spread as true circles to the farthest light, light every light they pass at full, and fade only at the end. **Radial**: clear rings of palette colour on black, two at a time, travelling out (or in).
+- **Directional sweep**: a new **Cycle** direction (L→R, R→L, down, up by default; tick which; in turn or random, never the same twice in a row), each sweep a new palette colour wiping over the last.
+- **Kick light** no longer goes white or black at random: through the FX's dark steps it holds its last colour; white sparkles never land on it.
+- **Fire** looks like flames on any palette: a heat flicker that climbs the bars, no grey blends between different hues.
+- The speed fader now changes the speed of every timed Colour FX.
+- **Exclusion zone editor** reworked (Heads pads and room zones): Select / Add rectangle / Add circle tools (a missed click never makes a zone), big handles, typed values, rectangle ↔ circle, arrow keys, auto-save with Undo / Redo, a zone list per head with scope (this head / its type / all heads) and Copy to….
+- **Calibration**: typing in the marks table moves the mark on the drawing as you type; duplicate names block Save. In the Aim step, clicking a cell sends every head aimed at that mark to it, lit; heads not aimed at it (or that skipped it) are dark.
+- **Scene tiles**: the whole name on up to two lines, a detail line under it, and Play and Preview 10 s always visible, on a laptop or a phone. The playing tile is highlighted and Preview counts down.
+- Show file format 10.
+
 ## Unreleased (v9 Part F: views)
 
 ### Added

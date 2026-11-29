@@ -67,7 +67,14 @@ A look has four layers: **Move FX**, **Colour FX** (the drum FX goes with it), *
 - **Lock** a layer by tapping it on the page (or the `autopilot_lock` pedal action with `layer: move | colour | palette | darkness`): it holds while the rest keep changing, in both modes. The old `palette_lock` action locks the Palette layer.
 - Events still change the look at once: a fill and crash, a build or breakdown, **Next look** (the layers on a clock), a new song (all but **new set** layers), a new set (all but **new song** layers).
 
+### Changes keep the FX moving (v10)
+
+A change that keeps the Colour FX (a new palette, Move FX, Darkness or Feel) doesn't restart it: the FX carries on from where it was, and a new palette's colours blend in over the fade. Only a new **Colour FX** crossfades, and for at most 2 s or one bar (`autopilot: crossfade_cap_s`), or cuts on the next beat (`crossfade_cut_on_beat: true`). Now playing shows when a crossfade is running. Editing an FX's settings or priority, a palette's settings or the layer timing while the Autopilot runs is applied straight away: the Autopilot stays on and the look keeps playing. Any other rig edit rebuilds the look in place. Only picking a scene, show, look or pedal by hand turns the Autopilot off.
+
 ### Between songs
+
+**Builder** (v10): choose **Generated** for the gap look, Walk-on or Walk-off and build it from the FX tiles: **Static** (the palette's colour, heads parked on the kit) or **Moving** (the Colour FX and Move FX you pick), the palette, speed and fade. Only FX the rig can run are offered; haze is never touched. **Preview** plays it for 10 s, then goes back.
+
 
 No `activity` hits for the **no activity time** (4 s) = the song has ended: the lights fade to the **between-songs look**. A count-in (evenly spaced hits on an input with the `count_in` role, e.g. sticks or the hi-hat pedal) or the first hit = the song is starting: straight back into the show. **Walk-on** and **walk-off** looks play from their buttons, or when a setlist starts and after its last song. A badge shows **Between songs** and the time since the last hit.
 
@@ -211,6 +218,17 @@ There's no strobe rate limit: strobe and lightning run at the rate set.
 
 All of these are also ordinary effects in the scene builder (`move`, `palette`, `colour_fade`, `split`, `pulse`, `twinkle`, `comet`, `bounce`, `fill`, `fire`, `lightning`, `police`, `kick_pump`, `snare_hit`, `tom_roll`, `cymbal_shimmer`, `fill_build`, `velocity_colour`, `dir_sweep`, `random_flash`). In the scene builder, `dir_sweep` has **directions** (cycle, left_right, up_down, or one direction) and **gap** (the dark share of each pass); `random_flash` has flashes a second, **count** (started at a time), **tail** and **bit** (pixels per flash on a bar).
 
+### New and changed Colour FX (v10)
+
+- **Sound bars**: the rig as a jumping graphic-EQ meter. Each pixel bar is a band (left = low, right = high), lit from its own bottom up to its level; cells above are off. Drum hits jump the bands (kick on the left, snare and toms in the middle, hats and cymbals on the right, harder hits higher); levels fall back a cell at a time and **peak hold** keeps the top cell a moment. No drums: it jumps with the tempo; no tempo: free-running. Colours from the palette across the bands, or up each bar (green → yellow → red with that palette). Other lights are one cell stepping with the nearest band, or left out. Settings: direction (bottom / top / centre out), decay, peak hold and time, sensitivity, gradient, other lights, beats a step.
+- **Stack**: each pixel bar stacks along its own pixels from its own bottom, whichever way it's mounted; other lights stack in layout columns. Drop, hold and gap are in beats (tempo and speed fader); bars run out of step. Darkness shortens the hold and lengthens the gap.
+- **Ripple**: rings start on a light, spread as true circles until they reach the farthest light, light every light they pass at full and fade only at the end.
+- **Radial**: clear rings of palette colour on black, two at a time, travelling out from centre stage (or in), timed in beats.
+- **Directional sweep**: direction **Cycle** takes the next direction from a ticked list (L→R, R→L, down, up by default; centre out and out to centre can be ticked), in turn or at random (never twice in a row); each sweep brings the next palette colour.
+- **Fire**: a heat flicker that climbs the bars; on a palette of different hues each light keeps one colour and flickers in brightness, so there are no grey blends.
+- The **kick light** holds its last colour through an FX's dark steps and never takes white sparkles.
+- The **speed fader** changes the speed of every timed Colour FX.
+
 ## Rig size
 
 Each item says what it needs (heads, colour lights, pixels). Only what the rig can do is offered: two pars get colour fades, pulses, splits and the drum effects; add heads and the Move FX appear; add pixel bars and the pixel effects appear. Switching rig re-checks straight away.
@@ -223,7 +241,7 @@ Each item says what it needs (heads, colour lights, pixels). Only what the rig c
 
 ## Darkness
 
-**Darkness** (Autopilot page, under the Feel controls) makes the show darker by putting **black into the effects**, not by dimming. At 0 the looks play as programmed. As it goes up, sweeps get narrower lit bands, colour cycles and palettes get black slots (50 % = colour, black, colour, black), gradients and rainbows get gaps between colours. From v8 the other Colour FX put black **into the effect** too, so it moves with it: the background goes black and each pulse (a wave crest, a comet lap, a bounce pass, a fill, a spark, a breath, a lightning burst) is the next palette colour or black. More Darkness, more black pulses; no light or bar segment stays off for the whole look. Sparkle and Twinkle simply spark half as often at 50 %. Fire and Plasma get dark patches that drift. Only a still single colour (e.g. the white for strobe lights) still gets a regular pattern of black lights that moves with the look's shift. At 100 % the rig is black.
+**Darkness** (Autopilot page, under the Feel controls) makes the show darker by putting **black into the effects**, not by dimming. From v10 it's in **perceived brightness**: 50 % looks half as bright, 25 % about ¾, 75 % about ¼ (the light kept is (1 − darkness)², the square law; `autopilot: darkness_exponent` changes it). Values saved before v10 are converted on load so shows look the same. At 0 the looks play as programmed. As it goes up, sweeps get narrower lit bands, colour cycles and palettes get black slots (50 % = colour, black, colour, black), gradients and rainbows get gaps between colours. From v8 the other Colour FX put black **into the effect** too, so it moves with it: the background goes black and each pulse (a wave crest, a comet lap, a bounce pass, a fill, a spark, a breath, a lightning burst) is the next palette colour or black. More Darkness, more black pulses; no light or bar segment stays off for the whole look. Sparkle and Twinkle simply spark half as often at 50 %. Fire and Plasma get dark patches that drift. Only a still single colour (e.g. the white for strobe lights) still gets a regular pattern of black lights that moves with the look's shift. At 100 % the rig is black.
 
 - **Black is colour off.** Dimmers stay where they were, MASTER still owns on/off, the haze is untouched, and there's no glow: black is 0.
 - The **kick light** is exempt and always plays its look. From v7 it takes the look's colour like every other light (the palette, or the colour FX running), instead of white.
@@ -236,7 +254,7 @@ Each item says what it needs (heads, colour lights, pixels). Only what the rig c
 - **Store for set** saves what's shown for LOW, MID or HIGH: the slider's value in Manual, or Auto with its markers and time at Max; changing set loads it.
 - **Pedal:** give an expression pedal CC the `darkness` role on the MIDI page (or map the `darkness` action to it). See [MIDI](midi-osc.md).
 
-Each layer of a look can carry its own `lit:` (0-100 %, default 100), and the autopilot renders `lit x (1 - darkness)`: a look at 60 % with Darkness at 50 % plays 30 % lit.
+Each layer of a look can carry its own `lit:` (0-100 %, default 100), and the autopilot renders `lit x (1 - darkness)²` (v10): a look at 60 % with Darkness at 50 % plays 15 % lit.
 
 In the rig file:
 

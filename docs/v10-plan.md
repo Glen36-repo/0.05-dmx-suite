@@ -130,5 +130,27 @@ Front-end-only parts of item 12 (calibration, zone editor, Override MIDI, scene 
 - **12 UI** (Playwright): calibration marks move while typing, focus kept, duplicate name blocks Save; aim click lights all aimed heads; above / wall marks drawn; zone editor tools, handles, typed values, shape switch, keys, auto-save + undo, copy to; Override MIDI button / fader sends (LogDriver MIDI out), test button, unplugged warning; scene tiles: name width ≥ tile width − padding, buttons visible at 1280 and 390 px; between-songs builder saves a `look` pick, preview.
 - Full suite + `ruff` + `mypy` before every push.
 
-## Changes on build
-(filled in as the build goes)
+## Changes on build (29/11/2026)
+1. **Items 1-4 are one commit**: the curve maths, the type / rig settings, 16-bit and minimum on all meet in the same rule-layer function (`RuleLayer._curved`), so they were built and tested together.
+2. **Output curve on the cell's peak level**: for each cell (light or pixel) the level is the brightest emitter x the dimmer; the curve is worked out on that and every colour channel scaled by one factor (hue kept). A single-cell light with a 16-bit dimmer and 8-bit colour takes the whole level on the dimmer, colour at full.
+3. **Minimum on is on the level sent** (after the curve): that's the DMX that flickers.
+4. **Simulator**: the app sends the display colour (light curve -> sRGB) and a light level per light / pixel; display gain is applied in the browser in linear light. Glow strength is a slider too (open item 4: tune on the rig). Settings are per screen in the browser, not per laptop in `settings.py`, so a phone and the laptop can differ.
+5. **Rig page = Fixtures > Rig**: the type rows are a new **Intensity curves** table there (output curve dropdown over the type default, graph, light curve, min on, 16-bit, warning, Match, Fade test). The type's own curves, min on and layout look are in the Types tab editor.
+6. **Fade test is a panel** opened from the Rig page row, not a page in the menu.
+7. **Match / fade test use a solo look** (`Look.solo`): with the kick light now holding its colour (item 12), an empty look no longer blacks it, so these tools say "only these lights" explicitly.
+8. **Layout look key is `cell`** (square / circle): a placement's `shape` already means the v4 pixel layout (row / ring / grid). Size / cell are display only; effects keep using the light's place.
+9. **Perceived darkness** is `(1 - d) ^ darkness_exponent` on the lit share. Black is whole cells at the look's own colour, so the light share equals the lit share for any light curve; the light curve only matters for soft edges, which are left as they are.
+10. **Static spells**: the clock is carried for **every** Ride / Autopilot change (per-layer phase kept through a speed change), so even a new Colour FX starts mid-run rather than at 0. Only a new Colour FX counts as a crossfade in the diagnostics; a same-FX palette / move change is a "blend" (both renders at the same FX time). The crossfade cap also applies to hand Ride picks that replace a playing Ride look.
+11. **Live FX edits**: the rig signature leaves out the `autopilot:` block, so an autopilot-only edit takes the no-swap path and is applied with `_apply_autopilot`; the playing Ride look is rebuilt on its own clock.
+12. **Sound bars**: stateless (levels worked out from the clock and recent hits), so it carries its clock like the rest. Darkness blacks whole bands for half a second at random. Speed fader via `fxbanks.TIMING` (step_beats, peak_s, decay).
+13. **Item 12 colour FX** (from their build): new helper `effects/barline.py` (a bar's own line, bottom -> top; built first and used by Stack, Directional sweep, Fire and Sound bars); `Run.cells` carries layout cells to effects. Stack uses beat settings (`drop_beats`, `hold_beats`, `gap_beats`) rather than `period_s`; v8 items without a single cycle are scaled by `fxbanks.TIMING`. Radial's default period is 1 s (2 beats). The kick hold lives in `kicklight.py`; with nothing playing the kick light shows `kick_colour` if the rig sets one (the shipped `full.yaml` does, white), else the palette's first colour. New setting kind `choices` (Cycle directions). Goldens for the changed effects (and those whose kick light changed) regenerated; all others byte-identical.
+14. **Zone editor**: head zones gain `scope: type | all` (copies on every head in scope; a later head gets it on load); room zones may be upright cylinders (`shape: circle`). The full editor for room zones is in Calibrate heads > Room zones; the Layout stage layer still moves zones by their edge (and now draws circles). A head-pad circle stays an ellipse (one radius handle scales both). Each auto-save is one entry in the store's undo history.
+15. **Calibration aim**: `select` takes the mark and positions every head aimed at it through the engine's position override (limits apply).
+16. **Override MIDI**: `busk_midi.py`; panels' widgets take a `midi:` block (one message or a list); a `midi` widget type; loop guard by fingerprint of our own recent sends.
+17. **Scene tiles**: the squeeze came from the Files page scene list sharing the `#scenes` id with the Live grid; both now use one tile (`js/scenetile.js`). Catalogue gains `scene_info` for the detail line.
+18. **Between songs builder**: saved only when changed; Static on a rig that can't park on the kit uses No movement; `parse_config` now checks a generated look's FX banks and Feel values. Preview doesn't apply the live Darkness.
+
+## Open items after the build
+- Brief open items 3 and 4 (fixture menus / light curves, glow strength): on the rig.
+- Brief open item 6: drum-to-band table per kit if the fixed one doesn't suit.
+- Brief open items 8-10: not blocking; tests use generic cases.

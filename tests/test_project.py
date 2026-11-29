@@ -134,7 +134,7 @@ def test_every_ui_text_key_exists():
     used |= {f"alerts.state_{s}" for s in ("active", "dismissed", "minimised", "snoozed", "muted", "cleared")}
     used |= {f"heads.stage_{k}" for k in "xyz"}
     used |= {f"curves.{c}" for c in ("linear", "square", "log", "s_curve")}  # v10: curves.js curveName
-    used |= {"fade.ramp", "fade.steps", "layout.gig_locked", "cal.cell_done"}  # v10: fadetest.js mode names; layout.js look reason
+    used |= {"fade.ramp", "fade.steps", "layout.gig_locked", "cal.cell_done"}  # v10: keys built at run time
     used |= {f"cal.step_{s}" for s in ("stage", "marks", "aim", "solve", "points", "zones", "quick")}  # v9 calibration wizard
     used |= {f"cal.col_{c}" for c in ("name", "x", "y", "z")}
     used |= {f"cal.mount_{m}" for m in ("upright", "hung", "side_l", "side_r")}

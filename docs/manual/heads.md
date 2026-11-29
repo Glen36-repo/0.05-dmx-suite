@@ -63,9 +63,17 @@ pan and tilt are 0-1 of the head's range, sent at 16-bit on heads with fine chan
 
 Areas a head must never point into: a mirror, a glass wall, the front row's eyes. They're part of the safety rules (rule 8, with the head limits), so no scene, show, Autopilot look, test pattern or Claude can get round them. Zones are kept in the rig file, so each venue's rig has its own.
 
-1. Tap **Zones** above the pads and choose **Rectangle** or **Circle / ellipse**.
-2. Drag on a head's pad to draw one (pan left to right, tilt bottom to top, as for aiming). Drag inside it to move it, its corner to resize it. Tap an existing zone (red hatch) to change it.
-3. Give it a name, tick **Colour off inside** if wanted, choose **This head** or **Every head of this type**, then **Save** (or **Delete zone**).
+The zone editor (v10):
+
+1. Tap **Zones** above the pads. **Select** is the tool to start with: tap a zone (red hatch) to select it; a tap on empty pad only deselects, so a missed handle never makes a new zone.
+2. **Add rectangle** or **Add circle**, then drag on a head's pad to draw one (pan left to right, tilt bottom to top, as for aiming). A tap makes a standard-size zone. The tool goes back to Select.
+3. Drag a zone to move it. A rectangle has handles on all four corners and edges; a circle has its middle (move) and one radius handle. Handles are big enough for a finger whatever the zone's size, and the cursor shows what a drag will do.
+4. Or type exact values beside the pad: pan / tilt from and to (a circle's centre and radius), in % and in degrees where the head's range is known. The drawing and the numbers follow each other.
+5. **Rectangle / Circle** switches the shape, keeping its size. Arrow keys move the selected zone, **Shift** + arrows resize it, **Delete** removes it (Undo on the message).
+6. Every change **saves itself** (with a backup); **Undo** / **Redo** step back through your edits and the editor shows *Saved*. There's no Save button.
+7. The **zone list** beside each pad: name, **Black** (colour off inside), who it's for (**this head**, **all heads of its type**, **all heads**), **Copy to…** other heads, delete.
+
+While you edit, the head's live dot stays on the pad and goes hollow (dark) when it's inside a black zone, as it would in the show. Under gig lock the editor is read-only. Room zones (in metres) use the same editor on the calibration stage drawing.
 
 What happens at output:
 
@@ -83,7 +91,9 @@ head_zones:
     - {name: Front row, shape: ellipse, centre: [50, 80], radius: [20, 8], black: true}
 ```
 
-Claude: `list_head_zones`, `save_head_zone` (scope `head` or `type`), `delete_head_zone`.
+A zone with `scope: type` or `scope: all` is kept on every head it covers (a head added later gets it too).
+
+Claude: `list_head_zones`, `save_head_zone` (scope `head`, `type` or `all`), `delete_head_zone`.
 
 ## Calibrating heads
 

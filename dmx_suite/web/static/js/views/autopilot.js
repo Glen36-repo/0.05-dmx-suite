@@ -774,6 +774,7 @@ function update(s) {
   $("#ap-state").textContent = [t("autopilot.mood_now", { mood: t("autopilot.mood_" + ap.mood) }),
     ap.paused ? t("autopilot.paused") : ap.between ? t("autopilot.between", { s: Math.round(ap.since_hit_s ?? 0) })
       : ap.next_change_s != null ? t("autopilot.next_in", { s: Math.round(ap.next_change_s) }) : "",
+    ap.crossfade?.running ? t("autopilot.crossfading", { s: ap.crossfade.left_s.toFixed(1) }) : "", // v10
     t("autopilot.priority_" + s.priority.top)].filter(Boolean).join(" · ");
   const now = ap.pick || pick;
   // one green button per bank: the type running now ("No movement" / "No drum FX" when there's none)

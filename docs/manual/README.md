@@ -17,3 +17,4 @@ Pages are filled in as each release lands (v2, v3, v4). Where a page says "comin
 11. [Safety and troubleshooting](troubleshooting.md): the safety rules, alerts, when something goes wrong
 12. [Monitor, outputs and devices](monitor.md): watching DMX and MIDI, which universe goes where, devices by name
 13. [Calibrating moving heads](calibration.md): teaching the app where each head is in the room, tape marks, quick re-cal
+14. [Intensity curves and the simulator](intensity.md): output and light curves, Match, fade test, the simulator, perceived Darkness

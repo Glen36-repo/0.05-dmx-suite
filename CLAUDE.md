@@ -81,4 +81,6 @@ v8 (brief `docs/v8-brief.md`, plan `docs/v8-plan.md`; on main after v7, one bran
 
 v9 (brief `docs/v9-brief.md`, plan `docs/v9-plan.md`; stacked on the v8 parts, built in parallel with v8): A stage geometry + calibration data (`stagegeo.py`, `stagecal.py`), B calibration wizard, C stage points / aim / mount, D stage-space Move FX, E room zones + safe park, F views. Show file format 9.
 
+v10 (brief `docs/v10-brief.md`, plan `docs/v10-plan.md`; one branch `v10-build` on `v9-f-views`): intensity pipeline (`intensity.py`: output curve applied once in `rules.py`, fixture light curve, 16-bit, minimum on), simulator display chain, match wizard, fade test, perceived Darkness, layout size / shape, Sound bars, v8 / v9 rig fixes. Show file format 10.
+
 Haze is never touched by the autopilot, presets, generator or Flash FX. Every v3 feature gets rule tests under both profiles (`tests/rulecheck.py`).

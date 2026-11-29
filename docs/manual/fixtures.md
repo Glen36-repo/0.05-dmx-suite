@@ -59,6 +59,10 @@ A rig (`rigs/`) says which lights are there tonight and how they're run. On the 
 
 Changes apply straight away, except outputs, MIDI inputs and OSC, which apply after a restart. **Run this rig** switches to another rig (say, a small one for acoustic gigs) without stopping. Shows adapt to the rig: effects for missing lights are skipped or moved.
 
+## Intensity curves (v10)
+
+The Rig tab's **Intensity curves** table sets, per fixture type, the output curve (what's sent), shows the light curve (what the fixture does), minimum on and 16-bit, and has **Match** and **Fade test**. The Types tab has the type's own Output curve, Light curve, Minimum on, its menu's curve setting and its layout look. See [Intensity curves and the simulator](intensity.md).
+
 ## Rule profiles
 
 Each rig picks how the rules work with `profile:`:

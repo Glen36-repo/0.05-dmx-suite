@@ -54,6 +54,10 @@ On the Layout page:
 
 On the Live page, **Stage** shows or hides this, and **Follow** turns a drag on the stage into the target for the Follow Move FX (untick it to send the heads back along their path).
 
+### Size and shape (v10)
+
+Each light can be drawn bigger or smaller (0.5–3×) and as a **square** or a **circle**: select one or more lights, then use **Look** in the arrange panel (Size slider, Shape, **Type default**), or drag the round handle at the corner of the selection. A bar scales as a whole and stays in a line; each segment takes the shape. The fixture type's default is set in Fixtures > Types (Layout size / Layout shape). The Stage view and the Live simulator draw it the same way, and the glow follows it. It's how the light is drawn only; effects still use where the light is. Read-only under gig lock. Saved in the rig (`layout: <light>: {size, cell}`).
+
 ## Fixture list
 
 Each light's name and type. Tap a row to select it on the stage. **Find** lights it full white; **Test** flashes it and nods a moving head (tap again to stop). To change a light's universe, address or groups, use the [Fixtures](fixtures.md#the-fixtures-page) page.

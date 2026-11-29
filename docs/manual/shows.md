@@ -2,6 +2,8 @@
 
 A **scene** is one look or effect. A **show** strings scenes together, like a Daslight super scene. A show has **sets** (e.g. LOW / MID / HIGH, or verse / chorus); the band's pedals pick a set.
 
+Scene tiles (Live and Files pages, v10) show the whole name on up to two lines with a short detail line under it, and **Play** and **Preview 10 s** along the bottom. The playing scene is highlighted and a preview counts down on its button. Hover or long-press a tile for the full name.
+
 ## Steps
 
 A set is a list of steps. Each step plays one scene, then moves on after:
