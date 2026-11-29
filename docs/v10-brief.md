@@ -92,7 +92,7 @@ Background (28/11):
 - Simulator draws it with the layout size / shape (item 10), so it looks like the EQ display.
 
 ## 12. v8 Colour FX fixes (found on the rig, 29/11)
-Code: `dmx_suite/effects/v8colour.py` (branch `v8-d-colour-fx`). Fix in v8/v9 if they're still open, otherwise here.
+Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`), bank items in `fxbanks.py`. Fix in v8/v9 if they're still open, otherwise here.
 
 **Stack**
 - Each pixel bar is its own stack, along the bar's own pixels (its own top / bottom — v8 item 11), whatever way it's mounted. Today it stacks by layout height over 4 fixed strips, so a horizontal bar fills as one block and a bar crossing a strip edge splits in two.
@@ -110,6 +110,15 @@ Code: `dmx_suite/effects/v8colour.py` (branch `v8-d-colour-fx`). Fix in v8/v9 if
 - Brightness: full for most of the travel, fade only over the last 30 % (today it fades linearly from the start, so far lights barely light — and look darker still in the simulator, item 5).
 - Settings per the v8 brief: rate, ring speed, ring width; rate and speed follow the Feel speed fader.
 
+**Radial** (looks static)
+- Today: one sine wave across the whole radius (count 1), blending between palette colour 1 and colour 2, so every light sits somewhere mid-blend and the rig reads as a slow colour morph, not rings. Distances are scaled to the farthest light, so if most lights sit near the centre they all move in phase and the rig just breathes.
+- Default to distinct rings: narrow pulse (width ~0.25) of palette colour on **black** (not colour 2), 2 rings across the rig at once, each ring the next palette colour.
+- Spread lights by their ranked distance from the centre (equal distances stay together), so a clustered rig still shows rings travelling out.
+- Ring timing in beats (follows the tempo), scaled by the Feel speed fader.
+
+**All bank items**
+- Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
+
 ## Acceptance (on the rig)
 - Simulator vs real at 10 / 25 / 50 / 75 %: after the match wizard, each step judged a close match by eye in a dark room, for LCB803 and MHL36.
 - Autopilot fades and dull passages look about as bright in the simulator as on the rig.
@@ -121,6 +130,8 @@ Code: `dmx_suite/effects/v8colour.py` (branch `v8-d-colour-fx`). Fix in v8/v9 if
 - Sound bars: with drums, kick jumps the left bars, cymbals the right, levels fall back smoothly with peak hold; without drums it moves with the tempo; cells above the level are fully off; matches in the simulator.
 - Stack: on horizontal and vertical bars, blocks drop smoothly along each bar and pile up from its bottom, bars out of step, follows tempo and speed fader.
 - Ripple: rings start on a light, spread as circles over the whole rig, every light they pass clearly lights, fade at the end.
+- Radial: clear rings travel out from centre stage (in, with inward on), visible on the rig and in the simulator; speed fader and tempo change the speed.
+- Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
 1. Simulator mapping: confirm in code how DMX is currently drawn (plan step 1).
