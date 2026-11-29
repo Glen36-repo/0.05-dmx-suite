@@ -2,7 +2,7 @@
 
 Repo: Glen36-repo/0.05-dmx-suite. Saved as `docs/v10-brief.md` on branch `v10` (from `v9`). Builds on v9 — start once v9 is merged.
 
-Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, set fixture size and shape on the layout (item 10), and add a Sound bars colour FX (item 11). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
+Scope: **intensity curves** — make the simulator show what the lights actually do, let fades look even on the real rig, make Autopilot darkness work in perceived brightness, set fixture size and shape on the layout (item 10), add a Sound bars colour FX (item 11), and fix v8 Colour FX bugs found on the rig (item 12). Plan before writing code (`docs/v10-plan.md`, same style as v7–v9). Rules unchanged (colour only, never haze, MASTER owns on/off, head limits always enforced at output — rule 8, no background glow: lights not in an effect are fully off).
 
 Background (28/11):
 - On the rig, fades and dull parts look much brighter on the real lights than in the simulator.
@@ -91,6 +91,25 @@ Background (28/11):
 - Colour only — no movement. Goes through darkness (item 7), output curve (item 3), MASTER and head limits like every other FX.
 - Simulator draws it with the layout size / shape (item 10), so it looks like the EQ display.
 
+## 12. v8 Colour FX fixes (found on the rig, 29/11)
+Code: `dmx_suite/effects/v8colour.py` (branch `v8-d-colour-fx`). Fix in v8/v9 if they're still open, otherwise here.
+
+**Stack**
+- Each pixel bar is its own stack, along the bar's own pixels (its own top / bottom — v8 item 11), whatever way it's mounted. Today it stacks by layout height over 4 fixed strips, so a horizontal bar fills as one block and a bar crossing a strip edge splits in two.
+- Non-bar lights: one stack per layout column, bottom-up by layout height (as the v8 brief says).
+- Blocks fall through evenly spaced cells (not every distinct height in the strip, which made drops jump and cycles very long).
+- Drop time in beats (follows the tempo) and scaled by the Feel speed fader; today it's a fixed 0.35 s.
+- Each bar keeps its own offset so bars don't stack in sync.
+- Darkness: shorter hold and longer empty gap rather than black blocks in the pile.
+
+**Ripple**
+- Rings start at a random light / pixel on the layout, not a random point (today rings often start in empty space and miss the lights).
+- Distance kept to the layout's real aspect (scale by the larger of width / height); today x and y are each stretched to 0–1, so rings are squashed ellipses and a short rig gets its small height differences blown up.
+- Ring reaches the farthest light before it ends (radius from the start light to the farthest unit), not a fixed 1.2.
+- Ring width at least the typical spacing between lights, so every light the ring passes lights properly (today 0.12 is narrower than the gaps on a sparse rig, so it reads as random dim blinks).
+- Brightness: full for most of the travel, fade only over the last 30 % (today it fades linearly from the start, so far lights barely light — and look darker still in the simulator, item 5).
+- Settings per the v8 brief: rate, ring speed, ring width; rate and speed follow the Feel speed fader.
+
 ## Acceptance (on the rig)
 - Simulator vs real at 10 / 25 / 50 / 75 %: after the match wizard, each step judged a close match by eye in a dark room, for LCB803 and MHL36.
 - Autopilot fades and dull passages look about as bright in the simulator as on the rig.
@@ -100,6 +119,8 @@ Background (28/11):
 - Colour fade on an RGB fixture holds its hue to black.
 - Layout: resize and change shape on one fixture, a multi-selection and a fixture type; change shows in the layout editor, Stage view and simulator, survives a restart; a v9 rig file opens unchanged.
 - Sound bars: with drums, kick jumps the left bars, cymbals the right, levels fall back smoothly with peak hold; without drums it moves with the tempo; cells above the level are fully off; matches in the simulator.
+- Stack: on horizontal and vertical bars, blocks drop smoothly along each bar and pile up from its bottom, bars out of step, follows tempo and speed fader.
+- Ripple: rings start on a light, spread as circles over the whole rig, every light they pass clearly lights, fade at the end.
 
 ## Open items
 1. Simulator mapping: confirm in code how DMX is currently drawn (plan step 1).
@@ -108,3 +129,4 @@ Background (28/11):
 4. Glow / bloom strength default — tune on the rig.
 5. Sound bars: LCB803 bars mounted vertical or horizontal on stage, and which end is the bottom.
 6. Sound bars: drum-to-band mapping above OK, or set per kit in the kit settings.
+7. Branches: `v8` and `v9` don't contain `v8colour.py` — check the v8 part branches (`v8-a` … `v8-e`) are merged into `v8`, and `v8` into `v9`, before testing v9 or starting v10.
