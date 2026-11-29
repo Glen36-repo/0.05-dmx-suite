@@ -18,8 +18,8 @@ def test_match_wizard_skip(ui):
     page.click("#match-back")  # back to the skipped step: Back doesn't match it
     page.wait_for_selector("#match-skipped")
     page.click("#match-next")
-    for _ in range(2):
-        page.wait_for_function("document.querySelector('#match-step').textContent.startsWith('Step')")
+    for k in range(2):
+        page.wait_for_function(f"document.querySelector('#match-step').textContent.startsWith('Step {k + 2} ')")
         page.fill("#match-slider", "500")
         page.dispatch_event("#match-slider", "input")
         page.click("#match-next")

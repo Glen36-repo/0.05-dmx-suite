@@ -201,6 +201,9 @@ class Matcher:
             return out
         if a == "go":
             return self.go(int(b["step"]))
+        if a in ("next", "back"):  # v12: relative to where the wizard is, so a double click can't repeat a step
+            self._need()
+            return self.go(self.step + (1 if a == "next" else -1))
         if a == "save":
             return self.save()
         if a == "undo":

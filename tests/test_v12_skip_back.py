@@ -133,3 +133,14 @@ def test_kit_learn_cancel(tmp_path):
         assert a.kit_learn_cancel()["result"] == "cancelled"  # nothing armed: no change, no error
     finally:
         gen.close()
+
+
+def test_match_next_and_back_are_relative(app):
+    a = app
+    a.matcher.action({"action": "start", "type": "lcb803"})
+    assert a.matcher.action({"action": "next"})["step"] == 1
+    assert a.matcher.action({"action": "next"})["step"] == 2  # a second click moves on again (never repeats a step)
+    assert a.matcher.action({"action": "back"})["step"] == 1
+    for _ in range(5):
+        st = a.matcher.action({"action": "next"})
+    assert st["step"] == 3  # stays on the last step

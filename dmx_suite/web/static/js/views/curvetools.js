@@ -11,6 +11,7 @@ import { setCurveTools } from "./fixtures.js";
 let st = null; // match wizard status
 let slider = 0; // the swatch's light 0-1 for this step
 let moved = false; // the slider was moved on this step (a skipped step stays skipped unless it's matched)
+let busy = false; // a request is on its way: clicks wait (a double click must not move two steps or repeat one)
 let onSaved = () => {};
 
 function dialog(id) {
@@ -51,6 +52,7 @@ function renderMatch() {
   slider = have ?? st.guess[i];
   moved = false;
   const keep = async () => { if (!skipped || moved) await call({ action: "set", step: i, value: slider }); };
+  const once = (fn) => async () => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } renderMatch(); };
   const sw = el("div", { class: "match-swatch", style: `background:${hex(st.colour, slider)}` });
   const out = el("output", { text: `${(slider * 100).toFixed(1)} %` });
   const range = el("input", { type: "range", id: "match-slider", min: 0, max: 1000, step: 1, value: toPos(slider),
@@ -67,12 +69,12 @@ function renderMatch() {
         + ((st.skipped || []).length ? " · " + t("match.skipped_n", { n: st.skipped.length }) : "") }),
       skipped ? el("p", { class: "muted small", id: "match-skipped", text: t("match.this_skipped") }) : null)),
     el("div", { class: "row wizard-nav" },
-      el("button", { type: "button", id: "match-back", disabled: i === 0, onclick: async () => { await keep(); await call({ action: "go", step: i - 1 }); renderMatch(); } }, t("match.back")),
+      el("button", { type: "button", id: "match-back", disabled: i === 0, onclick: once(async () => { await keep(); await call({ action: "back" }); }) }, t("match.back")),
       el("span", { class: "spacer" }),
       // v12 7.2: Skip leaves this step out of the fit (a light that can't be judged at this level)
-      el("button", { type: "button", id: "match-skip", title: t("match.skip_tip"), onclick: async () => { await call({ action: "skip", step: i }); renderMatch(); } }, t("match.skip")),
+      el("button", { type: "button", id: "match-skip", title: t("match.skip_tip"), onclick: once(() => call({ action: "skip", step: i })) }, t("match.skip")),
       i < n - 1
-        ? el("button", { type: "button", class: "primary", id: "match-next", onclick: async () => { await keep(); await call({ action: "go", step: i + 1 }); renderMatch(); } }, t("match.next"))
+        ? el("button", { type: "button", class: "primary", id: "match-next", onclick: once(async () => { await keep(); await call({ action: "next" }); }) }, t("match.next"))
         : el("button", { type: "button", class: "primary", id: "match-save", onclick: save }, t("match.save")),
       el("button", { type: "button", id: "match-close", onclick: close }, t("match.close")))));
   if (!d.open) d.showModal();

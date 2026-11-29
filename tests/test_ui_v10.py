@@ -91,11 +91,11 @@ def test_match_wizard(ui):
     fixtures_page(page, "rig")
     page.click("#fx-curves [data-match=lcb803]")
     page.wait_for_selector("#match-dialog[open] #match-slider")
-    for _ in range(3):
+    for k in range(3):
         page.fill("#match-slider", "500")  # 25 % light at each step
         page.dispatch_event("#match-slider", "input")
         page.click("#match-next")
-        page.wait_for_function("document.querySelector('#match-step').textContent.startsWith('Step')")
+        page.wait_for_function(f"document.querySelector('#match-step').textContent.startsWith('Step {k + 2} ')")
     page.wait_for_selector("#match-save")
     page.click("#match-save")
     page.wait_for_function("!document.querySelector('#match-dialog').open")
