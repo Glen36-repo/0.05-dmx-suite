@@ -24,7 +24,7 @@ Open **Heads > Calibrate heads** and type the stage's width and depth.
 
 ## Tape marks
 
-You need at least 4 marks. **Use the standard square** puts them 2 m apart, with the front pair 1 m back from the front edge:
+You need at least 3 marks; 4 or more lets the app check the result. **Use the standard marks** (4) puts them 2 m apart, with the front pair 1 m back from the front edge:
 
 | Mark | Across | Back |
 |---|---|---|
@@ -33,7 +33,11 @@ You need at least 4 marks. **Use the standard square** puts them 2 m apart, with
 | M3 | 1 m (back right) | 3 m |
 | M4 | -1 m (back left) | 3 m |
 
-Tick **Add a fifth mark** for M5 at the back centre (3.5 m back). With 5 or more marks the app can tell you which mark was aimed badly.
+**How many** picks the standard set:
+
+- **3: triangle**: M1 front left (-1, 1), M2 front right (1, 1), M3 back centre (0, 3). Quickest, and passable, but nothing checks the result: a badly aimed mark just moves the head on the stage picture. Three marks can also fit more than one place, so **set each head's mount first** (top of the Aim step, or on its Heads pad): the solve then picks the place with that mount. If more than one place still fits, Solve says so and lists the others (**Also fits**): check the head is drawn where it really is on the stage picture, and tap the right one if not. Use the triangle when time is short; add a 4th mark later to check.
+- **4: 2 m square** (the table above): the default. The error in cm checks the result.
+- **5: square + back centre**: adds M5 at the back centre (3.5 m back), so the app can tell you which mark was aimed badly.
 
 Or type your own marks. A mark can be off the floor (on a riser or the back wall): give its height under **Up**. The drawing moves as you type; two marks with the same name are flagged and Save waits until they're different.
 

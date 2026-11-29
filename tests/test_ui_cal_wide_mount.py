@@ -58,3 +58,30 @@ def test_mount_on_the_heads_page_and_in_the_wizard(ui):
         page.wait_for_timeout(100)
     assert app.engine.rig.mount == {"mh_a": "hung", "mh_b": "side_r"}
     assert not errors
+
+
+def test_three_standard_marks_and_picking_another_fit(ui):
+    page, app, _root, errors = ui
+    from test_calibration import TRUE
+
+    app.calibration.action({"action": "stage", "width": 6, "depth": 4})
+    go(page, "heads")
+    page.click("#cal-open")
+    page.click("[data-step='marks']")
+    page.select_option("#cal-count", "3")
+    page.click("#cal-standard")
+    page.wait_for_selector("#cal-pad")
+    assert set(app.calibration.status()["marks"]) == {"M1", "M2", "M3"}
+    assert page.locator("[data-cell^='mh_a|']").count() == 3
+    alt = TRUE["mh_b"].to_dict()
+    app.calibration.solved = {"mh_a": {"pose": TRUE["mh_a"].to_dict(), "mount": "hung", "error_cm": 0.0, "marks": {},
+                                       "flagged": [], "marks_used": 3, "refined": False, "warnings": [],
+                                       "alternatives": [alt]}}
+    page.click("#cal-close")  # opening again reads the solve made above
+    page.click("#cal-open")
+    page.click("[data-step='solve']")
+    page.wait_for_selector("[data-alt='mh_a|0']")
+    page.click("[data-alt='mh_a|0']")
+    page.wait_for_function("document.querySelector(\"[data-alt='mh_a|0']\")?.textContent.includes('-2.0')")
+    assert app.calibration.solved["mh_a"]["pose"]["pos"] == alt["pos"]
+    assert not errors

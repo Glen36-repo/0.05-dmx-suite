@@ -25,6 +25,8 @@ from .stagecal import room_zone_dict
 
 STANDARD = {"M1": (-1.0, 1.0, 0.0), "M2": (1.0, 1.0, 0.0), "M3": (1.0, 3.0, 0.0), "M4": (-1.0, 3.0, 0.0)}
 STANDARD_M5 = (0.0, 3.5, 0.0)
+# v11: 3 marks, quicker but with no error check: front left, front right, back centre (a wide triangle)
+STANDARD_3 = {"M1": (-1.0, 1.0, 0.0), "M2": (1.0, 1.0, 0.0), "M3": (0.0, 3.0, 0.0)}
 WHITE = {e: 1.0 for e in ("red", "green", "blue", "white")}
 MOUNT_WORDS = {"upright": "upright", "hung": "hung", "side_l": "side-mounted (left)", "side_r": "side-mounted (right)"}
 
@@ -164,13 +166,13 @@ class Calibrator:
         if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "mount"):  # rig edits: the store's gig
             self._guard()                                                         # lock still refuses them; a show may run
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
-              "skip": self.skip, "solve": self.solve, "check": self.check, "save": self.save,
+              "skip": self.skip, "solve": self.solve, "pick": self.pick, "check": self.check, "save": self.save,
               "quick_aim": self.quick_aim, "quick_solve": self.quick_solve, "quick_save": self.quick_save,
               "clear": self.clear, "mount": self.set_mount, "room_zone": self.put_room_zone,
               "room_zone_delete": self.delete_room_zone, "room_zones": self.set_room_zones,
               "safe_park": self.set_safe_park}.get(a)
         if fn is None:
-            raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
+            raise ValueError("action: status, stage, marks, select, aim, skip, solve, pick, check, save, "
                              "quick_aim, quick_solve, quick_save, clear, mount, room_zone, room_zone_delete, room_zones, "
                              "safe_park or close")
         fn(b)
@@ -183,8 +185,11 @@ class Calibrator:
 
     def set_marks(self, b: dict[str, Any]) -> None:
         if b.get("standard"):
-            marks: dict[str, Any] = dict(STANDARD)
-            if b.get("m5"):
+            count = int(b.get("count") or (5 if b.get("m5") else 4))
+            if count not in (3, 4, 5):
+                raise ValueError("count: 3, 4 or 5 marks")
+            marks: dict[str, Any] = dict(STANDARD_3) if count == 3 else dict(STANDARD)
+            if count == 5:
                 marks["M5"] = STANDARD_M5
         else:
             marks = dict(b.get("marks") or {})
@@ -361,7 +366,7 @@ class Calibrator:
                 continue
             try:
                 s = g.solve(marks, aims, pan_range=fx.type.pan_range, tilt_range=fx.type.tilt_range,
-                            refine=b.get("refine"))
+                            refine=b.get("refine"), mount=self.rig.mount.get(fid))
             except g.CalibrationError as e:
                 out[fid] = {"error": str(e)}
                 continue
@@ -374,10 +379,33 @@ class Calibrator:
                 warn.append("no fine pan / tilt channels: aims are 8-bit, so the result is rougher")
             out[fid] = {"pose": s.pose.to_dict(), "mount": s.mount, "error_cm": round(s.error_cm, 1),
                         "marks": {k: round(v, 1) for k, v in s.mark_error_cm.items()}, "flagged": s.flagged,
-                        "marks_used": s.marks_used, "refined": s.refined_ranges, "warnings": warn}
+                        "marks_used": s.marks_used, "refined": s.refined_ranges, "warnings": warn,
+                        "alternatives": [a.to_dict() for a in s.alternatives]}
         self.solved = out
         if not out:
             raise ValueError("no aims yet: aim each head at the marks first")
+
+    def pick(self, b: dict[str, Any]) -> None:
+        """3 marks can fit more than one place: use alternative `index` (from the solve) for this head instead.
+        The one it replaces becomes an alternative, so picking again swaps back."""
+        fid = self._head(b["fixture"]).id
+        r = self.solved.get(fid)
+        alts = list((r or {}).get("alternatives") or [])
+        i = int(b.get("index", 0))
+        if r is None or "pose" not in r or not 0 <= i < len(alts):
+            raise ValueError(f"no other fit for {fid}: solve first")
+        new = g.HeadPose.from_dict(alts[i])
+        alts[i] = r["pose"]
+        marks = self._marks()
+        aims = {k: (float(v[0]), float(v[1])) for k, v in ((self._cal().get("aims") or {}).get(fid) or {}).items()}
+        errs = {k: g.mark_error_cm(new, marks[k], a) for k, a in aims.items() if k in marks}
+        rms = (sum(e * e for e in errs.values()) / len(errs)) ** 0.5 if errs else 0.0
+        warn = [w for w in r["warnings"] if not w.startswith("the aims solve as")]
+        said = self.rig.mount.get(fid)
+        if said and said != new.mount:
+            warn.append(f"this fit is {MOUNT_WORDS[new.mount]} but its mount is set to {MOUNT_WORDS[said]}")
+        r.update({"pose": new.to_dict(), "mount": new.mount, "error_cm": round(rms, 1),
+                  "marks": {k: round(v, 1) for k, v in errs.items()}, "alternatives": alts, "warnings": warn})
 
     def _poses(self) -> dict[str, g.HeadPose]:
         """Solved (not yet saved) poses over the saved ones."""

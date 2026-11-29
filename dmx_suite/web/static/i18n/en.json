@@ -1682,9 +1682,8 @@
  "cal.next": "Next",
  "cal.front": "front",
  "cal.frame_label": "The stage from above, with the tape marks and the heads",
- "cal.marks_help": "Put tape marks on the floor and type where each one is (metres from the front centre). Or use the standard square: four marks 2 m apart, the front pair 1 m back from the front edge. For a mark off the floor, use Above a mark (a plumb line or laser straight up from a floor mark: same across and back, the height up) or On the back wall (across and height; back is the stage depth).",
- "cal.standard": "Use the standard square",
- "cal.m5": "Add a fifth mark at the back (catches a badly aimed mark)",
+ "cal.marks_help": "Put tape marks on the floor and type where each one is (metres from the front centre). Or use the standard marks: 3 in a triangle (front left, front right, back centre; quickest, but nothing checks the result), the 2 m square (4 marks, the front pair 1 m back from the front edge; checks the result) or the square plus a fifth at the back (finds a badly aimed mark). For a mark off the floor, use Above a mark (a plumb line or laser straight up from a floor mark: same across and back, the height up) or On the back wall (across and height; back is the stage depth).",
+ "cal.standard": "Use the standard marks",
  "cal.col_name": "Mark",
  "cal.col_x": "Across (m)",
  "cal.col_y": "Back (m)",
@@ -1903,5 +1902,11 @@
  "cal.mount_found": "calibration: {mount}",
  "heads.mount": "Mount",
  "heads.mount_is": "Mount: {mount} (calibrated)",
- "heads.mount_cal_tip": "Found by the calibration. To change it, re-calibrate the head (Calibrate heads)."
+ "heads.mount_cal_tip": "Found by the calibration. To change it, re-calibrate the head (Calibrate heads).",
+ "cal.count": "How many",
+ "cal.count_3": "3: triangle (quickest, no error check)",
+ "cal.count_4": "4: 2 m square (checks the result)",
+ "cal.count_5": "5: square + back centre (finds a badly aimed mark)",
+ "cal.also_fits": "Also fits these marks (pick the one where the head really is):",
+ "cal.use_alt": "{mount} at {at} m"
 }

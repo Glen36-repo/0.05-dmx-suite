@@ -186,7 +186,8 @@ function marksLive() {
 
 function marksStep() {
   draft ||= Object.entries(st.marks).map(([name, m]) => ({ name, x: m[0], y: m[1], z: m[2] }));
-  const m5 = el("input", { type: "checkbox", id: "cal-m5" });
+  const count = el("select", { id: "cal-count", "aria-label": t("cal.count") },
+    ...[3, 4, 5].map((n) => el("option", { value: String(n), selected: n === 4, text: t(`cal.count_${n}`) })));
   const rows = draft.map((m, i) => el("tr", { "data-mark-row": String(i) },
     el("td", {}, el("input", { value: m.name, maxlength: "16", size: "4", "data-mark-name": String(i),
       oninput: (e) => { m.name = e.target.value; marksLive(); } })),
@@ -201,9 +202,9 @@ function marksStep() {
     el("div", { class: "row wrap" },
       el("button", { id: "cal-standard", onclick: async () => {
         draft = null;
-        if (await call("marks", { standard: true, m5: m5.checked })) { step = "aim"; render(); }
+        if (await call("marks", { standard: true, count: +count.value })) { step = "aim"; render(); }
       } }, t("cal.standard")),
-      el("label", { class: "chip" }, m5, el("span", { text: t("cal.m5") }))),
+      el("label", { class: "ap-field" }, el("span", { text: t("cal.count") }), count)),
     el("table", { class: "cal-marks" },
       el("thead", {}, el("tr", {}, ...["name", "x", "y", "z", ""].map((h) => el("th", { text: h ? t(`cal.col_${h}`) : "" })))),
       el("tbody", {}, ...rows)),
@@ -424,7 +425,11 @@ function solveStep() {
           title: bad ? t("cal.reaim_tip") : "", onclick: () => { step = "aim"; pick(fid, m); } },
         `${m}: ${cm} cm${bad ? ` · ${t("cal.reaim")}` : ""}`);
       })),
-      ...r.warnings.map((w) => el("p", { class: "muted", text: w }))));
+      ...r.warnings.map((w) => el("p", { class: "muted", text: w })),
+      (r.alternatives || []).length ? el("div", { class: "row wrap", "data-alts": fid },
+        el("span", { class: "muted", text: t("cal.also_fits") }),
+        ...r.alternatives.map((a, i) => el("button", { "data-alt": `${fid}|${i}`, onclick: () => call("pick", { fixture: fid, index: i }) },
+          t("cal.use_alt", { mount: t(`cal.mount_${a.mount}`), at: a.pos.map((v) => v.toFixed(1)).join(", ") })))) : null));
   const marks = Object.keys(st.marks);
   const chk = el("select", { id: "cal-check-mark" }, ...marks.map((m) => el("option", { value: m, text: m })));
   return el("div", {},

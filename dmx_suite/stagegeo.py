@@ -46,6 +46,8 @@ FULL: Limits = ((0.0, 1.0), (0.0, 1.0))
 MOUNTS = ("upright", "hung", "side_l", "side_r")
 FLAG_FACTOR = 3.0  # a mark is suspect when its error is this many times the median ...
 FLAG_MIN_CM = 10.0  # ... and above this
+THREE_MARK_SEEDS = 48  # starting points tried with only 3 marks (more than one place can fit them)
+MOUNT_SLACK_CM = 3.0  # a fit with the mount set wins when its error is within this of the best
 
 
 class CalibrationError(ValueError):
@@ -552,6 +554,7 @@ class Solution:
     marks_used: int = 0
     refined_ranges: bool = False
     warnings: list[str] = field(default_factory=list)
+    alternatives: list[HeadPose] = field(default_factory=list)  # 3 marks: other places that fit as well
 
     @property
     def mount(self) -> str:
@@ -652,10 +655,14 @@ def _starts(marks: list[Vec3]) -> list[Vec3]:
 
 def solve(marks: Mapping[str, Vec3], aims: Mapping[str, tuple[float, float]], *, pan_range: float = 540.0,
           tilt_range: float = 270.0, tilt_zero: float = 0.5, refine: bool | None = None,
-          loo: bool = True) -> Solution:
+          loo: bool = True, mount: str | None = None) -> Solution:
     """Fit one head's pose from its aims (pan, tilt 0-1) at measured marks (metres). Marks it skipped are
     simply missing from `aims`. refine: also solve tilt zero and the pan / tilt ranges; None = when the aimed
-    marks allow it (`can_refine`), True = when there are 6+ marks whatever their spread."""
+    marks allow it (`can_refine`), True = when there are 6+ marks whatever their spread.
+
+    mount (upright / hung / side_l / side_r, as set by hand): with only 3 marks more than one place can fit
+    them exactly; the fit with that mount wins when it fits as well (within MOUNT_SLACK_CM). With no mount set
+    and two such fits, a warning says so."""
     names = [k for k in aims if k in marks]
     if len(names) < 3:
         raise CalibrationError(f"needs at least 3 aimed marks, has {len(names)}")
@@ -689,24 +696,42 @@ def solve(marks: Mapping[str, Vec3], aims: Mapping[str, tuple[float, float]], *,
             r = fn(x)
             seeds.append((sum(v * v for v in r), x))
     seeds.sort(key=lambda s: s[0])
-    best_x: list[float] | None = None
-    best_c = math.inf
-    for _, x in seeds[:6]:
+    # 3 marks: every seed region may hold its own exact fit, so try more of them and keep the distinct fits
+    tries = seeds[:THREE_MARK_SEEDS] if n == 3 else seeds[:6]
+    fits: list[tuple[float, HeadPose]] = []
+    for _, x in tries:
         # pose first (ranges fixed), then everything
         if free_ranges:
             x6 = x[:-2]
             xs, _c = levenberg_marquardt(lambda y: _residuals(y, mk, am, fixed, free_t0, False), x6, iters=80)
             x = xs + [1.0, 1.0]
         xs, c = levenberg_marquardt(fn, x)
-        if c < best_c:
-            best_x, best_c = xs, c
-        if best_c < 1e-12:
+        p = _pose_from(xs, fixed, free_t0, free_ranges)
+        if p.pos[2] >= 0 or not fits:
+            fits.append((_rms_cm(p, mk, am), p))
+        if n > 3 and c < 1e-12:
             break
-    assert best_x is not None
-    pose = _pose_from(best_x, fixed, free_t0, free_ranges)
+    fits.sort(key=lambda f: f[0])
+    best_rms = fits[0][0]
+    good: list[HeadPose] = []  # distinct places that fit as well as the best, best first
+    for fr, p in fits:
+        if fr <= best_rms + MOUNT_SLACK_CM and p.pos[2] >= 0 and all(norm(sub(p.pos, q.pos)) > 0.3 for q in good):
+            good.append(p)
+    if not good:
+        good = [fits[0][1]]
+    if mount:  # the mount set comes first when one of the fits has it
+        good.sort(key=lambda p: p.mount != mount)
+    pose = good[0]
+    note = None
+    if len(good) > 1:
+        note = ("more than one place fits these marks: check the head is drawn where it really is (pick another "
+                "below if not), or aim at a 4th mark")
     errs = {k: _mark_error_cm(pose, marks[k], aims[k]) for k in names}
     rms = math.sqrt(sum(e * e for e in errs.values()) / n)
-    sol = Solution(pose=pose, error_cm=rms, mark_error_cm=errs, marks_used=n, refined_ranges=free_ranges)
+    sol = Solution(pose=pose, error_cm=rms, mark_error_cm=errs, marks_used=n, refined_ranges=free_ranges,
+                   alternatives=good[1:4])
+    if note:
+        sol.warnings.append(note)
     if n == 3:
         sol.warnings.append("3 marks: no error check (aim at a 4th mark to check the result)")
     if loo:
@@ -714,6 +739,11 @@ def solve(marks: Mapping[str, Vec3], aims: Mapping[str, tuple[float, float]], *,
     if pose.pos[2] < 0:
         sol.warnings.append("solved position is below the floor: check the marks")
     return sol
+
+
+def _rms_cm(pose: HeadPose, marks: list[Vec3], aims: list[tuple[float, float]]) -> float:
+    e = [_mark_error_cm(pose, m, a) for m, a in zip(marks, aims, strict=True)]
+    return math.sqrt(sum(v * v for v in e) / len(e))
 
 
 def _mark_error_cm(pose: HeadPose, mark: Vec3, a: tuple[float, float]) -> float:
@@ -745,6 +775,9 @@ def _flag(marks: Mapping[str, Vec3], aims: Mapping[str, tuple[float, float]], na
     vals = sorted(errs.values())
     med = vals[len(vals) // 2]
     return [k for k in names if errs[k] > FLAG_MIN_CM and errs[k] > FLAG_FACTOR * max(med, 1.0)]
+
+
+mark_error_cm = _mark_error_cm  # how far (cm) a pose's beam at aim `a` misses `mark`
 
 
 # --- quick re-cal -------------------------------------------------------------------------------------------

@@ -551,9 +551,11 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def calibration_start(width: float, depth: float, standard: bool = True, m5: bool = False,
-                          marks_yaml: str = "") -> str:
+                          marks_yaml: str = "", count: int = 0) -> str:
         """Start calibrating: stage width / depth in metres and the tape marks. standard = the 2 m square 1 m
         downstage (M1 front-left, M2 front-right, M3 back-right, M4 back-left; m5 adds one at the back centre);
+        count 3 = a triangle instead (M1 front-left, M2 front-right, M3 back centre: quickest, no error check;
+        set each head's mount first so the solve picks the right place), 4 = the square, 5 = with M5;
         or marks_yaml e.g. '{M1: [-3, 0.5, 0], M2: [3, 0.5, 0], ...}' (x left -> right, y downstage -> upstage,
         z up, metres from front-centre at floor level). Marks that move drop the aims taken at them."""
         t.calibration("stage", width=width, depth=depth)
@@ -561,7 +563,7 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
             import yaml
 
             return t.calibration("marks", marks=yaml.safe_load(marks_yaml))
-        return t.calibration("marks", standard=standard, m5=m5)
+        return t.calibration("marks", standard=standard, m5=m5, count=count or None)
 
     @tool
     def calibration_aim(fixture: str, mark: str, pan: float | None = None, tilt: float | None = None,
