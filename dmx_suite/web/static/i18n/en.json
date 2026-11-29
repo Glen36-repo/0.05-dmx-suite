@@ -1753,5 +1753,11 @@
  "curves.type_default": "Type default: {c}",
  "curves.warn_8bit": "8-bit with a curve: few steps near black, fades may step",
  "curves.fixture_mode": "Fixture's own curve setting",
- "curves.fixture_mode_ph": "e.g. menu dIM1 / curve 2"
+ "curves.fixture_mode_ph": "e.g. menu dIM1 / curve 2",
+ "sim.dark": "Dark room",
+ "sim.dark_tip": "Near-black stage, so a dim light reads as it does in a dark room (this screen only)",
+ "sim.gain": "Display gain",
+ "sim.gain_tip": "Brighten or darken the simulator by up to one stop for this screen and room light; saved on this screen, not in the rig",
+ "sim.glow": "Glow",
+ "sim.glow_tip": "Soft glow round lit lights, stronger the brighter they are (this screen only)"
 }

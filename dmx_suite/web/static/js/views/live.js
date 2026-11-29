@@ -2,7 +2,7 @@
 import { api, cmd, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
-import { LightGrid } from "../grid.js";
+import { LightGrid, sim } from "../grid.js";
 import { attachStage } from "../stagelayer.js";
 import { initHazePanel, renderHazePanel } from "../hazepanel.js";
 import { t } from "../i18n.js";
@@ -36,6 +36,16 @@ function buildCatalogue(cat) {
     $("#live-grid").classList.toggle("following", fo.checked);
     if (!fo.checked) api("POST", "/api/follow", { clear: true }).catch((e) => toast(e.message, true));
   };
+  // v10 simulator display (this screen only): dark room, display gain (stops), glow strength
+  const dk = $("#sim-dark"), gn = $("#sim-gain"), gl = $("#sim-glow"), gv = $("#sim-gain-v");
+  const showGain = () => { gv.textContent = (sim.gain > 0 ? "+" : "") + sim.gain.toFixed(1); };
+  dk.checked = sim.dark;
+  gn.value = String(sim.gain);
+  gl.value = String(sim.glow);
+  showGain();
+  dk.onchange = () => { remember.set("sim.dark", dk.checked); grid.refreshSim(); };
+  gn.oninput = () => { remember.set("sim.gain", Number(gn.value)); showGain(); grid.refreshSim(); };
+  gl.oninput = () => { remember.set("sim.glow", Number(gl.value)); grid.refreshSim(); };
   const cl = $("#live-centre"); // v8: the stage centrelines on the live view (off by default)
   cl.checked = grid.showCentre;
   cl.onchange = () => { grid.setCentreLines(cl.checked); remember.set("live.centrelines", cl.checked); };

@@ -224,3 +224,42 @@ def test_engine_linear_frames_identical_to_v9_rules():
         e.output()
     assert not calls
     assert math.isfinite(sum(e.frames[0]))
+
+
+# ---------------------------------------------------------------------- item 5: simulator display
+
+
+def test_display_colour_is_light_then_srgb():
+    from dmx_suite.app import display_colour
+
+    rig = rig_with()
+    t = rig.patch.types["wash"]
+    vals = {ch: 0 for ch in t.channels}
+    for ch in t.channels:
+        if ch.role == "dimmer":
+            vals[ch] = 255
+        if ch.role == "red":
+            vals[ch] = 128  # ~50 % DMX on a linear LED = ~50 % light
+    hexc, light = display_colour(t, vals, None)
+    assert light == pytest.approx(128 / 255)
+    assert hexc == "#" + f"{round(iv.srgb_encode(128 / 255) * 255):02x}" + "0000"  # ~#bc0000, not #800000
+    t.light_curve = "square"
+    hexc, light = display_colour(t, vals, None)
+    assert light == pytest.approx((128 / 255) ** 2)
+    t.light_curve = "linear"
+    for ch in t.channels:
+        if ch.role == "dimmer":
+            vals[ch] = 0
+    assert display_colour(t, vals, None) == ("#000000", 0.0)
+
+
+def test_snapshot_sends_light_for_the_glow():
+    files = load_show(SHOWS)
+    from dmx_suite.app import App
+
+    a = App(files, [LogDriver()])
+    a.engine.tick()
+    view = {f["id"]: f for f in a.fixture_view()}
+    assert "light_px" in view["bar_1"] and len(view["bar_1"]["light_px"]) == 8
+    assert "light" in view["wash_l"] and 0 <= view["wash_l"]["light"] <= 1
+    assert "light" not in view["smoke"]

@@ -42,3 +42,32 @@ def test_type_editor_curves(ui):
     assert t["output_curve"] == "s_curve" and t["min_on"] == 2
     assert app.engine.rig.patch.types["starcolor72"].min_on == 0.02
     assert not errors
+
+
+def test_simulator_gain_glow_dark_room(ui):
+    page, app, root, errors = ui
+    go(page, "live")
+    page.wait_for_selector("#live-grid .lightgrid .cell")
+    assert page.eval_on_selector("#live-grid", "e => e.classList.contains('dark-room')")  # default on
+    from dmx_suite.look import FixtureLook, Look
+
+    app.engine.set_look(Look(fixtures={"wash_l": FixtureLook(colour={"red": 0.25, "green": 0.25, "blue": 0.25})}))
+    sel = "#live-grid [data-id='wash_l'] .cell"
+    base = "rgb(137, 137, 137)"  # 25 % light -> sRGB 137 (v9 drew it at 64)
+    page.wait_for_function(f"document.querySelector(\"{sel}\").style.fill === '{base}'")
+    frame = bytes(app.engine.frames[0])
+    page.fill("#sim-gain", "1")
+    page.dispatch_event("#sim-gain", "input")
+    page.wait_for_function(f"document.querySelector(\"{sel}\").style.fill === 'rgb(188, 188, 188)'")  # +1 stop = 50 %
+    glow = page.eval_on_selector("#live-grid .glows circle >> nth=0", "e => 1") and page.evaluate(
+        "Math.max(...[...document.querySelectorAll('#live-grid .glows circle')].map(c => +c.style.opacity || 0))")
+    assert glow > 0
+    app.engine.tick()
+    assert bytes(app.engine.frames[0]) == frame  # screen settings never reach DMX
+    page.click("#sim-dark")
+    assert not page.eval_on_selector("#live-grid", "e => e.classList.contains('dark-room')")
+    page.reload()
+    page.wait_for_selector("body.ready")
+    go(page, "live")
+    assert page.input_value("#sim-gain") == "1"  # kept on this screen
+    assert not errors

@@ -35,6 +35,36 @@ from .versions import upgrade
 log = logging.getLogger(__name__)
 
 
+def display_colour(t: Any, vals: dict[Any, int], pixel: int | None) -> tuple[str, float]:
+    """v10 item 5: what a light (or one pixel) looks like on screen, from the DMX sent: DMX (16-bit where the type
+    has `_fine` channels) x dimmer -> the type's light curve -> linear light per emitter -> RGB (white, amber and
+    UV mixed in) -> the sRGB OETF -> '#rrggbb'; plus the light output 0-1 (the brightest of r, g, b) for the glow.
+    (v9 painted the DMX fraction straight to the screen as sRGB, so 50 % DMX looked like ~22 % light.)"""
+    from .intensity import apply, srgb_encode
+
+    def level(role: str, px: int | None) -> float:
+        hi = lo = None
+        for ch, v in vals.items():
+            if px is not None and ch.pixel is not None and ch.pixel != px:
+                continue
+            if ch.role == role:
+                hi = v if hi is None else max(hi, v)
+            elif ch.role == role + "_fine":
+                lo = v
+        if hi is None:
+            return 0.0
+        return ((hi << 8) | lo) / 65535 if lo is not None else hi / 255
+
+    dim = level("dimmer", None) if t.has_dimmer else 1.0
+    lc = t.light_curve
+    e = {r: apply(lc, level(r, pixel) * dim) for r in EMITTERS}
+    r = e["red"] + e["white"] + e["amber"] + 0.4 * e["uv"]
+    g = e["green"] + e["white"] + 0.6 * e["amber"]
+    b = e["blue"] + e["white"] + e["uv"]
+    rgb = [min(1.0, c) for c in (r, g, b)]
+    return "#" + "".join(f"{round(srgb_encode(c) * 255):02x}" for c in rgb), max(rgb)
+
+
 class App:
     def __init__(self, files: ShowFiles, drivers: list[OutputDriver], state_path: Path | None = None,
                  log_dir: Path | None = None, rig: str = "full", look: str = "default", midi: str = "default",
@@ -2684,26 +2714,17 @@ class App:
             if frame is None:
                 continue
             vals = {ch: frame[fx.slot(ch)] for ch in fx.type.channels}
-            dim = next((v / 255 for ch, v in vals.items() if ch.role == "dimmer"), 1.0)
-
-            def rgb(pixel: int | None) -> str:
-                e = {r: 0.0 for r in EMITTERS}
-                for ch, v in vals.items():
-                    if ch.role in EMITTERS and (pixel is None or ch.pixel == pixel or ch.pixel is None):
-                        e[ch.role] = max(e[ch.role], v / 255)
-                r = e["red"] + e["white"] + e["amber"] + 0.4 * e["uv"]
-                g = e["green"] + e["white"] + 0.6 * e["amber"]
-                b = e["blue"] + e["white"] + e["uv"]
-                return "#" + "".join(f"{round(min(1.0, c * dim) * 255):02x}" for c in (r, g, b))
-
             item: dict[str, Any] = {"id": fx.id, "kind": fx.kind.value, "type": fx.type.name,
                                     "colour_only": fx.type.colour_only}
             if fx.kind == Kind.HAZE:
                 item["haze"] = next(iter(vals.values())) / 255
             elif fx.type.pixels:
-                item["pixels"] = [rgb(i) for i in range(fx.type.pixels)]
+                cells = [display_colour(fx.type, vals, i) for i in range(fx.type.pixels)]
+                item["pixels"] = [c for c, _ in cells]
+                item["light_px"] = [round(lt, 4) for _, lt in cells]
             else:
-                item["colour"] = rgb(None)
+                item["colour"], lt = display_colour(fx.type, vals, None)
+                item["light"] = round(lt, 4)
             if fx.type.has("pan"):
                 def axis(name: str) -> float:
                     c = next(v for ch, v in vals.items() if ch.role == name)

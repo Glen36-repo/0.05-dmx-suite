@@ -904,3 +904,15 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .curve-graph .curve-light { fill: none; stroke: var(--muted, #aaa); stroke-width: 1.2; stroke-dasharray: 3 2; }
 .curve-graph .curve-dot { fill: var(--accent, #4af); stroke: var(--bg, #000); stroke-width: 1; }
 .warn-text { color: var(--warn, #e0a030); font-size: 0.85em; }
+
+/* v10 simulator: dark room stage, glow, settings */
+.grid-host.dark-room .lightgrid { background: #050506; border-radius: var(--radius, 6px); }
+.grid-host.dark-room .lightgrid .gridlines line { stroke: rgba(255, 255, 255, 0.05); }
+.grid-host.dark-room .lightgrid .cell { fill: #101012; stroke: #222226; }
+.grid-host.dark-room .lightgrid .outline { stroke: #2a2a30; fill: #0b0b0d; }
+.grid-host.dark-room .lightgrid text.name { fill: #9a9aa6; }
+.lightgrid .glows { pointer-events: none; }
+.lightgrid .glow { opacity: 0; fill: transparent; }
+.sim-slider { display: inline-flex; align-items: center; gap: 4px; }
+.sim-slider input[type=range] { width: 80px; }
+.sim-slider output { min-width: 2.2em; font-variant-numeric: tabular-nums; }

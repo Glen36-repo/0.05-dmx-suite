@@ -5,7 +5,17 @@
 //
 // Layout entries (rig file format 3): {x, y, rot, shape, cols}, x/y = the light's centre in cells
 // from the top left (back of the stage at the top), half cells allowed.
-import { svg } from "./dom.js";
+import { withGain } from "./curves.js";
+import { remember, svg } from "./dom.js";
+
+// v10 simulator display (per screen, never in the rig): display gain in stops (-1..+1), glow strength (0..1),
+// dark room. The colours come from the app already through the fixture light curve and sRGB (app.display_colour).
+let BLOOMS = 0;
+export const sim = {
+  get gain() { return Number(remember.get("sim.gain", 0)) || 0; },
+  get glow() { const v = Number(remember.get("sim.glow", 0.5)); return Number.isFinite(v) ? v : 0.5; },
+  get dark() { return remember.get("sim.dark", true) !== false; },
+};
 
 const C = 24; // svg units per cell
 const SIZE = 0.82; // square size, cells
@@ -141,11 +151,16 @@ export class LightGrid {
     this.root = svg("svg", { class: "lightgrid" + (this.selectable ? " edit" : ""), role: "img" });
     this.gGrid = svg("g", { class: "gridlines" });
     this.gBeams = svg("g", { class: "beams" });
+    this.bloomId ||= `bloom-${++BLOOMS}`;
+    this.gGlow = svg("g", { class: "glows", filter: `url(#${this.bloomId})` }); // v10: soft bloom under lit lights
     this.gLights = svg("g", { class: "lights" });
     this.gMarquee = svg("g");
     this.gArrow = svg("g", { class: "arrow" });
     this.gCentre = svg("g", { class: "centrelines" });
-    this.root.append(this.gGrid, this.gCentre, this.gBeams, this.gLights, this.gArrow, this.gMarquee);
+    this.root.append(svg("defs", {}, svg("filter", { id: this.bloomId, x: "-100%", y: "-100%", width: "300%", height: "300%" },
+      svg("feGaussianBlur", { stdDeviation: 7 }))));
+    this.root.append(this.gGrid, this.gCentre, this.gBeams, this.gGlow, this.gLights, this.gArrow, this.gMarquee);
+    this.setDarkRoom(sim.dark);
     if (layout === null) {
       this.centre = cat.centre ? { ...cat.centre } : null;
       this.savedCentre = JSON.stringify(this.centre);
@@ -199,8 +214,10 @@ export class LightGrid {
     }
     const cs = (f.pixels || 1) > 1 ? 0.74 : SIZE; // segments sit inside the outline
     const many = (f.pixels || 1) > 1;
+    const glows = [];
     const cells = this.cellsOf(id).map(([x, y], i) => {
       const r = svg("rect", { x: (x - cs / 2) * C, y: (y - cs / 2) * C, width: cs * C, height: cs * C, rx: 3, class: "cell" });
+      glows.push(svg("circle", { cx: x * C, cy: y * C, r: cs * C * 0.95, class: "glow" }));
       if (many) {
         r.dataset.px = String(i);
         if (this.pixelSelect) r.append(Object.assign(svg("title"), { textContent: `${id} px${i + 1}` }));
@@ -225,9 +242,11 @@ export class LightGrid {
     if (old) {
       old.g.replaceWith(g);
       if (old.beam) old.beam.remove();
+      for (const x of old.glows || []) x.remove();
     } else this.gLights.append(g);
     if (beam) this.gBeams.append(beam);
-    this.items[id] = { g, cells, beam, label };
+    if (f.kind !== "haze") this.gGlow.append(...glows);
+    this.items[id] = { g, cells, beam, label, glows };
   }
 
   // the box round what's on it, in cells: tight round the lights when only showing or picking them
@@ -482,21 +501,34 @@ export class LightGrid {
     this.lastFixtures = fixtures;
     if (haze) this.haze = haze;
     const lit = (c) => c && c !== "#000000";
+    const gain = sim.gain, glow = sim.glow;
+    const show = (r, g, c, light) => { // v10: display gain in linear light; glow ~ the light output
+      const on = lit(c);
+      const col = on ? withGain(c, gain) : "";
+      r.style.fill = col;
+      if (g) {
+        g.style.fill = col;
+        g.style.opacity = on && glow > 0 ? String(Math.min(1, glow * Math.sqrt(Math.min(1, (light ?? 1) * 2 ** gain)))) : "0";
+      }
+    };
     for (const f of fixtures) {
       if (f.haze !== undefined && this.hazeIds?.includes(f.id)) { this.hazeLevel = f.haze; this.drawHaze(); continue; }
       const it = this.items[f.id];
       if (!it) continue;
       if (f.pixels) {
-        it.cells.forEach((r, i) => {
-          const c = f.pixels[i];
-          r.style.fill = lit(c) ? c : "";
-        });
+        it.cells.forEach((r, i) => show(r, it.glows?.[i], f.pixels[i], f.light_px?.[i]));
       } else {
-        for (const r of it.cells) r.style.fill = lit(f.colour) ? f.colour : "";
+        it.cells.forEach((r, i) => show(r, it.glows?.[i], f.colour, f.light));
       }
       if (it.beam && f.pan !== undefined) this.drawBeam(f, it.beam, lit(f.colour));
     }
   }
+
+  // v10: near-black stage (default on) so a dim light reads as it does in a dark room
+  setDarkRoom(on) { this.host?.classList.toggle("dark-room", !!on); }
+
+  // v10: the simulator settings changed (Live page): redraw with them
+  refreshSim() { this.setDarkRoom(sim.dark); if (this.lastFixtures) this.update(this.lastFixtures); }
 
   drawBeam(f, line, on) {
     const p = this.layout[f.id], fx = this.fixtures[f.id];
