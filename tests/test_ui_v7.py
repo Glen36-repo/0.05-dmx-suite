@@ -324,7 +324,7 @@ def test_between_songs_settings_save(ui):
     page.wait_for_selector("#bt-look")
     page.select_option("#bt-look", "")  # back to a generated look
     page.click("#ap-settings-save")
-    for _ in range(80):
+    for _ in range(400):  # generous: a loaded machine takes longer to save and reload
         if "scene" not in app.autopilot.cfg["between"]["look"]:
             break
         page.wait_for_timeout(25)
@@ -509,7 +509,7 @@ def test_kit_flash_picker_and_min_level(ui):
     assert page.input_value(lvl) == "60"  # default: the softest hit at 60 %
     page.fill(lvl, "35")
     page.dispatch_event(lvl, "change")
-    for _ in range(80):
+    for _ in range(400):  # generous: flaked under a loaded parallel run (baseline too)
         if app.files.midimap.get_input("snare").params.get("min_level") == 0.35:
             break
         page.wait_for_timeout(25)
