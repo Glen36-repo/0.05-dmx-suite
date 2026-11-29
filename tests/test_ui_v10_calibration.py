@@ -95,3 +95,38 @@ def test_aim_click_lights_every_head_aimed_at_the_mark(ui):
     assert app.calibration.lit == ["mh_b", "mh_a"]  # mh_a is aimed at M2 now
     assert app.engine.position_override["mh_a"] == (0.6, 0.4)
     assert not errors
+
+
+def test_above_and_back_wall_marks(ui):
+    page, app, _root, errors = ui
+    open_marks(page, app)
+    assert "back-wall marks" in page.inner_text("#cal-body")  # the help text suggests the set
+    page.select_option("#cal-up-of", "M3")
+    page.fill("#cal-up-h", "2.4")
+    page.click("#cal-add-up")
+    page.wait_for_selector("#cal-marks-frame .cal-frame .cal-mark.up[data-mark='M3-up']")
+    page.click("#cal-add-up")  # a second one above M3 gets its own name
+    page.wait_for_selector(".cal-mark.up[data-mark='M3-up2']")
+    page.click("[data-mark-row='5'] button")  # remove it again
+    page.wait_for_selector(".cal-mark.up[data-mark='M3-up2']", state="detached")
+    assert page.input_value("#cal-wall-y") == "4"  # the stage depth from step 1
+    page.fill("#cal-wall-x", "-1.5")
+    page.fill("#cal-wall-h", "1.8")
+    page.click("#cal-add-wall")
+    page.fill("#cal-wall-x", "1.5")
+    page.fill("#cal-wall-y", "4.2")  # the wall is a bit behind the stage edge
+    page.click("#cal-add-wall")
+    page.wait_for_selector(".cal-frame .cal-mark.wall[data-mark='W2']")
+    labels = page.evaluate("[...document.querySelectorAll('#cal-marks-frame .cal-frame text')].map(e => e.textContent)")
+    assert "M3-up ↑2.4 m" in labels and "W1 ↑1.8 m" in labels and "M1" in labels
+    for k in ("M1", "M3-up", "W1", "W2"):  # the side view shows every mark at its height
+        assert page.locator(f"#cal-side [data-side='{k}']").count() == 1
+    side = page.evaluate("[...document.querySelectorAll('#cal-side circle')].map(c => [c.dataset.side, +c.getAttribute('cy')])")
+    cy = dict(side)
+    assert cy["M3-up"] < cy["W1"] < cy["M1"]  # higher up the picture = higher in the room
+    page.click("#cal-save-marks")
+    page.wait_for_selector("#cal-pad")
+    marks = app.calibration.status()["marks"]
+    assert marks["M3-up"] == [1.0, 3.0, 2.4]
+    assert marks["W1"] == [-1.5, 4.0, 1.8] and marks["W2"] == [1.5, 4.2, 1.8]
+    assert not errors

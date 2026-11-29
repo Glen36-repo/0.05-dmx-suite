@@ -13,6 +13,7 @@ let mark = null; // mark being aimed at
 let fine = false;
 let pos = {}; // head id -> [pan, tilt] as sent
 let draft = null; // marks being edited: [{name, x, y, z}]
+let raised = { of: null, up: "2", x: "0", h: "1.8", y: null }; // v10: the above-mark / back-wall boxes, kept across redraws
 const STEPS = ["stage", "marks", "aim", "solve", "points", "zones", "quick"];
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -32,6 +33,7 @@ async function open() {
   $("#calibrate").classList.remove("hidden");
   $("#cal-open").classList.add("hidden");
   draft = null;
+  raised.y = null; // the back wall starts at the stage depth each time
   await call("status");
   if (st && !Object.keys(st.marks).length) step = st.stage ? "marks" : "stage";
 }
@@ -91,8 +93,13 @@ function frame(w, d, marks, heads = {}, zones = []) {
       svg("text", { x: X(z.x[0]) + 0.1, y: Y(y1) + 0.35, class: "cal-label" }, z.name));
   }
   for (const [k, m] of Object.entries(marks || {})) {
-    kids.push(svg("circle", { cx: X(m[0]), cy: Y(m[1]), r: 0.12, class: "cal-mark" }),
-      svg("text", { x: X(m[0]) + 0.18, y: Y(m[1]) - 0.12, class: "cal-label" }, k));
+    const kind = markKind(m, d);
+    const cx = X(m[0]), cy = Y(m[1]);
+    // v10: a wall mark is a square, a mark above the floor a triangle, both labelled with their height
+    kids.push(kind === "wall" ? svg("rect", { x: cx - 0.12, y: cy - 0.12, width: 0.24, height: 0.24, class: "cal-mark wall", "data-mark": k })
+      : kind === "up" ? svg("polygon", { points: `${cx},${cy - 0.16} ${cx + 0.14},${cy + 0.1} ${cx - 0.14},${cy + 0.1}`, class: "cal-mark up", "data-mark": k })
+        : svg("circle", { cx, cy, r: 0.12, class: "cal-mark", "data-mark": k }),
+    svg("text", { x: cx + 0.18, y: cy - 0.12, class: "cal-label" }, kind === "floor" ? k : `${k} ↑${(+m[2]).toFixed(1)} m`));
   }
   for (const [k, p] of Object.entries(heads)) {
     kids.push(svg("rect", { x: X(p.pos[0]) - 0.15, y: Y(p.pos[1]) - 0.15, width: 0.3, height: 0.3, class: "cal-head" }),
@@ -102,6 +109,52 @@ function frame(w, d, marks, heads = {}, zones = []) {
 }
 
 // ---------------------------------------------------------------- 2. marks
+
+// floor, up (above the floor: ceiling, plumb line up from a floor mark) or wall (on the back wall, at or behind
+// the stage depth)
+function markKind(m, depth) {
+  if (!(+m[2] > 0)) return "floor";
+  return +m[1] >= depth - 0.01 ? "wall" : "up";
+}
+
+// v10: a small side view (from stage left: front to the back wall across, height up) so the heights read
+function sideView(d, marks) {
+  const list = Object.entries(marks || {});
+  const back = Math.max(d, ...list.map(([, m]) => +m[1] || 0));
+  const top = Math.max(3, ...list.map(([, m]) => (+m[2] || 0) + 0.5));
+  const pad = 0.5, W = back + 2 * pad, H = top + 0.6;
+  const X = (y) => y + pad, Y = (z) => top - z + 0.1;
+  const kids = [
+    svg("line", { x1: X(0), y1: Y(0), x2: X(back), y2: Y(0), class: "cal-floor" }),
+    svg("line", { x1: X(d), y1: Y(0), x2: X(d), y2: Y(top), class: "cal-wall" }),
+    svg("text", { x: X(0), y: Y(0) + 0.4, class: "cal-label", "text-anchor": "middle" }, t("cal.front")),
+    svg("text", { x: X(d), y: Y(0) + 0.4, class: "cal-label", "text-anchor": "middle" }, t("cal.back_wall")),
+  ];
+  const spots = {}; // marks that line up from the side share one label
+  for (const [k, m] of list) {
+    const kind = markKind(m, d);
+    kids.push(svg("circle", { cx: X(+m[1]), cy: Y(+m[2] || 0), r: 0.1, class: `cal-mark ${kind}`, "data-side": k }));
+    (spots[`${(+m[1]).toFixed(2)}|${(+m[2] || 0).toFixed(2)}`] ||= { m, kind, names: [] }).names.push(k);
+  }
+  for (const { m, kind, names } of Object.values(spots)) {
+    kids.push(svg("text", { x: X(+m[1]) + 0.15, y: Y(+m[2] || 0) - 0.1, class: "cal-label" },
+      kind === "floor" ? names.join(", ") : `${names.join(", ")} ${(+m[2]).toFixed(1)} m`));
+  }
+  return svg("svg", { class: "cal-side", id: "cal-side", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("cal.side_label") }, ...kids);
+}
+
+const marksDrawing = () => {
+  const d = st.stage?.depth ?? 4;
+  return [frame(st.stage?.width ?? 6, d, draftMarks()), sideView(d, draftMarks())];
+};
+
+// a free name: base, else base2, base3 ... (16 characters at most, as the app allows)
+function freeName(base, taken) {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base.slice(0, 16) : `${base.slice(0, 16 - String(n).length)}${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
 
 const draftMarks = () => Object.fromEntries(draft.map((m) => [m.name, [m.x, m.y, m.z]]));
 const dupNames = () => {
@@ -113,7 +166,7 @@ const dupNames = () => {
 // v10: typing in the table redraws only the drawing (the inputs keep focus); duplicate names block Save
 function marksLive() {
   const box = $("#cal-marks-frame");
-  if (box) box.replaceChildren(frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, draftMarks()));
+  if (box) box.replaceChildren(...marksDrawing());
   const dups = dupNames();
   document.querySelectorAll("#cal-body [data-mark-name]").forEach((inp) => {
     inp.classList.toggle("dup", dups.has(inp.value.trim()));
@@ -139,7 +192,8 @@ function marksStep() {
   const dups = dupNames();
   const out = el("div", {},
     el("p", { class: "muted", text: t("cal.marks_help") }),
-    el("div", { id: "cal-marks-frame" }, frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, draftMarks())),
+    el("p", { class: "muted", text: t("cal.marks_reach_help") }),
+    el("div", { id: "cal-marks-frame", class: "cal-drawings" }, ...marksDrawing()),
     el("div", { class: "row wrap" },
       el("button", { id: "cal-standard", onclick: async () => {
         draft = null;
@@ -152,7 +206,9 @@ function marksStep() {
     el("p", { class: `warn${dups.size ? "" : " hidden"}`, id: "cal-dup", role: "alert",
       text: dups.size ? t("cal.dup_names", { names: [...dups].join(", ") }) : "" }),
     el("div", { class: "row wrap" },
-      el("button", { onclick: () => { draft.push({ name: `M${draft.length + 1}`, x: 0, y: 1, z: 0 }); render(); } }, t("cal.add_mark")),
+      el("button", { onclick: () => { draft.push({ name: `M${draft.length + 1}`, x: 0, y: 1, z: 0 }); render(); } }, t("cal.add_mark"))),
+    raisedMarks(),
+    el("div", { class: "row wrap" },
       el("button", { class: "primary", id: "cal-save-marks", disabled: dups.size > 0, onclick: async () => {
         if (dupNames().size) return;
         if (await call("marks", { marks: draftMarks() })) { draft = null; step = "aim"; render(); }
@@ -160,6 +216,42 @@ function marksStep() {
     st.can_refine ? el("p", { class: "muted", text: t("cal.refine_ok") }) : null);
   for (const inp of out.querySelectorAll("[data-mark-name]")) inp.classList.toggle("dup", dups.has(inp.value.trim()));
   return out;
+}
+
+// v10: marks off the floor without typing 3D by hand - above an existing mark (same x / y), or on the back wall
+function raisedMarks() {
+  const num = (id, key, label) => {
+    const inp = el("input", { type: "number", step: "0.05", id, value: raised[key] ?? String(st.stage?.depth ?? 4),
+      oninput: (e) => { raised[key] = e.target.value; } });
+    return [inp, el("label", { class: "ap-field" }, el("span", { text: label }), inp)];
+  };
+  const of = el("select", { id: "cal-up-of", "aria-label": t("cal.up_of"), onchange: (e) => { raised.of = e.target.value; } },
+    ...draft.filter((m) => m.name.trim()).map((m) => el("option", { value: m.name, text: m.name, selected: m.name === raised.of })));
+  const [upH, upHf] = num("cal-up-h", "up", t("cal.height"));
+  const [wx, wxf] = num("cal-wall-x", "x", t("cal.col_x"));
+  const [wh, whf] = num("cal-wall-h", "h", t("cal.height"));
+  const [wy, wyf] = num("cal-wall-y", "y", t("cal.wall_y"));
+  const taken = () => new Set(draft.map((m) => m.name.trim()));
+  return el("div", { class: "cal-raised" },
+    el("div", { class: "row wrap" },
+      el("b", { text: t("cal.above_mark") }),
+      el("label", { class: "ap-field" }, el("span", { text: t("cal.up_of") }), of), upHf,
+      el("button", { id: "cal-add-up", disabled: !of.options.length, onclick: () => {
+        const base = draft.find((m) => m.name === of.value);
+        if (!base || !(+upH.value > 0)) return toast(t("cal.height_bad"), true);
+        draft.push({ name: freeName(`${base.name}-up`, taken()), x: base.x, y: base.y, z: +upH.value });
+        render();
+      } }, t("cal.add_above"))),
+    el("div", { class: "row wrap" },
+      el("b", { text: t("cal.on_wall") }), wxf, whf, wyf,
+      el("button", { id: "cal-add-wall", onclick: () => {
+        if (!(+wh.value > 0)) return toast(t("cal.height_bad"), true);
+        const names = taken();
+        let n = 1;
+        while (names.has(`W${n}`)) n++;
+        draft.push({ name: `W${n}`, x: +wx.value, y: +wy.value, z: +wh.value });
+        render();
+      } }, t("cal.add_wall"))));
 }
 
 // ---------------------------------------------------------------- 3. aim

@@ -863,6 +863,13 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .cal-stage { fill: rgb(255 255 255 / 8%); stroke: rgb(255 255 255 / 50%); stroke-width: 0.03; }
 .cal-origin { stroke: var(--accent); stroke-width: 0.05; }
 .cal-mark { fill: var(--accent); }
+.cal-mark.up { fill: #6cf; } /* v10: marks above the floor (ceiling, plumb line up) */
+.cal-mark.wall { fill: #fc6; } /* v10: back-wall marks */
+.cal-drawings { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.cal-side { width: 100%; max-width: 260px; height: auto; background: #000; border-radius: 6px; }
+.cal-floor, .cal-wall { stroke: rgb(255 255 255 / 50%); stroke-width: 0.03; }
+.cal-raised { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+.cal-raised input[type=number] { width: 5em; }
 .cal-head { fill: #fff; }
 .cal-label { fill: #ddd; font-size: 0.3px; }
 .cal-marks input { width: 5.5em; }
