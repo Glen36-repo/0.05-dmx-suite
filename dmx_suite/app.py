@@ -108,6 +108,9 @@ class App:
         self.darkness.configure(files.rig.autopilot)
         self.ctl.on_manual = self._manual_pick
         self.ctl.on_replay_ride = self._replay_ride
+        from .effects import soundbars
+
+        soundbars.tempo_known = lambda: self.ctl.tempo.bpm is not None  # v10 Sound bars: beat-synced without drums
         self.ctl.on_setlist = self._setlist_walk
         self.ctl.on_song_auto = self._song_auto
         self.gig_lock = False

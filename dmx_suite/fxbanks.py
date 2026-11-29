@@ -170,6 +170,9 @@ ITEMS: list[Item] = [
        "mid", ("mid", "high"), {"colour": 2}),
     _p("ripple", "Ripple", {"effect": "ripple"}, 0.5, "mid", ("mid", "high"), {"colour": 4, "layout": 1}),
     _p("stack", "Stack", {"effect": "stack"}, 0.5, "mid", ("mid", "high"), {"colour": 4, "layout": 1}),
+    # v10 item 11: a graphic-EQ meter - pixel bars are the bands, drum hits (or the tempo) jump them
+    _p("sound_bars", "Sound bars", {"effect": "sound_bars"}, 0.65, "fast", ("mid", "high"),
+       {"colour": 2, "pixels": 8, "layout": 1}),
     _p("sparkle_dark", "Sparkle dark", {"effect": "sparkle_dark"}, 0.35, "mid", ("low", "mid"), {"colour": 2}),
     _p("theatre_chase", "Theatre chase", {"effect": "theatre_chase", "step_beats": 1}, 0.55, "mid", ("mid", "high"),
        {"colour": 4}),
