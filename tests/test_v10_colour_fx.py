@@ -250,3 +250,71 @@ def test_ripple_speed_follows_the_fader():
 
     lay = _apply_ride({"effect": "ripple", "colours": ["red"]}, BY_ID["ripple"], RideSettings(speed=2.0))
     assert lay["rate_hz"] == pytest.approx(1.6) and lay["ring_s"] == pytest.approx(1.0)
+
+
+# ------------------------------------------------------------------ Radial
+
+PAL3 = ["#ff0000", "#00ff00", "#0000ff"]
+
+
+def _key(c):
+    return tuple(round(c.get(k, 0.0), 3) for k in ("red", "green", "blue"))
+
+
+def test_radial_distinct_rings_of_palette_colour_on_black(files, rig):
+    pl = player(files, rig, {"effect": "radial", "colours": PAL3}, ALL)
+    units = pl._units_for(0, True)
+    pure = {(1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)}
+    many = 0
+    for i in range(100):
+        look = pl(i * 0.037)
+        seen = set()
+        for u in units:
+            fl = look.fixtures[u.fid]
+            c = fl.pixels[u.pixel] if u.pixel is not None else fl.colour
+            if lit(c):
+                assert _key(c) in pure  # a palette colour at full, never a blend
+                seen.add(_key(c))
+            else:
+                assert level(c) == 0.0  # black between the rings, exactly
+        many += len(seen) >= 2
+    assert many > 30  # two rings at once, each its own colour
+
+
+def test_radial_ranked_distance_on_a_clustered_rig(files, rig):
+    clustered = replace(rig, layout={**LAYOUT, "mh_a": Placement(16.0, 10.0), "mh_b": Placement(19.0, 10.0),
+                                     "uking_l": Placement(17.0, 8.5), "uking_r": Placement(17.0, 12.5),
+                                     "wash_l": Placement(2.0, 30.0), "wash_r": Placement(32.0, 30.0)},
+                        centre=(17.0, 10.0))
+    pl = player(files, clustered, {"effect": "radial", "colours": ["#ffffff"], "count": 1, "width": 0.1,
+                                   "period_s": 2.0}, ("heads", "washes"))
+    def rises(pl, names, n=480):
+        """When each light first comes on (off before), sampling every 5 ms."""
+        out, was = {}, dict.fromkeys(names, True)
+        for i in range(n):
+            look = pl(i * 0.005)
+            for f in names:
+                now = lit(look.fixtures[f].colour)
+                if now and not was[f] and f not in out:
+                    out[f] = i * 0.005
+                was[f] = now
+        return out
+
+    on = rises(pl, ("uking_l", "mh_b", "uking_r", "wash_l", "wash_r"))
+    # ranked: one step of the ring per distance, nearest first, the far washes (equal distance) together and last
+    assert on["uking_l"] < on["mh_b"] < on["uking_r"] < on["wash_l"]
+    assert on["wash_l"] == on["wash_r"]
+    assert on["uking_r"] - on["uking_l"] > 0.5  # the cluster doesn't move in phase
+    inward = player(files, clustered, {"effect": "radial", "colours": ["#ffffff"], "count": 1, "width": 0.1,
+                                       "period_s": 2.0, "inward": True}, ("heads", "washes"))
+    rise = rises(inward, ("mh_b", "uking_l", "uking_r"))
+    assert rise["uking_r"] < rise["mh_b"] < rise["uking_l"]  # closes in from the outside
+
+
+def test_radial_follows_tempo_and_speed(files, rig):
+    from dmx_suite.fxbanks import BY_ID, RideSettings, _apply_ride
+
+    it = BY_ID["radial"]
+    assert _apply_ride(dict(it.layer), it, RideSettings(speed=2.0))["period_s"] == pytest.approx(0.5)
+    pl = player(files, rig, {"effect": "radial", "colours": PAL3, "beats": 4}, ALL)
+    assert pl.scene.layers[0].params["period_s"] == pytest.approx(2.0)  # beats at the tempo

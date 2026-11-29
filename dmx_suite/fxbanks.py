@@ -136,7 +136,7 @@ ITEMS: list[Item] = [
                                  "period_s": 3}, 0.5, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
     _c("gradient", "Gradient sweep", {"effect": "gradient", "colours": "$palette", "mapping": "spatial"}, 0.35, "slow",
        MOODS, {"colour": 3, "layout": 1}),
-    _c("radial", "Radial", {"effect": "radial", "colour": "$colour", "background": "$colour2"}, 0.5, "mid",
+    _c("radial", "Radial", {"effect": "radial", "colours": "$palette", "period_s": 1.0}, 0.5, "mid",
        ("mid", "high"), {"colour": 4, "layout": 1}),
     _c("plasma", "Plasma / noise", {"effect": "noise", "colours": "$palette"}, 0.35, "slow", ("low", "mid"),
        {"colour": 4, "layout": 1}),
