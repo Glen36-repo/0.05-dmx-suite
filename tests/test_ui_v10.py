@@ -90,3 +90,19 @@ def test_match_wizard(ui):
     assert isinstance(t["light_curve"], list) and t["light_curve_backup"] == "linear"
     page.wait_for_selector("#fx-curves [data-match-undo=lcb803]")
     assert not errors
+
+
+def test_fade_test_panel(ui):
+    page, app, root, errors = ui
+    fixtures_page(page, "rig")
+    page.click("#fx-curves [data-fadetest=lcb803]")
+    page.wait_for_selector("#fade-dialog[open] #fade-start")
+    page.select_option("#fade-mode", "steps")
+    page.click("#fade-start")
+    page.wait_for_function("document.querySelector('#fade-now').textContent.startsWith('Now')")
+    assert page.locator("#fade-swatches .fade-row").count() == 4
+    page.wait_for_selector("#fade-graph .curve-dot")
+    page.click("#fade-close")
+    page.wait_for_function("!document.querySelector('#fade-dialog').open")
+    assert app.fade_test.started is None
+    assert not errors

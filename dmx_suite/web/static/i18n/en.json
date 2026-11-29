@@ -1773,5 +1773,18 @@
  "match.saved": "Light curve saved for {name} (the previous one is kept: Undo)",
  "match.undo": "Undo",
  "match.undo_tip": "Put back the light curve from before the last match",
- "match.undone": "Previous light curve back"
+ "match.undone": "Previous light curve back",
+ "fade.button": "Fade test",
+ "fade.title": "Fade test: {name}",
+ "fade.help": "The light(s) go white and fade 0 → 100 % → 0 (Ramp) or step through 10 / 25 / 50 / 75 / 100 % (Steps); everything else is off and MASTER must be on. Compare the swatch with the real light. The graph shows the output curve (solid), the light curve (dashed) and where the fade is now.",
+ "fade.fixture": "Light",
+ "fade.all_of_type": "Every light of this type",
+ "fade.mode": "Test",
+ "fade.ramp": "Ramp",
+ "fade.steps": "Steps",
+ "fade.seconds": "Time (s)",
+ "fade.start": "Start",
+ "fade.restart": "Start again",
+ "fade.stop": "Stop",
+ "fade.now": "Now {level} % → DMX {dmx} % → light {light} %"
 }

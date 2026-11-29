@@ -426,6 +426,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.calibration.status())
             if path == "/api/curves/match":  # v10: the match wizard's state
                 return self._json(200, app.matcher.status())
+            if path == "/api/fadetest":  # v10: the fade test's state
+                return self._json(200, app.fade_test.status())
             if path == "/api/zones":  # v7: the running rig's exclusion zones and which heads are held at one
                 return self._json(200, app.zones_view())
             if path == "/api/points":  # head points of the running rig, plus what each is used by
@@ -843,6 +845,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.calibration.action(body))
             if path == "/api/curves/match" and method == "POST":  # v10 match wizard (refused under gig lock)
                 return self._json(200, app.matcher.action(body))
+            if path == "/api/fadetest" and method == "POST":  # v10 fade test (refused under gig lock)
+                return self._json(200, app.fade_test.action(body))
             if path == "/api/control" and method == "POST":
                 return self._json(200, control(app, body.get("cmd", ""), body))
             if path == "/api/validate/scene" and method == "POST":  # read-only check, allowed under gig lock

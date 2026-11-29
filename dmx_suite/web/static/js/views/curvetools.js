@@ -5,6 +5,7 @@ import { el } from "../dom.js";
 import { curveGraph, srgbEncode, withGain } from "../curves.js";
 import { sim } from "../grid.js";
 import { t } from "../i18n.js";
+import { openFadeTest } from "./fadetest.js";
 import { setCurveTools } from "./fixtures.js";
 
 let st = null; // match wizard status
@@ -98,11 +99,12 @@ async function undo(type, after) {
   } catch (e) { toast(e.message, true); }
 }
 
-// the Rig page's curve rows get Match and Undo (when there's an earlier curve)
+// the Rig page's curve rows get Match, Undo (when there's an earlier curve) and Fade test
 export function init() {
   setCurveTools((type, ty, reload) => [
     el("button", { class: "mini", "data-match": type, onclick: () => openMatch(type, reload) }, t("match.button")),
     ...(ty?.light_curve_backup !== undefined && ty?.light_curve_backup !== null
       ? [el("button", { class: "mini", "data-match-undo": type, title: t("match.undo_tip"), onclick: () => undo(type, reload) }, t("match.undo"))] : []),
+    el("button", { class: "mini", "data-fadetest": type, onclick: () => openFadeTest({ type, typeName: ty?.name }) }, t("fade.button")),
   ]);
 }

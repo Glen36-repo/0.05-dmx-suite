@@ -132,6 +132,9 @@ class App:
         from .curvematch import Matcher
 
         self.matcher = Matcher(self)  # v10 match wizard (fixture light curves)
+        from .fadetest import FadeTest
+
+        self.fade_test = FadeTest(self)  # v10 fade test
         self.log_dir = log_dir
         self.alerts: list[dict[str, Any]] = []  # node dropped / weak, newest last
         self.show_problem: dict[str, str] | None = None  # running the last good show files (cli start-up)
@@ -2784,6 +2787,7 @@ class App:
             "setup": {"find": e.find, "channels": [{"universe": u, "channel": c, "value": v}
                                                    for (u, c), v in e.channel_test.items()]},
             "zones_held": self.zones_held(),  # v7: heads held at an exclusion zone's edge
+            "fade_test": self.fade_test.status() if self.fade_test.started is not None else None,  # v10
             "fixtures": self.fixture_view(),
             "nodes": self.nodes(),
             "node_setup": self.node_setup,
