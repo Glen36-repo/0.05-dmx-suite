@@ -2,6 +2,7 @@
 import { api, cmd, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
+import { sceneTile } from "../scenetile.js";
 import { LightGrid, sim } from "../grid.js";
 import { attachStage } from "../stagelayer.js";
 import { initHazePanel, renderHazePanel } from "../hazepanel.js";
@@ -56,7 +57,9 @@ function buildCatalogue(cat) {
   const sceneItem = ([k, s]) => ({ id: `scene:${k}`, label: "▸ " + s, attrs: { "data-scene": k }, onclick: () => cmd("scene", { scene: k }) });
   const shows = Object.entries(cat.shows).map(showItem), scenes = Object.entries(cat.scenes).map(sceneItem);
   fillGrid($("#shows"), "shows", shows.filter((i) => !gen.has(i.id)));
-  fillGrid($("#scenes"), "scenes", scenes.filter((i) => !gen.has(i.id)));
+  const tiles = Object.entries(cat.scenes).map(([k, n]) => ({ id: `scene:${k}`, label: n,
+    make: () => sceneTile(k, n, { tapPlays: true, extraTitle: t("live.drag_tip") }) })); // v10: scene tiles
+  fillGrid($("#scenes"), "scenes", tiles.filter((i) => !gen.has(i.id)));
   fillGrid($("#generated"), "generated", [...shows, ...scenes].filter((i) => gen.has(i.id)));
   $("#generated-section").classList.toggle("hidden", !gen.size);
   $("#sets").dataset.sets = "";

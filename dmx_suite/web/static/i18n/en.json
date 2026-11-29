@@ -339,8 +339,6 @@
  "setup.checking": "checking…",
  "setup.release_page": "release page",
  "files.scenes": "Scenes",
- "files.preview": "Preview 10 s",
- "files.play": "Play",
  "files.backups": "Backups",
  "files.restore": "Restore {file}",
  "files.confirm_restore": "Put {file} back as it was before \"{note}\"?",
@@ -1848,5 +1846,13 @@
  "override.midi_test_locked": "Gig lock is on: Test is locked",
  "override.midi_unplugged_tag": "(not plugged in)",
  "override.midi_unplugged": "{port} isn't plugged in: the button still does its lighting",
- "override.midi_no_outputs": "No MIDI outputs set up: Setup > Plugged in, tick MIDI out on a port"
+ "override.midi_no_outputs": "No MIDI outputs set up: Setup > Plugged in, tick MIDI out on a port",
+ "tiles.play": "Play",
+ "tiles.play_tip": "Play {name} now",
+ "tiles.preview": "Preview 10 s",
+ "tiles.preview_left": "Preview {s} s",
+ "tiles.preview_tip": "Play it for 10 s, then back to what was running",
+ "tiles.layer": "1 layer",
+ "tiles.layers": "{n} layers",
+ "tiles.step_scene": "step scene"
 }

@@ -428,8 +428,9 @@ def test_show_and_scene_buttons_are_an_aligned_grid(ui):
     page, app, root, _ = ui
     go(page, "live")
     page.wait_for_selector("#scenes [data-scene]")
-    for grid in ("#shows", "#scenes"):
-        bs = boxes(page, f"{grid} > button")
+    for items in ("#shows > button", "#scenes > .scene-tile"):  # v10: scenes are tiles (Play + Preview)
+        bs = boxes(page, items)
+        assert bs
         assert len({round(b["w"]) for b in bs}) == 1 and len({round(b["h"]) for b in bs}) == 1  # all the same size
         lefts = sorted({round(b["x"]) for b in bs})
         rows = {}
@@ -437,23 +438,23 @@ def test_show_and_scene_buttons_are_an_aligned_grid(ui):
             rows.setdefault(round(b["y"]), []).append(round(b["x"]))
         assert all(x in lefts[: len(r)] for r in rows.values() for x in r)  # columns line up row to row
     assert page.locator("#shows [data-scene]").count() == 0  # shows and scenes apart
-    scenes_before = page.eval_on_selector_all("#scenes > button", "bs => bs.map(b => b.dataset.item)")
+    scenes_before = page.eval_on_selector_all("#scenes > .scene-tile", "bs => bs.map(b => b.dataset.item)")
     # a new scene goes at the end; nothing else moves
     app.store.put("scene", "aaa_new", {"name": "AAA new", "layers": [{"fixtures": ["bars"], "colour": "red"}]})
     app.reload()
     page.evaluate("async () => (await import('/static/js/state.js')).refreshCatalogue()")
     page.wait_for_selector("#scenes [data-scene=aaa_new]")
-    after = page.eval_on_selector_all("#scenes > button", "bs => bs.map(b => b.dataset.item)")
+    after = page.eval_on_selector_all("#scenes > .scene-tile", "bs => bs.map(b => b.dataset.item)")
     assert after[:-1] == scenes_before and after[-1] == "scene:aaa_new"
     # a long name doesn't widen its button (once the list has settled: the reload and the live feed can each
     # redraw it, and a button measured mid-redraw isn't laid out yet)
     # CI has caught it at 0 px between redraws, so wait for the new button to be laid out (width > 0) first
-    page.wait_for_function("""() => { const bs = [...document.querySelectorAll('#scenes > button')];
+    page.wait_for_function("""() => { const bs = [...document.querySelectorAll('#scenes > .scene-tile')];
         const w = bs.map(b => Math.round(b.getBoundingClientRect().width));
         const nb = document.querySelector('#scenes [data-scene=aaa_new]');
         return nb && w[0] > 0 && w.every(x => x === w[0]); }""", timeout=5000)
     w = page.eval_on_selector("#scenes [data-scene=aaa_new]", "b => b.getBoundingClientRect().width")
-    assert w > 0 and abs(w - boxes(page, "#scenes > button")[0]["w"]) < 1
+    assert w > 0 and abs(w - boxes(page, "#scenes > .scene-tile")[0]["w"]) < 1
 
 
 # ---------------------------------------------------------------- step editor (item 10)

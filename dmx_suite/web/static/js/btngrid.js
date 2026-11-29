@@ -15,10 +15,19 @@ export function ordered(key, items) {
   return order.map((id) => byId[id]);
 }
 
-// items: [{id, label, attrs, onclick}]
+// items: [{id, label, attrs, onclick}] - a button each, its name on up to two lines; or [{id, label, make}]: make()
+// builds the grid item itself (v10: scene tiles), which gets the same saved order and drag to move
 export function fillGrid(box, key, items) {
-  const buttons = ordered(key, items).map((it) => el("button", { ...it.attrs, "data-item": it.id, title: `${it.label} · ${t("live.drag_tip")}`,
-    draggable: "true", onclick: it.onclick }, it.label));
+  const buttons = ordered(key, items).map((it) => {
+    if (it.make) {
+      const x = it.make();
+      x.dataset.item = it.id;
+      x.draggable = true;
+      return x;
+    }
+    return el("button", { ...it.attrs, "data-item": it.id, title: `${it.label} · ${t("live.drag_tip")}`,
+      draggable: "true", onclick: it.onclick }, el("span", { class: "bl", text: it.label }));
+  });
   box.replaceChildren(...buttons);
   let dragged = null;
   for (const b of buttons) {
