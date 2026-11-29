@@ -7,6 +7,7 @@
 // live dot (v9 adds its own layers above).
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
+import { applyFlip, flipped, miniView, up, updateMini } from "../headmount.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
@@ -46,17 +47,18 @@ function buildCatalogue(cat) {
     const area = el("div", { class: "area", role: "slider", "aria-label": t("heads.pad_label", { id: fx.id }) }, lsvg, zsvg, xh, pt);
     const status = el("span", { class: "muted" });
     heads.append(el("div", { class: "pad", "data-pad": fx.id },
-      el("div", { class: "head-row" }, el("b", { text: fx.id }), status,
+      el("div", { class: "head-row" }, el("b", { text: fx.id }), status, miniView(fx.id), // v9: top / side view
         el("button", { onclick: () => cmd("position", { fixture: fx.id, release: true }) }, t("heads.release"))),
       area, rangeSlider(fx, "pan"), rangeSlider(fx, "tilt")));
     zoneEvents(fx, area);
+    applyFlip(area, fx.id); // v9: a hung head's pad is upside down, so up on the pad is up as for the others
     let dragging = false, last = 0, start = null;
     const send = (ev, force = false) => {
       const now = performance.now();
       if (!force && now - last < 40) return; // at most 25 a second
       last = now;
       const r = area.getBoundingClientRect();
-      let pan = (ev.clientX - r.left) / r.width, tilt = 1 - (ev.clientY - r.top) / r.height;
+      let pan = (ev.clientX - r.left) / r.width, tilt = up(area, ev);
       if (fine && start) { // fine: a tenth of the movement from where the drag began
         pan = start.pan + (pan - start.x) / 10;
         tilt = start.tilt + (tilt - start.y) / 10;
@@ -71,7 +73,7 @@ function buildCatalogue(cat) {
       area.setPointerCapture(ev.pointerId);
       const r = area.getBoundingClientRect();
       const f = live.state.fixtures.find((x) => x.id === fx.id) || { pan: 0.5, tilt: 0.5 };
-      start = { x: (ev.clientX - r.left) / r.width, y: 1 - (ev.clientY - r.top) / r.height, pan: f.pan, tilt: f.tilt };
+      start = { x: (ev.clientX - r.left) / r.width, y: up(area, ev), pan: f.pan, tilt: f.tilt };
       if (!fine) send(ev, true);
     });
     area.addEventListener("pointermove", (ev) => dragging && send(ev));
@@ -231,11 +233,12 @@ function crosshairEvents(x, fid, p, v, star, area) {
     if (!drag.moved && Math.hypot(ev.clientX - drag.at[0], ev.clientY - drag.at[1]) < 4) return;
     drag.moved = true;
     const r = area.getBoundingClientRect();
-    move({ pan: (ev.clientX - r.left) / r.width, tilt: 1 - (ev.clientY - r.top) / r.height });
+    move({ pan: (ev.clientX - r.left) / r.width, tilt: up(area, ev) });
   });
   x.addEventListener("pointerup", () => { if (drag?.moved) savePoint(fid, p, v, star); drag = null; });
   x.addEventListener("keydown", (ev) => {
-    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+    let d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+    if (d && flipped(fid)) d = [d[0], -d[1]]; // v9: the pad is upside down for a hung head
     if (!d || locked() || fromStage(p, fid)) return;
     ev.preventDefault();
     const k = ev.shiftKey ? 0.001 : 0.005; // Shift = fine
@@ -271,7 +274,7 @@ const pct = (v) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
 
 function padPos(area, ev) { // pan / tilt in % under the pointer
   const r = area.getBoundingClientRect();
-  return { pan: pct(((ev.clientX - r.left) / r.width) * 100), tilt: pct(100 - ((ev.clientY - r.top) / r.height) * 100) };
+  return { pan: pct(((ev.clientX - r.left) / r.width) * 100), tilt: pct(up(area, ev) * 100) };
 }
 
 function box(z) { // {x0, x1, t0, t1} in %, for either shape
@@ -533,6 +536,7 @@ function render(s) {
       $(".muted", pad).textContent = t(f.override ? "heads.held" : "heads.show") + degrees(fx, "pan", f.pan) + degrees(fx, "tilt", f.tilt)
         + (held[f.id] ? ` · ${t("zones.at_edge", { name: held[f.id] })}` : "");
       pad.classList.toggle("zone-held", !!held[f.id]);
+      updateMini(f.id, f.pan, f.tilt); // v9
     }
   }
 }
