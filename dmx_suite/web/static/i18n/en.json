@@ -1675,7 +1675,7 @@
  "fxp.delete_confirm": "Delete {name}? Its settings go with it.",
  "info.autopilot.fx_settings.title": "FX settings",
  "info.autopilot.palette_cycle.title": "Palette cycling",
- "info.autopilot.palette_cycle.text": "An effect with fewer colours than the palette (colour + background, a pair, one colour) moves on through the palette at each change point, so every colour gets used. Cycle: A+B, then B+C, C+D, D+A. Lock primary: the palette's first colour stays put, the other cycles. Random: that share of the changes pick colours at random (never the same colour twice at once). Change every: once per effect cycle, or every few beats or bars.",
+ "info.autopilot.palette_cycle.text": "An effect with fewer colours than the palette moves on through it at each change, so every colour gets used: A+B, B+C, C+D, D+A. Lock primary keeps the first colour and cycles the other. Random: that share of changes pick at random (never one colour twice at once). Change every: once per effect cycle, or every few beats or bars.",
  "info.autopilot.fx_settings.text": "This type's settings on this rig; only changes are saved. Darkness: Follow, Exempt (always fully lit) or Reduced (part of it). Settings: the effect's own; empty = default. Priority 0-5: a 5 is picked about five times as often as a 1; 0 leaves it out. Duplicate makes a variant with its own tile, never picked straight after its original.",
  "fixtures.head_limits_moved": "Set on the Heads page: the sliders under each head's pad, where you can see the head go to each limit.",
  "heads.limit_pan": "Pan",
