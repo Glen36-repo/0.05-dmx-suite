@@ -104,3 +104,18 @@ def test_draw_budgets_measured(ui, capsys):
               f"200 lights / 1000 px Low {big[0]:.1f} ms/frame ({1000 / big[0]:.0f} fps)")
     assert big[1] == 200
     assert not errors
+
+
+def test_lost_gpu_stops_only_the_3d_window(ui):
+    page, app, root, errors = ui
+    open3d(page)
+    page.wait_for_function("window.__v3d.frames > 2")
+    sent = app.engine.frames_sent
+    page.evaluate("window.__v3d.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()")
+    page.wait_for_selector("#v3d-reload")  # "3D stopped — Reload"
+    assert "3D stopped" in page.inner_text("#v3d-fallback")
+    page.wait_for_timeout(300)
+    assert app.engine.frames_sent > sent  # the engine and DMX carry on
+    assert app.snapshot()["master"] is not None
+    assert not [e for e in errors if "CONTEXT_LOST" not in e]
+    errors.clear()
