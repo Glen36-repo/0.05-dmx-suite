@@ -101,7 +101,7 @@ def test_preview_rules_and_haze(tmp_path, profile, look):
     root = tmp_path / "shows"
     shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups"))
     p = root / "rigs" / "full.yaml"
-    rig = yaml.safe_load(p.read_text())
+    rig = yaml.safe_load(p.read_text(encoding="utf-8"))
     rig["profile"] = profile
     p.write_text(yaml.safe_dump(rig))
     clock = Clock()

@@ -156,9 +156,10 @@ def test_flash_full_stays_full():
 def test_curve_applied_only_in_the_rule_layer():
     """Nothing upstream applies its own curve: only rules.py (and the display / darkness helpers) use it."""
     root = Path(__file__).resolve().parents[1] / "dmx_suite"
-    users = sorted(p.name for p in root.rglob("*.py") if re.search(r"intensity import (apply|.*\bapply\b)", p.read_text()))
+    src = {p: p.read_text(encoding="utf-8") for p in root.rglob("*.py")}
+    users = sorted(p.name for p, text in src.items() if re.search(r"intensity import (apply|.*\bapply\b)", text))
     assert set(users) <= {"rules.py", "app.py", "darkness.py", "curvematch.py", "fadetest.py", "scenes.py"}, users
-    assert not any((root / "effects").rglob("*.py") and "intensity" in p.read_text() for p in (root / "effects").rglob("*.py"))
+    assert not any("intensity" in text for p, text in src.items() if p.parent.name == "effects")
 
 
 # ---------------------------------------------------------------------- item 4: low end

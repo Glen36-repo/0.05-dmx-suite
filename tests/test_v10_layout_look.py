@@ -24,9 +24,9 @@ def test_parse():
 def test_look_tools(running):
     app, url, root = running
     t = DmxTools(shows=root, url=url, token=CLAUDE)
-    before = yaml.safe_load((root / "rigs" / "full.yaml").read_text()).get("layout") or {}
+    before = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8")).get("layout") or {}
     assert "saved" in t.set_fixture_look(["bar_1", "bar_2"], size=2, shape="circle")
-    lay = yaml.safe_load((root / "rigs" / "full.yaml").read_text())["layout"]
+    lay = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["layout"]
     assert lay["bar_1"]["size"] == 2 and lay["bar_2"]["cell"] == "circle"
     if "wash_l" in before:
         assert lay["wash_l"] == before["wash_l"]  # others untouched
@@ -36,7 +36,7 @@ def test_look_tools(running):
     assert app.engine.rig.patch.types["starcolor72"].look == {"size": 1.5}
     assert next(f for f in app.catalogue()["fixtures"] if f["id"] == "wash_l")["look"] == {"size": 1.5}
     t.set_fixture_look("bar_1", size="default", shape="default")
-    assert "size" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text())["layout"]["bar_1"]
+    assert "size" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["layout"]["bar_1"]
     app.set_gig_lock(True)
     with pytest.raises(StoreError, match="gig lock"):
         t.set_fixture_look("bar_1", size=2)

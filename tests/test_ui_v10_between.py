@@ -21,7 +21,7 @@ def _open(page):
 
 def _saved(app, root, key, want, timeout=2.0):
     for _ in range(int(timeout / 0.025)):
-        ap = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text()).get("autopilot") or {}
+        ap = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8")).get("autopilot") or {}
         got = (ap.get("between") or {}).get("look") if key == "look" else ap.get(key)
         if got and all(got.get(k) == v for k, v in want.items()):
             return got

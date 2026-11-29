@@ -21,9 +21,9 @@ def test_curve_tools(running):
     assert yaml.safe_load(t.list_curves())["types"]["lcb803"]["warning"]
     t.set_curve("lcb803", "output", "linear", scope="rig")
     assert app.engine.rig.output_curve("bar_1") == "linear"  # this rig's override wins
-    assert yaml.safe_load((root / "rigs" / "full.yaml").read_text())["curves"] == {"lcb803": {"output": "linear"}}
+    assert yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["curves"] == {"lcb803": {"output": "linear"}}
     t.set_curve("lcb803", "output", "default", scope="rig")
-    assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text())
+    assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
     t.set_curve("starcolor72", "light", [0, 5, 20, 50, 100])
     ty = app.engine.rig.patch.types["starcolor72"]
     assert ty.light_curve == (0.0, 0.05, 0.2, 0.5, 1.0) and ty.light_curve_backup == "linear"
