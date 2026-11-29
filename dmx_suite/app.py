@@ -14,7 +14,8 @@ from typing import Any
 
 from . import effects
 from .alerts import AlertCenter
-from .busk import Override
+from .busk import Override, Widget
+from .busk_midi import EchoGuard, FaderLimiter, MidiPart, fader_value, off_messages, on_messages, parse_midi
 from .engine import Engine
 from .fixtures import EMITTERS, ConfigError, Kind
 from .layout import full_layout
@@ -80,6 +81,12 @@ class App:
         self.router.busk = self.busk  # MIDI / OSC action `busk`
         self.router.input_listeners.append(self._input_hit)  # step scenes waiting on an input (v3.2)
         self.router.flash_fx = self.flash_fx_input  # MIDI / OSC action flash_fx (v3.3)
+        self.midi_echo = EchoGuard()  # v10: our own MIDI sends coming back round a loop are never routed
+        self.router.echo = self.midi_echo
+        self._midi_latched: set[str] = set()  # v10: midi widgets latched on (panel/widget)
+        self._fader_midi = FaderLimiter(self._send_fader_midi)
+        self._fader_last: dict[str, dict[int, int]] = {}
+        self.busk_warning = ""  # v10: the last Override press's MIDI warning (port not plugged in), for the page
         from .drums import BUS
         from .fxbanks import Pick
 
@@ -711,7 +718,7 @@ class App:
         for e in self.monitor.query(200):
             last_in[e.port] = e.time
         return {"midi_in": [{**m, "alias": aliases.get(m["name"]), "last": last_in.get(m.get("port") or "")} for m in ins],
-                "midi_in_sim": self.midi_inputs is None, "midi_out": outs,
+                "midi_in_sim": self.midi_inputs is None, "midi_out": outs, "midi_out_ports": self.midi_out_ports(),
                 "rates": self.monitor.rates(), "energy": round(self.autopilot.energy.level(now), 3)}
 
     def monitor_midi(self, direction: str = "in", n: int = 200, since: int = 0, port: str | None = None,
@@ -723,9 +730,81 @@ class App:
 
     def midi_send(self, port: str, kind: str, channel: int, number: int, value: int = 0) -> str:
         self.require_unlocked("a MIDI test send")
+        return self._midi_out(port, kind, channel, number, value, "test send")
+
+    def _midi_out(self, port: str, kind: str, channel: int, number: int, value: int, why: str) -> str:
+        """Send one MIDI message (logged on Monitor > MIDI out) and remember it for the loop guard."""
         if self.midi_outputs is None:
             raise ValueError("no MIDI outputs are set up (Setup > Plugged in: tick MIDI out on a port)")
-        return self.midi_outputs.send(port, kind, channel, number, value)
+        sent = str(self.midi_outputs.send(port, kind, channel, number, value, why))
+        self.midi_echo.sent(sent, kind, channel, number, value)
+        return sent
+
+    def midi_out_ports(self) -> list[dict[str, Any]]:
+        """v10: the MIDI outputs set up in Setup (rig `midi_outputs`), by alias, and whether each is plugged in."""
+        out = []
+        for o in self.engine.rig.midi_outputs:
+            frag = str(o["device"]).split(":", 1)[-1]
+            out.append({"alias": str(o.get("alias") or frag), "name": frag, "connected": self._midi_plugged(frag)})
+        return out
+
+    def _midi_port(self, port: str) -> str:
+        """An Override message's port (an output alias, or part of a port name) -> the port-name fragment."""
+        for o in self.engine.rig.midi_outputs:
+            frag = str(o["device"]).split(":", 1)[-1]
+            if port.lower() in (str(o.get("alias") or "").lower(), frag.lower()):
+                return frag
+        return port
+
+    def _midi_plugged(self, frag: str) -> bool:
+        mo = self.midi_outputs
+        return mo is not None and bool(mo.plugged(frag))
+
+    def _send_midi(self, msgs: list[tuple[MidiPart, str, int]], why: str) -> list[str]:
+        """Send Override MIDI in order; a port that isn't plugged in is skipped with a warning (the lighting
+        part of the button still happens)."""
+        warn: list[str] = []
+        for p, kind, value in msgs:
+            frag = self._midi_port(p.port)
+            if not self._midi_plugged(frag):
+                w = (f"MIDI out {p.port!r} isn't plugged in" if self.midi_outputs is not None
+                     else "no MIDI outputs are set up (Setup > Plugged in: tick MIDI out on a port)")
+                if w not in warn:
+                    warn.append(w)
+                continue
+            try:
+                self._midi_out(frag, kind, p.channel, p.number, value, why)
+            except (ValueError, OSError) as e:  # unplugged mid-send
+                warn.append(f"MIDI out {p.port!r}: {e}")
+        return warn
+
+    def _send_fader_midi(self, key: str, parts: list[MidiPart], level: float) -> None:
+        msgs = [(p, "control_change", fader_value(p, level)) for p in parts]
+        last = self._fader_last.setdefault(key, {})
+        todo = [m for i, m in enumerate(msgs) if last.get(i) != m[2]]  # the same value isn't sent again
+        for i, m in enumerate(msgs):
+            last[i] = m[2]
+        warn = self._send_midi(todo, f"Override {key}")
+        if warn:
+            self.busk_warning = "; ".join(warn)
+
+    def midi_test(self, part: Any, fader: bool = False) -> str:
+        """v10: the Override editor's Test button: send one message (a Note on is let go 0.3 s later;
+        a fader's cc goes at its top value)."""
+        self.require_unlocked("a MIDI test send")
+        p = parse_midi(part, "test", fader=fader)[0]
+        msgs = [(p, "control_change", p.max)] if fader else on_messages([p])
+        frag = self._midi_port(p.port)
+        if not self._midi_plugged(frag):
+            raise ValueError(f"MIDI out {p.port!r} isn't plugged in (Setup > Plugged in)")
+        sent = ""
+        for q, kind, value in msgs:
+            sent = self._midi_out(frag, kind, q.channel, q.number, value, "Override test")
+        if p.type == "note":
+            t = threading.Timer(0.3, lambda: self._send_midi(off_messages([p]), "Override test"))
+            t.daemon = True
+            t.start()
+        return sent
 
     def frame_view(self, universe: int, out: str | int | None = None) -> dict[str, Any]:
         """The 512 channels an interface really sent on a universe (Monitor, address map). `out` is an
@@ -2666,12 +2745,57 @@ class App:
 
     def busk(self, panel_key: str, wid: str, down: bool = True, level: float | None = None) -> str:
         """A busk widget pressed (down), let go, or its fader moved (level 0-1). From the Busk page,
-        or MIDI / OSC (action busk)."""
+        or MIDI / OSC (action busk). Plays under gig lock. v10: its MIDI part is sent after the lighting
+        part; a port that isn't plugged in gives a warning (kept in busk_warning) and the lighting still runs."""
         panel = self.files.panels.get(panel_key)
         if panel is None:
             raise ValueError(f"no Override panel {panel_key!r}")
         w = panel.widget(wid)
-        e, key = self.engine, f"{panel_key}/{wid}"
+        key = f"{panel_key}/{wid}"
+        self.busk_warning = ""
+        was_on = key in self._midi_latched if w.type == "midi" else any(o.key == key for o in self.engine.held())
+        if w.type == "midi":
+            result = self._busk_midi_only(w, key, down, was_on)
+        else:
+            result = self._busk_light(panel, w, key, down, level)
+        if not w.midi:
+            return result
+        if w.type == "fader":
+            if level is not None:
+                self._fader_midi.move(key, w.midi, level)
+        elif w.latching:
+            if down:
+                self.busk_warning = "; ".join(self._send_midi((off_messages if was_on else on_messages)(w.midi),
+                                                              f"Override {w.label}"))
+        else:
+            self.busk_warning = "; ".join(self._send_midi((on_messages if down else off_messages)(w.midi),
+                                                          f"Override {w.label}"))
+        return f"{result} ({self.busk_warning})" if self.busk_warning else result
+
+    def _busk_midi_only(self, w: Widget, key: str, down: bool, was_on: bool) -> str:
+        if w.mode == "latch":
+            if not down:
+                return "release"
+            if was_on:
+                self._midi_latched.discard(key)
+                return f"{w.label} off"
+            self._midi_latched.add(key)
+            return f"{w.label} on"
+        return f"{w.label} {'on' if down else 'off'}"
+
+    def release_all(self, fade_s: float = 0.0) -> None:
+        """Release every Override (the page's Release all); latched midi buttons send their off messages."""
+        self.engine.release_all(fade_s)
+        for key in sorted(self._midi_latched):
+            panel_key, wid = key.split("/", 1)
+            panel = self.files.panels.get(panel_key)
+            if panel is not None and any(x.id == wid for x in panel.widgets):
+                w = panel.widget(wid)
+                self._send_midi(off_messages(w.midi), f"Override {w.label}")
+        self._midi_latched.clear()
+
+    def _busk_light(self, panel: Any, w: Widget, key: str, down: bool, level: float | None) -> str:
+        e = self.engine
         present = frozenset(f for f in w.fixtures if f in e.rig.present)
         held = any(o.key == key for o in e.held())
         if w.type in ("colour", "flash", "solo"):
@@ -2818,7 +2942,7 @@ class App:
         for o in held:
             for fid in (o.fixtures if o.kind != "effect" else []):
                 lights.setdefault(fid, []).append(o.key)
-        return {"held": [o.key for o in held], "lights": lights}
+        return {"held": [o.key for o in held] + sorted(self._midi_latched), "lights": lights}
 
     def effects_catalogue(self) -> dict[str, Any]:
         """What the scene builder needs: every effect's settings, and the palette to pick from."""
@@ -2980,7 +3104,8 @@ class App:
                              for k, v in self.engine.rig.patch.pixel_groups.items()},
             "actions": sorted(ACTIONS),
             "panels": {k: {"name": p.name, "widgets": [{"id": w.id, "type": w.type, "label": w.label, "mode": w.mode,
-                                                         "target": w.target, "action": w.action} for w in p.widgets]}
+                                                         "target": w.target, "action": w.action, "midi": len(w.midi)}
+                                                        for w in p.widgets]}
                        for k, p in f.panels.items()},
         }
 

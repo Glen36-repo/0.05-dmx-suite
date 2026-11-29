@@ -148,10 +148,10 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
         c.set_speed(float(a["value"]))
     elif cmd in ("override", "busk"):  # Override panels ("busk" before v4)
         v = a.get("value")
-        return {"result": app.busk(str(a["panel"]), str(a["widget"]), bool(a.get("down", True)),
-                                   None if v is None else float(v))}
+        r = app.busk(str(a["panel"]), str(a["widget"]), bool(a.get("down", True)), None if v is None else float(v))
+        return {"result": r, "warning": app.busk_warning}
     elif cmd == "release_all":
-        app.engine.release_all(float(a.get("fade_s", 0.5)))
+        app.release_all(float(a.get("fade_s", 0.5)))
     elif cmd == "tap":
         return {"bpm": c.tap()}
     elif cmd == "tempo":
@@ -874,6 +874,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 bid = (app.save_layout(body.get("layout") or {}, body["centre"]) if "centre" in body
                        else app.save_layout(body.get("layout") or {}))
                 return self._json(200, {"ok": True, "backup": bid})
+            if path == "/api/override/midi_test" and method == "POST":  # v10: Override editor Test (gig-locked)
+                sent = app.midi_test(body.get("midi"), bool(body.get("fader")))
+                return self._json(200, {"ok": True, "port": sent})
             if path == "/api/monitor/send" and method == "POST":  # MIDI test send (gig-locked)
                 sent = app.midi_send(str(body.get("port", "")), str(body.get("type", "note_on")), int(body.get("channel", 1)),
                                      int(body.get("number", 60)), int(body.get("value", 100)))

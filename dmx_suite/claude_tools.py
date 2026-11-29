@@ -138,7 +138,11 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   default_mode, presets [{name, mode, level}]). Scenes and shows still never set haze (rule 5).
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
-  MIDI action `override` (panel, widget); `busk` still works.
+  MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
+  only, and any widget may carry `midi:` (one message or a list, sent in order): {type: note | cc | pc,
+  port: <MIDI out alias from Setup>, channel: 1-16, number: 0-127, value: velocity / cc on value,
+  off: cc off value or none}; a fader's midi is cc only with min / max (default 0-127). Press = on,
+  let go = off (Note off, cc off, nothing for pc); latching widgets send on when latched, off when released.
 SETLIST (setlists/<name>.yaml): songs: [{name, show, set} or {name, scene}, optional master: on/off].
 PALETTES: colours / gobos (DMX value, or per fixture type) / palettes (named colour sets with tags).
 HEAD POINTS (v3, per rig file `positions:`): named aim points, e.g. drum_kit, audience_l, each with a

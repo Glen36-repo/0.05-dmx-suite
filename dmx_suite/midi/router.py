@@ -68,6 +68,7 @@ class MidiRouter:
         self.busk: Callable[[str, str, bool, float | None], str] | None = None  # App.busk
         self.flash_fx: Callable[[dict[str, Any], bool, bool], str] | None = None  # App.flash_fx_input
         self.ride: Callable[[str, dict[str, Any], float | None], str] | None = None  # App.ride_action (v3.4)
+        self.echo: Any = None  # v10: busk_midi.EchoGuard - our own MIDI out sends, never routed when they loop back
         # (action, params, callback, port fragment the mapping is tied to)
         self._learn: tuple[str, dict[str, Any], Callable[[Mapping], None] | None, str | None] | None = None
         # learn an input's message: (input id, callback with the learned message)
@@ -125,7 +126,11 @@ class MidiRouter:
             if m.type == "clock":
                 self.monitor.clock()
             return self._clock(m)
-        result, names = self._route(m, port)
+        if (self.echo is not None and m.type in ("note", "program_change", "control_change")
+                and self.echo.is_echo(port, m.type, m.channel, m.number, m.value, m.pressed)):
+            result, names = "ignored: our own MIDI out coming back (loop guard)", list[str]()
+        else:
+            result, names = self._route(m, port)
         kind = f"osc {m.address}" if m.type == "osc" else m.raw_type
         roles = sorted({r for i in self.inputs.inputs.values() if i.name in names for r in i.roles})
         self.monitor.add(

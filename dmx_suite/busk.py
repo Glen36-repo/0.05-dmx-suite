@@ -13,11 +13,14 @@ top of whatever show is running. Saved in shows/panels.yaml:
           - {id: chorus, type: go, label: Chorus, show: band, set: high}
           - {id: spd, type: fader, label: Speed, target: speed}
           - {id: hz, type: haze, label: Haze boost, action: boost}
+          - {id: intro, type: midi, label: Intro, midi: [{type: pc, port: Mixer, channel: 1, number: 5}]}
 
 Widget types: colour (latch on/off, or `mode: flash` while held), flash (while held), solo
 (while held: everything else dark), effect (latch a scene's layers over the show), go (pick a
 scene, or a show and set), fader (grand, sub:<kind>, flash_level or speed), haze (off, manual,
-pulse, boost). Every widget can be mapped to MIDI or OSC (action `busk`, panel + widget).
+pulse, boost), midi (sends MIDI only; `mode: held` or `latch`). Any widget may also carry a `midi:`
+block (v10, `busk_midi.py`): one press can do its lighting and send MIDI.
+Every widget can be mapped to MIDI or OSC (action `busk`, panel + widget).
 
 Overrides sit above the show and below the rule layer, so the rules still hold: colour only
 (MASTER owns on/off under the 0.05 band profile), lights not lit stay fully off, and solo leaves
@@ -31,12 +34,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from .busk_midi import MidiPart, parse_midi
 from .fade import mix_looks
 from .fixtures import ConfigError, Kind, Patch
 from .look import Colour, FixtureLook, Look
 from .palettes import Palettes
 
-TYPES = ("colour", "flash", "solo", "effect", "go", "fader", "haze")
+TYPES = ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi")
 HAZE = ("off", "manual", "pulse", "boost")
 ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
@@ -49,12 +53,19 @@ class Widget:
     fixtures: list[str] = field(default_factory=list)  # resolved ids
     names: list[str] = field(default_factory=list)  # as written (groups kept)
     colour: Colour | None = None
-    mode: str = "latch"  # colour: latch | flash
+    mode: str = "latch"  # colour: latch | flash; midi: held | latch
     scene: str | None = None
     show: str | None = None
     set: str | None = None
     target: str | None = None  # fader
     action: str | None = None  # haze
+    midi: list[MidiPart] = field(default_factory=list)  # v10: MIDI sent on press / let go / fader move
+
+    @property
+    def latching(self) -> bool:
+        """Press toggles on / off (let go does nothing): colour latch, effect, midi latch."""
+        return (self.type == "colour" and self.mode == "latch") or self.type == "effect" or (
+            self.type == "midi" and self.mode == "latch")
 
 
 @dataclass
@@ -103,7 +114,7 @@ def parse_panels(data: dict[str, Any], patch: Patch, pal: Palettes, scenes: dict
 def _widget(d: Any, patch: Patch, pal: Palettes, scenes: dict[str, Any], shows: dict[str, Any], what: str) -> Widget:
     if not isinstance(d, dict):
         raise ConfigError(f"{what}: needs id and type")
-    allowed = {"id", "type", "label", "fixtures", "colour", "mode", "scene", "show", "set", "target", "action"}
+    allowed = {"id", "type", "label", "fixtures", "colour", "mode", "scene", "show", "set", "target", "action", "midi"}
     bad = set(d) - allowed
     if bad:
         raise ConfigError(f"{what}: unknown keys {sorted(bad)}")
@@ -113,6 +124,13 @@ def _widget(d: Any, patch: Patch, pal: Palettes, scenes: dict[str, Any], shows: 
     if typ not in TYPES:
         raise ConfigError(f"{what}: type must be one of {', '.join(TYPES)}")
     w = Widget(wid, typ, str(d.get("label", wid)))
+    w.midi = parse_midi(d.get("midi"), what, fader=typ == "fader")
+    if typ == "midi":
+        if not w.midi:
+            raise ConfigError(f"{what}: a midi button needs a midi: message")
+        w.mode = d.get("mode", "held")
+        if w.mode not in ("held", "latch"):
+            raise ConfigError(f"{what}: mode must be held or latch")
     if typ in ("colour", "flash", "solo"):
         names = d.get("fixtures") or []
         names = names if isinstance(names, list) else [names]
