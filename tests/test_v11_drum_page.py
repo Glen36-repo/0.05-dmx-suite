@@ -131,3 +131,25 @@ def test_upgrade_drops_per_pad_flash_time(caplog):
     assert mid["mappings"][0] == {"input": "snare", "action": "flash", "fixtures": ["bars"]}
     assert ins["kits"]["k"]["pieces"]["snare"]["zones"]["head"]["flash"] == {"fixtures": ["bars"]}
     assert caplog.text.count("length_ms") == 2
+
+
+def test_rig_saved_while_a_reload_reads_still_applies(app, monkeypatch):
+    """A rig save landing while another reload is reading the show files must still reach the engine on its
+    own reload (seen as a stale tail setting when the Drum page saved two settings in a row)."""
+    import dmx_suite.app as app_mod
+
+    real = app_mod.load_show
+    rig_file = app.files.root / "rigs" / "full.yaml"
+
+    def load_then_save(*a, **k):
+        show = real(*a, **k)
+        monkeypatch.setattr(app_mod, "load_show", real)
+        data = yaml.safe_load(rig_file.read_text(encoding="utf-8"))
+        data["drum"] = {**(data.get("drum") or {}), "tail": True}
+        rig_file.write_text(yaml.safe_dump(data), encoding="utf-8")  # the other request's write
+        return show
+
+    monkeypatch.setattr(app_mod, "load_show", load_then_save)
+    app.reload()  # read the files before the write
+    app.reload()  # the other request's own reload
+    assert app.engine.rig.drum.tail_s == 0.25

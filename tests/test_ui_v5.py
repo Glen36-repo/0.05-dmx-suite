@@ -231,7 +231,7 @@ def test_drum_kit_section_learn_live_and_unmapped(ui):
     page.wait_for_function("document.querySelector('#kit-learning').textContent.startsWith('Hit the')")
     app.router.handle_mido(mido.Message("note_on", channel=9, note=41, velocity=100), "TD-25")
     page.wait_for_function("document.querySelector('#kit-learning').textContent.includes('note 41')")
-    page.wait_for_function("document.querySelector('#kit-rows tr[data-input=tom_2] .notes').value === '41'")
+    page.wait_for_function("document.querySelector('#kit-rows tr[data-input=tom_2] .notes')?.value === '41'")
     assert yaml.safe_load((root / "inputs.yaml").read_text())["active_kit"] == "band_kit"  # saved as a real kit now
     app.router.handle_mido(mido.Message("note_on", channel=9, note=38, velocity=100), "TD-25")
     page.wait_for_selector("#kit-rows tr[data-input=snare].hit")

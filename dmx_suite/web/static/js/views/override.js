@@ -48,7 +48,10 @@ function renderPlay() {
       } }, t("override.empty_go"))));
   }
   box.replaceChildren(...panels[panelKey].widgets.map((w) => {
-    const send = async (down, value) => {
+    // one request at a time per widget: the server is threaded, so a quick tap could otherwise land let-go first
+    let queue = Promise.resolve();
+    const send = (down, value) => (queue = queue.then(() => sendNow(down, value)));
+    const sendNow = async (down, value) => {
       const r = await cmd("override", { panel: panelKey, widget: w.id, down, value });
       // MIDI port not plugged in: say so (the lighting part still ran), not on every fader step
       if (r?.warning && (r.warning !== lastWarn.text || performance.now() - lastWarn.at > 3000)) {

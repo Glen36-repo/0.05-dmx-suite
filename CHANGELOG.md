@@ -14,6 +14,8 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - Rig `drum:` settings: `flash_ms` (default 120 ms, every pad: per-pad flash times in the MIDI map and drum kit are dropped when a show is opened), `tail` / `tail_ms` (fade to black instead of cutting), `exclude` (lights left out of DRUM mode, e.g. the moving heads: they keep playing the Autopilot and ignore hits).
 
 ### Fixed
+- **A quick tap on an Override button is handled in order.** Press and let-go could reach the app the wrong way round on a busy laptop, so a MIDI button sent its off message first, or a held light stayed on. Each button now sends one at a time.
+- **Rig changes made in quick succession all take effect.** Two saves close together (for example Flash time then Fade tail on the Drum page) could leave the second one written to the show but not used until the next edit.
 - **Colour FX no longer freeze on one colour with no drums.** The Autopilot used to add a Drum FX to most looks; **Velocity colour** held its first colour at full on every light when no drum was hit, so the Colour FX underneath looked stuck ("all lights the same colour", seen on Rainbow). The Autopilot no longer has a Drum FX layer.
 
 ### Removed

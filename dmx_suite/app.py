@@ -1197,9 +1197,11 @@ class App:
         built again on it. Output and input settings (DMX interfaces, MIDI ports, OSC) still need
         a restart."""
         rig, look, midi = self.names
+        # signature first: a save landing between the two reads then gets a rebuild on its own reload,
+        # instead of the old rig being kept under the new file's signature
+        sig = self._rig_sig()
         new = load_show(self.files.root, rig, look, midi)
         notes = []
-        sig = self._rig_sig()
         if sig != getattr(self, "_loaded_sig", None) and hasattr(self, "_loaded_sig"):
             old_rig = self.files.rig
             if new.rig.osc != old_rig.osc:
@@ -2243,14 +2245,15 @@ class App:
 
         if not isinstance(changes, dict) or set(changes) - DRUM_KEYS:
             raise ValueError(f"drum settings are {', '.join(sorted(DRUM_KEYS))}")
-        rig_name = self.names[0]
-        data = self.store.read("rig", rig_name)
-        block = {**(data.get("drum") or {}), **changes}
-        parse_drum(block, self.engine.rig.patch)
-        data["drum"] = block
-        bid = self.store.put("rig", rig_name, data, f"drum settings on rig {rig_name}")
-        self.reload()
-        return {"backup": bid, **self.drum_view()}
+        with self._lock:  # read, merge, write: two quick changes from the page must not undo each other
+            rig_name = self.names[0]
+            data = self.store.read("rig", rig_name)
+            block = {**(data.get("drum") or {}), **changes}
+            parse_drum(block, self.engine.rig.patch)
+            data["drum"] = block
+            bid = self.store.put("rig", rig_name, data, f"drum settings on rig {rig_name}")
+            self.reload()
+            return {"backup": bid, **self.drum_view()}
 
     def drum_hit(self, input_id: str | None = None, velocity: int = 110, note: int | None = None,
                  channel: int | None = None) -> str:
