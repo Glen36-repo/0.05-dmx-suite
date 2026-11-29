@@ -89,6 +89,7 @@ class App:
         self.router.busk = self.busk  # MIDI / OSC action `busk`
         self.router.input_listeners.append(self._input_hit)  # step scenes waiting on an input (v3.2)
         self.router.flash_fx = self.flash_fx_input  # MIDI / OSC action flash_fx (v3.3)
+        self.router.open_3d = self.open_3d  # v13: MIDI open_3d
         from .midi.seen import SeenList
 
         # v12: the MIDI Seen list - rows in app data next to the resume state, groups / tags in the show
@@ -3556,6 +3557,7 @@ class App:
             "midi_inputs": self.midi_inputs.status() if self.midi_inputs is not None else [],
             "devices": self.devices(),
             "build": self._build(),  # v12.1: the MCP server compares its tools with this
+            "view3d": self.view3d_state(),  # v13: 3D windows open, the shared selection, open requests
         }
 
     @staticmethod
@@ -3608,6 +3610,31 @@ class App:
     def simulated_output(self) -> bool:
         """v13: no real DMX output (only the log / null drivers): the 3D window says "Simulator - no DMX output"."""
         return all(str(getattr(d, "name", "")).split(":")[0] in ("log", "null", "") for d in self.engine.drivers)
+
+    def view3d_state(self) -> dict[str, Any]:
+        hub = getattr(self, "frames3d", None)
+        return {"open": hub.clients if hub is not None else 0, "selected": list(getattr(self, "view3d_selected", [])),
+                "focus": getattr(self, "view3d_focus", None), "requests": getattr(self, "view3d_requests", 0)}
+
+    def open_3d(self, view: str = "1") -> str:
+        """v13 (MIDI open_3d, Claude open_3d): the desktop app opens / focuses the 3D window itself; a browser
+        session can't be opened from here (pop-ups need a click), so the open pages are asked through the state feed."""
+        hook = getattr(self, "open_3d_hook", None)
+        if hook is not None:
+            hook(str(view))
+            return "3D window opened"
+        self.view3d_requests = getattr(self, "view3d_requests", 0) + 1
+        return "not the desktop app: open it from the 3D button (Ctrl+3)"
+
+    def kick_logo_path(self) -> Path | None:
+        """v13 open item 5: the kick drum's logo - room kick_logo, else kick_logo.png / .jpg / .svg in the show folder."""
+        root = Path(self.files.root)
+        name = (self.engine.rig.room or {}).get("kick_logo")
+        for n in ([name] if name else ["kick_logo.png", "kick_logo.jpg", "kick_logo.svg"]):
+            f = root / n
+            if f.is_file() and f.resolve().is_relative_to(root.resolve()):
+                return f
+        return None
 
     def set_place3d(self, positions: dict[str, Any], confirm: bool = False, rig_name: str | None = None) -> dict[str, Any]:
         """Merge `positions` {fixture: {at, pose, face, tilt}} into the rig's place3d (backed up; refused under gig

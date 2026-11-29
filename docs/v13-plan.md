@@ -98,3 +98,11 @@ Listed in the build summary; the synthetic checks above cover what can be checke
 3. Confirm writes every seeded light into `place3d` with `confirmed: true` (so the file shows what was confirmed).
 4. Uncalibrated colour-only heads (U'King) aren't badged approximate: they never move, so there's no beam direction to guess.
 5. `get_view3d` works with the app closed (reads the rig file), like the other read tools.
+
+**Part B (30/11/2026)**
+1. Window state is saved by the page (camera, overlays, quality, its outer size / place) and, in the desktop app, by the shell on move / resize (`events.moved` / `resized`), which knows the real screen place. `settings.place_on_screen` is the fallback rule (the saved window's centre must be on a screen that's still there).
+2. The 3D page goes through the same sign-in check as `/` (`who == "ui"`): a phone that has signed in with the PIN gets it, anyone else the sign-in page.
+3. MIDI / Claude `open_3d` in a browser session raises a counter in the state feed and the open main page calls `window.open` (a browser may block a pop-up that no click started: the page says so).
+4. Labels are canvas sprites (three.js core has no CSS2D renderer without its add-ons); a not-confirmed light gets an amber box outline.
+5. Parts C-F load as small modules (`live.js`, `beams.js`, `setup.js`, `extras.js`) that plug into the view's hooks, so each part is its own file.
+

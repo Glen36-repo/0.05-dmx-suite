@@ -106,13 +106,18 @@ def test_every_ui_text_key_exists():
     static = ROOT / "dmx_suite" / "web" / "static"
     strings = json.loads((static / "i18n" / "en.json").read_text(encoding="utf-8"))
     attr = r'data-(?:i18n(?:-title|-placeholder)?|tip)="([^"]+)"'
-    used = {k for page in ("index.html", "login.html") for k in re.findall(attr, (static / page).read_text(encoding="utf-8"))}
+    pages = ("index.html", "login.html", "view3d.html")  # v13: the 3D window's page too
+    used = {k for page in pages for k in re.findall(attr, (static / page).read_text(encoding="utf-8"))}
     for js in (static / "js").rglob("*.js"):
         text = js.read_text(encoding="utf-8")
         used |= set(re.findall(r'\bt\(\s*"([a-z0-9_]+\.[a-z0-9_]+)"', text))
         used |= {k for pair in re.findall(r'\?\s*"([a-z]+\.[a-z0-9_]+)"\s*:\s*"([a-z]+\.[a-z0-9_]+)"', text) for k in pair}
     used = {k for k in used if not k.endswith(("_", "."))}  # prefixes of keys built at run time:
     used |= {f"live.sub_{k}" for k in ("head", "bar", "wash", "kick")} | {f"haze.{m}" for m in ("off", "manual", "pulse")}
+    # v13 3D view (js/view3d): camera presets, overlays, quality levels built at run time
+    used |= {f"v3d.cam_{k}" for k in ("audience", "front", "top", "side", "drummer", "free")}
+    used |= {f"v3d.ov_{k}" for k in ("centrelines", "marks", "points", "zones", "limits", "labels", "grid", "axes")}
+    used |= {f"v3d.q_{k}" for k in ("low", "medium", "high", "auto")}
     # v12.1 Haze tab (views/haze.js): field labels, hints, blocks, modes, pause reasons built at run time
     hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
           "boost_cooldown_s", "max_on_s", "rest_s", "min_gap_s", "warm_up_s", "auto_off_min", "mood_link", "mood_every_low",

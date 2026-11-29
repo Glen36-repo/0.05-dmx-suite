@@ -42,7 +42,8 @@ from .feed import HEARTBEAT_S, LiveFeed
 log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).parent / "static"
-TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".jpg": "image/jpeg",
+         ".jpeg": "image/jpeg",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
          ".json": "application/json; charset=utf-8"}
 DEFAULT_PORT = 8505
@@ -368,6 +369,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path in ("/", "/index.html", "/login"):
                 page = "index.html" if who == "ui" and path != "/login" else "login.html"
                 return self._page(page)
+            if path == "/3d":  # v13: the 3D view's own page (pop-out window); behind the same sign-in
+                return self._page("view3d.html" if who == "ui" else "login.html")
             if who is None:
                 return self._error(401, "sign in with the PIN")
             if path == "/manual" or path.startswith("/manual/"):  # read-only: fine under gig lock
@@ -425,6 +428,14 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.monitor_midi(q.get("dir", "in"), int(q.get("n", 200)), int(q.get("since", 0)),
                                                         q.get("port") or None, int(ch) if ch else None, q.get("type") or None,
                                                         q.get("unmapped") == "1"))
+            if path == "/api/view3d/window":  # v13: a 3D window's saved state (this machine)
+                return self._json(200, {"view": q.get("view", "1"), "state": settings.view3d_window(q.get("view", "1")),
+                                        "reopen": settings.view3d_reopen()})
+            if path == "/api/view3d/logo":  # v13: the kick drum's logo image (a file in the show folder)
+                logo = app.kick_logo_path()
+                if logo is None:
+                    return self._error(404, "no kick logo")
+                return self._send(200, logo.read_bytes(), TYPES.get(logo.suffix.lower(), "application/octet-stream"))
             if path == "/api/view3d":  # v13: the 3D window's static data (stage, room, places, types, props ...)
                 return self._json(200, app.view3d_static(q.get("rig") or None))
             if path == "/api/midi/seen":  # v12: the MIDI Seen list (read-only, also under gig lock)
@@ -944,6 +955,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/haze/settings" and method == "POST":  # Haze settings panel (and Claude, saving)
                 r = app.haze_settings(body.get("changes") or {}, bool(body.get("save")))
                 return self._json(200, {"ok": True, **r})
+            if path == "/api/view3d/window" and method == "POST":  # v13: camera / overlays / place (camera only: any time)
+                if body.get("reopen") is not None:
+                    settings.view3d_reopen(bool(body["reopen"]))
+                st = settings.save_view3d_window(str(body.get("view", "1")), body.get("state") or {})
+                return self._json(200, {"state": st})
             if path == "/api/view3d/place" and method == "POST":  # v13: 3D places (refused under gig lock)
                 return self._json(200, app.set_place3d(body.get("positions") or {}, bool(body.get("confirm")),
                                                        body.get("rig") or None))

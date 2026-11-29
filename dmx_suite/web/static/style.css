@@ -1093,3 +1093,6 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .hz-manage ol { padding-left: 20px; }
 .hz-manage li { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
 @media (max-width: 760px) { .hz-live { flex-direction: column; } .hz-level-strip { flex-basis: auto; height: 300px; } }
+
+/* v13: the 3D button (top bar, after HAZE) */
+.top .v3d-open { min-height: var(--perform-h); padding: 0 14px; font-weight: 600; }
