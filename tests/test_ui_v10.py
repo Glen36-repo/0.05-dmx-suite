@@ -71,3 +71,22 @@ def test_simulator_gain_glow_dark_room(ui):
     go(page, "live")
     assert page.input_value("#sim-gain") == "1"  # kept on this screen
     assert not errors
+
+
+def test_match_wizard(ui):
+    page, app, root, errors = ui
+    fixtures_page(page, "rig")
+    page.click("#fx-curves [data-match=lcb803]")
+    page.wait_for_selector("#match-dialog[open] #match-slider")
+    for _ in range(3):
+        page.fill("#match-slider", "500")  # 25 % light at each step
+        page.dispatch_event("#match-slider", "input")
+        page.click("#match-next")
+        page.wait_for_function("document.querySelector('#match-step').textContent.startsWith('Step')")
+    page.wait_for_selector("#match-save")
+    page.click("#match-save")
+    page.wait_for_function("!document.querySelector('#match-dialog').open")
+    t = yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["lcb803"]
+    assert isinstance(t["light_curve"], list) and t["light_curve_backup"] == "linear"
+    page.wait_for_selector("#fx-curves [data-match-undo=lcb803]")
+    assert not errors

@@ -1759,5 +1759,19 @@
  "sim.gain": "Display gain",
  "sim.gain_tip": "Brighten or darken the simulator by up to one stop for this screen and room light; saved on this screen, not in the rig",
  "sim.glow": "Glow",
- "sim.glow_tip": "Soft glow round lit lights, stronger the brighter they are (this screen only)"
+ "sim.glow_tip": "Soft glow round lit lights, stronger the brighter they are (this screen only)",
+ "match.button": "Match",
+ "match.title": "Match the screen to the real light: {name}",
+ "match.help": "{fixture} is lit on its own (everything else off; MASTER on). At each step move the slider until the swatch looks as bright as the real light, then Next. Best in a dark room.",
+ "match.step": "Step {i} of {n}: {pct} % (DMX {dmx} %)",
+ "match.slider": "Swatch brightness",
+ "match.matched": "{n} of {of} steps matched",
+ "match.back": "Back",
+ "match.next": "Next",
+ "match.save": "Save curve",
+ "match.close": "Close",
+ "match.saved": "Light curve saved for {name} (the previous one is kept: Undo)",
+ "match.undo": "Undo",
+ "match.undo_tip": "Put back the light curve from before the last match",
+ "match.undone": "Previous light curve back"
 }

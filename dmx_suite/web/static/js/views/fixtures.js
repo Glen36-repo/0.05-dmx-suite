@@ -102,7 +102,7 @@ function curveRows() {
       el("td", { text: String(ty.min_on || 0) }),
       el("td", { text: fine ? t("curves.fine_yes") : t("curves.fine_no") }),
       el("td", { class: "warn-text", text: !linear && !fine ? t("curves.warn_8bit") : "" }),
-      el("td", { class: "tools" }, ...curveTools(k)));
+      el("td", { class: "tools" }, ...curveTools(k, ty, load)));
   });
 }
 

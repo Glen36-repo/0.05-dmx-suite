@@ -60,6 +60,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
                  "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
+                 "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -423,6 +424,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root)})
             if path == "/api/calibration":  # v9: the calibration wizard's state
                 return self._json(200, app.calibration.status())
+            if path == "/api/curves/match":  # v10: the match wizard's state
+                return self._json(200, app.matcher.status())
             if path == "/api/zones":  # v7: the running rig's exclusion zones and which heads are held at one
                 return self._json(200, app.zones_view())
             if path == "/api/points":  # head points of the running rig, plus what each is used by
@@ -838,6 +841,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"ok": True, **set_follow(app, at)})
             if path == "/api/calibration" and method == "POST":  # v9 calibration wizard (refused under gig lock)
                 return self._json(200, app.calibration.action(body))
+            if path == "/api/curves/match" and method == "POST":  # v10 match wizard (refused under gig lock)
+                return self._json(200, app.matcher.action(body))
             if path == "/api/control" and method == "POST":
                 return self._json(200, control(app, body.get("cmd", ""), body))
             if path == "/api/validate/scene" and method == "POST":  # read-only check, allowed under gig lock

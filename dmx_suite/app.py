@@ -129,6 +129,9 @@ class App:
         from .calibration import Calibrator
 
         self.calibration = Calibrator(self)  # v9 calibration wizard
+        from .curvematch import Matcher
+
+        self.matcher = Matcher(self)  # v10 match wizard (fixture light curves)
         self.log_dir = log_dir
         self.alerts: list[dict[str, Any]] = []  # node dropped / weak, newest last
         self.show_problem: dict[str, str] | None = None  # running the last good show files (cli start-up)

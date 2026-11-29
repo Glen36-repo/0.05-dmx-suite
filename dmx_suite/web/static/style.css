@@ -916,3 +916,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .sim-slider { display: inline-flex; align-items: center; gap: 4px; }
 .sim-slider input[type=range] { width: 80px; }
 .sim-slider output { min-width: 2.2em; font-variant-numeric: tabular-nums; }
+.curve-dialog .match-row { gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.curve-dialog .match-swatch { width: 160px; height: 160px; border-radius: 12px; border: 1px solid #222; background: #000;
+  box-shadow: inset 0 0 0 6px #050506; flex: none; }
+.curve-dialog .match-side { display: flex; flex-direction: column; gap: 8px; min-width: 200px; flex: 1; }
+.curve-dialog input[type=range] { width: 100%; }
