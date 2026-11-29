@@ -15,11 +15,14 @@ def test_rig_page_output_curve(ui):
     assert row.locator("svg.curve-graph").count() == 1
     row.locator("select").select_option("square")
     page.wait_for_selector("#fx-curves tr[data-type=lcb803] .warn-text:not(:empty)")  # 8-bit + curve warning
+    old_row = row.element_handle()
     page.click("#fx-rig-save")
     page.wait_for_selector("#toast:not(.hidden)")
     data = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
     assert data["curves"] == {"lcb803": {"output": "square"}}
     assert app.engine.rig.output_curve("bar_1") == "square"  # live
+    # the toast shows before the page reloads the rig and redraws the form: edit the redrawn row
+    page.wait_for_function("r => !r.isConnected", arg=old_row)
     row = page.locator("#fx-curves tr[data-type=lcb803]")
     row.locator("select").select_option("")  # back to the type default
     page.evaluate("document.querySelector('#toast').classList.add('hidden')")
