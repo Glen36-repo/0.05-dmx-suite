@@ -72,6 +72,8 @@ class ShowController:
         self.on_manual: Callable[[], None] | None = None
         self.on_setlist: Callable[[str], None] | None = None
         self.on_song_auto: Callable[[list[str] | None, str | None], None] | None = None  # v3.5: songs run by presets
+        # v10: after a rig edit, rebuild the Ride / Autopilot look playing (True = done); never a hand pick
+        self.on_replay_ride: Callable[[], bool] | None = None
 
     # ------------------------------------------------------------------ selection
 
@@ -334,13 +336,21 @@ class ShowController:
     @_locked
     def replay(self) -> None:
         """After the rig or patch changed: build what's playing again on the new rig (same show and
-        set, scene or static look; the setlist and song stay)."""
+        set, scene, Ride / Autopilot look or static look; the setlist and song stay). v10: a Ride or Autopilot
+        look is rebuilt in place (on_replay_ride), so a rig edit never turns the Autopilot off."""
         self.tempo.config = self.e.rig.tempo
         if self.mode == "show" and self.show and self.show.key in self.files.shows:
             show = self.files.shows[self.show.key]
             self.select_show(show.key, self.set_name if self.set_name in show.sets else None)
         elif self.mode == "scene" and self.scene_key in self.files.scenes:
             self.select_scene(self.scene_key)
+        elif self.mode == "ride":  # v10: the Autopilot / a Ride look carries on (rebuilt on the new rig)
+            if self.on_replay_ride is None or not self.on_replay_ride():
+                from . import steps
+
+                steps.set_active(None)  # nothing to rebuild: the static look, but no hand pick (Autopilot stays on)
+                self.e.set_look(self.files.look)
+                self._save()
         else:
             self.select_look()
 

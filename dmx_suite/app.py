@@ -77,6 +77,7 @@ class App:
                                  interval=self.autopilot.darkness_interval)  # v7: Auto's hold default
         self.darkness.configure(files.rig.autopilot)
         self.ctl.on_manual = self._manual_pick
+        self.ctl.on_replay_ride = self._replay_ride
         self.ctl.on_setlist = self._setlist_walk
         self.ctl.on_song_auto = self._song_auto
         self.gig_lock = False
@@ -1021,14 +1022,27 @@ class App:
     def _rig_sig(self) -> str:
         """What the patch and rig were loaded from (a change means the rig is rebuilt live)."""
         import hashlib
+        import json
+
+        import yaml
 
         h = hashlib.sha1()
         root, rig = self.files.root, self.names[0]
-        for p in (root / "fixtures.yaml", *sorted((root / "rigs").glob(f"{rig}.y*ml"))):
-            try:
-                h.update(p.read_bytes())
-            except OSError:
-                pass
+        try:
+            h.update((root / "fixtures.yaml").read_bytes())
+        except OSError:
+            pass
+        for p in sorted((root / "rigs").glob(f"{rig}.y*ml")):
+            try:  # v10: the `autopilot:` block isn't part of it - it's applied live (_apply_autopilot)
+                data = yaml.safe_load(p.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    data.pop("autopilot", None)
+                h.update(json.dumps(data, sort_keys=True, default=str).encode())
+            except (OSError, yaml.YAMLError):
+                try:
+                    h.update(p.read_bytes())
+                except OSError:
+                    pass
         h.update(rig.encode())
         return h.hexdigest()
 
@@ -1092,6 +1106,7 @@ class App:
             return notes
         self._loaded_sig = sig
         live = self.files.rig
+        new_ap = new.rig.autopilot
         live.layout = new.rig.layout  # the layout is display only: apply now
         for fid, fx in live.patch.fixtures.items():  # groups are labels: apply now too
             if fid in new.patch.fixtures:
@@ -1102,6 +1117,8 @@ class App:
         self.ctl.files = new
         self.router.map = new.midimap
         self.router.inputs = new.inputs
+        if new_ap != live.autopilot:  # v10: FX settings / priority / timing edits: live, the Autopilot stays on
+            self._apply_autopilot(new_ap)
         if self.show_problem:
             notes.append("show files fixed: now running them, not the last good version")
             self.show_problem = None
@@ -1209,6 +1226,8 @@ class App:
         issues = self.quality().combo_issues(pick, "mid")
         self.ride_pick = pick
         label = " + ".join(x for x in (pick.move, pick.colour, pick.drum) if x) + f" · {pick.palette}"
+        if by == "replay":  # v10: rebuilt after an edit - labelled as it was
+            by = "autopilot" if self.autopilot.st.on and self.autopilot.st.pick == pick else "look"
         prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
         self.darkness.fade = pick.ride.fade  # soft black edges and easing follow the look's fade
         now = self.engine.clock()
@@ -1229,6 +1248,42 @@ class App:
         self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot", cut_at=cut_at)
         self._xfade_note(now, fade if cut_at is None else 0.0, kind)
         return {"ok": True, "playing": label, "issues": issues, "scene": data}
+
+    # ------------------------------------------------------------------ v10: edits never stop the Autopilot
+
+    def _replay_ride(self) -> bool:
+        """After a rig edit: rebuild the Ride / Autopilot look playing on the new rig, keeping its FX clock
+        (showctl.replay). True if there was one to rebuild."""
+        from .fade import top
+
+        live = self._ride_live()
+        try:
+            if live is not None:
+                self.ride_play(live[0].to_dict(), fade_s=0.0, by="replay")
+                return True
+            sc = getattr(self, "_ride_scene", None)
+            with self.engine.lock:
+                src = top(self.engine.source)
+            if sc is not None and src is sc[1] and sc[0] in self.files.scenes:
+                self._autopilot_scene(sc[0], 0.0)
+                return True
+        except Exception:  # a look the edited rig can't take: the static look, the Autopilot stays on
+            log.exception("couldn't rebuild the Ride look after the rig edit")
+        return False
+
+    def _apply_autopilot(self, cfg: dict[str, Any]) -> None:
+        """v10: a new `autopilot:` block applied live - no rig swap, no replay. The look playing carries on;
+        if it's a Ride / Autopilot look it's rebuilt with the new settings on its own clock."""
+        old_ap = self.autopilot.cfg
+        self.engine.rig.autopilot = cfg
+        self.files.rig.autopilot = cfg
+        self.autopilot.cfg = cfg
+        self.autopilot.energy.cfg = cfg
+        if (old_ap.get("timing"), old_ap.get("layers")) != (cfg.get("timing"), cfg.get("layers")):
+            self.autopilot.st.layer_next.clear()  # new layer timing starts its clocks from now
+        self.darkness.configure(cfg)
+        if self.ctl.mode == "ride":
+            self._replay_ride()
 
     # ------------------------------------------------------------------ v10: no static spells
 
@@ -1296,6 +1351,7 @@ class App:
             raise ValueError(f"no scene {key!r}")
         player = ScenePlayer(sc, self.engine.rig, self.engine.clock(), self.ctl.tempo.eff)
         self.ctl.select_ride(f"Autopilot: {sc.name}", player, sc, fade_s, manual=False)
+        self._ride_scene = (key, player)  # v10: rebuilt after a rig edit
 
     def _manual_pick(self) -> None:
         """The band picked a look, scene or show by hand: the autopilot steps aside."""
