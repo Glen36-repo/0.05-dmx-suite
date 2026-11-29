@@ -86,7 +86,7 @@ class App:
         self._midi_latched: set[str] = set()  # v10: midi widgets latched on (panel/widget)
         self._fader_midi = FaderLimiter(self._send_fader_midi)
         self._fader_last: dict[str, dict[int, int]] = {}
-        self.busk_warning = ""  # v10: the last Override press's MIDI warning (port not plugged in), for the page
+        self._busk_warn = threading.local()  # v10: per request thread (a press and its let go can overlap)
         from .drums import BUS
         from .fxbanks import Pick
 
@@ -786,7 +786,12 @@ class App:
             last[i] = m[2]
         warn = self._send_midi(todo, f"Override {key}")
         if warn:
-            self.busk_warning = "; ".join(warn)
+            self._busk_warn.text = "; ".join(warn)
+
+    @property
+    def busk_warning(self) -> str:
+        """v10: this thread's last Override press's MIDI warning (a port not plugged in), for the page."""
+        return str(getattr(self._busk_warn, "text", ""))
 
     def midi_test(self, part: Any, fader: bool = False) -> str:
         """v10: the Override editor's Test button: send one message (a Note on is let go 0.3 s later;
@@ -2752,7 +2757,7 @@ class App:
             raise ValueError(f"no Override panel {panel_key!r}")
         w = panel.widget(wid)
         key = f"{panel_key}/{wid}"
-        self.busk_warning = ""
+        self._busk_warn.text = ""
         was_on = key in self._midi_latched if w.type == "midi" else any(o.key == key for o in self.engine.held())
         if w.type == "midi":
             result = self._busk_midi_only(w, key, down, was_on)
@@ -2765,10 +2770,10 @@ class App:
                 self._fader_midi.move(key, w.midi, level)
         elif w.latching:
             if down:
-                self.busk_warning = "; ".join(self._send_midi((off_messages if was_on else on_messages)(w.midi),
+                self._busk_warn.text = "; ".join(self._send_midi((off_messages if was_on else on_messages)(w.midi),
                                                               f"Override {w.label}"))
         else:
-            self.busk_warning = "; ".join(self._send_midi((on_messages if down else off_messages)(w.midi),
+            self._busk_warn.text = "; ".join(self._send_midi((on_messages if down else off_messages)(w.midi),
                                                           f"Override {w.label}"))
         return f"{result} ({self.busk_warning})" if self.busk_warning else result
 
