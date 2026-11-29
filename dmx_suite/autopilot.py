@@ -109,6 +109,11 @@ DEFAULTS: dict[str, Any] = {
     "fx": {},
     "variants": {},
     "palette_settings": {},
+    # v10: a change of Colour FX crossfades for at most this long (or 1 bar, whichever is shorter), or cuts
+    # on the next beat; a change that keeps the Colour FX carries its clock and blends only the colours
+    "crossfade_cap_s": 2.0,
+    "crossfade_cut_on_beat": False,
+    "darkness_exponent": 2.0,  # v10: Darkness in perceived brightness (light = perceived ^ exponent)
 }
 LAYERS: tuple[str, ...] = ("move", "colour", "palette", "darkness")  # v7; the drum FX item rides with colour
 PICK_LAYERS = ("move", "colour", "palette")
@@ -181,6 +186,14 @@ def parse_config(d: Any) -> dict[str, Any]:
     if out["darkness_mode"] not in DARKNESS_MODES:
         raise ConfigError("autopilot darkness_mode: manual or auto")
     _check_darkness_auto(out["darkness_auto"], "autopilot darkness_auto")
+    cap = out["crossfade_cap_s"]
+    if _num(cap) is None or not 0 <= cap <= 30:
+        raise ConfigError("autopilot crossfade_cap_s: 0-30 s")
+    if not isinstance(out["crossfade_cut_on_beat"], bool):
+        raise ConfigError("autopilot crossfade_cut_on_beat: true or false")
+    ex = out["darkness_exponent"]
+    if _num(ex) is None or not 1.0 <= ex <= 4.0:
+        raise ConfigError("autopilot darkness_exponent: 1.0-4.0 (2.0 = square law)")
     if not 0 <= float(out["variation"]) <= 0.9:
         raise ConfigError("autopilot variation: 0-0.9")
     if not isinstance(out["no_repeat"], int) or not 0 <= out["no_repeat"] <= 50:

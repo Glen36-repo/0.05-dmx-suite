@@ -55,6 +55,9 @@ class App:
 
         self.bus = BUS  # named input hits by role: drum-reactive effects, autopilot energy
         self.ride_pick = Pick()  # what the Ride page shows / last played (v3.3)
+        self._ride_player: ScenePlayer | None = None  # v10: the Ride / Autopilot look's player (its FX clock)
+        self._ride_pick_live: Any = None
+        self._xfade: dict[str, Any] = {"since": None, "end": 0.0, "total": 0.0, "count": 0, "blends": 0}
         from .autopilot import Autopilot
         from .classify import auto_rig
 
@@ -1208,10 +1211,80 @@ class App:
         label = " + ".join(x for x in (pick.move, pick.colour, pick.drum) if x) + f" · {pick.palette}"
         prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
         self.darkness.fade = pick.ride.fade  # soft black edges and easing follow the look's fade
-        player = ScenePlayer(sc, self.engine.rig, self.engine.clock(), self.ctl.tempo.eff,
+        now = self.engine.clock()
+        player = ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff,
                              darkness=self.darkness, edge=pick.ride.fade)  # v6: darkness for Autopilot looks only
-        self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot")
+        before = self._ride_live()
+        cut_at: float | None = None
+        kind = "crossfade"
+        if before is not None:  # v10: carry the FX clock; only a new Colour FX crossfades, and not for long
+            player.carry(before[1], now)
+            if before[0].to_dict() == pick.to_dict():
+                fade, kind = 0.0, "blend"  # nothing changed (a darkness-only change): same FX, same time
+            elif before[0].colour != pick.colour:
+                fade, cut_at = self._fx_change_fade(fade, now)
+            else:  # same Colour FX at the same time: only its colours (palette) / the heads change over the fade
+                kind = "blend"
+        self._ride_player, self._ride_pick_live = player, pick
+        self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot", cut_at=cut_at)
+        self._xfade_note(now, fade if cut_at is None else 0.0, kind)
         return {"ok": True, "playing": label, "issues": issues, "scene": data}
+
+    # ------------------------------------------------------------------ v10: no static spells
+
+    def _ride_live(self) -> tuple[Any, ScenePlayer] | None:
+        """(pick, player) of the Ride / Autopilot look really playing (the end of any crossfade), or None."""
+        from .fade import top
+
+        p = self._ride_player
+        with self.engine.lock:
+            src = top(self.engine.source)
+        if p is None or src is not p or self.ctl.mode != "ride" or self._ride_pick_live is None:
+            return None
+        return self._ride_pick_live, p
+
+    def _fx_change_fade(self, fade: float, now: float) -> tuple[float, float | None]:
+        """A new Colour FX: crossfade capped at `crossfade_cap_s` or one bar (whichever is shorter), or with
+        `crossfade_cut_on_beat` a cut on the next beat. Returns (fade, cut time or None)."""
+        from .tempo import BEAT_S
+
+        cfg = self.autopilot.cfg
+        tempo = self.ctl.tempo
+        rate = getattr(tempo, "rate", 1.0) or 1.0
+        beat = BEAT_S / rate  # one beat in real seconds
+        if cfg.get("crossfade_cut_on_beat"):
+            e = tempo.eff(now)
+            nxt = (int(e / BEAT_S) + 1) * BEAT_S
+            return 0.0, now + max(0.0, (nxt - e) / rate)
+        cap = float(cfg.get("crossfade_cap_s", 2.0))
+        if getattr(tempo, "bpm", None):
+            cap = min(cap, 4 * beat)
+        return min(fade, cap), None
+
+    def _xfade_note(self, now: float, fade: float, kind: str = "crossfade") -> None:
+        """Count the time spent in crossfades of one Colour FX into another (Now playing / autopilot_status
+        diagnostics). A blend (same FX, new palette or move) isn't a crossfade: one FX keeps running."""
+        st = self._xfade
+        if st["since"] is None:
+            st["since"] = now
+        if kind != "crossfade":
+            st["blends"] += 1 if fade > 0 else 0
+            return
+        if st["end"] > now:  # a fade cut short by this one
+            st["total"] -= st["end"] - now
+        st["end"] = now + max(0.0, fade)
+        st["total"] += max(0.0, fade)
+        st["count"] += 1 if fade > 0 else 0
+
+    def crossfade_status(self, now: float) -> dict[str, Any]:
+        st = self._xfade
+        span = now - st["since"] if st["since"] is not None else 0.0
+        done = st["total"] - max(0.0, st["end"] - now)
+        p = self._ride_player
+        live = self._ride_live()
+        return {"running": st["end"] > now, "left_s": round(max(0.0, st["end"] - now), 2),
+                "count": st["count"], "blends": st["blends"], "share": round(done / span, 3) if span > 0 else 0.0,
+                "fx_clock_s": round(p.clock(now), 2) if (p is not None and live is not None) else None}
 
     # ------------------------------------------------------------------ autopilot and Ride controls (v3.4)
 
@@ -2634,7 +2707,8 @@ class App:
             "node_setup": self.node_setup,
             "alerts": self.alerts[-5:],
             "alert_center": self.alerts_view(),
-            "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock())},
+            "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock()),
+                          "crossfade": self.crossfade_status(now)},
             "ride": {"pick": self.ride_pick.to_dict(), "palette_lock": self.autopilot.locked("palette")},
             "priority": self.priority(),
             "learning": self.router.learning,

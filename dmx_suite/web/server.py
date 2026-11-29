@@ -459,7 +459,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                                         "priority": app.priority(), "config": app.autopilot.cfg,
                                         "defaults": {k: AP_DEFAULTS[k] for k in ("walk_on", "walk_off")}
                                         | {"look": AP_DEFAULTS["between"]["look"]},
-                                        "darkness": app.darkness.status()})
+                                        "darkness": app.darkness.status(),
+                                        "crossfade": app.crossfade_status(app.engine.clock())})
             if path == "/api/kelvin":
                 from ..colourtheory import KELVIN_PRESETS, hex_of, kelvin
 

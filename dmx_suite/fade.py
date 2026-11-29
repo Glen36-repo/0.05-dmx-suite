@@ -92,3 +92,23 @@ class Crossfade:
         if self.done(now):
             return self.new(now)
         return mix_looks(self.old(now), self.new(now), (now - self.start) / self.seconds)
+
+
+class Cut(Crossfade):
+    """v10: `old` until clock time `at` (the next beat), then `new` - a cut on the beat instead of a fade."""
+
+    def __init__(self, old: Callable[[float], Look], new: Callable[[float], Look], at: float) -> None:
+        super().__init__(old, new, at, 0.0)
+
+    def done(self, now: float) -> bool:
+        return now >= self.start
+
+    def __call__(self, now: float) -> Look:
+        return self.new(now) if now >= self.start else self.old(now)
+
+
+def top(source: object) -> object:
+    """The source a crossfade (or a chain of them) is fading into: what's really playing."""
+    while isinstance(source, Crossfade):
+        source = source.new
+    return source

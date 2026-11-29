@@ -148,14 +148,21 @@ class ShowController:
         self.e.set_source(self.player, self.player.scene)
 
     @_locked
-    def select_ride(self, label: str, player: Any, scene: Any, fade_s: float = 0.0, manual: bool = False) -> None:
-        """The Ride page or the autopilot is playing a look (v3.3)."""
+    def select_ride(self, label: str, player: Any, scene: Any, fade_s: float = 0.0, manual: bool = False,
+                    cut_at: float | None = None) -> None:
+        """The Ride page or the autopilot is playing a look (v3.3). v10: `cut_at` = cut to it on that beat."""
         from . import steps
+        from .fade import Cut
 
         steps.set_active(None)
         self.mode, self.show, self.set_name, self.scene_key, self.player = "ride", None, None, None, None
         self.ride_label = label
-        self.e.set_source(player, scene, fade_s)
+        if cut_at is not None:
+            with self.e.lock:
+                old = self.e.source if self.e.source is not None else (lambda now, lk=self.e.base_look: lk)
+            self.e.set_source(Cut(old, player, cut_at), scene, 0.0)
+        else:
+            self.e.set_source(player, scene, fade_s)
         self._save()
 
     # ------------------------------------------------------------------ step scenes (v3.2)

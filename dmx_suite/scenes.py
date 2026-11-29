@@ -295,6 +295,7 @@ class ScenePlayer:
         self._cells: dict[str, list[tuple[float, float]]] | None = None
         self._centre: tuple[float, float] | None = None
         self.runner: Any = None
+        self.offsets: dict[int, float] = {}  # v10: per-layer effect time carried over from the look before
         if scene.steps is not None:
             from .steps import StepRunner
 
@@ -305,6 +306,29 @@ class ScenePlayer:
                 return 60.0 / bpm if bpm else BEAT_S
 
             self.runner = StepRunner(scene.steps, rig, self._step_look, start, beat_s, first_step, only_step)
+
+    def carry(self, old: ScenePlayer, now: float) -> None:
+        """v10: run on `old`'s effect clock instead of starting at 0, so an Autopilot change that keeps an
+        FX (palette, move, darkness or Feel change) doesn't jump it back to its start. A layer that runs the
+        same effect as before keeps its phase even when its speed changed (its time is rescaled at `now`)."""
+        if old.timebase != self.timebase:
+            return
+        tb = self.timebase(now)
+        self.start = old.start
+        olds = old._layers
+        for i, (ly, _f) in enumerate(self._layers):
+            if i >= len(olds) or olds[i][0].effect != ly.effect or ly.effect is None:
+                continue
+            t_old = tb - old.start + old.offsets.get(i, 0.0)
+            p_old, p_new = olds[i][0].period(), ly.period()
+            t_new = t_old * (p_new / p_old) if p_old and p_new and abs(p_new - p_old) > 1e-9 else t_old
+            off = t_new - (tb - self.start)
+            if abs(off) > 1e-9:
+                self.offsets[i] = off
+
+    def clock(self, now: float) -> float:
+        """Effect time now (seconds of effect since the look's clock started)."""
+        return self.timebase(now) - self.start
 
     def _step_look(self, i: int) -> Look:
         """Step i with tracking: every step up to it laid in order (each only sets what changes)."""
@@ -325,7 +349,7 @@ class ScenePlayer:
             top_dark: set[str] = set()
             for i, (layer, fids) in enumerate(self._layers):
                 if fids and not layer.mute:
-                    self._apply(i, layer, fids, t, look, top_dark, now)
+                    self._apply(i, layer, fids, t + self.offsets.get(i, 0.0), look, top_dark, now)
             for f in top_dark:
                 fl = look.fixtures.get(f)
                 if fl:
@@ -335,7 +359,7 @@ class ScenePlayer:
         dark: set[str] = set()
         for i, (layer, fids) in enumerate(self._layers):
             if fids and not layer.mute:
-                self._apply(i, layer, fids, t, look, dark, now)
+                self._apply(i, layer, fids, t + self.offsets.get(i, 0.0), look, dark, now)
         for f in dark:  # heads move between positions dark
             fl = look.fixtures.get(f)
             if fl:
