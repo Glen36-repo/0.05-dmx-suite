@@ -116,6 +116,13 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Spread lights by their ranked distance from the centre (equal distances stay together), so a clustered rig still shows rings travelling out.
 - Ring timing in beats (follows the tempo), scaled by the Feel speed fader.
 
+**Directional sweep** (`DirFill`) — direction cycle
+- New direction **Cycle**: each sweep takes the next direction from a list, default L→R, R→L, U→D, D→U (in that order).
+- Settings: tick which directions are in the cycle (incl. centre out / out to centre); order **In turn** or **Random** (never the same direction twice in a row).
+- Each sweep still brings the next palette colour, so the new colour wipes over the old one from the new side (clear `over`); with `wipe` / `back` / `all` the clear follows that sweep's direction.
+- Up / down use the layout height over the whole rig; on pixel bars they run along each bar's own pixels (as Stack).
+- Default for the bank item: Cycle, in turn.
+
 **All bank items**
 - Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
 
@@ -131,6 +138,7 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Stack: on horizontal and vertical bars, blocks drop smoothly along each bar and pile up from its bottom, bars out of step, follows tempo and speed fader.
 - Ripple: rings start on a light, spread as circles over the whole rig, every light they pass clearly lights, fade at the end.
 - Radial: clear rings travel out from centre stage (in, with inward on), visible on the rig and in the simulator; speed fader and tempo change the speed.
+- Directional sweep on Cycle: four sweeps go L→R, R→L, U→D, D→U, each a new palette colour wiping over the last; Random never repeats a direction back to back.
 - Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
