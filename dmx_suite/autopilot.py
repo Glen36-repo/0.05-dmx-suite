@@ -92,6 +92,7 @@ DEFAULTS: dict[str, Any] = {
     "walk_on": {"colour": "colour_fade", "palette": "band", "move": "swim", "feel": {"speed": 0.6}},
     "walk_off": {"colour": "static", "palette": "warm", "feel": {"fade": 1.0}},
     "palettes": [],
+    "palette_cycle": {},  # v12: default palette cycling for every Colour FX (palcycle.py; empty = its defaults)
     "seed": "",
     "darkness": 0,  # v6: % black put into the Autopilot's effects (not a dimmer)
     "set_darkness": {},  # v6: per set {low, mid, high} % (v7: or {mode, value, min, max, time_at_max, hold_s})
@@ -202,6 +203,10 @@ def parse_config(d: Any) -> dict[str, Any]:
         raise ConfigError("autopilot variation: 0-0.9")
     if not isinstance(out["no_repeat"], int) or not 0 <= out["no_repeat"] <= 50:
         raise ConfigError("autopilot no_repeat: 0-50 looks")
+    if out.get("palette_cycle"):  # v12
+        from .palcycle import check as check_cycle
+
+        out["palette_cycle"] = check_cycle(out["palette_cycle"], "autopilot palette_cycle")
     if out["timing"] not in TIMINGS:
         raise ConfigError("autopilot timing: together or staggered")
     for k, v in out["layers"].items():
@@ -844,7 +849,8 @@ class Autopilot:
                 continue
             busy = sum(q.busy(_item(x)) for x in (p.move, p.colour) if x)
             score = (w["mood_match"] + w["busy_fit"] * (1 - min(1.0, abs(busy - TARGET_BUSY[mood])))
-                     + (w["liked"] if r > 0 else w["disliked"] if r < 0 else 0) + self.rng.random())
+                     + (w["liked"] if r > 0 else w["disliked"] if r < 0 else 0) + self.rng.random()
+                     + self._par_bonus(ar, p))
             passing.append((p, score))
             if score > best_score:
                 best, best_score = p, score
@@ -855,6 +861,13 @@ class Autopilot:
             fresh = fresh or [p for p in cands if q.contrast_ok(last, p, pal_data)]  # a recent one, not the same
             best = fresh[0] if fresh else cands[0] if cands else Pick(colour="static", ride=ride)
         return best, seen, rejected, best_score
+
+    def _par_bonus(self, ar: Any, p: Any) -> float:
+        """v12: the PAR Colour FX prefer the PAR (`par`-tagged) palettes."""
+        it = ar.item(p.colour)
+        if it is None or str(it.layer.get("effect", "")) not in ("par_chase", "par_bump"):
+            return 0.0
+        return 1.5 if "par" in ((self.palettes().get(p.palette) or {}).get("tags") or []) else 0.0
 
     def _by_priority(self, passing: list[tuple[Any, float]], layers: list[str],
                      prio: dict[str, dict[Any, int]]) -> tuple[Any, float]:

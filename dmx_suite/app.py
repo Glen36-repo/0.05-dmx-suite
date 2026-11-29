@@ -1943,8 +1943,23 @@ class App:
             if p.key in it.layer:
                 j["value"] = it.layer[p.key]
             params.append(j)
-        return {**it.to_json(), "overrides": ov, "params": params, "variant": it.of is not None,
-                "default_moods": list(base.moods)}
+        out = {**it.to_json(), "overrides": ov, "params": params, "variant": it.of is not None,
+               "default_moods": list(base.moods)}
+        if it.bank == "colour":  # v12: palette cycling - this FX's settings over the rig's default
+            from .fxbanks import slots_of
+            from .palcycle import settings
+
+            rig_default = settings(ap.get("palette_cycle"))
+            out["palette_cycle"] = settings(rig_default, it.palette_cycle)
+            out["palette_cycle_default"] = rig_default
+            out["palette_slots"] = sorted(set(slots_of(base.layer).values()))  # c1 / c2 / list: what cycling does
+            from .filament import DEFAULT_FALL_MS, DEFAULT_RISE_MS
+
+            fil = it.layer.get("filament")  # v12: lamp fades (on by default for the PAR FX)
+            out["filament"] = (None if not fil else {"rise_ms": DEFAULT_RISE_MS, "fall_ms": DEFAULT_FALL_MS, "warm_dim": False,
+                                                    **(fil if isinstance(fil, dict) else {})})
+            out["filament_default"] = bool(base.layer.get("filament"))
+        return out
 
     def save_fx(self, item: str, overrides: dict[str, Any] | None) -> dict[str, Any]:
         """The settings panel's Save (None / {} = Reset to defaults). Refused under gig lock (the store's lock)."""

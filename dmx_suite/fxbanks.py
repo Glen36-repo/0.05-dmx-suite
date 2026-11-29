@@ -21,6 +21,7 @@ from typing import Any
 
 from .classify import AutoRig
 from .fixtures import ConfigError
+from .palcycle import slots_of  # v12 palette cycling (also used by the settings panel)
 
 BANKS = ("move", "colour", "flash")  # v11: no drum bank (DRUM mode is the only drum-driven lighting)
 MOODS = ("low", "mid", "high")
@@ -44,13 +45,15 @@ class Item:
     max_s: float | None = None
     of: str | None = None  # a variant: the item it copies (shares no-repeat with it)
     overridden: bool = False
+    palette_cycle: dict[str, Any] | None = None  # v12: this FX's own palette cycle settings (over the rig default)
 
     def to_json(self) -> dict[str, Any]:
         return {"id": self.id, "bank": self.bank, "label": self.label, "needs": self.needs, "busy": self.busy,
                 "speed": self.speed, "moods": list(self.moods), "targets": self.targets,
                 "effect": self.layer.get("effect"), "flash_type": self.layer.get("type"),
                 "priority": self.priority, "darkness": self.darkness,
-                "min_s": self.min_s, "max_s": self.max_s, "of": self.of, "overridden": self.overridden}
+                "min_s": self.min_s, "max_s": self.max_s, "of": self.of, "overridden": self.overridden,
+                "palette_cycle": self.palette_cycle}
 
 
 def _m(id_: str, label: str, pattern: str, busy: float, speed: str, moods: tuple[str, ...], period: float,
@@ -193,6 +196,18 @@ ITEMS: list[Item] = [
        {"colour": 3, "layout": 1}),
     _p("candle", "Candle", {"effect": "candle"}, 0.1, "slow", ("low",)),
     _p("alternate", "Alternate", {"effect": "alternate", "step_beats": 1}, 0.45, "mid", ("mid", "high"), {"colour": 2}),
+    # v12: PAR64 rig looks - whole fixtures, gelled palettes, lamp fades (filament), on the beat
+    _p("par_chase_slow", "PAR chase slow", {"effect": "par_chase", "step_beats": 4, "pattern": "round", "spread": 2,
+                                            "filament": {"rise_ms": 150, "fall_ms": 700}}, 0.25, "slow", ("low",)),
+    _p("par_chase", "PAR chase", {"effect": "par_chase", "step_beats": 2, "pattern": "round",
+                                  "filament": {"rise_ms": 120, "fall_ms": 450}}, 0.45, "mid", ("mid",)),
+    _p("par_chase_fast", "PAR chase fast", {"effect": "par_chase", "step_beats": 1, "pattern": "alternate",
+                                            "filament": {"rise_ms": 100, "fall_ms": 350}},
+       0.65, "fast", ("high",), {"colour": 2}),
+    _p("par_bump", "PAR bump", {"effect": "par_bump", "step_beats": 2, "filament": {"rise_ms": 80, "fall_ms": 600}},
+       0.55, "mid", ("mid",), {"colour": 2}),
+    _p("par_bump_fast", "PAR bump fast", {"effect": "par_bump", "step_beats": 1, "filament": {"rise_ms": 60, "fall_ms": 450}},
+       0.75, "fast", ("high",), {"colour": 2}),
     # v11: the drum-reactive items (kick_pump, snare_hit, tom_roll, cymbal_shimmer, fill_build,
     # velocity_colour) left the Autopilot; they are still effects for hand-built scenes (effects/ride.py)
 ]
@@ -318,6 +333,8 @@ TIMING: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "random_fill": (("fill_s", "hold_full_s", "hold_empty_s", "pop_beats"), ()),
     "theatre_chase": (("step_beats",), ()),
     "alternate": (("step_beats",), ()),
+    "par_chase": (("step_beats",), ()),  # v12
+    "par_bump": (("step_beats",), ()),
     "sparkle_dark": (("drift_s",), ("rate_hz",)),
     "glitter": (("drift_s",), ("rate_hz",)),
     "candle": ((), ("rate_hz",)),
@@ -433,6 +450,16 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
     layers: list[dict[str, Any]] = []
     colour_ids = ar.colour_lights
     ci = ar.item(pick.colour)
+
+    def cycled(lay: dict[str, Any]) -> dict[str, Any]:  # v12: the colour slots move on through the palette
+        from .palcycle import settings
+
+        slots = slots_of(ci.layer) if ci is not None else {}
+        if len(cols) > 1 and slots:
+            lay["palette_cycle"] = {"palette": list(cols), "slots": slots,
+                                    **settings(getattr(ar, "palette_cycle", None), ci.palette_cycle)}
+        return lay
+
     if ci is not None and ci.bank == "colour" and can_run(ci, ar) and colour_ids:
         ride = combine(pick.ride, pick.bank_ride.get("colour"))
         lay = {k: _fill(v, cols) for k, v in copy.deepcopy(ci.layer).items()}
@@ -440,9 +467,9 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
             rest = [f for f in colour_ids if f not in ar.classes.get("pixel", [])]
             if rest:  # the other lights hold the palette while the pixels run
                 layers.append({"fixtures": rest, "effect": "palette", "colours": _fill("$palette", cols)})
-            layers.append({"fixtures": list(ar.classes.get("pixel", [])), **_apply_ride(lay, ci, ride)})
+            layers.append(cycled({"fixtures": list(ar.classes.get("pixel", [])), **_apply_ride(lay, ci, ride)}))
         else:
-            layers.append({"fixtures": colour_ids, **_apply_ride(lay, ci, ride)})
+            layers.append(cycled({"fixtures": colour_ids, **_apply_ride(lay, ci, ride)}))
     elif colour_ids:
         layers.append({"fixtures": colour_ids, "effect": "palette", "colours": _fill("$palette", cols)})
     kick = ar.classes.get("kick", [])
@@ -450,7 +477,8 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
         # is unchanged); MASTER-exempt and Darkness-exempt as before (rule 3, scenes.py), so it stays lit
         if ci is not None and ci.bank == "colour" and ci.targets != "pixel":
             lay = {k: _fill(v, cols) for k, v in copy.deepcopy(ci.layer).items()}
-            layers.append({"fixtures": list(kick), **_apply_ride(lay, ci, combine(pick.ride, pick.bank_ride.get("colour")))})
+            kride = combine(pick.ride, pick.bank_ride.get("colour"))
+            layers.append(cycled({"fixtures": list(kick), **_apply_ride(lay, ci, kride)}))
         else:  # nothing to run on one light (pixel items, static): it holds the palette
             layers.append({"fixtures": list(kick), "effect": "palette", "colours": _fill("$palette", cols)})
     for c in ("strobe", "effect"):  # whites and effect lights: follow the first colour

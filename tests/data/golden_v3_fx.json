@@ -27,7 +27,7 @@
   "6b8104c7bd7c",
   "94b80fd7e642",
   "8c729d1f6e27",
-  "414c845b6cf5"
+  "8a3f506a75cc"
  ],
  "ref|beat_stabs": [
   "b02d7d269b5a",
@@ -39,7 +39,7 @@
   "b45df2518ac5",
   "0c2fec6d45b0",
   "5ebf79f9a255",
-  "38a28950f356"
+  "8c345d8ebab4"
  ],
  "ref|bounce_mixed": [
   "60a500ee2be6",
@@ -117,7 +117,7 @@
   "8951490221fe",
   "a9b7e458ec2e",
   "a7068d2e03c5",
-  "a7068d2e03c5"
+  "0aa86e6da666"
  ],
  "ref|contrast": [
   "1b80acac6b1b",
@@ -147,7 +147,7 @@
   "77061fdca0b2",
   "ea1accd274d2",
   "e675f95e02a0",
-  "b37d0258e845"
+  "d0222759189b"
  ],
  "ref|dir_wave_dark": [
   "cc5d29a33ed8",
@@ -238,6 +238,36 @@
   "cad550cbd876",
   "a25dc5ed357b",
   "fe49b711a17c"
+ ],
+ "ref|par_bump": [
+  "d19970c66acd",
+  "3749021e55c3",
+  "036a7fdb48a3",
+  "ee1ec43f25fe"
+ ],
+ "ref|par_bump_fast": [
+  "d19970c66acd",
+  "d6f5880821fd",
+  "0d7a1f9c5cf5",
+  "337bb835c533"
+ ],
+ "ref|par_chase": [
+  "a66fd9200baf",
+  "a66fd9200baf",
+  "1355453b2225",
+  "43bea4403c57"
+ ],
+ "ref|par_chase_fast": [
+  "bcaabcb760c1",
+  "bcaabcb760c1",
+  "aaebb0c53f08",
+  "433bf40fe505"
+ ],
+ "ref|par_chase_slow": [
+  "83891ad4882a",
+  "83891ad4882a",
+  "83891ad4882a",
+  "8b0d48a622c4"
  ],
  "ref|pendulum": [
   "ecdcb6850f53",
@@ -472,6 +502,36 @@
   "8ae7498b01f4",
   "42b5fa482f14",
   "8ae7498b01f4"
+ ],
+ "small|par_bump": [
+  "477deb2313b1",
+  "bacd5c6b12d8",
+  "6d9783951ebb",
+  "65a085ca02c3"
+ ],
+ "small|par_bump_fast": [
+  "477deb2313b1",
+  "f5de6755a7a4",
+  "88b591eef92e",
+  "db78ad8a4eb6"
+ ],
+ "small|par_chase": [
+  "bd23f814f7c8",
+  "bd23f814f7c8",
+  "4ac65832323d",
+  "62c58d4a5d61"
+ ],
+ "small|par_chase_fast": [
+  "bd23f814f7c8",
+  "bd23f814f7c8",
+  "d054799296c8",
+  "b5fd62151f14"
+ ],
+ "small|par_chase_slow": [
+  "55a4ede8dd69",
+  "55a4ede8dd69",
+  "55a4ede8dd69",
+  "689a63dd8f7a"
  ],
  "small|police": [
   "bd23f814f7c8",
