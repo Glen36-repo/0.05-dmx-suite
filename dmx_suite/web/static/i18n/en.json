@@ -1670,6 +1670,7 @@
  "cal.remove": "Remove this mark",
  "cal.add_mark": "Add a mark",
  "cal.save_marks": "Save marks",
+ "cal.dup_names": "Two marks can't share a name: rename {names} before saving.",
  "cal.refine_ok": "These marks are spread wide enough to measure the heads' real pan / tilt ranges too.",
  "cal.no_marks": "Set the marks first.",
  "cal.aim_help": "Only the head being aimed is lit (MASTER must be on). Drag the pad (Fine for small moves, arrow keys to nudge, Shift for the smallest step) until the spot sits on the mark, then Aim here. Skip a mark a head can't reach: each head needs at least 3, 4 or more to check the result.",

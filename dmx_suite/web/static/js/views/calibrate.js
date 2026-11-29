@@ -103,17 +103,43 @@ function frame(w, d, marks, heads = {}, zones = []) {
 
 // ---------------------------------------------------------------- 2. marks
 
+const draftMarks = () => Object.fromEntries(draft.map((m) => [m.name, [m.x, m.y, m.z]]));
+const dupNames = () => {
+  const seen = {};
+  for (const m of draft) seen[m.name.trim()] = (seen[m.name.trim()] || 0) + 1;
+  return new Set(Object.keys(seen).filter((k) => seen[k] > 1));
+};
+
+// v10: typing in the table redraws only the drawing (the inputs keep focus); duplicate names block Save
+function marksLive() {
+  const box = $("#cal-marks-frame");
+  if (box) box.replaceChildren(frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, draftMarks()));
+  const dups = dupNames();
+  document.querySelectorAll("#cal-body [data-mark-name]").forEach((inp) => {
+    inp.classList.toggle("dup", dups.has(inp.value.trim()));
+  });
+  const warn = $("#cal-dup");
+  if (warn) {
+    warn.textContent = dups.size ? t("cal.dup_names", { names: [...dups].join(", ") }) : "";
+    warn.classList.toggle("hidden", !dups.size);
+  }
+  const save = $("#cal-save-marks");
+  if (save) save.disabled = dups.size > 0;
+}
+
 function marksStep() {
   draft ||= Object.entries(st.marks).map(([name, m]) => ({ name, x: m[0], y: m[1], z: m[2] }));
   const m5 = el("input", { type: "checkbox", id: "cal-m5" });
-  const rows = draft.map((m, i) => el("tr", {},
-    el("td", {}, el("input", { value: m.name, maxlength: "16", size: "4", oninput: (e) => { m.name = e.target.value; } })),
-    ...["x", "y", "z"].map((k) => el("td", {}, el("input", { type: "number", step: "0.05", value: m[k],
-      oninput: (e) => { m[k] = +e.target.value; } }))),
+  const rows = draft.map((m, i) => el("tr", { "data-mark-row": String(i) },
+    el("td", {}, el("input", { value: m.name, maxlength: "16", size: "4", "data-mark-name": String(i),
+      oninput: (e) => { m.name = e.target.value; marksLive(); } })),
+    ...["x", "y", "z"].map((k) => el("td", {}, el("input", { type: "number", step: "0.05", value: m[k], "data-mark-k": `${i}.${k}`,
+      oninput: (e) => { m[k] = +e.target.value; marksLive(); } }))),
     el("td", {}, el("button", { "aria-label": t("cal.remove"), onclick: () => { draft.splice(i, 1); render(); } }, "×"))));
-  return el("div", {},
+  const dups = dupNames();
+  const out = el("div", {},
     el("p", { class: "muted", text: t("cal.marks_help") }),
-    frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, Object.fromEntries(draft.map((m) => [m.name, [m.x, m.y, m.z]]))),
+    el("div", { id: "cal-marks-frame" }, frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, draftMarks())),
     el("div", { class: "row wrap" },
       el("button", { id: "cal-standard", onclick: async () => {
         draft = null;
@@ -123,13 +149,17 @@ function marksStep() {
     el("table", { class: "cal-marks" },
       el("thead", {}, el("tr", {}, ...["name", "x", "y", "z", ""].map((h) => el("th", { text: h ? t(`cal.col_${h}`) : "" })))),
       el("tbody", {}, ...rows)),
+    el("p", { class: `warn${dups.size ? "" : " hidden"}`, id: "cal-dup", role: "alert",
+      text: dups.size ? t("cal.dup_names", { names: [...dups].join(", ") }) : "" }),
     el("div", { class: "row wrap" },
       el("button", { onclick: () => { draft.push({ name: `M${draft.length + 1}`, x: 0, y: 1, z: 0 }); render(); } }, t("cal.add_mark")),
-      el("button", { class: "primary", onclick: async () => {
-        const marks = Object.fromEntries(draft.map((m) => [m.name, [m.x, m.y, m.z]]));
-        if (await call("marks", { marks })) { draft = null; step = "aim"; render(); }
+      el("button", { class: "primary", id: "cal-save-marks", disabled: dups.size > 0, onclick: async () => {
+        if (dupNames().size) return;
+        if (await call("marks", { marks: draftMarks() })) { draft = null; step = "aim"; render(); }
       } }, t("cal.save_marks"))),
     st.can_refine ? el("p", { class: "muted", text: t("cal.refine_ok") }) : null);
+  for (const inp of out.querySelectorAll("[data-mark-name]")) inp.classList.toggle("dup", dups.has(inp.value.trim()));
+  return out;
 }
 
 // ---------------------------------------------------------------- 3. aim

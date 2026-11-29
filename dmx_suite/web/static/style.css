@@ -866,6 +866,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .cal-head { fill: #fff; }
 .cal-label { fill: #ddd; font-size: 0.3px; }
 .cal-marks input { width: 5.5em; }
+.cal-marks input.dup { border-color: var(--bad, #e55); outline: 1px solid var(--bad, #e55); } /* v10: duplicate mark name */
 .cal-grid .cal-cell { min-width: 44px; min-height: 44px; }
 .cal-grid .cal-cell.done { background: var(--ok, #2a6); color: #fff; }
 .cal-grid .cal-cell.on { outline: 2px solid var(--accent); }
