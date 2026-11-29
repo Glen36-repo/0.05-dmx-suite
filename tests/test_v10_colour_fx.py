@@ -665,3 +665,43 @@ def test_fire_darkness_more_embers_and_speed(files, rig):
 
     assert dark_share(0.5) > dark_share(0) + 0.2
     assert _apply_ride(dict(BY_ID["fire"].layer), BY_ID["fire"], RideSettings(speed=2.0))["rate_hz"] == 12.0
+
+
+# ------------------------------------------------------------------ the speed fader on every timed Colour FX
+
+
+def _colour_frames(files, item, speed):
+    from dmx_suite.classify import auto_rig
+    from dmx_suite.fxbanks import Pick, RideSettings, compose
+
+    r = files.rig
+    data = compose(Pick(colour=item, palette="x", ride=RideSettings(speed=speed)), auto_rig(r), MIXED)
+    pl = ScenePlayer(parse_scene(data, r.patch, files.palettes, "ap"), r, 0.0)
+    out = []
+    for i in range(80):
+        look = pl(i * 0.1)
+        out.append(tuple((f, repr(fl.colour), repr(fl.pixels)) for f, fl in sorted(look.fixtures.items())))
+    return out
+
+
+def test_every_timed_colour_item_reacts_to_the_speed_fader(files):
+    from dmx_suite.fxbanks import BY_ID
+
+    still = {"static"}  # no timing
+    items = [i for i in _colour_items(files) if i not in still]
+    assert {"radial", "bars", "gradient", "plasma", "stack", "ripple", "fire", "dir_fill", "aurora"} <= set(items)
+    deaf = [i for i in items if _colour_frames(files, i, 1.0) == _colour_frames(files, i, 2.0)]
+    assert not deaf, deaf
+    for i in ("radial", "bars", "gradient", "plasma", "aurora", "collide_v"):  # the effect's own period, carried
+        assert "period_s" in BY_ID[i].layer, i
+
+
+def test_timing_settings_scale_within_their_limits():
+    from dmx_suite.fxbanks import BY_ID, RideSettings, _apply_ride
+
+    lay = _apply_ride(dict(BY_ID["theatre_chase"].layer), BY_ID["theatre_chase"], RideSettings(speed=4.0))
+    assert lay["step_beats"] == 0.25  # 1 beat at x4
+    lay = _apply_ride(dict(BY_ID["dir_fill"].layer), BY_ID["dir_fill"], RideSettings(speed=0.25))
+    assert lay["sweep_s"] == 6.0 and lay["hold_s"] == 4.0
+    lay = _apply_ride({"effect": "random_fill", "fill_s": 50}, BY_ID["random_fill"], RideSettings(speed=0.25))
+    assert lay["fill_s"] == 60  # kept to the setting's limit
