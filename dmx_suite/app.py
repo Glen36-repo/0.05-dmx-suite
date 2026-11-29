@@ -3646,12 +3646,44 @@ class App:
                 "focus": getattr(self, "view3d_focus", None), "requests": getattr(self, "view3d_requests", 0),
                 "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0)}
 
-    def open_3d(self, view: str = "1") -> str:
+    def snapshot_3d(self, camera: str = "", width: int = 1280, height: int = 720, timeout: float = 10.0) -> bytes:
+        """v13 F: a PNG of the current look, drawn by an open 3D window (the server asks it over its frame feed and
+        waits for the picture). No window open -> an error saying to open one (open_3d first); no hidden renderer."""
+        import base64
+        import threading as _th
+
+        hub = self.frames3d
+        if not hub.clients:
+            raise ValueError("no 3D window is open: open it (the 3D button, Ctrl+3, or open_3d) and ask again")
+        w, h = max(160, min(3840, int(width))), max(120, min(2160, int(height)))
+        ev = _th.Event()
+        box: dict[str, Any] = {}
+        waiting = self.__dict__.setdefault("_snapshots", {})
+        sid = hub.command({"cmd": "snapshot", "camera": camera or "", "width": w, "height": h})
+        waiting[sid] = (ev, box)
+        try:
+            if not ev.wait(timeout):
+                raise ValueError("the 3D window didn't send a picture in time (is it minimised or hidden?)")
+        finally:
+            waiting.pop(sid, None)
+        return base64.b64decode(box["png"])
+
+    def snapshot_3d_result(self, sid: int, png: str) -> bool:
+        got = self.__dict__.get("_snapshots", {}).get(int(sid))
+        if got is None:
+            return False
+        got[1]["png"] = png.split(",", 1)[-1]
+        got[0].set()
+        return True
+
+    def open_3d(self, view: str = "1", camera: str = "") -> str:
         """v13 (MIDI open_3d, Claude open_3d): the desktop app opens / focuses the 3D window itself; a browser
         session can't be opened from here (pop-ups need a click), so the open pages are asked through the state feed."""
         hook = getattr(self, "open_3d_hook", None)
         if hook is not None:
             hook(str(view))
+            if camera:
+                self.frames3d.command({"cmd": "camera", "camera": camera, "view": str(view)})
             return "3D window opened"
         self.view3d_requests = getattr(self, "view3d_requests", 0) + 1
         return "not the desktop app: open it from the 3D button (Ctrl+3)"

@@ -88,8 +88,15 @@ room: {ceiling: 3.0, walls: back}                    # back | back+sides | none;
 2. Docs: `docs/manual/3d-view.md`, ⓘ texts, `get_guide` 3D section, CHANGELOG, SCOPE (v13 table + the format), CLAUDE.md v13 line.
 - Tests: Playwright - a second view keeps its own camera; screenshot PNG; `snapshot_3d` round trip through an open window; `open_3d` from a browser session says to use the button; performance - a minimised / hidden window draws 0 frames; budgets measured and logged (Full rig Medium, 200 lights / 1000 pixels Low).
 
-## Acceptance (brief) - on the rig
-Listed in the build summary; the synthetic checks above cover what can be checked here.
+## Acceptance (brief), state on 30/11/2026
+| Item | State |
+|---|---|
+| 3D button -> window; on the second screen full screen, back there after a restart | Desktop shell logic tested with a fake webview (place kept, screen fallback, full screen restored). **Gig laptop** (real WebView2, two screens) |
+| Both MHL36 beams land within ~20 cm of the real ones at the kit and stage front | JS beam vs `stagegeo.py` within 1 cm at 10 m (200 poses); pool centre = beam / plane hit. Needs calibration and measured places. **Gig laptop** |
+| Every bar segment, wash, par and the kick match the real light for every Colour FX (60 s each), DRUM hits with no visible lag | Decode = the engine's own per-fixture colours (golden + real looks); drum-hit frames skip the rate cap. **Rig** |
+| MASTER off: dark but the kick; BLACKOUT: dark as rule 3 allows | Browser test (MASTER off); rule check both profiles with a window open. **Rig** for BLACKOUT by eye |
+| At home, no rig: Autopilot LOW / MID / HIGH in the 3D window (Audience) while the main window is used | Works in simulator mode (banner); tested with a show running. **Laptop** |
+| Gig-length soak with 3D full screen: DMX fps and tick jitter as without | Three 40 Hz streams: tick rate and jitter unchanged (test). **Gig laptop** soak |
 
 ## Changes on build
 **Part A (30/11/2026)**
@@ -127,4 +134,9 @@ Listed in the build summary; the synthetic checks above cover what can be checke
 4. Setup edits are a local draft (Undo / Redo) until **Save** (one backed-up write); **Confirm all** saves and marks every light confirmed.
 5. The tape-measure list opens as a printable page (light, x from centre, y from the stage front, height, pose).
 6. Bug found on the way: the Part C spill clean-up failed on a re-load after Save (a light without spill); fixed here.
+
+**Part F (30/11/2026)**
+1. `snapshot_3d`: the request rides the open windows' frame feed (`cmds`), every visible window answers, the server takes the first (10 s timeout).
+2. The ⓘ for the 3D window is a toolbar link to the manual page `docs/manual/3d-view.md` (the window has no main-app info pop-ups) plus a tooltip on every control.
+3. Draw budget measured in the tests (software WebGL here, logged): Full rig at Medium ≈ 1 ms a frame; 200 lights / 1000 pixels at Low ≈ 48 ms (≈ 21 fps) on SwiftShader. The real budgets (≥ 30 fps Full rig at Medium on the gig laptop's integrated graphics, full screen 1080p) are on the rig list.
 

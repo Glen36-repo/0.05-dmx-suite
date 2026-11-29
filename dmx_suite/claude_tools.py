@@ -216,6 +216,10 @@ AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour; v12.1: 
   face, tilt}}, confirm; save_prop / delete_prop; set_room {ceiling, walls}. Seeded places (x from the layout,
   y / z by kind) are flagged not confirmed until the band confirms them; a calibrated head uses its calibration.
   Fixture types take size_m, beam_deg, lens (spot / wash / pixel), move_speed {pan_s, tilt_s} (save_fixture_type).
+  open_3d {camera: audience | front | top | side | drummer} opens / focuses the 3D window (desktop app only);
+  snapshot_3d {camera, width, height} returns a picture of the current look as an open 3D window draws it, so
+  you can check a look by eye (with none open it says so: call open_3d first). The view is a viewer: it never
+  changes a frame, and open_3d / snapshot_3d work under gig lock; the place / prop / room writes don't.
 V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entry moods:); the Autopilot only
   picks palettes for the current mood (none -> any, with a warning). Colour FX cycle their colour slots
   through the whole palette (save_fx palette_cycle: {cycle, lock_primary, random_pct, every, every_n}; the rig
@@ -252,7 +256,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, run_test_pattern, stop_test_pattern, fault_find, check_outputs,
     test_output_methods
-  3D view: get_view3d, set_place3d, save_prop, delete_prop, set_room
+  3D view: get_view3d, set_place3d, save_prop, delete_prop, set_room, open_3d, snapshot_3d
 """
 
 
@@ -1211,6 +1215,15 @@ class DmxTools:
         c = _yaml(changes, "room") if isinstance(changes, str) else changes
         r = self._live("POST", "/api/view3d/room", {"changes": c, "rig": rig or None})
         return f"room {r['room']} (backup {r['backup']})"
+
+    def open_3d(self, camera: str = "") -> str:
+        return self._live("POST", "/api/view3d/open", {"camera": camera})["message"]
+
+    def snapshot_3d(self, camera: str = "", width: int = 1280, height: int = 720) -> bytes:
+        import base64
+
+        r = self._live("POST", "/api/view3d/snapshot", {"camera": camera, "width": width, "height": height})
+        return base64.b64decode(r["png"])
 
     def set_haze(self, action: str, preset: str = "") -> str:
         acts = {"off": "off", "manual": "manual", "pulse": "pulse", "auto": "pulse", "toggle": "toggle", "more": "more",

@@ -693,6 +693,20 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_room(changes, rig)
 
     @tool
+    def open_3d(camera: str = "") -> str:
+        """Open (or focus) the 3D view window on the lighting laptop (desktop app only), optionally at a camera
+        preset: audience, front, top, side, drummer. Allowed under gig lock (it only shows)."""
+        return t.open_3d(camera)
+
+    @tool
+    def snapshot_3d(camera: str = "", width: int = 1280, height: int = 720):
+        """A PNG of the current look as the open 3D window draws it (camera preset audience / front / top / side /
+        drummer, or the window's own view), to check a look by eye. Needs a 3D window open (open_3d first)."""
+        from mcp.server.mcpserver import Image
+
+        return Image(data=t.snapshot_3d(camera, width, height), format="png")
+
+    @tool
     def set_haze(action: str = "", settings_yaml: str = "", preset: str = "") -> str:
         """Haze: action off, manual, pulse (Auto), toggle, more, less, next or prev ('' to leave it); preset = an
         Auto preset's name (e.g. Small pub: its pulse level / on-time / interval / variation, Auto stays on).

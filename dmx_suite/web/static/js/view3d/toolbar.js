@@ -22,6 +22,7 @@ export function buildToolbar(view) {
   ...QUALITIES.map((q) => el("option", { value: q, selected: view.state.quality === q || undefined }, t("v3d.q_" + q))));
   bar.replaceChildren(cams, overlays, quality, el("span", { class: "v3d-extra", id: "v3d-extra" }),
     el("span", { class: "grow" }),
+    el("a", { class: "button", id: "v3d-help", href: "/manual/3d-view.md", target: "_blank", title: t("v3d.help_tip") }, "ⓘ"),
     el("button", { type: "button", id: "v3d-full", title: t("v3d.full_tip"), onclick: () => view.toggleFull() }, t("v3d.full")));
   // auto-hide in full screen
   let timer = null;

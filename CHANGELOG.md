@@ -2,6 +2,19 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v13: 3D view)
+
+### Added
+- **3D view**: a real-time 3D picture of the rig in the room, in its own window (the **3D** button, the menu, **Ctrl+3** or the MIDI action `open_3d`). Every light where it really is, lenses glowing in the colour leaving the outputs (the same frame the outputs get, through the Live page's display chain), moving heads turning to their pan / tilt and taking the time real ones do, soft beams as visible as the haze, light pools where beams meet the floor, back wall, ceiling or a prop, wash spill on the floor, strobe, and a status strip that explains a dark picture. Camera presets (Audience, Front, Top, Side, Drummer, Free) and saved views; overlays (centrelines, calibration marks, stage points, room zones, head limits, labels, grid, axes); Low / Medium / High / Auto quality; haze Auto (follows the machine, picture only) or Fixed; full screen with an auto-hiding toolbar; more windows; Always on top and Reopen with the app (desktop app); slow auto-orbit; Screenshot. The desktop app opens it as a second window that comes back where it was (or on the main screen if that screen has gone). A viewer only: it never changes a frame or sends DMX and works under gig lock. Simulator banner when there's no real output.
+- **True 3D places**: each light has a place in metres, separate from the 2D layout (which spatial effects keep using). Seeded from the layout (left / right) and kind defaults, flagged not confirmed until checked. **Setup** in the 3D window: stage and room, x / y / height, pose, face and tilt per light (drag on the floor, nudge, several at once), Row / Mirror / Copy height / All bars standing, props, Undo / Redo / Save / Revert, Confirm, and a printable tape-measure list for load-in. Calibrated heads use their calibration; others are badged approximate.
+- **Interaction**: click to select (the Layout page's selection follows, and the other way round), hover for a light's details, click the floor / a wall / a prop to aim calibrated heads there (Shift-click saves a stage point), drag stage points and the Follow target. A beam through a room zone is drawn red with a warning.
+- Fixture types take `size_m`, `beam_deg`, `lens` and `move_speed` (kind defaults until set).
+- Claude: `get_view3d`, `set_place3d`, `save_prop`, `delete_prop`, `set_room`, `open_3d`, `snapshot_3d` (a picture of the current look from an open 3D window); `save_fixture_type` takes the new type keys.
+- three.js r170 (MIT) ships with the app for the 3D window only (`installer/THIRD-PARTY-NOTICES.txt`).
+
+### Changed
+- Show file format 13: rigs may carry `place3d`, `props` and `room`; fixture types the new keys. Older files load as before; an older app refuses a format 13 file.
+
 ## Unreleased (v12.1 fixes)
 
 ### Fixed

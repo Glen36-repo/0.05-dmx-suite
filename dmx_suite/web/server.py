@@ -68,6 +68,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/palettes/moods",  # v12: palette moods (a store edit)
                  "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
                  "/api/view3d/place", "/api/view3d/prop", "/api/view3d/room",  # v13: 3D places (store edits)
+                 "/api/view3d/open", "/api/view3d/snapshot",  # v13 F: open_3d / snapshot_3d (camera only)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -1009,6 +1010,18 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     settings.view3d_reopen(bool(body["reopen"]))
                 st = settings.save_view3d_window(str(body.get("view", "1")), body.get("state") or {})
                 return self._json(200, {"state": st})
+            if path == "/api/view3d/open" and method == "POST":  # v13 F: MCP open_3d (allowed under gig lock)
+                return self._json(200, {"message": app.open_3d(str(body.get("view", "1")), str(body.get("camera", "")))})
+            if path == "/api/view3d/snapshot" and method == "POST":  # v13 F: MCP snapshot_3d (an open window draws it)
+                import base64 as _b64
+
+                try:
+                    png = app.snapshot_3d(str(body.get("camera", "")), int(body.get("width", 1280)), int(body.get("height", 720)))
+                except ValueError as e:
+                    raise ApiError(409, str(e)) from e
+                return self._json(200, {"png": _b64.b64encode(png).decode()})
+            if path == "/api/view3d/snapshot_result" and method == "POST":  # the 3D window's answer
+                return self._json(200, {"ok": app.snapshot_3d_result(int(body.get("id", 0)), str(body.get("png", "")))})
             if path == "/api/view3d/select" and method == "POST":  # v13: the selection shared by the 3D and main windows
                 return self._json(200, app.view3d_select(list(body.get("ids") or []), str(body.get("by", "")),
                                                          bool(body.get("focus"))))

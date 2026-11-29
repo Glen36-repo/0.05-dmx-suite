@@ -21,3 +21,4 @@ Pages are filled in as each release lands (v2, v3, v4). Where a page says "comin
 15. [Drum](drum.md): DRUM mode (drum hits flash the lights), the Drum page, lights left out of DRUM, the kick light
 16. [Masters](masters.md): grand master, drum flash, sub-masters and speed on one page (v12)
 17. [Haze](haze.md): the HAZE button, Auto presets for the room, Less / More, the Haze tab's settings and machine protection (v12.1)
+18. [3D view](3d-view.md): the pop-out 3D window - where the lights are in the room, beams and pools, cameras, Setup, Aim (v13)

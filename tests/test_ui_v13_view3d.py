@@ -11,8 +11,8 @@ from test_ui import TOKEN, browser, ui  # noqa: F401 - pytest fixtures
 
 
 def open3d(page, query=""):
-    base = page.url.split("/?")[0]
-    page.goto(f"{base}/3d{query}")
+    u = urlparse(page.url)
+    page.goto(f"{u.scheme}://{u.netloc}/3d{query}")
     page.wait_for_selector("body.ready", timeout=20000)
     return page
 
