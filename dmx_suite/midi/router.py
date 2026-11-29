@@ -324,14 +324,20 @@ class MidiRouter:
             vel = m.value if m.type == "note" else 127
             if inp is not None and m.type == "note":
                 vel = max(1, round(inp.strength(vel) * 127))  # calibrated velocity curve (linear = as hit)
-            ok = e.flash(fixtures, vel, int(p.get("length_ms", 100)), float(p.get("min_level", FLASH_MIN_LEVEL)))
-            return f"flash {','.join(p['fixtures'])} vel {vel}" if ok else "flash ignored (MASTER on)"
+            lm = p.get("length_ms")  # v11: none = the rig's DRUM flash time
+            ok = e.flash(fixtures, vel, None if lm is None else int(lm), float(p.get("min_level", FLASH_MIN_LEVEL)))
+            if ok:
+                return f"flash {','.join(p['fixtures'])} vel {vel}"
+            return "flash ignored (" + ("MASTER off" if not e.master else "DRUM off" if not e.drum else "blackout") + ")"
         if a in SHOW_ACTIONS:
             return self._show_action(a, p)
         simple = {
             "master_on": lambda: e.set_master(True),
             "master_off": lambda: e.set_master(False),
             "master_toggle": e.toggle_master,
+            "drum_on": lambda: e.set_drum(True),
+            "drum_off": lambda: e.set_drum(False),
+            "drum_toggle": e.toggle_drum,
             "blackout_on": lambda: e.set_blackout(True),
             "blackout_off": lambda: e.set_blackout(False),
             "blackout_toggle": e.toggle_blackout,
@@ -339,11 +345,13 @@ class MidiRouter:
             "haze_manual": e.haze_toggle_manual,
             "haze_pulse": lambda: e.haze_mode("pulse"),
         }
-        simple[a]()
-        if a.startswith("master") and self.shows is not None:
-            self.shows.save()  # a restart comes back with the same MASTER state
+        res: Any = simple[a]()
+        if (a.startswith("master") or a.startswith("drum_")) and self.shows is not None:
+            self.shows.save()  # a restart comes back with the same MASTER (v11: and DRUM) state
         if a == "master_toggle":
             return f"MASTER {'on' if e.master else 'off'}"
+        if a.startswith("drum_"):
+            return f"DRUM {'on' if e.drum else 'off'}" if res is not False else "DRUM: this rig's profile has no drum flash"
         if a == "blackout_toggle":
             return f"blackout {'on' if e.blackout else 'off'}"
         return a

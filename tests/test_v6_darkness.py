@@ -232,7 +232,7 @@ def test_drum_flash_keeps_black_slots_black(tmp_path):
         app.darkness.set(0.5, "slider")
         base = e.clock()
         e.clock = lambda: base + 5
-        e.set_master(False)
+        e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
         e.flash(["bar_1"], 127)  # v7: a gate onto the look, which darkness has partly blacked
         e.output()
         bar = e.rig.patch.fixtures["bar_1"]

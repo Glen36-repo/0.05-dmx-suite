@@ -70,7 +70,7 @@ Each rig picks how the rules work with `profile:`:
 | Profile | MASTER | Scenes | Drum flash |
 | --- | --- | --- | --- |
 | `generic` | No on/off role | Set colour and `intensity` (0-1) | Off |
-| `0.05_band` | Owns on/off; scenes are colour only | Colour only | On while MASTER is off |
+| `0.05_band` | Owns on/off; scenes are colour only | Colour only | v11: with **DRUM** on (and MASTER on) |
 
 Change single settings with a block:
 

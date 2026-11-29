@@ -4,6 +4,12 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ## Unreleased (v11: DRUM mode)
 
+### Changed
+- **Drum flash moved from MASTER off to the new DRUM button.** The blue **DRUM** button sits beside MASTER: with DRUM on, the drum lights are dark and each mapped drum hit flashes them onto the playing look (its colours, never a colour of its own); with DRUM off, drum hits do nothing. **MASTER off is now a blackout**: everything is dark but the kick light, and drum hits don't flash. If you used MASTER off for drum flash, use DRUM.
+- Under DRUM the **kick light** is flashed like any other light (in the scene's colour); with MASTER off it stays on as before.
+- MIDI / OSC actions `drum_on`, `drum_off`, `drum_toggle` (learnable); Claude `set_drum`; console `drum on|off`. The stage view outlines the drum lights in blue while DRUM is on. DRUM is off at every start; Resume brings it back with MASTER.
+- Rig `drum:` settings: `flash_ms` (default 120 ms; a pad's own length still wins), `tail` / `tail_ms` (fade to black instead of cutting), `exclude` (lights left out of DRUM mode, e.g. the moving heads: they keep playing the Autopilot and ignore hits).
+
 ### Fixed
 - **Colour FX no longer freeze on one colour with no drums.** The Autopilot used to add a Drum FX to most looks; **Velocity colour** held its first colour at full on every light when no drum was hit, so the Colour FX underneath looked stuck ("all lights the same colour", seen on Rainbow). The Autopilot no longer has a Drum FX layer.
 

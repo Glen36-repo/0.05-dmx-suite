@@ -94,6 +94,10 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
     e, c = app.engine, app.ctl
     if cmd == "master":
         e.toggle_master() if a.get("on") is None else e.set_master(bool(a["on"]))
+    elif cmd == "drum":  # v11 DRUM mode (rule 2)
+        ok = e.toggle_drum() if a.get("on") is None else e.set_drum(bool(a["on"]))
+        if not ok:
+            raise ApiError(409, "DRUM: this rig's profile has no drum flash (rule 2)")
         c.save()
     elif cmd == "blackout":
         e.toggle_blackout() if a.get("on") is None else e.set_blackout(bool(a["on"]))

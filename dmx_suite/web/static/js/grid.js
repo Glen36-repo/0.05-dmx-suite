@@ -535,6 +535,7 @@ export class LightGrid {
         it.cells.forEach((r, i) => show(r, it.glows?.[i], f.colour, f.light));
       }
       if (it.beam && f.pan !== undefined) this.drawBeam(f, it.beam, lit(f.colour));
+      it.g.classList.toggle("drum", !!f.drum); // v11: a drum light while DRUM is on (blue outline)
     }
   }
 

@@ -14,9 +14,11 @@ Safety rules, always on:
 Profile rules, per the rig's profile:
 1. `master_gate`: MASTER owns on/off; dimmers are written here only and any `intensity` in the
    look is ignored. Without it, a fixture lights when its look does, at the look's intensity.
-2. `drum_flash`: MASTER off -> rig dark except drum hits, which open the hit lights onto the playing
-   look for the hit (v7 gate; immediate send is the engine's job).
-3. `master_exempt`: those fixtures ignore MASTER (and drum flashes).
+2. `drum_flash` (v11): DRUM on (and MASTER on) -> each drum light (not excluded from DRUM mode) is dark
+   except while a drum hit opens it onto the playing look (a gate, no colour of its own), then it cuts or fades
+   to black. MASTER off -> no drum flash. Excluded lights keep the look. Immediate send is the engine's job.
+3. `master_exempt`: those fixtures ignore MASTER (the kick light stays on with MASTER off). v11: under DRUM
+   the kick light is a drum light like any other, unless it is excluded from DRUM mode.
 
 Fixture definition:
 7. Colour-only heads stay at home position; pan/tilt speed: 1.0 = fastest = DMX 0 when inverted.
@@ -44,7 +46,20 @@ from .rig import Rig
 @dataclass
 class Flash:
     level: float  # 0..1 from velocity (v7: between the pad's min level and full)
-    until: float  # clock time the flash ends
+    until: float  # clock time the flash time ends
+    tail: float = 0.0  # v11: fade to black over this long after `until` (0 = cut)
+
+    def factor(self, now: float) -> float:
+        """1 during the flash time, then falling in a straight line to 0 over the tail."""
+        if now < self.until:
+            return 1.0
+        if self.tail <= 0:
+            return 0.0
+        return max(0.0, 1.0 - (now - self.until) / self.tail)
+
+    @property
+    def ends(self) -> float:
+        return self.until + max(0.0, self.tail)
 
 
 @dataclass
@@ -56,6 +71,7 @@ class ControlState:
     now: float = 0.0  # clock time of this frame
     gate: float = 1.0  # MASTER on / blackout off fading the look back in (v3.4 priority release), 0-1
     gate_all: bool = False  # the fade is from a blackout: exempt lights fade in too
+    drum: bool = False  # v11: DRUM mode (rule 2)
 
 
 def _byte(v: float) -> int:
@@ -138,20 +154,28 @@ class RuleLayer:
         use_look = False
         if st.blackout:
             pass
+        elif prof.drum_flash and st.drum and st.master and fx.id in self.rig.drum_lights:
+            # rule 2 (v11): DRUM on - a drum light is dark except while a hit opens it onto what the playing look
+            # has on it at this moment (colour, pixels, wheel, gobo, shutter); nothing added, so a light the look
+            # leaves dark (or a darkness black slot) stays dark. Then it cuts, or fades over the tail, to black.
+            # The kick light is a drum light too (it keeps its held colour, kicklight.py)
+            fls = st.flashes.get(fx.id)
+            f = fls.factor(st.now) if fls is not None else 0.0
+            if f > 0 and fls is not None:
+                if fx.id in self.rig.exempt:
+                    colour, pixels, use_look = self.kick.colour(fx.id, fl, self.rig), fl.pixels if fl else None, fl is not None
+                    scale *= fls.level * f * masters.flash.value
+                elif fl is not None and (fl.is_on() or fl.unlit):
+                    colour, pixels, use_look = fl.colour, fl.pixels, True
+                    scale *= fls.level * f * masters.flash.value
+            elif fx.id in self.rig.exempt:
+                self.kick.colour(fx.id, fl, self.rig)  # keep the held colour current between hits
         elif fx.id in self.rig.exempt:  # rule 3: MASTER doesn't touch exempt fixtures (kick light)
             colour = self.kick.colour(fx.id, fl, self.rig)
             pixels = fl.pixels if fl else None
             use_look = fl is not None
             if st.gate_all:
                 scale *= st.gate
-        elif prof.drum_flash and not st.master and fx.id in st.flashes:  # rule 2: only with MASTER off
-            # v7: a gate. The hit opens the light onto what the playing look has on it at this moment
-            # (colour, pixels, wheel, gobo, shutter); nothing added, so a light the look leaves dark (or a
-            # black slot from darkness) stays dark
-            fls = st.flashes[fx.id]
-            if fl is not None and (fl.is_on() or fl.unlit):
-                colour, pixels, use_look = fl.colour, fl.pixels, True
-                scale *= fls.level * masters.flash.value
         elif not prof.master_gate:  # no MASTER on/off: the look decides, at its intensity
             if fl is not None and (fl.is_on() or fl.unlit):  # v6: black from darkness is colour off, dimmer as it was
                 colour, pixels, use_look = fl.colour, fl.pixels, True

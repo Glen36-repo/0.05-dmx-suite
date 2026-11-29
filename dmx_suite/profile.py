@@ -10,11 +10,13 @@ Profile rules are settings, picked per rig config:
     1 `master_gate`   MASTER owns on/off; scenes are colour only and can't set `intensity`.
                       Off: lights follow the scene (standard dimmer behaviour), MASTER has no
                       effect and scenes may set `intensity` (0-1).
-    2 `drum_flash`    with MASTER off, mapped drum hits flash the rig. Needs `master_gate`.
+    2 `drum_flash`    v11: with DRUM on (and MASTER on), mapped drum hits flash their lights (not the
+                      ones excluded from DRUM mode); MASTER off = no drum flash. Needs `master_gate`.
     3 `master_exempt` fixtures MASTER never affects: fixture ids, groups, or a kind name
                       (head, bar, wash, kick) meaning every fixture of that kind, e.g. the 0.05
                       kick-drum light. They light from the scene, or the rig's `kick_colour`
-                      when the scene leaves them off. Only meaningful with `master_gate`.
+                      when the scene leaves them off. Only meaningful with `master_gate`. v11: under
+                      DRUM they are drum lights like any other unless excluded from DRUM mode.
 
 Rule 7 (colour-only heads, speed-channel direction) lives in the fixture definition.
 

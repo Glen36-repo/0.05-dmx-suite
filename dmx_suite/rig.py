@@ -4,6 +4,7 @@ nodes, outputs."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,69 @@ class OscConfig:
 
 
 @dataclass
+class DrumConfig:
+    """v11 DRUM mode settings, per rig (`drum:`): flash time, fade tail, lights left out of DRUM mode."""
+
+    flash_ms: int = 120  # how long a hit holds the light on (a pad's own length_ms still wins)
+    tail: bool = False  # fade to black after the flash time instead of cutting
+    tail_ms: int = 250
+    exclude: tuple[str, ...] = ()  # fixture ids, groups or kind names (heads, kick ...): not drum lights
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"flash_ms": self.flash_ms, "tail": self.tail, "tail_ms": self.tail_ms, "exclude": list(self.exclude)}
+
+    @property
+    def tail_s(self) -> float:
+        return self.tail_ms / 1000 if self.tail else 0.0
+
+
+DRUM_KEYS = {"flash_ms", "tail", "tail_ms", "exclude"}
+DRUM_DEFAULTS = DrumConfig()
+
+
+def parse_drum(d: Any, patch: Patch | None = None) -> DrumConfig:
+    """The rig's `drum:` block (v11), checked; missing = the defaults."""
+    if d is None:
+        return DrumConfig()
+    if not isinstance(d, dict) or set(d) - DRUM_KEYS:
+        raise ConfigError(f"drum: settings are {', '.join(sorted(DRUM_KEYS))}")
+
+    def ms(k: str, lo: int, hi: int) -> int:
+        v = d.get(k, getattr(DRUM_DEFAULTS, k))
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+            raise ConfigError(f"drum {k}: {lo}-{hi} ms")
+        return int(round(v))
+
+    tail = d.get("tail", False)
+    if not isinstance(tail, bool):
+        raise ConfigError("drum tail: true or false")
+    ex = d.get("exclude") or []
+    if not isinstance(ex, list) or not all(isinstance(x, str) and x for x in ex):
+        raise ConfigError("drum exclude: a list of lights, groups or kinds")
+    kinds = {k.value for k in Kind}
+    if patch is not None:
+        for x in ex:
+            if x not in kinds:
+                try:
+                    patch.resolve([x])
+                except ConfigError as e:
+                    raise ConfigError(f"drum exclude: unknown light or group {x!r}") from e
+    return DrumConfig(ms("flash_ms", 10, 2000), tail, ms("tail_ms", 20, 2000), tuple(dict.fromkeys(ex)))
+
+
+def resolve_lights(names: tuple[str, ...] | list[str], patch: Patch, present: list[str]) -> frozenset[str]:
+    """Fixture ids in the rig for a list of ids, groups or kind names."""
+    kinds = {k.value for k in Kind}
+    ids: set[str] = set()
+    for name in names:
+        if name in kinds:
+            ids.update(f.id for f in patch.fixtures.values() if f.kind.value == name)
+        else:
+            ids.update(patch.resolve([name]))
+    return frozenset(f for f in present if f in ids)
+
+
+@dataclass
 class Rig:
     name: str
     patch: Patch
@@ -167,6 +231,27 @@ class Rig:
     room_zones: list[Any] = field(default_factory=list)  # v9: stagegeo.Box - no beam passes through (rule 8)
     mount: dict[str, str] = field(default_factory=dict)  # v9: manual mount per head (no calibration)
     curves: dict[str, dict[str, Any]] = field(default_factory=dict)  # v10: per type {output: curve} for this rig
+    drum: DrumConfig = field(default_factory=DrumConfig)  # v11 DRUM mode settings
+
+    def set_drum(self, cfg: DrumConfig) -> None:
+        """v11: new DRUM mode settings applied live (the light sets below are worked out again)."""
+        self.drum = cfg
+        for k in ("drum_excluded", "drum_lights"):
+            self.__dict__.pop(k, None)
+
+    @cached_property
+    def drum_excluded(self) -> frozenset[str]:
+        """v11: lights left out of DRUM mode (they keep the look while DRUM is on)."""
+        return resolve_lights(self.drum.exclude, self.patch, self.present)
+
+    @cached_property
+    def drum_lights(self) -> frozenset[str]:
+        """v11: the lights DRUM mode gates - every light in the rig but the excluded ones and haze (rule 5);
+        empty when the profile has no drum flash (rule 2)."""
+        if not self.profile.drum_flash:
+            return frozenset()
+        out = self.drum_excluded
+        return frozenset(f for f in self.present if f not in out and self.patch.fixtures[f].kind != Kind.HAZE)
 
     def curve_problems(self) -> list[str]:
         """v10 item 4: fixture types with a non-linear output curve but only 8-bit channels - few DMX steps
@@ -345,6 +430,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         head_zones=_zones(data.get("head_zones"), patch, present),
         zone_speed=_zone_speed(data.get("zone_speed", 100)),
         curves=_curves(data.get("curves"), patch),
+        drum=parse_drum(data.get("drum"), patch),
         **_stage_space(data, patch, present),
     )
 

@@ -149,6 +149,8 @@ button:disabled { opacity: .4; cursor: default; }
 button.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
 button.link { background: none; border: none; padding: 2px 0; color: inherit; text-align: left; }
 button.toggle.on.master { background: var(--ok); color: #000; border-color: var(--ok); }
+:root { --drum: #2f7bff; } /* v11 DRUM mode: blue */
+button.toggle.on.drum { background: var(--drum); color: #fff; border-color: var(--drum); }
 button.toggle.on.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
 button.hold.on { background: var(--warn); color: #000; }
 button.danger-text { color: var(--bad-text, var(--bad)); }
@@ -327,6 +329,7 @@ td.hit { color: var(--ok); }
 .fader-tile { background: var(--panel); border: 1px solid var(--line); padding: 10px; }
 .fader-tile input { width: 100%; }
 .lightgrid .fx.held .cell { stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 3 2; }
+.lightgrid .fx.drum .cell, .grid-host.dark-room .lightgrid .fx.drum .cell { stroke: var(--drum); stroke-width: 2.5; } /* v11 DRUM */
 
 /* ---------------------------------------------------------------- access, sign in */
 .access .row { margin: 6px 0; }

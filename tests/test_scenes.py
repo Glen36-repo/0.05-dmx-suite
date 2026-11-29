@@ -232,7 +232,7 @@ def test_flash_shows_the_scene_not_its_show_colour(patch, pal, rig, clock):
     sc = scene(patch, pal, {"fixtures": ["bars"], "colour": "blue"}, show_colour="amber")
     e = Engine(rig, [LogDriver()], clock=clock)
     e.set_scene(sc)
-    e.set_master(False)
+    e.set_drum(True)  # v11: drum flash is DRUM on (was MASTER off)
     e.flash(["bar_1"], 127)
     assert e.frames[0][19:22] == bytes([0, 0, 255])
 

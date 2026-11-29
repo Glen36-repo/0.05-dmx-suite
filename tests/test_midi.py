@@ -36,14 +36,17 @@ def test_program_change_toggles_master(engine, midi):
 
 
 def test_drum_hit_flashes_with_velocity(engine, midi, view, clock):
-    midi.program(0)  # MASTER off
+    engine.set_drum(True)  # v11: drum flash is DRUM on (MASTER stays on)
     assert midi.note(38, 127).startswith("flash bars")
     assert view("bar_1", "green", 0) == 255  # v7: the look's colour (bars are green), opened by the hit
     assert midi.note_off(38) == "release"
 
 
-def test_drum_hit_ignored_with_master_on(midi):
-    assert midi.note(38, 100) == "flash ignored (MASTER on)"
+def test_drum_hit_ignored_with_drum_off_or_master_off(engine, midi):
+    assert midi.note(38, 100) == "flash ignored (DRUM off)"  # v11: DRUM off, hits do nothing
+    engine.set_drum(True)
+    midi.program(0)  # MASTER off
+    assert midi.note(38, 100) == "flash ignored (MASTER off)"  # v11: MASTER off, no drum flash
 
 
 def test_wrong_channel_is_unmapped(midi):
@@ -91,7 +94,7 @@ def test_learn_maps_next_message(router, midi, tmp_path, engine):
     # v3: learn names the input (GM drum name for ch 10) and maps the action to it
     assert learned[0].input == "hihat" and router.new_inputs == ["hihat"]
     assert router.inputs.get("hihat").describe() == "note 42 ch10"
-    midi.program(0)  # MASTER off
+    engine.set_drum(True)  # v11: DRUM on
     assert midi.note(42, 127).startswith("flash wash")
     path = tmp_path / "map.yaml"
     save_map(router.map, path)

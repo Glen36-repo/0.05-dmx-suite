@@ -29,7 +29,7 @@ Numbers are kept from v1 so tests and docs still match. From v2 R1, every rule i
 **Profile rules: settings in the rig config's profile. "0.05 band" turns all three on; "Generic" uses standard dimmer behaviour with no drum flash.**
 
 1. MASTER owns on/off. Scenes never set dimmer channels; on/off inside a scene is done through colour channels.
-2. MASTER off → mapped drum hits open their lights onto the playing look for the hit (v7: a gate, no colour of its own), then cut to black. A hit sends a frame immediately, not on the next 40 Hz tick.
+2. DRUM on → mapped drum hits open their (non-excluded) lights onto the playing look for the hit (a gate, no colour of its own), then cut / fade to black. MASTER off → no drum flash. A hit sends a frame immediately, not on the next 40 Hz tick. (v11; was MASTER off → drum flash.)
 3. Fixtures excluded from MASTER (0.05: the kick-drum light) are never affected by it.
 
 **Fixture definition:**
@@ -82,5 +82,7 @@ v8 (brief `docs/v8-brief.md`, plan `docs/v8-plan.md`; on main after v7, one bran
 v9 (brief `docs/v9-brief.md`, plan `docs/v9-plan.md`; stacked on the v8 parts, built in parallel with v8): A stage geometry + calibration data (`stagegeo.py`, `stagecal.py`), B calibration wizard, C stage points / aim / mount, D stage-space Move FX, E room zones + safe park, F views. Show file format 9.
 
 v10 (brief `docs/v10-brief.md`, plan `docs/v10-plan.md`; one branch `v10-build` on `v9-f-views`): intensity pipeline (`intensity.py`: output curve applied once in `rules.py`, fixture light curve, 16-bit, minimum on), simulator display chain, match wizard, fade test, perceived Darkness, layout size / shape, Sound bars, v8 / v9 rig fixes. Show file format 10.
+
+v11 (brief `docs/v11-brief.md`, plan `docs/v11-plan.md`; one branch `v11` on `v10-build`): Drum FX bank removed from the Autopilot (live bug), DRUM button beside MASTER (rule 2 moves to DRUM on; MASTER off is a blackout but the kick light), Perform → Drum page, lights excluded from DRUM mode, the kick light under DRUM. Show file format 11.
 
 Haze is never touched by the autopilot, presets, generator or Flash FX. Every v3 feature gets rule tests under both profiles (`tests/rulecheck.py`).

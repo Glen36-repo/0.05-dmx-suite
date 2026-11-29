@@ -64,6 +64,10 @@ function render(s) {
   $("#master").classList.toggle("hidden", !gated); // no MASTER on/off under the generic profile
   $("#master").classList.toggle("on", s.master);
   $("#master").setAttribute("aria-pressed", s.master);
+  const drums = !!s.profile?.drum_flash; // v11 DRUM mode: only with drum flash (rule 2)
+  $("#drum").classList.toggle("hidden", !drums);
+  $("#drum").classList.toggle("on", !!s.drum);
+  $("#drum").setAttribute("aria-pressed", !!s.drum);
   $("#blackout").classList.toggle("on", s.blackout);
   $("#blackout").setAttribute("aria-pressed", s.blackout);
   const lock = $("#giglock");
@@ -171,6 +175,7 @@ function renderAlerts(ac) {
 
 export function init() {
   $("#master").onclick = () => cmd("master");
+  $("#drum").onclick = () => cmd("drum");
   $("#blackout").onclick = () => cmd("blackout");
   $("#giglock").onclick = () => attempt(() => api("POST", "/api/giglock", { on: !live.state.gig_lock }));
   $("#bell").onclick = () => $("#alerts-panel").classList.toggle("hidden");

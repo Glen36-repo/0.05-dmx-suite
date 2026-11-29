@@ -42,9 +42,12 @@ Profile rules: each rig file has a `profile:` ("0.05_band", or "generic"); now_p
 1. "0.05 band": MASTER owns on/off. Scenes never set dimmers or `intensity`; switch a light on/off
    with its colour (off = "off"). "generic": lights follow the scene; a layer may set
    `intensity: 0-1`. A scene is checked against every rig's profile.
-2. "0.05 band": MASTER off = the rig is dark and drum hits open the hit lights onto the playing look (v7: a
-   gate, no colour of its own; level from the pad's min_level, default 0.6, to full). "generic": no drum flash.
-3. "0.05 band": MASTER never affects the kick-drum light (`master_exempt`).
+2. "0.05 band" (v11): DRUM on = drum hits open their (non-excluded) lights onto the playing look (a gate, no
+   colour of its own; level from the pad's min_level, default 0.6, to full), then cut / fade to black; MASTER
+   off = no drum flash (a blackout but the kick light). Lights excluded from DRUM mode (rig `drum: exclude`)
+   keep the look. set_drum turns it on / off. "generic": no drum flash, no DRUM.
+3. "0.05 band": MASTER never affects the kick-drum light (`master_exempt`); under DRUM it flashes like any
+   other light unless excluded.
 Fixture definition:
 7. U'King heads (colour_only) are colour only: no position, sweep or random_move on them.
    Use the `movers` group for movement, `heads` for colour.
@@ -485,6 +488,13 @@ class DmxTools:
         r = self._live("POST", "/api/tempo", {"action": "params", "params": changes, "save": save})
         return _dump({"params": r["params"], **({"saved": r["backup"]} if save else {})})
 
+    def set_drum(self, on: bool) -> str:
+        """v11 DRUM mode (rule 2): on = drum lights dark but for drum hits, excluded lights keep the look."""
+        self._live("POST", "/api/control", {"cmd": "drum", "on": bool(on)})
+        s = self._live("GET", "/api/state")
+        tail = "" if s.get("master") else " (MASTER is off: no drum flash until it's back on)"
+        return f"DRUM {'on' if s.get('drum') else 'off'}{tail}"
+
     def set_autopilot(self, darkness: float) -> str:
         r = self._live("POST", "/api/darkness", {"value": darkness})
         back = " (Auto darkness is off: back to Manual)" if r.get("dropped") else ""
@@ -881,7 +891,8 @@ class DmxTools:
 
     def now_playing(self) -> str:
         s = self._live("GET", "/api/state")
-        keep = {k: s[k] for k in ("describe", "master", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s", "rig")}
+        keep = {k: s[k] for k in ("describe", "master", "drum", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s",
+                                  "rig")}
         return _dump(keep)
 
     def node_health(self) -> str:

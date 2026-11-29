@@ -34,6 +34,9 @@ ACTIONS: dict[str, set[str]] = {
     "master_on": set(),
     "master_off": set(),
     "master_toggle": set(),
+    "drum_on": set(),  # v11 DRUM mode (rule 2)
+    "drum_off": set(),
+    "drum_toggle": set(),
     "blackout_on": set(),
     "blackout_off": set(),
     "blackout_toggle": set(),

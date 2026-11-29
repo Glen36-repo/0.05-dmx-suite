@@ -324,6 +324,7 @@ class ShowController:
             "setlist": self.setlist.key if self.setlist else None,
             "song": self.song,
             "master": self.e.master,
+            "drum": self.e.drum,  # v11
         }
         try:
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
@@ -379,6 +380,8 @@ class ShowController:
                 return False
             if isinstance(st.get("master"), bool):
                 self.e.set_master(st["master"])
+            if isinstance(st.get("drum"), bool):  # v11: Resume brings DRUM back too (refused under Generic)
+                self.e.set_drum(st["drum"])
             return True
         except (OSError, ValueError, TypeError, ConfigError):
             log.exception("couldn't restore show state; starting fresh")

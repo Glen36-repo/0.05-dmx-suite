@@ -159,7 +159,7 @@ def test_every_ui_text_key_exists():
     used |= {f"autopilot.bank_{b}" for b in ("move", "colour")} | {"autopilot.autopilot_on"}
     used |= {f"autopilot.class_{c}" for c in ("head", "wash", "pixel", "strobe", "effect")}
     used |= {f"autopilot.fader_{k}" for k in ("speed", "fade", "fan", "size", "shift")}
-    used |= {f"autopilot.priority_{k}" for k in ("blackout", "drum_flash", "flash_override", "hold", "autopilot", "show")}
+    used |= {f"autopilot.priority_{k}" for k in ("blackout", "master_off", "drum", "flash_override", "hold", "autopilot", "show")}
     used |= {"review.banned_toast", "review.rated"}
     # v4
     used |= {f"layout.need_{n}" for n in ("one", "two", "three", "pixels")}

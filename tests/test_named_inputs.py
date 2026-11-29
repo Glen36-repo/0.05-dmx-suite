@@ -156,6 +156,9 @@ def test_velocity_curve():
 
 def test_mappings_by_name(engine, midi, view):
     assert midi.program(0) == "MASTER off"
+    assert midi.note(38, 127) == "flash ignored (MASTER off)"  # v11: no drum flash with MASTER off
+    assert midi.program(0) == "MASTER on"
+    engine.set_drum(True)  # v11: drum flash is DRUM on
     assert midi.note(38, 127).startswith("flash bars")  # snare head
     assert view("bar_1", "green", 0) == 255  # v7: opens onto the look
     assert midi.note(40, 127).startswith("flash bars")  # snare rim: same input
@@ -177,13 +180,13 @@ def test_changing_a_note_in_one_place_moves_every_use(engine, inputs, view):
     data["devices"]["kit"]["inputs"]["snare"]["notes"] = [39]
     r = MidiRouter(engine, parse_map(MAP), MidiMonitor(), inputs=parse_inputs(data))
     m = FakeMidiIn(r.handle_mido)
-    engine.set_master(False)
+    engine.set_drum(True)  # v11
     assert m.note(38, 127) == "unmapped"
     assert m.note(39, 127).startswith("flash bars")
 
 
 def test_calibrated_curve_sets_flash_level(engine, midi, view):
-    engine.set_master(False)
+    engine.set_drum(True)  # v11
     from dmx_suite.engine import flash_level
 
     midi.note(49, 20)  # crash: quiet hit -> 25 % after the curve, then v7's min level (0.6) to full
@@ -324,7 +327,7 @@ def test_change_one_input_note_updates_every_use(store):
     from dmx_suite.output import LogDriver
 
     e = Engine(files.rig, [LogDriver()], files.look)
-    e.set_master(False)
+    e.set_drum(True)  # v11
     r = MidiRouter(e, files.midimap, MidiMonitor(), inputs=files.inputs)
     m = FakeMidiIn(r.handle_mido)
     assert m.note(49, 127) == "unmapped"
@@ -374,10 +377,13 @@ def test_named_inputs_keep_every_rule():
     def drive(e, clock):
         r = MidiRouter(e, parse_map(MAP), MidiMonitor(), inputs=ins)
         m = FakeMidiIn(r.handle_mido)
-        m.program(0)  # MASTER off (0.05 band: drum flash on)
+        e.set_drum(True)  # v11: DRUM on (0.05 band: drum flash); refused under Generic
         for n in (38, 40, 49, 36):
             m.note(n, 127)
         m.cc(7, 100)
+        m.program(0)  # MASTER off: no drum flash, kick light on
+        for n in (38, 49):
+            m.note(n, 127)
         m.program(0)  # MASTER back on
 
     rule_matrix(drive, seconds=1.0)

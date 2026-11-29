@@ -150,6 +150,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.tempo_status()
 
     @tool
+    def set_drum(on: bool) -> str:
+        """DRUM mode (v11, rule 2): on = every drum light (all lights not excluded from DRUM mode) is dark
+        except when a mapped drum hit flashes it, showing the playing look's colour; excluded lights (e.g. the
+        moving heads) keep running the Autopilot. MASTER off is a blackout (only the kick light stays on) and
+        has no drum flash. Refused when the rig's profile has no drum flash (Generic)."""
+        return t.set_drum(on)
+
+    @tool
     def tap_tempo() -> str:
         """One tap on the beat (two or more set the tempo; following the drums, a tap seeds the tracker)."""
         return t.tap_tempo()

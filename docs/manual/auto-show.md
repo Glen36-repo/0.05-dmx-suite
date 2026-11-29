@@ -54,7 +54,7 @@ It picks a Move FX + Colour FX + palette + ride settings and changes them on a t
 - **Mood** follows the energy unless you set it with a button or pedal (MIDI action `mood`, mood: low / mid / high / up / down / auto); with no drum MIDI it's manual
 - a **drum fill then a crash** changes the look early and fires a colour hit
 - a **build** (energy climbing) gets faster, bigger looks; a **breakdown** (energy falling) gets slower, sparser ones
-- **MASTER off**: drum flash owns the rig and the autopilot waits
+- **MASTER off**: the rig is dark (the kick light stays on) and the autopilot waits. With **DRUM** on the autopilot keeps running: the drum lights show its colours on each hit and lights left out of DRUM keep playing it
 - picking a show, scene or look by hand turns the autopilot off
 
 ### Layer timing (v7)
@@ -90,7 +90,7 @@ In **Autopilot settings › Between songs** (v7, saved with the rig):
 
 ### Control priority
 
-Highest first: **1** blackout, **2** MASTER off (drum flash), **3** Flash FX and Override buttons, **4** hold (the look stays, the autopilot stops changing), **5** the autopilot or the running show. Pedals: `autopilot`, `hold`, `look_next`, `look_prev`, `mood`, `walk_on`, `walk_off`, plus `autopilot_fx`, `autopilot_palette`, `exclude_palette` (v7), `autopilot_lock` (v7, `layer:`), `palette_lock` and the faders `feel_speed`, `feel_fade`, `feel_fan`, `feel_size`, `feel_shift`.
+Highest first: **1** blackout, **2** MASTER off (a blackout but the kick light), **3** DRUM (drum lights flash on hits; v11), **4** Flash FX and Override buttons, **5** hold (the look stays, the autopilot stops changing), **6** the autopilot or the running show. Pedals: `autopilot`, `hold`, `look_next`, `look_prev`, `mood`, `walk_on`, `walk_off`, plus `autopilot_fx`, `autopilot_palette`, `exclude_palette` (v7), `autopilot_lock` (v7, `layer:`), `palette_lock` and the faders `feel_speed`, `feel_fade`, `feel_fan`, `feel_size`, `feel_shift`.
 
 Set `release_fade_s` in the rig file (e.g. `0.5`) and letting go of a higher level fades back to the one below (MASTER back on, blackout off, a held Flash FX) instead of cutting.
 
@@ -206,7 +206,7 @@ v8 adds these Colour FX, all on the palette and all darkening with black that mo
 - **Theatre chase** (one on, two off, crawling on the beat) and **Alternate** (odd / even swap two colours on the beat; the pair moves every 8 beats): they follow the e-drum or tap tempo.
 - **Collide** (vertical / horizontal): two colours run in from opposite ends of the rig, meet at the centreline and pull back. **Collide blend**: they run through each other and the overlap shows the two mixed as light (red + blue = magenta), until the whole rig is the mix.
 
-**Drum-reactive effects** (kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour) are no longer picked by the Autopilot (v11). They are still effects for scenes you build by hand (Scenes page); for drum hits lighting the rig use the drum flash.
+**Drum-reactive effects** (kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour) are no longer picked by the Autopilot (v11). They are still effects for scenes you build by hand (Scenes page); for drum hits lighting the rig use **DRUM** mode.
 
 **Flash FX** (momentary), in two rows from v8:
 - **Hit** (one-shot: a press plays it through; holding or letting go changes nothing): colour hit, flash and decay, **blinder hit** (full white, one short burst).
@@ -247,7 +247,7 @@ Each item says what it needs (heads, colour lights, pixels). Only what the rig c
 - The **kick light** is exempt and always plays its look. From v7 it takes the look's colour like every other light (the palette, or the colour FX running), instead of white.
 - Only the **Autopilot's** looks: hand-made scenes and shows play as made. **Override** sits above it and ignores it.
 - **Moving heads** keep moving while black.
-- With MASTER off a **drum hit** flashes what the pattern has lit; black slots stay black.
+- With **DRUM** on a **drum hit** flashes what the pattern has lit; black slots stay black.
 - The edge between lit and black is as soft as the look's **fade** (0 = a hard cut), and every change eases in over the same fade, so a pedal sweep never steps.
 - **Manual** (as before): the slider or pedal sets it; it holds until the next set change.
 - **Auto** (v7): two markers on the slider bar, **Min** and **Max**. Darkness moves between them on its own, on the Darkness layer (its own clock when staggered, each look when together), spending **Time at Max** (%) of the time at Max and the rest at Min. It stays at each marker at least one Darkness-layer interval, so it never flips back and forth. Moving the slider or pedal in Auto goes back to Manual (the page says so).

@@ -2013,7 +2013,9 @@ class App:
     def priority(self) -> dict[str, Any]:
         """Live control priority, highest first, and which level is in charge now."""
         e = self.engine
-        levels = [("blackout", e.blackout), ("drum_flash", e.rig.profile.master_gate and not e.master),
+        # v11: MASTER off is a blackout but the kick light; DRUM on hands the drum lights to the drums
+        levels = [("blackout", e.blackout), ("master_off", e.rig.profile.master_gate and not e.master),
+                  ("drum", e.rig.profile.drum_flash and e.drum and e.master),
                   ("flash_override", bool(e.held())), ("hold", self.autopilot.st.hold), ("autopilot", self.autopilot.st.on)]
         top = next((k for k, on in levels if on), "show")
         return {"levels": [k for k, on in levels if on], "top": top}
@@ -2999,6 +3001,7 @@ class App:
     def fixture_view(self) -> list[dict[str, Any]]:
         frames = self.engine.frames
         out = []
+        drum = self.engine.rig.drum_lights if self.engine.drum else frozenset()  # v11: badged blue on the stage
         for fx in self.engine.rig.fixtures:
             frame = frames.get(fx.universe)
             if frame is None:
@@ -3022,6 +3025,8 @@ class App:
                     return ((c << 8) | f) / 65535 if f is not None else c / 255
                 item["pan"], item["tilt"] = axis("pan"), axis("tilt")
                 item["override"] = fx.id in self.engine.position_override
+            if fx.id in drum:
+                item["drum"] = True
             out.append(item)
         return out
 
@@ -3046,6 +3051,7 @@ class App:
             "time": time.time(),
             "files_rev": self.files_rev,
             "master": e.master,
+            "drum": e.drum,  # v11 DRUM mode
             "profile": e.rig.profile.summary(),
             "tempo": self.ctl.tempo.status(e.clock()),
             "override": self._busk_state(),

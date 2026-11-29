@@ -101,6 +101,7 @@ def rig_view(engine: Engine) -> str:
 
 HELP = """commands:
   master on|off|toggle        blackout on|off|toggle
+  drum on|off|toggle          DRUM mode (v11): drum hits flash the drum lights
   hit NOTE [VEL]              drum note on ch 10 (e.g. hit 38 110)
   pc N [CH]                   program change (FCB1010, ch 1)
   cc N VALUE [CH]             control change (e.g. cc 7 64 = expression pedal)
@@ -149,6 +150,14 @@ def console(engine: Engine, router: MidiRouter, fake: FakeMidiIn, map_path: Path
                 )()
                 if ctl:
                     ctl.save()
+                print(rig_view(engine))
+            elif cmd == "drum":
+                ok = {"on": lambda: engine.set_drum(True), "off": lambda: engine.set_drum(False)}.get(
+                    rest[0] if rest else "toggle", engine.toggle_drum
+                )()
+                if ctl:
+                    ctl.save()
+                print(f"DRUM {'on' if engine.drum else 'off'}" if ok else "DRUM: this rig's profile has no drum flash")
                 print(rig_view(engine))
             elif cmd == "blackout":
                 {"on": lambda: engine.set_blackout(True), "off": lambda: engine.set_blackout(False)}.get(

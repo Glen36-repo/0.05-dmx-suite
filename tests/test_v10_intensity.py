@@ -37,9 +37,9 @@ def rig_with(types=None, rig=None, profile="0.05_band", addresses=None):
     return parse_rig(r, parse_patch(p))
 
 
-def render(rig, fixtures, master=True, flashes=None):
+def render(rig, fixtures, master=True, flashes=None, drum=False):
     rl = RuleLayer(rig)
-    st = ControlState(master, False, flashes or {}, 0.0, 0.0)
+    st = ControlState(master, False, flashes or {}, 0.0, 0.0, drum=drum)
     return rl.render(Look(fixtures=fixtures), st, Masters(1.0, {}, 1.0, 0.0))
 
 
@@ -147,9 +147,9 @@ def test_rig_override_wins():
 def test_flash_full_stays_full():
     rig = rig_with({"bar": {"output_curve": "square"}})
     look = {"bar_1": FixtureLook(colour={"red": 1.0})}
-    c = chans(rig, "bar_1", render(rig, look, master=False, flashes={"bar_1": Flash(1.0, 10.0)}))
+    c = chans(rig, "bar_1", render(rig, look, drum=True, flashes={"bar_1": Flash(1.0, 10.0)}))
     assert c["red0"] == 255
-    c = chans(rig, "bar_1", render(rig, look, master=False, flashes={"bar_1": Flash(0.5, 10.0)}))
+    c = chans(rig, "bar_1", render(rig, look, drum=True, flashes={"bar_1": Flash(0.5, 10.0)}))
     assert c["red0"] == round(0.25 * 255)  # the flash level goes through the same curve
 
 
