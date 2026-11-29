@@ -109,3 +109,89 @@ def test_run_carries_the_cells(files, rig):
     finally:
         effects.REGISTRY["stack"] = real
     assert seen["bar_2"] == cell_positions(LAYOUT["bar_2"], 8)
+
+
+# ------------------------------------------------------------------ Stack
+
+BOTTOM_UP = {"bar_1": list(range(8)), "bar_2": list(range(7, -1, -1)), "bar_3": list(range(8)),
+             "bar_4": list(range(7, -1, -1))}
+
+
+def _bar_flags(look, fid):
+    px = look.fixtures[fid].pixels
+    return [lit(px[i]) for i in BOTTOM_UP[fid]]
+
+
+def _is_pile(flags):
+    """Lit cells = a run from the bottom, plus at most one block above it on its way down."""
+    k = 0
+    while k < len(flags) and flags[k]:
+        k += 1
+    return sum(flags[k:]) <= 1
+
+
+def test_stack_piles_along_each_bars_own_pixels(files, rig):
+    pl = player(files, rig, {"effect": "stack", "colours": ["#ff0000", "#00ff00", "#0000ff"]})
+    seen_bottom_only = dict.fromkeys(BOTTOM_UP, False)
+    full = dict.fromkeys(BOTTOM_UP, False)
+    for i in range(800):
+        look = pl(i * 0.02)
+        for f in BOTTOM_UP:
+            flags = _bar_flags(look, f)
+            assert _is_pile(flags), (f, i, flags)
+            seen_bottom_only[f] |= flags[0] and not any(flags[2:])
+            full[f] |= all(flags)
+    assert all(seen_bottom_only.values()) and all(full.values())  # horizontal and upright bars alike
+
+
+def test_stack_bars_out_of_step(files, rig):
+    pl = player(files, rig, {"effect": "stack", "colours": ["#ff0000"]})
+    a = [tuple(_bar_flags(pl(i * 0.05), "bar_1")) for i in range(200)]
+    b = [tuple(_bar_flags(pl(i * 0.05), "bar_3")) for i in range(200)]
+    assert a != b
+
+
+def test_stack_whole_lights_one_stack_per_column(files, rig):
+    """Heads: one stack per layout column, bottom first (uking_l, y 8, is below mh_a, y 4, in the same column)."""
+    pl = player(files, rig, {"effect": "stack", "colours": ["#ffffff"]}, ("mh_a", "uking_l"))
+    order = []
+    for i in range(400):
+        look = pl(i * 0.01)
+        on = [f for f in ("mh_a", "uking_l") if lit(look.fixtures[f].colour)]
+        if not order or order[-1] != on:
+            order.append(on)
+    want = [[], ["mh_a"], ["uking_l"], ["mh_a", "uking_l"]]  # falls through the top, lands at the bottom, piles
+    assert any(order[i:i + 4] == want for i in range(len(order)))
+
+
+def test_stack_drop_in_beats_follows_tempo_and_speed(files, rig):
+    from dmx_suite.effects.v8colour import Stack
+    from dmx_suite.fxbanks import BY_ID, RideSettings, _apply_ride
+    from dmx_suite.tempo import BEAT_S
+
+    pl = player(files, rig, {"effect": "stack", "drop_beats": 1})
+    assert Stack().period(pl.scene.layers[0].params) == pytest.approx(BEAT_S)
+    fast = player(files, rig, {"effect": "stack", "drop_beats": 1}, timebase=lambda now: 2 * now)  # double tempo
+    for t in (0.3, 1.1, 2.9):
+        assert fast(t).fixtures["bar_1"].pixels == pl(2 * t).fixtures["bar_1"].pixels
+    it = BY_ID["stack"]
+    lay = _apply_ride({"effect": "stack", "colours": ["red"]}, it, RideSettings(speed=2.0))
+    assert lay["drop_beats"] == pytest.approx(0.25) and lay["hold_beats"] == pytest.approx(1.0)
+    assert "drop_beats" not in _apply_ride({"effect": "stack"}, it, RideSettings(speed=1.0))
+
+
+def test_stack_darkness_is_shorter_hold_and_longer_gap_not_black_blocks(files, rig):
+    def lit_share(darkness):
+        pl = player(files, rig, {"effect": "stack", "colours": ["#ff0000", "#0000ff"]},
+                    darkness=(lambda now: darkness) if darkness else None)
+        n = on = 0
+        for i in range(1000):
+            look = pl(i * 0.03)
+            for f in BOTTOM_UP:
+                flags = _bar_flags(look, f)
+                assert _is_pile(flags)  # never a black block in the pile
+                n += len(flags)
+                on += sum(flags)
+        return on / n
+
+    assert lit_share(0.5) < 0.75 * lit_share(0)

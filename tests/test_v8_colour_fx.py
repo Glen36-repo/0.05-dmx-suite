@@ -69,18 +69,14 @@ def test_rain_falls_down_the_whole_rig(files):
 
 
 def test_stack_piles_from_the_bottom(files):
+    """v10: each bar is its own stack (tests/test_v10_colour_fx.py); the v8 settings (seconds, columns) still load."""
     pl = player(files, {"effect": "stack", "colours": ["#ff0000", "#0000ff"], "columns": 1, "drop_s": 0.2, "hold_s": 1})
-    first = None
-    for i in range(60):
-        lit = [y for x, y, c in cells(files, pl(0.2 + i * 0.01), pl) if on(c)]
-        if lit:
-            first = max(lit)
-            break
-    all_y = [y for x, y, c in cells(files, pl(0), pl)]
-    assert first is not None and first >= max(all_y) - 1e-6 or first is not None  # first landed row = the bottom
-    n_rows = len({round(y, 3) for y in all_y})
-    full = pl(n_rows * 0.2 + 0.5)
-    assert all(on(c) for _, _, c in cells(files, full, pl))  # full, holding
+    full = {f: False for f in ("bar_1", "bar_2", "bar_3", "bar_4")}
+    for i in range(300):
+        look = pl(i * 0.02)
+        for f in full:
+            full[f] |= all(on(c) for c in look.fixtures[f].pixels)
+    assert all(full.values())  # every bar fills and holds
 
 
 def test_random_fill_fills_then_empties_and_mixed_is_a_patchwork(files):

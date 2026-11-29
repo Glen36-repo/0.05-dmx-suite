@@ -143,49 +143,86 @@ class Rain(Effect):
 class Stack(Effect):
     name = "stack"
     label = "Stack"
-    help = "Blocks drop down the rig one at a time and pile up from the bottom until it's full, hold, then clear."
+    help = ("Blocks drop one at a time and pile up from the bottom until full, hold, then clear: each pixel bar along "
+            "its own pixels (its own bottom, however it's mounted), the other lights one stack per layout column.")
     per_pixel = True
     lit_aware = True
     params = [
         _cols(),
-        Param("drop_s", "number", 0.35, lo=0.05, hi=5, label="drop (s)", help="time for one block to land"),
-        Param("columns", "int", 4, lo=1, hi=16, help="stacks across the rig, each on its own timing"),
-        Param("hold_s", "number", 1.0, lo=0, hi=30, label="hold full (s)"),
+        Param("drop_beats", "number", 0.5, lo=0.125, hi=8, label="drop (beats)",
+              help="time for one block to land; follows the tempo and the speed fader"),
+        Param("hold_beats", "number", 2.0, lo=0, hi=32, label="hold full (beats)"),
+        Param("gap_beats", "number", 0.5, lo=0, hi=32, label="empty (beats)", help="empty after it clears"),
+        # before v10 (kept so older scenes load): seconds instead of beats; `columns` is no longer used
+        Param("drop_s", "number", lo=0.05, hi=5, label="drop (s)", help="older setting: drop time in seconds"),
+        Param("hold_s", "number", lo=0, hi=30, label="hold full (s)", help="older setting: hold in seconds"),
+        Param("columns", "int", lo=1, hi=16, help="older setting, not used (each bar / layout column is a stack)"),
         _seed(),
     ]
 
+    def period(self, p: dict[str, Any]) -> float | None:
+        from ..tempo import BEAT_S
+
+        return float(p.get("drop_s") or p["drop_beats"] * BEAT_S)
+
+    @staticmethod
+    def stacks(units: list[Unit], cells: dict[str, list[tuple[float, float]]]) -> list[tuple[str, list[Unit]]]:
+        """Each pixel bar along its own pixels, bottom first; the other lights one stack per layout column (by x,
+        to the half cell), bottom first by layout height."""
+        from .barline import bar_lines, non_bar_units
+
+        out = sorted(bar_lines(units, cells).items())
+        columns: dict[float, list[tuple[Unit, float]]] = {}
+        for un in non_bar_units(units):
+            where = cells.get(un.fid)
+            x, y = ((sum(c[0] for c in where) / len(where), sum(c[1] for c in where) / len(where)) if where
+                    else (un.x, un.y))
+            columns.setdefault(round(x * 2) / 2, []).append((un, y))
+        for x in sorted(columns):
+            members = sorted(columns[x], key=lambda pr: -pr[1])
+            out.append((f"col:{x:g}", [un for un, _ in members]))
+        return out
+
     def render(self, p: dict[str, Any], run: Run) -> None:
+        from ..tempo import BEAT_S
+
         units = run.units(True)
         if not units:
             return
-        acr, dwn, _, _ = frame(units)
-        ncol = max(1, p["columns"])
-        cols_of: dict[int, list[Unit]] = {}
-        for un in units:
-            cols_of.setdefault(min(ncol - 1, int(acr[id(un)] * ncol)), []).append(un)
-        for c, members in cols_of.items():
-            rows = sorted({round(dwn[id(u)], 3) for u in members})  # top first
-            n = len(rows)
-            cyc = n * p["drop_s"] + p["hold_s"] + p["drop_s"]
-            t = run.t + c * cyc / ncol * 0.37  # columns out of step
-            k, tau = divmod(t, cyc)
-            landed = min(n, int(tau / p["drop_s"]))
-            falling = (tau / p["drop_s"]) % 1.0 if landed < n else None
-            for un in members:
-                r = rows.index(round(dwn[id(un)], 3))
-                slot = n - 1 - r  # 0 = the bottom row, the first to fill
+        drop = float(p.get("drop_s") or p["drop_beats"] * BEAT_S)
+        hold0 = float(p["hold_s"]) if p.get("hold_s") is not None else p["hold_beats"] * BEAT_S
+        gap0 = p["gap_beats"] * BEAT_S
+        cols = p["colours"]
+        for key, members in self.stacks(units, run.cells):
+            n = len(members)
+            lit = min(run.lit_of(un.fid) for un in members)
+            hold, gap = hold0, gap0
+            fill = n * drop
+            if lit < 1.0:  # Darkness: a shorter hold and a longer empty gap, so about `lit` of the time is lit
+                hold = hold0 * lit
+                lit0, cyc0 = fill / 2 + hold0, fill + hold0 + gap0
+                gap = max(gap0, (fill / 2 + hold) * cyc0 / (max(lit, 0.02) * lit0) - fill - hold)
+            cyc = fill + hold + gap
+            off = (seed(p["seed"], key) % 1000) / 1000 * cyc  # each stack out of step with the others
+            k, tau = divmod(run.t + off, cyc)
+            k = int(k)
+            landed = min(n, int(tau / drop))
+            falling = None
+            if landed < n:  # the block on its way down, through evenly spaced cells from the top
+                f = (tau / drop) % 1.0
+                falling = landed + round((n - 1 - landed) * (1 - f))
+            for slot, un in enumerate(members):  # slot 0 = the bottom, the first to fill
                 block = None
-                if slot < landed:
-                    block = slot
-                elif falling is not None and r == int(falling * (n - landed)):  # the block on its way down
-                    block = landed
-                if tau >= n * p["drop_s"] + p["hold_s"]:
-                    block = None  # clear
+                if tau < fill + hold:
+                    if slot < landed:
+                        block = slot
+                    elif slot == falling:
+                        block = landed
                 if block is None:
                     out(run, un, None)
                     continue
-                col = pick(p, run, un, int(k) * n + block, c)
-                out(run, un, col, dark=not col)
+                c = cols[(k * n + block + seed(p["seed"], key, "c")) % len(cols)]
+                out(run, un, c, dark=not c)
         run.flush()
 
 

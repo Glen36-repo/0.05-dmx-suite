@@ -315,8 +315,37 @@ def _fill(v: Any, cols: list[Any]) -> Any:
     return v
 
 
+# v10: Colour FX timed by more than one setting (no single period_s): the settings that are durations (divided by
+# the speed fader) and rates (multiplied). Effect time already follows the tempo, so these follow it too.
+TIMING: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "stack": (("drop_beats", "hold_beats", "gap_beats"), ()),
+}
+
+
+def _timing(out: dict[str, Any], speed: float) -> None:
+    """Scale an effect's TIMING settings by the speed fader (missing ones from the effect's defaults), kept in
+    the setting's limits."""
+    from . import effects
+
+    durations, rates = TIMING.get(str(out.get("effect")), ((), ()))
+    eff = effects.get(str(out.get("effect")))
+    if eff is None or speed == 1.0:
+        return
+    prm = {p.key: p for p in eff.params}
+    for keys, f in ((durations, 1 / speed), (rates, speed)):
+        for k in keys:
+            base = out.get(k, prm[k].default)
+            if base is None:
+                continue
+            v = float(base) * f
+            lo, hi = prm[k].lo, prm[k].hi
+            out[k] = round(min(hi if hi is not None else v, max(lo if lo is not None else v, v)), 4)
+
+
 def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[str, Any]:
     out = dict(layer)
+    if item.bank == "colour":
+        _timing(out, ride.speed)
     if "period_s" in out:
         out["period_s"] = round(max(0.2, float(out["period_s"]) / ride.speed), 3)
     elif out.get("effect") in ("sparkle", "fire", "police", "random_flash", "rain", "ripple"):
