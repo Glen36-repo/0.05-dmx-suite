@@ -1573,7 +1573,7 @@
  "zones.help": "Zones: Add rectangle or Add circle, then drag on a pad. Select a zone to move it or drag its handles; arrows move it, Shift + arrows resize, Delete removes. Every change saves itself.",
  "zones.at_edge": "held at {name}",
  "info.heads.zones.title": "Exclusion zones",
- "info.heads.zones.text": "Areas a head must never point into, drawn on its pad (red hatch). A move into one stops at its edge on the side it came from and slides round it; with Black on, the head goes there dark instead. Use Add rectangle or Add circle to draw one; in Select, drag a zone or its handles, or type its values beside the pad (in %, and degrees when the head's range is known). Each zone can be for this head, all heads of its type or all heads, and Copy to… puts it on other heads. Every change saves itself (with a backup) and Undo / Redo step back through them. Kept in the rig, so they're per venue.",
+ "info.heads.zones.text": "Areas a head never points into (red hatch on its pad). A move into one stops at its edge and slides round; with Black on the head goes dark there. Draw with Add rectangle / Add circle; in Select drag a zone or its handles, or type its values. A zone can be for this head, its type or all heads; Copy to… puts it on others. Changes save themselves; Undo / Redo.",
  "picker.all_lights": "All lights",
  "picker.groups": "Groups",
  "picker.count_groups": "{n} groups",
