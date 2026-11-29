@@ -330,6 +330,23 @@ td.hit { color: var(--ok); }
 .pad-tile .label { font-weight: 600; font-size: var(--fs-body); }
 .pad-tile .kind { font-size: var(--fs-meta); color: var(--muted); }
 .pad-tile.on { background: color-mix(in srgb, var(--accent) 45%, var(--panel)); border-color: var(--accent); }
+/* v12.1 Masters: a mixing desk - one upright fader per master, filling the page height, scrolling sideways when narrow */
+.masters-head { align-items: center; }
+.desk { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; height: max(330px, calc(100dvh - 230px)); }
+.desk-strip { flex: 1 0 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 76px; }
+.desk-strip.grand { flex: 1.6 0 110px; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.desk-level { font-variant-numeric: tabular-nums; font-weight: 600; }
+.desk-track { flex: 1; min-height: 300px; display: flex; justify-content: center; width: 100%; }
+.desk-fader { -webkit-appearance: none; appearance: none; background: transparent; border: 0; padding: 0; flex: none; min-width: 48px; max-width: 48px; writing-mode: vertical-lr; direction: rtl; width: 48px; height: 100%; margin: 0; cursor: ns-resize; touch-action: none; }
+.desk-fader::-webkit-slider-runnable-track { width: 48px; height: 100%; border-radius: 4px;
+  background: linear-gradient(to right, transparent 20px, var(--line) 20px 28px, transparent 28px); }
+.desk-fader::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 48px; height: 44px; border-radius: 8px;
+  background: var(--text); border: 2px solid var(--panel); box-shadow: 0 1px 4px #0008; }
+.desk-fader::-moz-range-thumb { width: 48px; height: 44px; border-radius: 8px; background: var(--text); }
+.desk-strip.grand .desk-fader::-webkit-slider-thumb { background: var(--accent); }
+.desk-name { font-size: var(--fs-meta); color: var(--muted); text-align: center; }
+@media (max-width: 760px) { .desk { height: max(360px, calc(100dvh - 200px)); } }
 .fader-tile { background: var(--panel); border: 1px solid var(--line); padding: 10px; }
 .fader-tile input { width: 100%; }
 .lightgrid .fx.held .cell { stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 3 2; }
