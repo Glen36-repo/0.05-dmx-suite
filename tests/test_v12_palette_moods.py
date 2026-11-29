@@ -15,7 +15,7 @@ from dmx_suite.versions import FORMAT, upgrade
 
 
 def test_format_12_moves_mood_tags_into_moods(caplog):
-    assert FORMAT == 12
+    assert FORMAT >= 12  # v13: 13
     doc = {"version": 11, "palettes": {
         "gold": {"name": "Gold", "tags": ["warm", "low", "mid"], "colours": ["#ffb000"]},
         "opera": {"name": "Opera", "tags": ["opera"], "colours": ["#ff0000"]},

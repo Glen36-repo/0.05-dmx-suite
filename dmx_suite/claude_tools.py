@@ -211,6 +211,11 @@ AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour; v12.1: 
   drum-driven lighting; the drum effects stay for hand-built scenes). preview_look tries a pick {move, colour, palette, feel:
   {speed, fade, fan, size, shift}, mood} and says what the look quality rules think (get_quality_rules,
   save_quality_rules tune them: busy scores, one lead at a time, mood speeds, contrast, palettes).
+3D VIEW (v13): a pop-out window showing the rig in the room. Each light has a true place in metres separate
+  from the 2D layout (which spatial effects keep using): get_view3d; set_place3d {fixture: {at: [x, y, z], pose,
+  face, tilt}}, confirm; save_prop / delete_prop; set_room {ceiling, walls}. Seeded places (x from the layout,
+  y / z by kind) are flagged not confirmed until the band confirms them; a calibrated head uses its calibration.
+  Fixture types take size_m, beam_deg, lens (spot / wash / pixel), move_speed {pan_s, tilt_s} (save_fixture_type).
 V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entry moods:); the Autopilot only
   picks palettes for the current mood (none -> any, with a warning). Colour FX cycle their colour slots
   through the whole palette (save_fx palette_cycle: {cycle, lock_primary, random_pct, every, every_n}; the rig
@@ -247,6 +252,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, run_test_pattern, stop_test_pattern, fault_find, check_outputs,
     test_output_methods
+  3D view: get_view3d, set_place3d, save_prop, delete_prop, set_room
 """
 
 
@@ -265,7 +271,7 @@ def guide_tool_names() -> list[str]:
     import re
 
     part = GUIDE.split("\nTOOLS (", 1)[1].split("\n", 1)[1]
-    return re.findall(r"[a-z][a-z0-9_]*[a-z0-9]", re.sub(r"^\s*[A-Za-z /]+:", "", part, flags=re.M))
+    return re.findall(r"[a-z][a-z0-9_]*[a-z0-9]", re.sub(r"^\s*[A-Za-z0-9 /]+:", "", part, flags=re.M))
 
 
 def guide() -> str:
@@ -1159,6 +1165,52 @@ class DmxTools:
 
     def delete_step(self, scene: str, step: str | int) -> str:
         return self._step_op("delete", scene, {"step_ref": self._ref(step)})
+
+    # ------------------------------------------------------------------ v13: the 3D view
+
+    def get_view3d(self, rig: str = "") -> str:
+        """Stage, room, every light's 3D place (confirmed / seeded / calibrated / approximate), props, cameras, type
+        figures and whether a 3D window is open."""
+        try:
+            v = self._call("GET", "/api/view3d" + (f"?rig={urllib.parse.quote(rig)}" if rig else ""))
+            st = self._call("GET", "/api/state").get("view3d") or {}
+        except Offline:
+            from .place3d import counts, placements, stage_size, type_figures
+
+            r = load_rig(self.shows / "rigs" / f"{rig or self._rig_name()}.yaml", load_patch(self.shows / "fixtures.yaml"))
+            pl = placements(r)
+            v = {"rig": r.name, "stage": stage_size(r), "room": r.room, "props": r.props, "counts": counts(pl),
+                 "fixtures": [{"id": f.id, "place": pl[f.id]} for f in r.fixtures],
+                 "types": {f.type.key: type_figures(f.type) for f in r.fixtures}}
+            st = {}
+        out = {"rig": v["rig"], "stage": v["stage"], "room": v["room"], "props": v["props"], "counts": v["counts"],
+               "place3d": {f["id"]: {k: f["place"][k] for k in ("at", "pose", "face", "tilt", "confirmed", "seeded",
+                                                                  "calibrated", "approximate") if k in f["place"]}
+                           for f in v["fixtures"]},
+               "types": {k: {x: t.get(x) for x in ("size_m", "beam_deg", "lens", "move_speed", "defaults")}
+                         for k, t in v["types"].items()},
+               "window_open": bool(st.get("open")), "cameras": st.get("cameras", {})}
+        return _dump(out)
+
+    def set_place3d(self, positions: Any, confirm: bool = False, rig: str = "") -> str:
+        body = {"positions": _yaml(positions, "positions") if isinstance(positions, str) else positions,
+                "confirm": confirm, "rig": rig or None}
+        r = self._live("POST", "/api/view3d/place", body)
+        return f"saved {r['count']} 3D place(s) (backup {r['backup']})"
+
+    def save_prop(self, prop: Any, rig: str = "") -> str:
+        p = _yaml(prop, "prop") if isinstance(prop, str) else prop
+        r = self._live("POST", "/api/view3d/prop", {"prop": p, "rig": rig or None})
+        return f"saved prop {p.get('name')} (backup {r['backup']})"
+
+    def delete_prop(self, name: str, rig: str = "") -> str:
+        r = self._live("POST", "/api/view3d/prop", {"delete": name, "rig": rig or None})
+        return f"deleted prop {name} (backup {r['backup']})"
+
+    def set_room(self, changes: Any, rig: str = "") -> str:
+        c = _yaml(changes, "room") if isinstance(changes, str) else changes
+        r = self._live("POST", "/api/view3d/room", {"changes": c, "rig": rig or None})
+        return f"room {r['room']} (backup {r['backup']})"
 
     def set_haze(self, action: str, preset: str = "") -> str:
         acts = {"off": "off", "manual": "manual", "pulse": "pulse", "auto": "pulse", "toggle": "toggle", "more": "more",

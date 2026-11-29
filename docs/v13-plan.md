@@ -92,4 +92,9 @@ room: {ceiling: 3.0, walls: back}                    # back | back+sides | none;
 Listed in the build summary; the synthetic checks above cover what can be checked here.
 
 ## Changes on build
-(filled in per part)
+**Part A (30/11/2026)**
+1. The repo's Full rig has 11 lights + the smoke machine (the brief's table also has four pars from the live rig): the seeding test checks every non-haze light of the shipped rig rather than "15". Its layout centre is 16.25 cells (brief: 16.5). Wash-kind types with PAR in their key or name seed and draw as par cans (y 2.6 m).
+2. A haze machine is placed (a small box upstage, flagged `haze`) but not counted as a light and never confirmed / lit.
+3. Confirm writes every seeded light into `place3d` with `confirmed: true` (so the file shows what was confirmed).
+4. Uncalibrated colour-only heads (U'King) aren't badged approximate: they never move, so there's no beam direction to guess.
+5. `get_view3d` works with the app closed (reads the rig file), like the other read tools.

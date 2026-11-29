@@ -267,6 +267,10 @@ class Rig:
     mount: dict[str, str] = field(default_factory=dict)  # v9: manual mount per head (no calibration)
     curves: dict[str, dict[str, Any]] = field(default_factory=dict)  # v10: per type {output: curve} for this rig
     drum: DrumConfig = field(default_factory=DrumConfig)  # v11 DRUM mode settings
+    # v13 3D view (place3d.py): true positions in metres, props and the room (the 2D layout is unchanged)
+    place3d: dict[str, dict[str, Any]] = field(default_factory=dict)
+    props: list[dict[str, Any]] = field(default_factory=list)
+    room: dict[str, Any] = field(default_factory=dict)
 
     def set_drum(self, cfg: DrumConfig) -> None:
         """v11: new DRUM mode settings applied live (the light sets below are worked out again)."""
@@ -468,6 +472,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         autopilot=_autopilot(data.get("autopilot")),
         head_zones=_zones(data.get("head_zones"), patch, present),
         zone_speed=_zone_speed(data.get("zone_speed", 100)),
+        **_view3d(data, patch),
         curves=_curves(data.get("curves"), patch),
         drum=parse_drum(data.get("drum"), patch),
         **_stage_space(data, patch, present),
@@ -492,6 +497,14 @@ def _curves(d: Any, patch: Patch) -> dict[str, dict[str, Any]]:
         if "output" in v:
             out[str(k)] = {"output": parse_curve(v["output"], f"curves {k} output")}
     return out
+
+
+def _view3d(data: dict, patch: Patch) -> dict[str, Any]:
+    """v13: place3d / props / room, checked."""
+    from .place3d import parse_place3d, parse_props, parse_room
+
+    return {"place3d": parse_place3d(data.get("place3d"), set(patch.fixtures)), "props": parse_props(data.get("props")),
+            "room": parse_room(data.get("room"))}
 
 
 def _stage_space(data: dict, patch: Patch, present: list[str]) -> dict[str, Any]:

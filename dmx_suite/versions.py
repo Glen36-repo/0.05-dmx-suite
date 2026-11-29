@@ -25,7 +25,7 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 12
+FORMAT = 13
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",

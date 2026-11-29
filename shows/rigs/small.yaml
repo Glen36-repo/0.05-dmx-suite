@@ -1,5 +1,5 @@
 # Small rig: bars and kick light only. Shows skip the missing fixtures automatically.
-version: 12
+version: 13
 name: Small rig
 fixtures: [bars, kick, smoke]
 

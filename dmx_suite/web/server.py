@@ -66,6 +66,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
                  "/api/palettes/moods",  # v12: palette moods (a store edit)
                  "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
+                 "/api/view3d/place", "/api/view3d/prop", "/api/view3d/room",  # v13: 3D places (store edits)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -424,6 +425,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.monitor_midi(q.get("dir", "in"), int(q.get("n", 200)), int(q.get("since", 0)),
                                                         q.get("port") or None, int(ch) if ch else None, q.get("type") or None,
                                                         q.get("unmapped") == "1"))
+            if path == "/api/view3d":  # v13: the 3D window's static data (stage, room, places, types, props ...)
+                return self._json(200, app.view3d_static(q.get("rig") or None))
             if path == "/api/midi/seen":  # v12: the MIDI Seen list (read-only, also under gig lock)
                 ch = q.get("channel")
                 return self._json(200, app.seen_view(q.get("device", ""), int(ch) if ch else None, q.get("type", ""),
@@ -941,6 +944,15 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/haze/settings" and method == "POST":  # Haze settings panel (and Claude, saving)
                 r = app.haze_settings(body.get("changes") or {}, bool(body.get("save")))
                 return self._json(200, {"ok": True, **r})
+            if path == "/api/view3d/place" and method == "POST":  # v13: 3D places (refused under gig lock)
+                return self._json(200, app.set_place3d(body.get("positions") or {}, bool(body.get("confirm")),
+                                                       body.get("rig") or None))
+            if path == "/api/view3d/prop" and method == "POST":
+                if body.get("delete"):
+                    return self._json(200, app.delete_prop(str(body["delete"]), body.get("rig") or None))
+                return self._json(200, app.save_prop(body.get("prop") or {}, body.get("rig") or None))
+            if path == "/api/view3d/room" and method == "POST":
+                return self._json(200, app.set_room(body.get("changes") or {}, body.get("rig") or None))
             if path == "/api/haze/preset" and method == "POST":  # v12.1: Save current as / Update preset (a store edit)
                 return self._json(200, app.haze_save_preset(str(body.get("name", "")), bool(body.get("update"))))
             if path == "/api/haze/revert" and method == "POST":

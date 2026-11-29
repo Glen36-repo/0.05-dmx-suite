@@ -67,6 +67,13 @@ def display_colour(t: Any, vals: dict[Any, int], pixel: int | None) -> tuple[str
     return "#" + "".join(f"{round(srgb_encode(c) * 255):02x}" for c in rgb), max(rgb)
 
 
+def load_rig_named(app: Any, name: str) -> Any:
+    """v13: another rig file of the show, parsed (the 3D data of a rig that isn't running)."""
+    from .rig import parse_rig
+
+    return parse_rig(app.store.read("rig", name), app.files.patch)
+
+
 class App:
     def __init__(self, files: ShowFiles, drivers: list[OutputDriver], state_path: Path | None = None,
                  log_dir: Path | None = None, rig: str = "full", look: str = "default", midi: str = "default",
@@ -3559,6 +3566,120 @@ class App:
         from .claude_tools import tools_build
 
         return {"version": __version__, "tools": tools_build()}
+
+    # ------------------------------------------------------------------ v13: the 3D view's data (place3d.py)
+
+    def view3d_static(self, rig_name: str | None = None) -> dict[str, Any]:
+        """Everything the 3D window draws that doesn't change frame to frame: stage, room, every light's place
+        (with confirmed / seeded / calibrated / approximate flags), props, fixture figures and channel maps, calibration
+        marks, stage points, room zones, saved cameras. Refetched by the window when the show files change."""
+        from .place3d import counts, placements, stage_size, type_figures
+        from .stagecal import room_zone_dict
+
+        rig = self.engine.rig if rig_name in (None, "", self.names[0]) else load_rig_named(self, rig_name)
+        pl = placements(rig)
+        types: dict[str, Any] = {}
+        for fx in rig.fixtures:
+            t = fx.type
+            if t.key in types:
+                continue
+            types[t.key] = {"name": t.name, "kind": t.kind.value, "pixels": t.pixels, "colour_only": t.colour_only,
+                            "pan_range": t.pan_range, "tilt_range": t.tilt_range, "has_dimmer": t.has_dimmer,
+                            "light_curve": t.light_curve, "verified": t.verified,
+                            "channels": [{"o": c.offset, "role": c.role, "px": c.pixel, "inv": c.invert} for c in t.channels],
+                            **type_figures(t)}
+        cal = rig.calibration
+        lay = rig.layout_centre()
+        from .layout import full_layout
+
+        full = full_layout(rig)
+        return {"rig": rig.name, "files_rev": self.files_rev, "stage": stage_size(rig), "room": dict(rig.room),
+                "fixtures": [{"id": f.id, "type": f.type.key, "kind": f.kind.value, "universe": f.universe,
+                              "address": f.address, "place": pl[f.id],
+                              "reverse": bool(getattr(full.get(f.id), "reverse", False))} for f in rig.fixtures],
+                "types": types, "props": list(rig.props), "counts": counts(pl),
+                "marks": {k: list(v) for k, v in (cal.marks.items() if cal is not None and getattr(cal, "marks", None) else [])},
+                "points": {n: list(p.at) for n, p in rig.points.items() if p.at is not None},
+                "room_zones": [room_zone_dict(b) for b in rig.room_zones],
+                "centre": {"x": lay[0], "y": lay[1]}, "exempt": sorted(rig.exempt),
+                "head_limits": {k: {"pan": list(v.pan), "tilt": list(v.tilt)} for k, v in rig.head_limits.items()},
+                "profile": rig.profile.summary(), "simulator": self.simulated_output()}
+
+    def simulated_output(self) -> bool:
+        """v13: no real DMX output (only the log / null drivers): the 3D window says "Simulator - no DMX output"."""
+        return all(str(getattr(d, "name", "")).split(":")[0] in ("log", "null", "") for d in self.engine.drivers)
+
+    def set_place3d(self, positions: dict[str, Any], confirm: bool = False, rig_name: str | None = None) -> dict[str, Any]:
+        """Merge `positions` {fixture: {at, pose, face, tilt}} into the rig's place3d (backed up; refused under gig
+        lock). confirm=True marks every light confirmed (the seeded ones are written as seeded, confirmed)."""
+        from .place3d import parse_place3d, placements
+
+        if not isinstance(positions, dict):
+            raise ValueError("positions: {fixture: {at: [x, y, z], pose, face, tilt}}")
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            cur = dict(data.get("place3d") or {})
+            for fid, v in positions.items():
+                if v is None:
+                    cur.pop(str(fid), None)
+                    continue
+                old = dict(cur.get(str(fid)) or {})
+                old.update({k: x for k, x in dict(v).items() if k in ("at", "pose", "face", "tilt", "confirmed")})
+                old.setdefault("confirmed", bool(confirm))
+                cur[str(fid)] = old
+            if confirm:
+                rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
+                for fid, p in placements(rig).items():
+                    if p.get("calibrated") or p.get("haze"):
+                        continue
+                    e = dict(cur.get(fid) or {"at": p["at"], "pose": p["pose"], "face": p["face"], "tilt": p["tilt"]})
+                    e["confirmed"] = True
+                    cur[fid] = e
+            parse_place3d(cur, set(self.files.patch.fixtures))  # checked before it's written
+            rnd = lambda x: [round(float(a), 4) for a in x] if isinstance(x, list) else x  # noqa: E731
+            data["place3d"] = {k: {kk: rnd(x) for kk, x in v.items()} for k, v in cur.items()}
+            bid = self.store.put("rig", name, data, f"3D places on rig {name}")
+        self.reload()
+        return {"backup": bid, "count": len(cur)}
+
+    def save_prop(self, prop: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
+        from .place3d import parse_props
+
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            props = [p for p in (data.get("props") or []) if p.get("name") != prop.get("name")] + [dict(prop)]
+            parse_props(props)
+            data["props"] = props
+            bid = self.store.put("rig", name, data, f"3D prop {prop.get('name')} on rig {name}")
+        self.reload()
+        return {"backup": bid}
+
+    def delete_prop(self, prop_name: str, rig_name: str | None = None) -> dict[str, Any]:
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            props = data.get("props") or []
+            if not any(p.get("name") == prop_name for p in props):
+                raise ValueError(f"no prop {prop_name!r}")
+            data["props"] = [p for p in props if p.get("name") != prop_name]
+            bid = self.store.put("rig", name, data, f"delete 3D prop {prop_name} on rig {name}")
+        self.reload()
+        return {"backup": bid}
+
+    def set_room(self, changes: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
+        from .place3d import parse_room
+
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            room = {**(data.get("room") or {}), **{k: v for k, v in changes.items() if v is not None}}
+            parse_room(room)
+            data["room"] = room
+            bid = self.store.put("rig", name, data, f"3D room on rig {name}")
+        self.reload()
+        return {"backup": bid, "room": room}
 
     def _stage_view(self) -> dict[str, Any] | None:
         from .stagepoints import view
