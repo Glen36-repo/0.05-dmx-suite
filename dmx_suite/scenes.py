@@ -273,13 +273,14 @@ class ScenePlayer:
     def __init__(
         self, scene: Scene, rig: Rig, start: float, timebase: Callable[[float], float] | None = None,
         first_step: int = 0, only_step: int | None = None,
-        darkness: Callable[[float], float] | None = None, edge: float = 0.0,
+        darkness: Callable[[float], float] | None = None, edge: float = 0.0, dark_exp: float = 1.0,
     ) -> None:
         self.scene = scene
         self.rig = rig
         # v6: Autopilot darkness (0-1 at clock time `now`): lit = the layer's lit x (1 - darkness), except
         # exempt lights (the kick light), which keep the look's own lit. None = play as authored.
         self.darkness = darkness
+        self.dark_exp = dark_exp  # v10: Darkness in perceived brightness - light kept = (1 - d) ^ dark_exp (Autopilot: 2.0)
         self.edge = edge  # soft black edges (the look's fade), 0 = hard cut
         self.timebase = timebase or (lambda now: now)  # tap tempo: effect time vs real time
         self.start = self.timebase(start)
@@ -427,8 +428,8 @@ class ScenePlayer:
         eff = effects.REGISTRY[ly.effect] if ly.effect is not None else None
         run = Run(t, fids, look, dark, self._pixels, lambda per_pixel: self._units_for(i, per_pixel),
                   ly.blend, ly.level, f"{self.scene.name}|{i}", now, mask=ly.pixel_mask,
-                  lit=ly.lit * (1 - d * ly.dark.get("*", 1.0)), lit_exempt=ly.lit, exempt=self.rig.exempt,
-                  lit_by={f: ly.lit * (1 - d * s) for f, s in ly.dark.items() if f != "*"},
+                  lit=ly.lit * kept(d * ly.dark.get("*", 1.0), self.dark_exp), lit_exempt=ly.lit, exempt=self.rig.exempt,
+                  lit_by={f: ly.lit * kept(d * s, self.dark_exp) for f, s in ly.dark.items() if f != "*"},
                   edge=self.edge or (1.0 if p.get("fade") is True else 0.0), shift=ly.shift,
                   auto_gate=eff is not None and not eff.lit_aware and not eff.movement)
         plain = ly.blend == "replace" and ly.level >= 1
@@ -476,6 +477,15 @@ class ScenePlayer:
             ul = look.fixtures.get(f)
             if ul is not None:
                 ul.unlit = ul.unlit | {-1 if px is None else px}
+
+
+def kept(darkness: float, exponent: float = 1.0) -> float:
+    """v10 item 7: the share of an effect left lit at a Darkness setting. Darkness is in perceived brightness: at
+    `d` the rig looks (1 - d) as bright, which by the square law is (1 - d) ^ 2 of the light. Black is put in as
+    whole lit / dark cells at the look's own colour, so the light kept is the lit share whatever the fixture's
+    light curve; only soft black edges sit at in-between levels."""
+    d = max(0.0, min(1.0, darkness))
+    return (1.0 - d) ** exponent if exponent != 1.0 else 1.0 - d
 
 
 def static_source(look: Look) -> Callable[[float], Look]:

@@ -1264,8 +1264,9 @@ class App:
         prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
         self.darkness.fade = pick.ride.fade  # soft black edges and easing follow the look's fade
         now = self.engine.clock()
-        player = ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff,
-                             darkness=self.darkness, edge=pick.ride.fade)  # v6: darkness for Autopilot looks only
+        player = ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff,  # v6: darkness for Autopilot looks only
+                             darkness=self.darkness, edge=pick.ride.fade,
+                             dark_exp=float(self.autopilot.cfg.get("darkness_exponent", 2.0)))  # v10: perceived
         before = self._ride_live()
         cut_at: float | None = None
         kind = "crossfade"
@@ -2520,7 +2521,8 @@ class App:
         dk = None if darkness is None else max(0.0, min(1.0, float(darkness) / 100))
         self.engine.preview(ScenePlayer(sc, self.engine.rig, self.engine.clock(), self.ctl.tempo.eff,
                                         first_step=first, only_step=step,
-                                        darkness=None if dk is None else (lambda now: dk)), seconds, sc)
+                                        darkness=None if dk is None else (lambda now: dk),
+                                        dark_exp=float(self.autopilot.cfg.get("darkness_exponent", 2.0))), seconds, sc)
         msg = f"previewing {sc.name} for {seconds:.0f} s, then back to {self.ctl.describe()}"
         if dk is not None:
             msg += f" (at darkness {round(dk * 100)} %; the live value is unchanged)"

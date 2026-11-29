@@ -22,7 +22,7 @@ import yaml
 
 from .fixtures import ConfigError
 
-FORMAT = 9
+FORMAT = 10
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
@@ -263,8 +263,44 @@ def _inputs_7_to_8(d: dict[str, Any]) -> dict[str, Any]:
 # older app refuses a calibrated rig instead of quietly ignoring its room zones (rule 8).
 
 
+# Format 9 -> 10 (v10): Autopilot Darkness now works in perceived brightness (light kept = (1 - d) ^ 2). Saved
+# darkness values are converted so a show looks as it did in v9: v9 kept 1 - d_old of the light, so
+# d_new = 1 - sqrt(1 - d_old). New fixture-type keys (light_curve, output_curve, min_on, look), rig `curves:` and
+# layout `size` / `cell` are additive.
+
+
+def _perceived(v: Any) -> Any:
+    """A saved darkness % (v9: share of light taken away) as the v10 perceived-brightness %."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
+        return v  # left for the parser to report
+    return round((1 - (1 - v / 100) ** 0.5) * 100, 1)
+
+
+def _rig_9_to_10(d: dict[str, Any]) -> dict[str, Any]:
+    ap = d.get("autopilot")
+    if not isinstance(ap, dict):
+        return d
+    if "darkness" in ap:
+        ap["darkness"] = _perceived(ap["darkness"])
+    sd = ap.get("set_darkness")
+    if isinstance(sd, dict):
+        for m, v in sd.items():
+            if isinstance(v, dict):
+                for k in ("value", "min", "max"):
+                    if k in v:
+                        v[k] = _perceived(v[k])
+            else:
+                sd[m] = _perceived(v)
+    da = ap.get("darkness_auto")
+    if isinstance(da, dict):
+        for k in ("min", "max"):
+            if k in da:
+                da[k] = _perceived(da[k])
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
-    "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8},
+    "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10},
     "fixtures": {3: _fixtures_3_to_4},
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8},
     "ratings": {7: _ratings_7_to_8},
