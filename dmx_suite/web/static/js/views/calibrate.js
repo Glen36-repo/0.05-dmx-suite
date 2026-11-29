@@ -187,7 +187,8 @@ function marksLive() {
 function marksStep() {
   draft ||= Object.entries(st.marks).map(([name, m]) => ({ name, x: m[0], y: m[1], z: m[2] }));
   const count = el("select", { id: "cal-count", "aria-label": t("cal.count") },
-    ...[3, 4, 5].map((n) => el("option", { value: String(n), selected: n === 4, text: t(`cal.count_${n}`) })));
+    ...[[3, t("cal.count_3")], [4, t("cal.count_4")], [5, t("cal.count_5")]].map(([n, text]) =>
+      el("option", { value: String(n), selected: n === 4, text })));
   const rows = draft.map((m, i) => el("tr", { "data-mark-row": String(i) },
     el("td", {}, el("input", { value: m.name, maxlength: "16", size: "4", "data-mark-name": String(i),
       oninput: (e) => { m.name = e.target.value; marksLive(); } })),

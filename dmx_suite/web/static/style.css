@@ -1013,5 +1013,7 @@ svg.zones .zone-label { fill: #ddd; font-size: 12px; }
 /* calibration: edge aims for wide beams, mount settings */
 .pad .pt.edge { width: 10px; height: 10px; margin: -5px; border-color: var(--warn); border-style: dashed; z-index: 2; }
 .cal-mounts { margin: 6px 0; }
-.head-mount { display: inline-flex; gap: 4px; align-items: center; }
+.pad .head-row { flex-wrap: wrap; gap: 6px; }
+.head-mount { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
+.head-mount select { max-width: 9em; }
 .head-mount select { min-height: 32px; }
