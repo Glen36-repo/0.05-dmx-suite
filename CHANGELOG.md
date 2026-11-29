@@ -4,6 +4,13 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ## Unreleased (v12: PAR Colour FX, palette cycling, palette moods, Masters, MIDI Seen list)
 
+### Added
+- **Palette moods.** Each palette has its own **Low / Mid / High** setting for which Autopilot moods it plays in (all three by default), separate from its tags. Set it by long-pressing a palette tile on the Autopilot page (**Plays in**), or on the Palettes page: a **Plays in** drop-down per palette, a mood filter, and **Set moods** for several ticked palettes at once. The Autopilot only picks palettes enabled for the current mood; if none are, it plays any palette and says so on the Autopilot page. The decision log shows the picked palette's moods. Claude: `set_palette_moods`; `save_palette_entry` takes `moods`; `get_palettes` lists every palette's moods.
+- **PAR palettes** built in: PAR rock, PAR primaries, PAR congo, PAR pub, PAR glam, PAR cool (gel colours, open white = 3200 K tungsten).
+
+### Changed
+- Show file format 12: a palette's `low` / `mid` / `high` tags move into its `moods` (a palette with none gets all three); other tags stay.
+
 ### Fixed
 - **Curves no longer go back to Linear.** On Fixtures › Rig (Intensity curves) and in the fixture type editor, the output curve, light curve and minimum on only changed the page until **Save rig** / **Save type** was pressed, so leaving the page lost them. They now save as soon as you pick them (backed up like every save), are applied to the output at once, and the page always shows what's saved. A curve picked for another rig than the running one is saved to that rig.
 - Two quick edits to the same show file (e.g. a curve and Save type together) can no longer undo each other.

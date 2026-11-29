@@ -1325,7 +1325,8 @@ class App:
         ar = auto_rig(self.engine.rig)
         return {"rig": ar.summary(), "items": [{**i.to_json(), "available": can_run(i, ar), "excluded": i.id in ar.excluded_fx}
                                                for i in ar.all_items()],
-                "palettes": {k: {"name": v["name"], "tags": v["tags"], "excluded": k in ar.excluded_palettes,
+                "palettes": {k: {"name": v["name"], "tags": v["tags"], "moods": v.get("moods", []),
+                                 "excluded": k in ar.excluded_palettes,
                                  "priority": ar.palette_priority.get(k, 3),
                                  "overridden": k in ((self.engine.rig.autopilot or {}).get("palette_settings") or {}),
                                  "swatches": [hex_of(c) for c in v["resolved"]][:6]}
@@ -1455,6 +1456,35 @@ class App:
             data["types"][type_key] = t
             bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} {which} curve")
         return bid
+
+    def set_palette_moods(self, palettes: str | list[str], moods: list[str]) -> dict[str, Any]:
+        """v12 item 4: which Autopilot moods (low / mid / high) one or more palettes play in. A built-in palette is
+        copied into palettes.yaml with the new moods (as editing its colours does). Backed up; gig-locked."""
+        from .palettes import CURATED, MOODS
+
+        keys = [palettes] if isinstance(palettes, str) else list(palettes)
+        if not keys:
+            raise ValueError("name at least one palette")
+        if isinstance(moods, str):
+            moods = [moods]
+        if any(m not in MOODS for m in moods):
+            raise ValueError("moods are low, mid and high")
+        with self.store.edit():
+            data = self.store.read("palettes")
+            sets = dict(data.get("palettes") or {})
+            for k in keys:
+                if k in sets:
+                    v = dict(sets[k])
+                elif k in CURATED:
+                    v = {f: (list(x) if isinstance(x, list) else x) for f, x in CURATED[k].items()}
+                else:
+                    raise ValueError(f"no palette {k!r}")
+                v["moods"] = [m for m in MOODS if m in moods]
+                sets[k] = v
+            data["palettes"] = sets
+            bid = self.store.put("palettes", "", data, f"palette moods: {', '.join(keys)} -> {', '.join(moods) or 'none'}")
+        self.reload()
+        return {"ok": True, "backup": bid, "palettes": {k: self.files.palettes.sets[k]["moods"] for k in keys}}
 
     def set_fixture_look(self, fixture: str | list[str] | None = None, type_key: str | None = None,
                          size: float | None = None, cell: str | None = None) -> dict[str, Any]:
@@ -2005,14 +2035,14 @@ class App:
         return self.preview_scene(data, seconds, darkness=self.darkness(self.engine.clock()) * 100)
 
     def palette_item(self, palette: str) -> dict[str, Any]:
-        """A palette tile for the settings panel (v8): priority and darkness only."""
+        """A palette tile for the settings panel (v8): priority and darkness; v12 its moods (palettes.yaml)."""
         sets = self.files.palettes.sets
         if palette not in sets:
             raise ValueError(f"no palette {palette!r}")
         ov = dict(((self.engine.rig.autopilot or {}).get("palette_settings") or {}).get(palette) or {})
         return {"id": palette, "bank": "palette", "label": sets[palette]["name"], "priority": ov.get("priority", 3),
                 "darkness": ov.get("darkness", "follow"), "overrides": ov, "overridden": bool(ov), "params": [],
-                "variant": False}
+                "variant": False, "moods": list(sets[palette].get("moods") or [])}
 
     def save_palette_settings(self, palette: str, overrides: dict[str, Any] | None) -> dict[str, Any]:
         from . import fxoverrides as fo
@@ -3099,7 +3129,8 @@ class App:
             "effects": effects.schemas(),
             "blends": list(effects.BLENDS),
             "colours": {k: hexed(c) for k, c in pal.colours.items()},
-            "palettes": {k: {"name": v["name"], "tags": v["tags"], "colours": v["colours"], "builtin": bool(v.get("builtin")),
+            "palettes": {k: {"name": v["name"], "tags": v["tags"], "moods": v.get("moods", []), "colours": v["colours"],
+                             "builtin": bool(v.get("builtin")),
                              "hex": [hexed(c) for c in v["resolved"]]} for k, v in pal.sets.items()},
             "positions": sorted(pal.positions),
             "gobos": sorted(pal.gobos),

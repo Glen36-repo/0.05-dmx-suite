@@ -394,9 +394,17 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def save_palette_entry(section: str, name: str, value_yaml: str) -> str:
         """Add or change one palette entry. section: colours, gobos or palettes. value_yaml e.g. '"#ff3300"'
-        for a colour, or '{name: Warm, tags: [warm, low], colours: [amber, "#ff4000"]}' for a palette.
-        (Head positions are points in the rig file: use save_point.)"""
+        for a colour, or '{name: Warm, tags: [warm], moods: [low, mid], colours: [amber, "#ff4000"]}' for a
+        palette (moods = which Autopilot moods it plays in; default all three). (Head positions are points in
+        the rig file: use save_point.)"""
         return t.save_entry("palettes", section, name, value_yaml)
+
+    @tool
+    def set_palette_moods(palettes: list[str], moods: list[str]) -> str:
+        """Which Autopilot moods (low, mid, high) palettes play in, e.g. palettes ["par_pub", "warm"], moods
+        ["low", "mid"]. The Autopilot only picks palettes enabled for the current mood (if none are, it plays any
+        and warns). Built-ins are copied into palettes.yaml. Refused under gig lock."""
+        return t.set_palette_moods(palettes, moods)
 
     @tool
     def delete_palette_entry(section: str, name: str) -> str:

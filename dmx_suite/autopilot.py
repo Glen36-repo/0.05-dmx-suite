@@ -434,12 +434,15 @@ class Decision:
     rejected: int = 0
     score: float = 0.0
     layers: tuple[str, ...] = ()  # v7: the layers this change swapped (empty = a whole look)
+    palette_moods: tuple[str, ...] = ()  # v12: the moods the picked palette is set to play in
 
     def to_dict(self) -> dict[str, Any]:
         d = {"time": self.time, "energy": self.energy, "mood": self.mood, "trigger": self.trigger, "look": self.look,
              "why": self.why, "candidates": self.candidates, "rejected": self.rejected, "score": round(self.score, 3)}
         if self.layers:
             d["layers"] = list(self.layers)
+        if self.palette_moods:
+            d["palette_moods"] = list(self.palette_moods)
         return d
 
 
@@ -474,7 +477,8 @@ class Autopilot:
                  play_scene: Callable[[str, float], Any] | None = None) -> None:
         self.play = play
         self.rig_auto = rig_auto
-        self.palettes = palettes  # key -> {name, tags, resolved}
+        self.palettes = palettes  # key -> {name, tags, moods, resolved}
+        self.palette_warning = ""  # v12: no palette enabled for the current mood (shown on the Autopilot page)
         self.quality = quality
         self.bus = bus
         self.cfg = cfg or copy.deepcopy(DEFAULTS)
@@ -746,10 +750,15 @@ class Autopilot:
         out = set(getattr(self.rig_auto(), "excluded_palettes", ()) or ())  # v7: palette bank exclusions
         usable = {k: v for k, v in pals.items() if k not in out} or pals  # all excluded: exclusions ignored
         allowed = [p for p in self.cfg.get("palettes") or [] if p in usable]
+        self.palette_warning = ""
         if allowed:
             return allowed
-        tagged = [k for k, v in usable.items() if mood in (v.get("tags") or [])]
-        return tagged or list(usable)
+        # v12: the palette's own moods (low / mid / high), not its tags
+        in_mood = [k for k, v in usable.items() if mood in v.get("moods", ("low", "mid", "high"))]
+        if not in_mood:
+            self.palette_warning = (f"No palette is set to play in {mood.title()}: playing any palette. "
+                                    "Tick the mood on a palette (long-press its tile, or the Palettes page).")
+        return in_mood or list(usable)
 
     def choose(self, now: float, trigger: str, layers: tuple[str, ...] | None = None) -> tuple[Any, int, int, float]:
         """(pick, candidates looked at, rejected by the rules, score). `layers`: the pick layers to change
@@ -937,7 +946,8 @@ class Autopilot:
         base = float(self.cfg["moods"][st.mood])
         var = float(self.cfg["variation"])
         st.next_change = now + self._screen_time(pick, base * (1 + self.rng.uniform(-var, var)))
-        d = Decision(now, self.energy.level(now), st.mood, trigger, pick.to_dict(), why, seen, rejected, score, layers)
+        pm = tuple((self.palettes().get(pick.palette) or {}).get("moods") or ())
+        d = Decision(now, self.energy.level(now), st.mood, trigger, pick.to_dict(), why, seen, rejected, score, layers, pm)
         self.decisions.append(d)
         self._log(d)
         return d
@@ -962,7 +972,8 @@ class Autopilot:
                 "allowed": st.allowed, "last": self.decisions[-1].to_dict() if self.decisions else None,
                 "timing": self.cfg.get("timing", "together"), "layers": self._layer_status(now),
                 "since_hit_s": round(now - st.last_activity, 1) if st.last_activity is not None else None,
-                "between_on": bool(self.cfg["between"]["on"])}
+                "between_on": bool(self.cfg["between"]["on"]),
+                "warnings": [w for w in (getattr(self, "palette_warning", ""),) if w]}  # v12: e.g. no palette in a mood
 
     def _layer_status(self, now: float) -> dict[str, Any]:
         st, out = self.st, {}

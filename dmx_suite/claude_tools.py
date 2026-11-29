@@ -371,7 +371,20 @@ class DmxTools:
         return _dump(out)
 
     def get_palettes(self) -> str:
-        return self.local.read_text("palettes")
+        """palettes.yaml, plus every palette set (built-ins too) with its moods (v12)."""
+        from .palettes import CURATED
+
+        text = self.local.read_text("palettes")
+        own = (self.local.read("palettes") or {}).get("palettes") or {}
+        moods = {k: list((own.get(k) or v).get("moods") or ["low", "mid", "high"]) for k, v in {**CURATED, **own}.items()}
+        return text + "\n# palette moods (built-ins included):\n" + yaml.safe_dump({"moods": moods}, sort_keys=True)
+
+    def set_palette_moods(self, palettes: Any, moods: Any) -> str:
+        if isinstance(moods, str):
+            moods = [m.strip() for m in moods.split(",") if m.strip()]
+        r = self._live("POST", "/api/palettes/moods", {"palettes": palettes, "moods": list(moods or [])})
+        each = "; ".join(f"{k}: {', '.join(v) or 'no mood'}" for k, v in r["palettes"].items())
+        return f"saved (backup {r['backup']}): {each}"
 
     def list(self, kind: str) -> str:
         names = self.local.names(kind)

@@ -237,7 +237,14 @@ async function openPanel(key) {
       if (Object.keys(ps).length) ov.params = ps;
       if (name && name.value.trim()) ov.name = name.value.trim();
     }
+    let pm = null; // v12: a palette's moods are saved with the palette (palettes.yaml), not the rig
+    if (pal) {
+      pm = MOODS.filter((m) => moods.querySelector(`[data-mood=${m}]`).checked);
+      if (!pm.length) return toast(t("fxp.need_mood"), true);
+      if (pm.join() === (it.moods || []).join()) pm = null;
+    }
     const r = await attempt(() => api("POST", "/api/autopilot/fx", { action: "save", ...key, overrides: ov }), t("fxp.saved", { name: it.label }));
+    if (r && pm) await attempt(() => api("POST", "/api/palettes/moods", { palettes: [key.palette], moods: pm }));
     if (r) { d.close(); load(); }
   };
   const children = [
@@ -251,7 +258,7 @@ async function openPanel(key) {
     params.length ? el("div", { class: "fxp-params fxp-row" }, ...params) : el("div", { class: "fxp-params" }),
     el("h4", { text: t("fxp.autopilot") }),
     el("div", { class: "fxp-row" }, el("label", { class: "fxp-field" }, el("span", { text: t("fxp.priority") }), prio),
-      pal ? null : el("div", { class: "fxp-field" }, el("span", { text: t("fxp.moods") }), moods),
+      el("div", { class: "fxp-field" }, el("span", { text: t(pal ? "fxp.palette_moods" : "fxp.moods") }), moods),
       pal ? null : el("label", { class: "fxp-field" }, el("span", { text: t("fxp.min_s") }), minS),
       pal ? null : el("label", { class: "fxp-field" }, el("span", { text: t("fxp.max_s") }), maxS)),
     el("div", { class: "row wrap fxp-buttons" },
@@ -303,13 +310,13 @@ async function toggleExcluded(item, b) {
   }
 }
 
-// v7 palette bank: a tile per palette (swatches + mood tags); green = playing, red = left out of the autopilot
+// v7 palette bank: a tile per palette (swatches + the moods it plays in, v12); green = playing, red = left out
 const MOODS = ["low", "mid", "high"];
 function palTitle(p) {
   return p.name + (p.excluded ? ` · ${t("autopilot.excluded_tip")}` : "");
 }
 function palTile(key, p) {
-  const tags = p.tags.filter((x) => MOODS.includes(x)).map((x) => t("autopilot.mood_" + x)).join(" · ");
+  const tags = (p.moods || []).map((x) => t("autopilot.mood_" + x)).join(" · ");
   const b = el("button", { class: "ride-fx ride-pal-tile" + (p.excluded ? " excluded" : ""), "data-palette": key, title: palTitle(p) },
     el("span", { class: "pal-sw" }, ...p.swatches.map((c) => el("i", { style: `background:${c}` }))),
     el("span", { text: p.name }), el("span", { class: "tags", text: tags }));
@@ -772,6 +779,9 @@ function update(s) {
       : ap.next_change_s != null ? t("autopilot.next_in", { s: Math.round(ap.next_change_s) }) : "",
     ap.crossfade?.running ? t("autopilot.crossfading", { s: ap.crossfade.left_s.toFixed(1) }) : "", // v10
     t("autopilot.priority_" + s.priority.top)].filter(Boolean).join(" · ");
+  const warn = (ap.warnings || []).join(" "); // v12: e.g. no palette set to play in this mood
+  $("#ap-warn").textContent = warn;
+  $("#ap-warn").classList.toggle("hidden", !warn);
   const now = ap.pick || pick;
   // one green button per bank: the type running now ("No movement" when there's none)
   document.querySelectorAll("#ride-move [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === (now.move || "")));

@@ -77,7 +77,8 @@ class Generator:
         if palette:
             return [palette] if palette in pals else list(pals)
         tags = (style or {}).get("palette_tags") or [mood]
-        got = [k for k, v in pals.items() if set(tags) & set(v.get("tags") or [])]
+        # v12: low / mid / high are the palette's moods now, the rest are its tags
+        got = [k for k, v in pals.items() if set(tags) & {*(v.get("tags") or []), *(v.get("moods") or [])}]
         return got or list(pals)
 
     def pick(self, mood: str = "mid", style: str | None = None, palette: str | None = None, prev: Pick | None = None,

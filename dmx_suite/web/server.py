@@ -64,6 +64,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
                  "/api/layout/look",  # v10 layout size / shape (a store edit)
                  "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
+                 "/api/palettes/moods",  # v12: palette moods (a store edit)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -1077,6 +1078,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
                 return self._json(200, {"ok": True, "message": msg})
+            if path == "/api/palettes/moods" and method == "POST":  # v12: low / mid / high per palette (a store edit)
+                return self._json(200, app.set_palette_moods(body.get("palettes") or body.get("palette") or [],
+                                                             body.get("moods") or []))
             if path == "/api/ride/palette" and method == "POST":  # v7 palette bank: play now and/or leave out
                 try:
                     pal = str(body.get("palette", ""))
