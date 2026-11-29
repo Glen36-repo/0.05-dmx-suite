@@ -7,7 +7,8 @@ Steps (brief item 2): stage size, tape marks, aim each head at each mark, solve,
   backups and undo), so leaving the wizard and coming back keeps them.
 - A solve is kept here until Save; Save writes `calibration: heads` (the previous calibration stays in the
   backups: restore it from Files > Backups).
-- While aiming, the head being aimed is the only light on: white (colour only, rule 1: MASTER still owns
+- While aiming, the head being aimed (v10: and every head with a saved aim at the picked mark) are the only
+  lights on: white (colour only, rule 1: MASTER still owns
   on/off), its gobo `open` slot when the type names one. Nothing touches haze (rule 5). It's held through the
   engine's position override, like the Heads page, and released when the wizard closes.
 - Refused under gig lock (the store refuses writes then too) and while a show or the Autopilot runs.
@@ -34,6 +35,7 @@ class Calibrator:
         self.solved: dict[str, dict[str, Any]] = {}  # head -> solve result, until Save
         self.quick_aims: dict[str, dict[str, tuple[float, float]]] = {}
         self.quick_result: dict[str, Any] | None = None
+        self.skipped: dict[str, set[str]] = {}  # v10: head -> marks it can't reach (this session)
 
     # ------------------------------------------------------------------ helpers
 
@@ -114,6 +116,7 @@ class Calibrator:
                        "saved": saved[f.id].to_dict() if f.id in saved else None,
                        "mount": rig.head_mount(f.id)} for f in self.heads()],
             "solved": self.solved,
+            "skipped": {f: sorted(m) for f, m in self.skipped.items() if m},
             "quick": {"aims": self.quick_aims, "result": self.quick_result},
             "lit": self.lit,
             "held": {f: list(v) for f, v in self.engine.position_override.items()},
@@ -177,15 +180,44 @@ class Calibrator:
         cal["aims"] = {f: per for f, per in keep.items() if per}
         if not cal["aims"]:
             cal.pop("aims")
+        self.skipped = {f: {m for m in ms if m in same} for f, ms in self.skipped.items()}
         self.solved = {}
         self._write(cal, "calibration: marks")
 
     def select(self, b: dict[str, Any]) -> None:
-        """Light only this head (white), held where it is (or mid-range) for aiming."""
+        """Light this head (white) for aiming, held where it is (or at pan / tilt given, or mid-range).
+
+        v10: with `mark`, every head with a saved aim at that mark goes to it, lit, so they all land on the mark
+        together and a bad aim stands out; the picked head goes to its own saved aim if it has one, else where it
+        was. Heads not aimed at the mark (or that skipped it) stay dark. `quick` uses the quick re-cal's aims.
+        Positions go through the engine's override, so the rule layer still applies head limits (rule 8)."""
         fid = self._head(b["fixture"]).id
-        if fid not in self.engine.position_override:
-            self.engine.override_position(fid, float(b.get("pan", 0.5)), float(b.get("tilt", 0.5)))
-        self._light([fid])
+        given = (float(b["pan"]), float(b["tilt"])) if "pan" in b and "tilt" in b else None
+        if b.get("mark") is None:
+            if fid not in self.engine.position_override:
+                pan, tilt = given or (0.5, 0.5)
+                self.engine.override_position(fid, pan, tilt)
+            self._light([fid])
+            return
+        mark = str(b["mark"])
+        if mark not in self._marks():
+            raise ValueError(f"no mark {mark!r}: set the marks first")
+        aims: dict[str, Any] = self.quick_aims if b.get("quick") else (self._cal().get("aims") or {})
+        heads = {f.id for f in self.heads()}
+        at = {f: per[mark] for f, per in aims.items()
+              if f in heads and mark in per and mark not in self.skipped.get(f, set())}
+        others = []
+        for f, a in at.items():
+            if f != fid:
+                self.engine.override_position(f, float(a[0]), float(a[1]))
+                others.append(f)
+        if fid in at:
+            self.engine.override_position(fid, float(at[fid][0]), float(at[fid][1]))
+        elif given is not None:
+            self.engine.override_position(fid, *given)
+        elif fid not in self.engine.position_override:
+            self.engine.override_position(fid, 0.5, 0.5)
+        self._light([fid, *others])
 
     def aim(self, b: dict[str, Any]) -> None:
         """Store where this head points now (its held pan / tilt, full 16-bit precision) as aimed at `mark`."""
@@ -197,12 +229,17 @@ class Calibrator:
         pan, tilt = (float(b["pan"]), float(b["tilt"])) if "pan" in b and "tilt" in b else self._current(fid)
         aims = cal.setdefault("aims", {})
         aims.setdefault(fid, {})[mark] = [round(pan, 6), round(tilt, 6)]
+        self.skipped.get(fid, set()).discard(mark)
         self.solved.pop(fid, None)
         self._write(cal, f"calibration: {fid} aimed at {mark}")
 
     def skip(self, b: dict[str, Any]) -> None:
+        """This head can't reach `mark`: forget any aim at it; it stays dark while the mark is picked (v10)."""
         fid, mark = self._head(b["fixture"]).id, str(b["mark"])
         cal = self._cal()
+        if mark not in (cal.get("marks") or {}):
+            raise ValueError(f"no mark {mark!r}")
+        self.skipped.setdefault(fid, set()).add(mark)
         per = (cal.get("aims") or {}).get(fid) or {}
         if mark in per:
             del per[mark]
@@ -270,7 +307,7 @@ class Calibrator:
         """Start again: drop the aims (marks and stage kept). The saved calibration stays until Save."""
         cal = self._cal()
         cal.pop("aims", None)
-        self.solved = {}
+        self.solved, self.skipped = {}, {}
         self._write(cal, "calibration: aims cleared")
 
     def solve(self, b: dict[str, Any]) -> None:

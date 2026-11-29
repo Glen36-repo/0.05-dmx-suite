@@ -170,15 +170,19 @@ function aimStep(action = "aim") {
   if (!marks.length) return el("p", { class: "warn", text: t("cal.no_marks") });
   head ||= heads[0];
   mark = marks.includes(mark) ? mark : marks[0];
-  const aims = action === "quick_aim" ? (st.quick?.aims || {}) : (st.aims || {});
+  const quick = action === "quick_aim";
+  const aims = quick ? (st.quick?.aims || {}) : (st.aims || {});
+  const skipped = quick ? {} : (st.skipped || {});
   const grid = el("table", { class: "cal-grid" },
     el("thead", {}, el("tr", {}, el("th"), ...marks.map((m) => el("th", { text: m })))),
     el("tbody", {}, ...heads.map((h) => el("tr", {}, el("th", { text: h }), ...marks.map((m) => {
       const done = !!aims[h]?.[m];
+      const skip = !done && (skipped[h] || []).includes(m);
+      const label = t(done ? "cal.cell_done" : skip ? "cal.cell_skipped" : "cal.cell_todo", { head: h, mark: m });
       return el("td", {}, el("button", {
-        class: `cal-cell${done ? " done" : ""}${h === head && m === mark ? " on" : ""}`, "data-cell": `${h}|${m}`,
-        "aria-label": t(done ? "cal.cell_done" : "cal.cell_todo", { head: h, mark: m }),
-        onclick: () => pick(h, m) }, done ? "✓" : "·"));
+        class: `cal-cell${done ? " done" : ""}${skip ? " skipped" : ""}${h === head && m === mark ? " on" : ""}`,
+        "data-cell": `${h}|${m}`, "aria-label": label, title: skip ? label : null,
+        onclick: () => pick(h, m, quick) }, done ? "✓" : skip ? t("cal.skipped") : "·"));
     })))));
   const p = pos[head] || [0.5, 0.5];
   const dot = el("div", { class: "pt", style: `left:${p[0] * 100}%;top:${(1 - p[1]) * 100}%` });
@@ -198,24 +202,26 @@ function aimStep(action = "aim") {
       area),
     el("div", { class: "row wrap" },
       el("button", { class: "primary", id: "cal-aim", onclick: async () => {
-        if (await call(action, { fixture: head, mark })) next(heads, marks, aims);
+        if (await call(action, { fixture: head, mark })) next(heads, marks, aims, skipped, quick);
       } }, t("cal.aim_here")),
       action === "aim" ? el("button", { onclick: () => call("skip", { fixture: head, mark }) }, t("cal.skip")) : null,
       action === "aim" ? el("button", { class: "primary", onclick: () => { step = "solve"; call("solve"); } }, t("cal.to_solve")) : null));
 }
 
-function pick(h, m) {
+// v10: picking a cell sends every head with a saved aim at that mark to it, lit (the app does it in one go);
+// the picked head goes to its own aim if it has one, else where it last was, and is the one the pad moves
+function pick(h, m, quick = false) {
   head = h;
   mark = m;
-  call("select", { fixture: h, ...(pos[h] ? { pan: pos[h][0], tilt: pos[h][1] } : {}) });
+  call("select", { fixture: h, mark: m, ...(quick ? { quick: true } : {}), ...(pos[h] ? { pan: pos[h][0], tilt: pos[h][1] } : {}) });
 }
 
-function next(heads, marks, aims) {
-  // the next mark this head hasn't aimed at, else the next head
-  const todo = marks.find((m) => !aims[head]?.[m] && m !== mark);
-  if (todo) { mark = todo; render(); return; }
+function next(heads, marks, aims, skipped = {}, quick = false) {
+  // the next mark this head hasn't aimed at (or skipped), else the next head
+  const todo = marks.find((m) => !aims[head]?.[m] && !(skipped[head] || []).includes(m) && m !== mark);
+  if (todo) { pick(head, todo, quick); return; }
   const h = heads[heads.indexOf(head) + 1];
-  if (h) pick(h, marks[0]);
+  if (h) pick(h, marks[0], quick);
 }
 
 function padEvents(area, dot) {

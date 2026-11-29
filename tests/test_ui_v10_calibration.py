@@ -55,3 +55,43 @@ def test_duplicate_mark_names_block_save(ui):
     page.click("#cal-save-marks")
     page.wait_for_selector("#cal-pad")
     assert set(app.calibration.status()["marks"]) == {"M1", "M9", "M3", "M4"}
+
+
+def on(page, cell):
+    page.wait_for_function(f"document.querySelector(\"[data-cell='{cell}']\")?.classList.contains('on')")
+
+
+def test_aim_click_lights_every_head_aimed_at_the_mark(ui):
+    page, app, _root, errors = ui
+    act = app.calibration.action
+    act({"action": "stage", "width": 6, "depth": 4})
+    act({"action": "marks", "standard": True})
+    act({"action": "aim", "fixture": "mh_b", "mark": "M1", "pan": 0.31, "tilt": 0.62})
+    act({"action": "aim", "fixture": "mh_b", "mark": "M3", "pan": 0.35, "tilt": 0.7})
+    act({"action": "skip", "fixture": "mh_b", "mark": "M2"})
+    act({"action": "aim", "fixture": "mh_a", "mark": "M1", "pan": 0.2, "tilt": 0.6})
+    go(page, "heads")
+    page.click("#cal-open")
+    page.click("[data-step='aim']")
+    app.engine.override_position("mh_a", 0.9, 0.9)  # wherever the head was left
+    page.click("[data-cell='mh_a|M1']")
+    on(page, "mh_a|M1")
+    page.wait_for_function("document.querySelector('#cal-pos').textContent.startsWith('20.00')")  # the pad follows
+    assert app.calibration.lit == ["mh_a", "mh_b"]
+    assert app.engine.position_override["mh_b"] == (0.31, 0.62)
+    assert app.engine.position_override["mh_a"] == (0.2, 0.6)  # its own saved aim at M1
+    cell = page.locator("[data-cell='mh_b|M2']")
+    assert cell.inner_text() == "skipped" and "skipped" in cell.get_attribute("class")
+    page.click("[data-cell='mh_a|M2']")
+    on(page, "mh_a|M2")
+    assert app.calibration.lit == ["mh_a"]  # mh_b skipped M2: dark
+    app.engine.override_position("mh_a", 0.6, 0.4)  # the person dragging the pad
+    page.click("#cal-aim")  # aim, then on to the next mark: the heads aimed at M3 come too
+    on(page, "mh_a|M3")
+    page.wait_for_function("document.querySelector(\"[data-cell='mh_a|M2']\").classList.contains('done')")
+    assert app.calibration.lit == ["mh_a", "mh_b"] and app.engine.position_override["mh_b"] == (0.35, 0.7)
+    cell.click()  # click to aim anyway
+    on(page, "mh_b|M2")
+    assert app.calibration.lit == ["mh_b", "mh_a"]  # mh_a is aimed at M2 now
+    assert app.engine.position_override["mh_a"] == (0.6, 0.4)
+    assert not errors
