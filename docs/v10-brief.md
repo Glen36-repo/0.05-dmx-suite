@@ -138,6 +138,18 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - One-colour palette: brightness flicker of that colour (as now).
 - Rate and speed follow the Feel speed fader; Darkness gives more dark embers.
 
+**FX work most of the time, then go static** (`autopilot._play` → `ride_play` → `engine` scene + `fade.Crossfade`)
+- Cause (from the code, to confirm on the rig): every Autopilot change rebuilds the whole look as a new scene — including the v7 staggered changes that only swap the palette, the move or the darkness. The new scene starts its FX clock at 0, and the engine crossfades old → new by mixing the two rendered looks.
+  - Restart: the colour FX jumps back to its start every time any layer changes, so with frequent staggered changes it keeps replaying its first moment.
+  - Crossfade of the same FX at two different phases: a chase mixed with itself, offset, averages out to an even wash; rings, sweeps and stacks smear flat. For the whole fade time (long in Low mood) the rig looks static.
+  - With staggered layers changing every few seconds and multi-second fades, the rig can spend much of the time in a crossfade.
+- Fix:
+  - A change that keeps the same Colour FX (palette, move, darkness or Feel only) **doesn't restart it**: the new scene carries over the FX clock (and beat phase).
+  - Same Colour FX, new palette: one FX running, its colours blended old → new over the fade — never two renders mixed.
+  - Move-only or darkness-only change: the colour layers are left untouched.
+  - Colour FX itself changes: crossfade as now, but capped (default 2 s or 1 bar, whichever is shorter), or cut on the beat (setting).
+- Diagnostics: Now playing / `autopilot_status` shows when a crossfade is running and each layer's FX clock; the log counts the share of time spent in crossfades.
+
 **All bank items**
 - Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
 
@@ -156,6 +168,7 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Directional sweep on Cycle: four sweeps go L→R, R→L, U→D, D→U, each a new palette colour wiping over the last; Random never repeats a direction back to back.
 - Kick light: run every Colour FX for a minute each (incl. Theatre chase, Stack, Rain, Ripple, Sparkle on a one-colour palette): it never goes white or black unless the palette is white; holds its colour through the FX's dark steps.
 - Fire: on a red / orange palette and on a mixed-hue palette (e.g. blue / green / pink), flames climb the bars and flicker without jumping across hues or going grey; on a one-colour palette it flickers in brightness.
+- Static spells: Autopilot on staggered timing, Low and High mood, 10 min each: colour FX keep moving through palette / move / darkness changes (no jump back to the start, no flat wash); crossfades only when the Colour FX changes, and no longer than the cap.
 - Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
@@ -166,3 +179,4 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 5. Sound bars: LCB803 bars mounted vertical or horizontal on stage, and which end is the bottom.
 6. Sound bars: drum-to-band mapping above OK, or set per kit in the kit settings.
 7. Branches: `v8` and `v9` don't contain `v8colour.py` — check the v8 part branches (`v8-a` … `v8-e`) are merged into `v8`, and `v8` into `v9`, before testing v9 or starting v10.
+8. Static spells: seen with the Autopilot only, or also when picking looks by hand on the Ride page (hand picks are whole looks, so they'd point at a different cause)?
