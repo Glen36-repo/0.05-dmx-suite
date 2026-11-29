@@ -130,6 +130,14 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - `kick_colour` is only used when there's no look at all (nothing running); default = first colour of the current palette, white only if set.
 - Still MASTER-exempt and Darkness-exempt (rule 3); drum flash and Flash FX still skip it.
 
+**Fire** (`effects/ride.py`; wrong on some palettes)
+- Today: every light / pixel picks a new random point along the whole palette (sorted dark → bright) 6 times a second and blends to it. With red / orange / amber that reads as flicker; with a palette of different hues (blue, green, pink …) or of similar brightness, each step jumps across the palette, blending through greys — random colour noise, not fire. Nothing rises: every pixel is independent.
+- Heat model (Fire2012 style): each unit has a heat 0–1 that flickers as a small random walk (no jumps across the whole range); heat maps to colour through the palette as a ramp, darkest = cool, brightest = hot, with black below a low heat.
+- Pixel bars: heat sparks at the bar's bottom and rises along its own pixels, cooling as it goes, so flames climb the bar (own top / bottom, as Stack).
+- Palettes that aren't a ramp (adjacent colours, by brightness, more than ~60° apart in hue): each light / bar takes one palette colour and flickers in brightness only, so hues never jump or blend through grey.
+- One-colour palette: brightness flicker of that colour (as now).
+- Rate and speed follow the Feel speed fader; Darkness gives more dark embers.
+
 **All bank items**
 - Radial, Bars, Gradient sweep and Plasma bank items have no `period_s` in `fxbanks.py`, so the Feel speed fader does nothing on them. Give every timed Colour FX a period the speed fader and tempo act on (check the v8 items too).
 
@@ -147,6 +155,7 @@ Code: `dmx_suite/effects/v8colour.py` and `matrix.py` (branch `v8-d-colour-fx`),
 - Radial: clear rings travel out from centre stage (in, with inward on), visible on the rig and in the simulator; speed fader and tempo change the speed.
 - Directional sweep on Cycle: four sweeps go L→R, R→L, U→D, D→U, each a new palette colour wiping over the last; Random never repeats a direction back to back.
 - Kick light: run every Colour FX for a minute each (incl. Theatre chase, Stack, Rain, Ripple, Sparkle on a one-colour palette): it never goes white or black unless the palette is white; holds its colour through the FX's dark steps.
+- Fire: on a red / orange palette and on a mixed-hue palette (e.g. blue / green / pink), flames climb the bars and flicker without jumping across hues or going grey; on a one-colour palette it flickers in brightness.
 - Speed fader changes the speed of every timed Colour FX in the bank.
 
 ## Open items
