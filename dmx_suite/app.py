@@ -908,6 +908,13 @@ class App:
     def cycle_view(self) -> dict[str, Any] | None:
         return self.cycle.view() if self.cycle is not None else None
 
+    def cycle_nav(self, direction: str) -> dict[str, Any]:
+        """v12 7.2: Skip / Back on the break-method cycle test."""
+        if self.cycle is None:
+            raise ValueError("no cycle test has run")
+        self.require_unlocked("the break-method cycle test")
+        return self.cycle.nav(direction)
+
     def cycle_confirm(self) -> dict[str, Any]:
         if self.cycle is None:
             raise ValueError("no cycle test has run")
@@ -2223,6 +2230,14 @@ class App:
 
         self.router.learn_input(f"kit {kid} {piece}/{zone}", learned)
         return dict(state)
+
+    def kit_learn_cancel(self) -> dict[str, Any]:
+        """v12 7.2: Cancel an armed kit learn (the next hit is not learned)."""
+        lr = self.kit_learning
+        if lr and lr.get("armed"):
+            self.router.cancel_learn()
+            lr.update(armed=False, result="cancelled")
+        return dict(lr or {})
 
     # ------------------------------------------------------------------ DRUM mode (v11)
 

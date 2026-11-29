@@ -49,6 +49,7 @@ class Matcher:
         self.colour: dict[str, float] = {"red": 1.0, "green": 1.0, "blue": 1.0, "white": 1.0}
         self.step = 0
         self.values: dict[int, float] = {}  # step index -> light 0-1 the person matched
+        self.skipped: set[int] = set()  # v12 7.2: steps left out of the fit (e.g. too dim to see)
 
     # ------------------------------------------------------------------ guards
 
@@ -90,6 +91,7 @@ class Matcher:
             "dmx": [round(self.dmx(i), 4) for i in range(len(STEPS))],
             "guess": [round(apply(cur, self.dmx(i)), 4) for i in range(len(STEPS))],  # the slider's start
             "values": {str(k): round(v, 4) for k, v in self.values.items()},
+            "skipped": sorted(self.skipped),
             "light_curve": to_yaml(cur), "backup": to_yaml(t.light_curve_backup) if t.light_curve_backup is not None else None,
         })
         return out
@@ -107,7 +109,7 @@ class Matcher:
             raise ValueError(f"no {type_key} fixture in this rig to match")
         if rig.patch.types[type_key].kind.value == "haze":
             raise ValueError("haze is only run from the Haze controls (rule 5)")
-        self.type, self.fixture, self.step, self.values = type_key, fids[0], 0, {}
+        self.type, self.fixture, self.step, self.values, self.skipped = type_key, fids[0], 0, {}, set()
         if colour:
             self.colour = {k: max(0.0, min(1.0, float(v))) for k, v in colour.items()}
         self._light()
@@ -122,7 +124,18 @@ class Matcher:
         if not 0 <= v <= 1:
             raise ValueError("value is the matched light, 0-1")
         self.values[step] = v
+        self.skipped.discard(step)
         return self.status()
+
+    def skip(self, step: int) -> dict[str, Any]:
+        """v12 7.2: leave a step out of the fit (a light that can't be judged at that level) and move on;
+        the fit uses the other steps."""
+        self._need()
+        if not 0 <= step < len(STEPS):
+            raise ValueError(f"step is 0-{len(STEPS) - 1}")
+        self.values.pop(step, None)
+        self.skipped.add(step)
+        return self.go(step + 1) if step < len(STEPS) - 1 else self.status()
 
     def go(self, step: int) -> dict[str, Any]:
         """Move to a step (Next / Back): the fixture goes to that level."""
@@ -139,7 +152,8 @@ class Matcher:
         self._need()
         self._guard()
         if not self.values:
-            raise ValueError("match at least one step first")
+            raise ValueError("match at least one step first (every step was skipped)" if self.skipped
+                             else "match at least one step first")
         assert self.type is not None
         pts = fit_points([(self.dmx(i), v) for i, v in self.values.items()])
         t = self.app.engine.rig.patch.types[self.type]
@@ -166,6 +180,7 @@ class Matcher:
         if self.type is not None:
             self.type = self.fixture = None
             self.values = {}
+            self.skipped = set()
             try:
                 self.app.engine.end_preview()
             except Exception:  # noqa: BLE001 - closing must never fail
@@ -177,6 +192,8 @@ class Matcher:
             return self.status()
         if a == "start":
             return self.start(str(b.get("type", "")), b.get("colour"))
+        if a == "skip" or (a == "set" and b.get("skip")):
+            return self.skip(int(b.get("step", self.step)))
         if a == "set":
             out = self.set(int(b.get("step", self.step)), float(b["value"]))
             if b.get("next"):

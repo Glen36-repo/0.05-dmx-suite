@@ -946,7 +946,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return self._json(200, {"ok": True, "learning": app.kit_learn(kid, str(body.get("piece", "")),
                                                                                   str(body.get("zone", "head")),
                                                                                   bool(body.get("add")))})
-                raise ApiError(400, "kits action: save, piece, active, new, import, learn")
+                if act == "learn_cancel":  # v12 7.2
+                    return self._json(200, {"ok": True, "learning": app.kit_learn_cancel()})
+                raise ApiError(400, "kits action: save, piece, active, new, import, learn, learn_cancel")
             if path == "/api/drum" and method == "POST":  # v11: DRUM on / off, settings, test hits
                 act = str(body.get("action", ""))
                 try:
@@ -1005,6 +1007,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/cycle/start" and method == "POST":
                 return self._json(200, {"ok": True, "cycle": app.start_cycle(int(body.get("output", -1)),
                                                                             "claude" if self._is_claude() else "ui")})
+            if path in ("/api/cycle/skip", "/api/cycle/back") and method == "POST":  # v12 7.2
+                return self._json(200, {"ok": True, "cycle": app.cycle_nav(path.rsplit("/", 1)[1])})
             if path == "/api/cycle/confirm" and method == "POST":  # "Lights responded"
                 return self._json(200, {"ok": True, "cycle": app.cycle_confirm()})
             if path == "/api/cycle/save" and method == "POST":  # a step named afterwards (Claude, from chat)

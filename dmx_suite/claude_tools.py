@@ -817,7 +817,7 @@ class DmxTools:
             r = self._call("POST", "/api/calibration", {"action": action, **{k: v for k, v in kw.items() if v is not None}})
         except Offline:
             return "the app isn't running: calibration needs the heads (start the app, then try again)"
-        keep = ("stage", "marks", "aims", "solved", "quick", "blocked", "room_zones", "safe_park")
+        keep = ("stage", "marks", "aims", "skipped", "solved", "quick", "blocked", "room_zones", "safe_park")
         heads = {h["id"]: {"mount": h["mount"], "calibrated": h["saved"] is not None,
                            **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
         return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})

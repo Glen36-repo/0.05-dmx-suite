@@ -82,6 +82,9 @@ function live() {
   const lr = view.learning;
   const box = $("#kit-learning");
   box.textContent = lr ? (lr.armed ? t("kit.learning", { piece: lr.piece, zone: lr.zone }) : lr.result ? t("kit.learned", { piece: lr.piece, zone: lr.zone, result: lr.result }) : "") : "";
+  // v12 7.2: an armed learn can be cancelled (the next hit isn't learned)
+  if (lr?.armed) box.append(" ", el("button", { class: "mini", id: "kit-learn-cancel", onclick: async () => {
+    await attempt(() => api("POST", "/api/kits", { action: "learn_cancel" })); poll(); } }, t("kit.learn_cancel")));
   box.classList.toggle("hidden", !box.textContent);
   const um = view.unmapped || [];
   $("#kit-unmapped").textContent = um.length ? t("kit.unmapped", { notes: um.map((u) => `${u.note} ${u.name || ""} (vel ${u.velocity})`).join(", ") }) : "";

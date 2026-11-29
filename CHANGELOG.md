@@ -7,6 +7,13 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 ### Fixed
 - **Curves no longer go back to Linear.** On Fixtures › Rig (Intensity curves) and in the fixture type editor, the output curve, light curve and minimum on only changed the page until **Save rig** / **Save type** was pressed, so leaving the page lost them. They now save as soon as you pick them (backed up like every save), are applied to the output at once, and the page always shows what's saved. A curve picked for another rig than the running one is saved to that rig.
 - Two quick edits to the same show file (e.g. a curve and Save type together) can no longer undo each other.
+- **Skip and Back on every step-by-step flow.**
+  - **Match** (light curve): a **Skip** button leaves a step out (a light you can't judge at that level); the curve is fitted from the other steps. Claude: `match_set(skip=True)`.
+  - **Rig not responding**: **Skip this step** moves on without counting it as a fail; **Back** undoes the last answer.
+  - **Cycle break methods**: **Skip** goes to the next method now; **Back** shows the previous one again.
+  - **Calibrate heads**: **Back** and **Skip this step** on every step.
+  - **Heads focus walk**: **Back** to the previous head.
+  - **Drum Kit learn**: **Cancel** an armed learn.
 
 ## Unreleased (v11: DRUM mode)
 

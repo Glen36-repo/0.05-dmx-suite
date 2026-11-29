@@ -534,8 +534,11 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.match("start", type=type)
 
     @tool
-    def match_set(step: int, value: float, next: bool = True) -> str:  # noqa: A002
-        """The person's match at a step (0-3): the light they matched in % (0-100); next moves on to the next step."""
+    def match_set(step: int, value: float = 0.0, next: bool = True, skip: bool = False) -> str:  # noqa: A002
+        """The person's match at a step (0-3): the light they matched in % (0-100); next moves on to the next step.
+        skip = leave this step out of the fit (e.g. the light can't be seen at that level) and move on."""
+        if skip:
+            return t.match("skip", step=step)
         return t.match("set", step=step, value=max(0.0, min(100.0, value)) / 100, next=next)
 
     @tool
@@ -685,9 +688,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """"Rig not responding" guided fault-find, the same steps as the Monitor page wizard, so you can walk
         Glen through it in chat. action: start (runs the interface checks; stops on a fail with its fix),
         answer (answer = yes / no to "lights in auto / sound mode?", a fixture id when asked which light is
-        dark, pass / fail for each step, or restart), test (starts the current step's test pattern or cycle
-        test; tell the band first), status. Each reply: the instruction, allowed answers, the test, and at
-        the end the outcome and a summary (also logged). Pass = that fixed it; fail = next likely cause."""
+        dark, pass / fail / skip for each step, back to undo the last answer, or restart), test (starts the
+        current step's test pattern or cycle test; tell the band first), status. Each reply: the instruction,
+        allowed answers, the test, and at the end the outcome and a summary (also logged). Pass = that fixed
+        it; fail = next likely cause; skip = move on without counting it as a fail."""
         return t.fault_find(action, answer, fixture)
 
     @tool
