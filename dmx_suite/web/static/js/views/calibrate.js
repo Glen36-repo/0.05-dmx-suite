@@ -5,6 +5,8 @@
 import { api, cmd, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
 import { t } from "../i18n.js";
+import { live } from "../state.js";
+import { createZoneEditor } from "../zoneedit.js";
 
 let st = null; // last status from the app
 let step = "stage"; // stage | marks | aim | solve | points | zones | quick
@@ -442,33 +444,58 @@ function pointsStep() {
 
 // ---------------------------------------------------------------- room zones and safe park (v9 E)
 
+// v10: drawn and edited with the shared zone editor (zoneedit.js), in metres on the stage drawing. Its parts
+// (toolbar, drawing, zone list) are kept between renders so a save never takes the focus away.
+let rz = null; // {ed, toolbar, wrap, overlay, panel, frame}
+let rzSig = "";
+
+function roomEditor() {
+  if (rz) return rz;
+  const toolbar = el("div", { class: "row wrap zone-tools", id: "room-zone-tools" });
+  const overlay = svg("svg", { class: "zones room-zones", "aria-hidden": "true" });
+  const wrap = el("div", { class: "cal-zone-wrap", "data-room-zones": "" }, overlay);
+  const panel = el("div", { class: "zone-side", "data-zone-side": "room" });
+  const ed = createZoneEditor({
+    kind: "room", toolbar, locked: () => !!live.state?.gig_lock,
+    save: async (changed) => {
+      st = await api("POST", "/api/calibration", { action: "room_zones", zones: changed.room, note: t("cal.zones_note") });
+      return st;
+    },
+    reload: () => call("status"),
+  });
+  rz = { ed, toolbar, wrap, overlay, panel, frame: null };
+  ed.surface("room", { area: wrap, overlay, panel, labels: true,
+    fromEvent: (ev) => mapRoom().from(ev), toLocal: (x, y) => mapRoom().to(x, y) });
+  return rz;
+}
+
+function mapRoom() { // metres <-> px on the stage drawing (frame(): viewBox 0 -0.5 W H, no letterbox: height auto)
+  const w = st.stage?.width ?? 6, d = st.stage?.depth ?? 4, pad = 0.6, W = w + 2 * pad, H = d + 2 * pad + 1.5;
+  const r = rz.wrap.getBoundingClientRect(), cw = rz.wrap.clientWidth || 1, ch = rz.wrap.clientHeight || 1;
+  return {
+    to: (x, y) => [((x + w / 2 + pad) / W) * cw, ((d + pad - y + 0.5) / H) * ch],
+    from: (ev) => [((ev.clientX - r.left) / r.width) * W - w / 2 - pad, d + pad + 0.5 - ((ev.clientY - r.top) / r.height) * H],
+  };
+}
+
 function zonesStep() {
   const w = st.stage?.width ?? 6, d = st.stage?.depth ?? 4;
-  const rows = (st.room_zones || []).map((z) => {
-    const f = { name: z.name, x0: z.x[0], x1: z.x[1], y0: z.y[0], y1: z.y[1], z0: z.z[0], z1: z.z[1], black: z.black };
-    const num = (k) => el("td", {}, el("input", { type: "number", step: "0.1", value: f[k], oninput: (e) => { f[k] = +e.target.value; } }));
-    return el("tr", { "data-zone-row": z.name },
-      el("td", {}, el("input", { value: f.name, maxlength: "40", size: "10", oninput: (e) => { f.name = e.target.value; } })),
-      ...["x0", "x1", "y0", "y1", "z0", "z1"].map(num),
-      el("td", {}, el("input", { type: "checkbox", checked: f.black, onchange: (e) => { f.black = e.target.checked; },
-        "aria-label": t("cal.zone_black") })),
-      el("td", {}, el("button", { onclick: () => call("room_zone", { old_name: z.name, zone: {
-        name: f.name, x: [f.x0, f.x1], y: [f.y0, f.y1], z: [f.z0, f.z1], black: f.black } }) }, t("common.save")),
-      el("button", { "aria-label": t("cal.remove"), onclick: () => call("room_zone_delete", { name: z.name }) }, "×")));
-  });
+  const r = roomEditor();
+  const fr = frame(w, d, st.marks, {});
+  if (r.frame) r.frame.replaceWith(fr); else r.wrap.prepend(fr);
+  r.frame = fr;
+  const sig = JSON.stringify(st.room_zones || []);
+  if (sig !== rzSig && !r.ed.dirty()) { rzSig = sig; r.ed.load({ room: st.room_zones || [] }); }
+  requestAnimationFrame(() => r.ed.draw()); // once the drawing has its size
   const park = el("input", { type: "checkbox", id: "cal-safe-park", checked: !!st.safe_park,
     onchange: (e) => call("safe_park", { on: e.target.checked }) });
   return el("div", {},
     el("p", { class: "muted", text: t("cal.zones_help") }),
-    frame(w, d, st.marks, {}, st.room_zones || []),
-    el("table", { class: "cal-marks cal-zones" },
-      el("thead", {}, el("tr", {}, ...["name", "x0", "x1", "y0", "y1", "z0", "z1", "black", ""].map((h) => el("th", { text: h ? t(`cal.zcol_${h}`) : "" })))),
-      el("tbody", {}, ...rows)),
+    r.toolbar,
+    el("div", { class: "zone-edit-row" }, r.wrap, r.panel),
     el("div", { class: "row wrap" },
       el("button", { id: "cal-audience", onclick: () => call("room_zone", { zone: {
-        name: t("cal.audience_name"), x: [-(w / 2 + 2), w / 2 + 2], y: [-10, 0], z: [1.0, 2.0] } }) }, t("cal.add_audience")),
-      el("button", { onclick: () => call("room_zone", { zone: { name: `${t("cal.zone_new")} ${(st.room_zones || []).length + 1}`,
-        x: [-0.5, 0.5], y: [-1, 0], z: [0, 2] } }) }, t("cal.add_zone"))),
+        name: t("cal.audience_name"), x: [-(w / 2 + 2), w / 2 + 2], y: [-10, 0], z: [1.0, 2.0] } }) }, t("cal.add_audience"))),
     el("label", { class: "chip" }, park, el("span", { text: t("cal.safe_park") })),
     st.heads.some((h) => !h.saved) ? el("p", { class: "warn", text: t("cal.zones_uncal") }) : null);
 }

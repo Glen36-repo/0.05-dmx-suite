@@ -35,13 +35,16 @@ export function attachStage(grid, opts = {}) {
     const [ax, ay] = cell(-s.width / 2, s.depth), [bx, by] = cell(s.width / 2, 0);
     st.g.append(svg("rect", { class: "st-outline", x: ax * C, y: ay * C, width: (bx - ax) * C, height: (by - ay) * C }));
     for (const z of s.room_zones || []) {
-      const [zx0, zy0] = cell(z.x[0], z.y[1]), [zx1, zy1] = cell(z.x[1], z.y[0]);
-      const r = svg("rect", { class: `st-zone${z.black ? " black" : ""}`, "data-zone": z.name,
-        x: zx0 * C, y: zy0 * C, width: (zx1 - zx0) * C, height: (zy1 - zy0) * C });
+      const circle = z.shape === "circle"; // v10: an upright cylinder (centre, radius)
+      const xs = circle ? [z.centre[0] - z.radius, z.centre[0] + z.radius] : z.x, ys = circle ? [z.centre[1] - z.radius, z.centre[1] + z.radius] : z.y;
+      const [zx0, zy0] = cell(xs[0], ys[1]), [zx1, zy1] = cell(xs[1], ys[0]);
+      const geo = (cls, attrs) => (circle
+        ? svg("ellipse", { class: cls, ...attrs, cx: ((zx0 + zx1) / 2) * C, cy: ((zy0 + zy1) / 2) * C, rx: ((zx1 - zx0) / 2) * C, ry: ((zy1 - zy0) / 2) * C })
+        : svg("rect", { class: cls, ...attrs, x: zx0 * C, y: zy0 * C, width: (zx1 - zx0) * C, height: (zy1 - zy0) * C }));
+      const r = geo(`st-zone${z.black ? " black" : ""}`, { "data-zone": z.name });
       st.g.append(r, svg("text", { class: "st-label", x: zx0 * C + 4, y: zy0 * C + 14 }, z.name));
       if (st.edit) { // a wide invisible outline to grab (the inside stays free for picking lights)
-        const hit = svg("rect", { class: "st-zone-hit", "data-zone-hit": z.name,
-          x: zx0 * C, y: zy0 * C, width: (zx1 - zx0) * C, height: (zy1 - zy0) * C });
+        const hit = geo("st-zone-hit", { "data-zone-hit": z.name });
         st.g.append(hit);
         dragZone(hit, z, [r, hit]);
       }
@@ -101,21 +104,24 @@ export function attachStage(grid, opts = {}) {
       ev.stopPropagation();
       ev.preventDefault();
       r.setPointerCapture(ev.pointerId);
-      const start = metresAt(ev), x0 = +r.getAttribute("x"), y0 = +r.getAttribute("y");
+      const circle = z.shape === "circle", ax = circle ? "cx" : "x", ay = circle ? "cy" : "y";
+      const start = metresAt(ev), x0 = +r.getAttribute(ax), y0 = +r.getAttribute(ay);
       let d = null;
       const move = (e) => {
         const now = metresAt(e);
         d = [now[0] - start[0], now[1] - start[1]];
         for (const s of shapes) {
-          s.setAttribute("x", x0 + d[0] * 4 * C);
-          s.setAttribute("y", y0 - d[1] * 4 * C);
+          s.setAttribute(ax, x0 + d[0] * 4 * C);
+          s.setAttribute(ay, y0 - d[1] * 4 * C);
         }
       };
       const up = async () => {
         r.removeEventListener("pointermove", move);
         r.removeEventListener("pointerup", up);
         if (!d) return;
-        const zone = { name: z.name, x: z.x.map((v) => round(v + d[0])), y: z.y.map((v) => round(v + d[1])), z: z.z, black: z.black };
+        const zone = circle
+          ? { name: z.name, shape: "circle", centre: [round(z.centre[0] + d[0]), round(z.centre[1] + d[1])], radius: z.radius, z: z.z, black: !!z.black }
+          : { name: z.name, x: z.x.map((v) => round(v + d[0])), y: z.y.map((v) => round(v + d[1])), z: z.z, black: !!z.black };
         try {
           await api("POST", "/api/calibration", { action: "room_zone", old_name: z.name, zone });
           await refreshCatalogue();

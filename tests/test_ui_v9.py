@@ -90,7 +90,7 @@ def test_room_zones_step(ui):
     page.click("[data-step='zones']")
     page.click("#cal-audience")
     page.wait_for_selector("[data-zone-row='Audience eyes']")
-    page.wait_for_selector(".cal-frame [data-zone='Audience eyes']", state="attached")
+    page.wait_for_selector("[data-room-zones] [data-zone='Audience eyes']", state="attached")  # v10: the zone editor
     page.check("#cal-safe-park")
     for _ in range(50):  # the save lands a moment after the tick
         rig = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
