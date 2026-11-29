@@ -363,41 +363,76 @@ class DirFill(Effect):
         run.flush()
 
 
+def spacing(units: list[Unit]) -> float:
+    """The typical gap between lights (median over lights of the nearest other light's nearest unit), in the units'
+    own x / y (true aspect). 0 with one light."""
+    by: dict[str, list[Unit]] = {}
+    for un in units:
+        by.setdefault(un.fid, []).append(un)
+    if len(by) < 2:
+        return 0.0
+    near = []
+    for fid, mine in by.items():
+        others = [o for o in units if o.fid != fid]
+        near.append(min(math.hypot(a.x - b.x, a.y - b.y) for a in mine for b in others))
+    near.sort()
+    return near[len(near) // 2]
+
+
 class Ripple(Effect):
     name = "ripple"
     label = "Ripple"
-    help = "Rings of colour spread from random spots on the rig and fade; new ones keep coming."
+    help = ("Rings of colour spread from a random light (or pixel) as true circles until they reach the farthest light, "
+            "full brightness until the last part of the spread, then fade; new ones keep coming.")
     per_pixel = True
     lit_aware = True
     params = [
         _cols(),
-        Param("rate_hz", "number", 0.8, lo=0.05, hi=10, label="rings (/s)"),
-        Param("ring_s", "number", 2.0, lo=0.2, hi=20, label="ring (s)", help="time for a ring to spread out and fade"),
-        Param("width", "number", 0.12, lo=0.02, hi=0.6, help="ring width, share of the rig"),
+        Param("rate_hz", "number", 0.8, lo=0.05, hi=10, label="rings (/s)", help="follows the speed fader"),
+        Param("ring_s", "number", 2.0, lo=0.2, hi=20, label="ring (s)",
+              help="ring speed: time to reach the farthest light; follows the speed fader"),
+        Param("width", "number", 0.12, lo=0.02, hi=0.6,
+              help="ring width, share of the rig (never narrower than the gap between lights)"),
         _seed(),
     ]
+    FADE = 0.3  # the last share of a ring's spread it fades over
 
     def period(self, p: dict[str, Any]) -> float | None:
         return float(p["ring_s"])
+
+    def __init__(self) -> None:
+        self._gaps: dict[int, tuple[list[Unit], float]] = {}
+
+    def gap(self, units: list[Unit]) -> float:
+        """spacing(units), worked out once per units list (a player keeps one list per layer)."""
+        g = self._gaps.get(id(units))
+        if g is None or g[0] is not units:
+            if len(self._gaps) > 16:
+                self._gaps.clear()
+            g = self._gaps[id(units)] = (units, spacing(units))
+        return g[1]
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         units = run.units(True)
         if not units:
             return
-        acr, dwn, _, _ = frame(units)
+        w = max(p["width"], self.gap(units))
+        half, soft = w / 2, w / 4
         dt = 1.0 / p["rate_hz"]
         k_now = math.floor(run.t / dt)
         rings = []
         for k in range(k_now - math.ceil(p["ring_s"] / dt) - 1, k_now + 1):
             age = (run.t - k * dt) / p["ring_s"]
             if 0 <= age <= 1:
-                rng = random.Random(seed(p["seed"], k))
-                rings.append((k, rng.random(), rng.random(), age))
+                st = units[random.Random(seed(p["seed"], k)).randrange(len(units))]  # starts on a light / pixel
+                far = max(math.hypot(u.x - st.x, u.y - st.y) for u in units)
+                fade = 1.0 if age < 1 - self.FADE else max(0.0, (1 - age) / self.FADE)
+                rings.append((k, st.x, st.y, age * (far + half), fade))  # the trailing edge passes the farthest at the end
         for un in units:
             best, colour, dark = 0.0, None, False
-            for k, sx, sy, age in rings:
-                dist = math.hypot(acr[id(un)] - sx, dwn[id(un)] - sy)
-                lv = max(0.0, 1 - abs(dist - age * 1.2) / p["width"]) * (1 - age)
+            for k, sx, sy, r, fade in rings:
+                e = abs(math.hypot(un.x - sx, un.y - sy) - r)
+                lv = (1.0 if e <= half else max(0.0, 1 - (e - half) / soft)) * fade
                 if lv > best:
                     c = pick(p, run, un, k)
                     if not c:

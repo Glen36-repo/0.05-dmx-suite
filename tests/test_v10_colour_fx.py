@@ -195,3 +195,58 @@ def test_stack_darkness_is_shorter_hold_and_longer_gap_not_black_blocks(files, r
         return on / n
 
     assert lit_share(0.5) < 0.75 * lit_share(0)
+
+
+# ------------------------------------------------------------------ Ripple
+
+ALL = ("bars", "washes", "heads")
+
+
+def unit_level(look, un):
+    fl = look.fixtures[un.fid]
+    return level(fl.pixels[un.pixel] if un.pixel is not None else fl.colour)
+
+
+def test_ripple_rings_start_on_a_light_as_circles_and_reach_the_farthest(files, rig):
+    import math
+    import random
+
+    from dmx_suite.effects.base import seed
+    from dmx_suite.effects.v8colour import spacing
+
+    ring_s = 2.0
+    pl = player(files, rig, {"effect": "ripple", "colours": ["#00ff00"], "rate_hz": 0.05, "ring_s": ring_s,
+                             "width": 0.02, "seed": "s"}, ALL)
+    units = pl._units_for(0, True)
+    st = units[random.Random(seed("s", 0)).randrange(len(units))]
+    dist = {id(u): math.hypot(u.x - st.x, u.y - st.y) for u in units}
+    far = max(dist.values())
+    w = max(0.02, spacing(units))
+    assert w > 0.02  # never narrower than the gap between lights
+    best = {id(u): 0.0 for u in units}
+    for i in range(int(ring_s / 0.004) + 1):
+        t = i * 0.004
+        age = t / ring_s
+        look = pl(t)
+        r = age * (far + w / 2)
+        for u in units:
+            lv = unit_level(look, u)
+            if lv >= 0.9:  # a circle (true aspect) round the start light
+                assert abs(dist[id(u)] - r) <= w / 2 + w / 4 + 1e-6
+            if age > 0.7:  # fade only over the last 30 %
+                assert lv <= (1 - age) / 0.3 + 0.02
+            best[id(u)] = max(best[id(u)], lv) if age <= 0.7 else best[id(u)]
+        if i == 0:
+            assert unit_level(look, st) == pytest.approx(1.0)  # starts on a light
+    reach = 0.7 * (far + w / 2) - w / 2
+    assert all(best[id(u)] >= 0.9 for u in units if dist[id(u)] <= reach)  # every light it passes lights fully
+    tail = [unit_level(pl(t), u) for t in (1.5, 1.6, 1.7, 1.8, 1.9) for u in units if dist[id(u)] == far]
+    assert max(tail) > 0  # the ring reaches the farthest light before it ends
+    assert pl(ring_s + 0.01).fixtures and all(unit_level(pl(ring_s + 0.01), u) == 0 for u in units)  # then off: exact 0
+
+
+def test_ripple_speed_follows_the_fader():
+    from dmx_suite.fxbanks import BY_ID, RideSettings, _apply_ride
+
+    lay = _apply_ride({"effect": "ripple", "colours": ["red"]}, BY_ID["ripple"], RideSettings(speed=2.0))
+    assert lay["rate_hz"] == pytest.approx(1.6) and lay["ring_s"] == pytest.approx(1.0)

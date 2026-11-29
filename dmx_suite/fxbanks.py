@@ -319,6 +319,7 @@ def _fill(v: Any, cols: list[Any]) -> Any:
 # the speed fader) and rates (multiplied). Effect time already follows the tempo, so these follow it too.
 TIMING: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "stack": (("drop_beats", "hold_beats", "gap_beats"), ()),
+    "ripple": (("ring_s",), ()),  # rate_hz: below, with the other rate effects
 }
 
 
