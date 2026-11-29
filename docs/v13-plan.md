@@ -113,3 +113,10 @@ Listed in the build summary; the synthetic checks above cover what can be checke
 4. Wash spill is an additive ellipse on the floor in front of each bar / wash / par / kick, tinted by the light's average colour (no GPU light per fixture); real GPU spotlights are only for heads on High (Part D).
 5. Strobe: a strobe channel away from its "open" default (by > 8) flashes at 1-20 Hz by its value; Reduce flashing (default on for touch screens) shows it at a steady 50 %.
 
+**Part D (30/11/2026)**
+1. **No bloom on High**: three.js's bloom is in its add-ons (post-processing), not the core module that was vendored; High = full resolution, 60 fps and a GPU spotlight per head. Glow comes from emissive lenses and additive cones / pools at every level.
+2. The beam / pool maths is its own DOM-free module (`geom3d.js`, using `stagegeo.js`'s `beam`) so Node tests check it against `stagegeo.py`.
+3. Washes and pars get cones too (along their lens, `beam_deg` wide); bars don't (their spill covers the floor in front).
+4. Travel: full-travel time × (1 + 9 × (1 − pt_speed)), so the slowest speed is ten times the type's figure (open item 6: measure the MHL36).
+5. Head limit fans (overlay): a fan of 2.5 m lines across the pan limits at the tilt limit.
+
