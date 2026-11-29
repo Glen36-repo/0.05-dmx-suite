@@ -73,6 +73,7 @@ ACTIONS: dict[str, set[str]] = {
     "look_prev": set(),
     "mood": {"mood"},  # low | mid | high | up | down | auto
     "walk_on": set(),
+    "between_toggle": {"on"},  # v12.1: Between songs on / off (no on = toggle)
     "walk_off": set(),
     "autopilot_fx": {"bank", "item"},
     "autopilot_palette": {"palette"},
@@ -94,7 +95,8 @@ CONTINUOUS = {"grand_master", "sub_master", "flash_level", "speed", "step_speed"
               "follow_x", "follow_y"}  # need a CC or OSC
 AUTOPILOT_ACTIONS = {"autopilot", "hold", "look_next", "look_prev", "mood", "walk_on", "walk_off", "autopilot_fx",
                      "autopilot_palette", "exclude_palette", "autopilot_lock", "palette_lock", "feel_speed", "feel_fade",
-                     "feel_fan", "feel_size", "feel_shift", "darkness", "preset", "follow_x", "follow_y"}
+                     "feel_fan", "feel_size", "feel_shift", "darkness", "preset", "follow_x", "follow_y",
+                     "between_toggle"}  # v12.1
 RIDE_ACTIONS = AUTOPILOT_ACTIONS  # v3 name
 # v3 action names (Ride page, busking) still load; v4 writes the new ones (show file format 6)
 ACTION_ALIASES = {"busk": "override", "ride_fx": "autopilot_fx", "ride_palette": "autopilot_palette",

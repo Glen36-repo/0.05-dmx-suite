@@ -639,7 +639,6 @@ function betweenSection() {
   ignore.id = "bt-ignore";
   return [
     el("h3", { text: t("between.title") }),
-    el("label", { class: "chip" }, el("input", { type: "checkbox", id: "bt-on", checked: b.on || undefined }), el("span", { text: t("between.on") })),
     el("div", { class: "row wrap" },
       fieldId(t("between.gap_s"), num(b.gap_s, 1, 120, 0.5, t("between.gap_s")), "bt-gap"),
       fieldId(t("between.min_song_s"), num(b.min_song_s, 0, 600, 1, t("between.min_song_s")), "bt-min-song")),
@@ -674,7 +673,7 @@ function readBetween() {
     return built[w]?.dirty || cur?.scene ? builtLook(w) : undefined;
   };
   const out = {
-    between: { on: $("#bt-on").checked, gap_s: +v("#bt-gap"), min_song_s: +v("#bt-min-song"), start: v("#bt-start"),
+    between: { gap_s: +v("#bt-gap"), min_song_s: +v("#bt-min-song"), start: v("#bt-start"),
       count_in: +v("#bt-count"), fade_in: opt("#bt-fade-in"), fade_out: opt("#bt-fade-out"), ignore: $("#bt-ignore").value },
   };
   const bl = look("#bt-look", apCfg.between.look);
@@ -791,6 +790,9 @@ function update(s) {
   $("#ap-energy").style.width = Math.round(ap.energy * 100) + "%";
   $("#ap-energy").parentElement.setAttribute("aria-valuenow", Math.round(ap.energy * 100));
   $("#ap-between").classList.toggle("hidden", !(ap.on && ap.between));
+  const sw = $("#ap-between-on"); // v12.1: Between songs on / off, right of the energy bar
+  sw.classList.toggle("on", !!ap.between_on);
+  sw.setAttribute("aria-checked", ap.between_on ? "true" : "false");
   $("#ap-between").textContent = t("between.badge", { s: Math.round(ap.since_hit_s ?? 0) });
   $("#ap-state").textContent = [t("autopilot.mood_now", { mood: t("autopilot.mood_" + ap.mood) }),
     ap.paused ? t("autopilot.paused") : ap.between ? t("autopilot.between", { s: Math.round(ap.since_hit_s ?? 0) })
@@ -814,6 +816,7 @@ function update(s) {
 export function init() {
   $("#ap-toggle").onclick = () => act("autopilot", { state: "toggle" });
   $("#ap-hold").onclick = () => act("hold");
+  $("#ap-between-on").onclick = () => act("between_toggle"); // v12.1: a performance control (works under gig lock)
   $("#ap-next").onclick = () => act("look_next");
   $("#ap-prev").onclick = () => act("look_prev");
   $("#ride-walk-on").onclick = () => act("walk_on");

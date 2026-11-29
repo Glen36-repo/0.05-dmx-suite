@@ -312,14 +312,14 @@ def test_between_songs_settings_save(ui):
     page.check(f"#bt-ignore [data-item='{first}']")
     page.keyboard.press("Escape")
     page.select_option("#bt-look", "blue_chase")
-    page.uncheck("#bt-on")
-    page.click("#ap-settings-save")
+    page.click("#ap-settings-save")  # v12.1: on / off is the switch by the energy bar, not in this panel
     for _ in range(80):
         if app.autopilot.cfg["between"]["gap_s"] == 6:
             break
         page.wait_for_timeout(25)
     b = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text())["autopilot"]["between"]
-    assert b == {"on": False, "gap_s": 6, "min_song_s": 30, "start": "count_in", "count_in": 3, "fade_in": 5,
+    assert b.pop("on", True) is True  # v12.1: untouched by the settings panel
+    assert b == {"gap_s": 6, "min_song_s": 30, "start": "count_in", "count_in": 3, "fade_in": 5,
                  "fade_out": None, "ignore": [first], "look": {"scene": "blue_chase"}}
     page.wait_for_selector("#bt-look")
     page.select_option("#bt-look", "")  # back to a generated look

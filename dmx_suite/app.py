@@ -2525,6 +2525,15 @@ class App:
         self.reload()
         return {"backup": bid, "config": self.autopilot.cfg}
 
+    def set_between(self, on: bool | None = None) -> str:
+        """v12.1: Between songs on / off (None = toggle) - the rig's `autopilot: between: on`, saved as before
+        (backed up). A performance control like MASTER / DRUM, so it works under gig lock: only the gig lock is
+        lifted for this one change (a show file open elsewhere still refuses it)."""
+        want = (not bool(self.autopilot.cfg["between"]["on"])) if on is None else bool(on)
+        with self.store.recovery():
+            self.save_autopilot({"between": {"on": want}})
+        return f"between songs {'on' if want else 'off'}"
+
     def preview_between(self, which: str = "between", look: dict[str, Any] | None = None, seconds: float = 10) -> str:
         """v10: the Between songs builder's Preview: the gap look (or walk-on / walk-off), as the page has it
         (`look`, checked as it would be saved) or as saved, for a while; then back to what was running.
@@ -2596,6 +2605,8 @@ class App:
         if action in ("walk_on", "walk_off"):
             ap.walk(action, now)
             return action.replace("_", "-")
+        if action == "between_toggle":  # v12.1: the Between songs switch (a performance control)
+            return self.set_between(None if p.get("on") is None else bool(p["on"]))
         if action == "preset":
             self.play_preset(str(p.get("preset")))
             return f"preset {p.get('preset')}"

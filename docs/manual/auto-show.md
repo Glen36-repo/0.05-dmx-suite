@@ -78,9 +78,10 @@ A change that keeps the Colour FX (a new palette, Move FX, Darkness or Feel) doe
 
 No `activity` hits for the **no activity time** (4 s) = the song has ended: the lights fade to the **between-songs look**. A count-in (evenly spaced hits on an input with the `count_in` role, e.g. sticks or the hi-hat pedal) or the first hit = the song is starting: straight back into the show. **Walk-on** and **walk-off** looks play from their buttons, or when a setlist starts and after its last song. A badge shows **Between songs** and the time since the last hit.
 
-In **Autopilot settings › Between songs** (v7, saved with the rig):
+**Between songs** on / off is the switch at the top of the Autopilot page, right of the energy bar (v12.1; lit when on). Off is for continuous, DJ-style sets. It's saved with the rig, works under gig lock like MASTER and DRUM, and can be put on a pedal (MIDI action `between_toggle`).
 
-- **Spot the gaps** on or off (off for continuous, DJ-style sets)
+The rest is in **Autopilot settings › Between songs** (v7, saved with the rig):
+
 - **No activity time**: how much silence ends a song (default 4 s)
 - **Min song length**: a gap in the first part of a song doesn't end it (default 20 s), so a quiet intro or a stop doesn't count
 - **Song start**: the **first hit**, or a **count-in only** (then a stray hit while talking does nothing), and how many **count-in hits** (default 4)

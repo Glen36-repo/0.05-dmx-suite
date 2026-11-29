@@ -12,6 +12,7 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ### Changed
 - **Autopilot page: Flash FX bank removed, palettes in three rows, uses the window's width.** Colour hit, Flash and decay, Blinder hit, Blinder, Strobe, Blackout and Freeze are no longer on the Autopilot page, never picked or fired by the Autopilot (it used to fire Colour hit on a drum fill), and not in Claude's `list_fx`. Rig settings saved for them load and are dropped. They are still played by hand: a new **Flash FX** button type on Override pages, the MIDI action `flash_fx` (pads, pedals) and drum-kit triggers. The freed space holds the palette bank in three rows (scrolling sideways when there are more), and the page now fills the window: a wider window shows more Move FX, Colour FX and palette tiles per row. The stage view at the top is unchanged.
+- **Between songs on / off is a switch beside the energy bar** at the top of the Autopilot page (lit when on), instead of a tick box inside Autopilot settings. It works under gig lock (a performance control) and from a pedal: new MIDI action `between_toggle`. The other between-songs settings stay in Autopilot settings.
 
 ## Unreleased (UI polish: Perform pages)
 
