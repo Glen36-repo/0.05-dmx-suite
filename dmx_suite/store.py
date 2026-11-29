@@ -525,11 +525,12 @@ class ShowStore:
     # ------------------------------------------------------------------ v7 head exclusion zones
 
     def _zone_heads(self, data: dict[str, Any], head: str, scope: str) -> list[str]:
-        """The head, or (scope "type") every moving head in the rig of the same fixture type."""
+        """The head, or (scope "type") every moving head in the rig of the same fixture type, or (v10 "all")
+        every moving head in the rig."""
         from .fixtures import load_patch
 
-        if scope not in ("head", "type"):
-            raise StoreError("zone scope: head or type")
+        if scope not in ("head", "type", "all"):
+            raise StoreError("zone scope: head, type or all")
         patch = load_patch(self.root / "fixtures.yaml")
         if head not in patch.fixtures:
             raise StoreError(f"no light {head!r}")
@@ -538,7 +539,34 @@ class ShowStore:
         present = data.get("fixtures") or ["all"]
         ids = list(patch.fixtures) if "all" in present else [f for f in patch.fixtures if f in present
                                                               or any(g in patch.fixtures[f].groups for g in present)]
+        if scope == "all":
+            return [f for f in ids if patch.fixtures[f].type.has("pan") and not patch.fixtures[f].type.colour_only]
         return [f for f in ids if patch.fixtures[f].type.key == patch.fixtures[head].type.key]
+
+    def set_head_zones(self, rig: str, zones: Any, note: str = "") -> str:
+        """v10 (the zone editor's auto-save and its undo): replace the zone lists of the heads given,
+        {head: [zone, ...]}; an empty list removes a head's zones. Heads not given keep theirs. Checked by
+        loading the rig (moving heads only, values in range, scoped copies agree)."""
+        from .zones import parse_zone
+
+        if not isinstance(zones, dict) or not zones:
+            raise StoreError("zones: {head: [zone, ...]}")
+        data = self.read("rig", rig)
+        cur = dict(data.get("head_zones") or {})
+        for h, zs in zones.items():
+            if not isinstance(zs, list):
+                raise StoreError(f"zones {h}: a list of zones")
+            parsed = [parse_zone(z, f"zone on {h} #{i + 1}").to_dict() for i, z in enumerate(zs)]
+            if parsed:
+                cur[str(h)] = parsed
+            else:
+                cur.pop(str(h), None)
+        if cur:
+            data["head_zones"] = cur
+        else:
+            data.pop("head_zones", None)
+        p = self.path("rig", rig)
+        return self.apply({p: self.text_for(p, data)}, note or f"exclusion zones on {', '.join(map(str, zones))}, rig {rig}")
 
     def put_head_zone(self, rig: str, head: str, zone: dict[str, Any], scope: str = "head",
                       old_name: str | None = None) -> str:
@@ -554,7 +582,7 @@ class ShowStore:
             keep = [x for x in zones.get(h) or [] if isinstance(x, dict) and x.get("name") not in (z.name, old_name)]
             zones[h] = [*keep, z.to_dict()]
         p = self.path("rig", rig)
-        where = f"every {head}-type head" if scope == "type" else head
+        where = {"type": f"every {head}-type head", "all": "every head"}.get(scope, head)
         return self.apply({p: self.text_for(p, data)}, f"exclusion zone {z.name} on {where}, rig {rig}")
 
     def put_head_limits(self, rig: str, head: str, pan: Any = None, tilt: Any = None) -> str:

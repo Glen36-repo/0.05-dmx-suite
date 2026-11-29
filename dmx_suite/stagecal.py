@@ -16,6 +16,7 @@ exactly as before (head angles only).
       safe_park: false                         # blackout / park points heads at the floor near them
     room_zones:                                # boxes no beam may pass through (rule 8)
       - {name: Audience eyes, x: [-4, 4], y: [-6, 0], z: [1.0, 2.0], black: false}
+      - {name: Pillar, shape: circle, centre: [2.5, 1.0], radius: 0.4, z: [0, 3]}   # v10: an upright cylinder
     mount: {mh_b: hung}                        # manual fallback for heads that aren't calibrated
 
 A head's `mount` in `calibration: heads` is written for people reading the file; it's worked out from `rot`.
@@ -211,6 +212,7 @@ def parse_head_cal(h: Any, what: str) -> HeadCal:
 
 
 ZONE_KEYS = {"name", "x", "y", "z", "black"}
+CIRCLE_KEYS = {"name", "shape", "centre", "radius", "z", "black"}  # v10 (additive: no shape = a box)
 
 
 def parse_room_zones(data: Any) -> list[Box]:
@@ -222,7 +224,24 @@ def parse_room_zones(data: Any) -> list[Box]:
     out = []
     for i, z in enumerate(data):
         what = f"room_zones #{i + 1}"
-        if not isinstance(z, dict) or set(z) - ZONE_KEYS or not {"name", "x", "y", "z"} <= set(z):
+        if isinstance(z, dict) and z.get("shape", "box") not in ("box", "circle"):
+            raise ConfigError(f"{what} shape: box or circle")
+        if isinstance(z, dict) and z.get("shape") == "circle":
+            if set(z) - CIRCLE_KEYS or not {"name", "centre", "radius", "z"} <= set(z):
+                raise ConfigError(f"{what}: a circle has name, centre [x, y], radius and z [from, to] in metres "
+                                  "and optionally black")
+            name = str(z["name"]).strip()
+            if not name:
+                raise ConfigError(f"{what}: needs a name")
+            c = z["centre"]
+            if not isinstance(c, list | tuple) or len(c) != 2:
+                raise ConfigError(f"room zone {name} centre: [x, y] in metres")
+            cx, cy = (_num(v, f"room zone {name} centre", -MAX_M, MAX_M) for v in c)
+            r = _num(z["radius"], f"room zone {name} radius", 0.05, MAX_M)
+            out.append(Box((cx - r, cx + r), (cy - r, cy + r), _span(z["z"], f"room zone {name} z"), name,
+                           bool(z.get("black", False)), "circle"))
+            continue
+        if not isinstance(z, dict) or set(z) - ZONE_KEYS - {"shape"} or not {"name", "x", "y", "z"} <= set(z):
             raise ConfigError(f"{what}: name, x, y, z ([from, to] in metres) and optionally black")
         name = str(z["name"]).strip()
         if not name:
@@ -237,7 +256,11 @@ def parse_room_zones(data: Any) -> list[Box]:
 
 
 def room_zone_dict(b: Box) -> dict[str, Any]:
-    d: dict[str, Any] = {"name": b.name, "x": list(b.x), "y": list(b.y), "z": list(b.z)}
+    if b.shape == "circle":
+        d: dict[str, Any] = {"name": b.name, "shape": "circle", "centre": [round(v, 3) for v in b.centre],
+                             "radius": round(b.radius, 3), "z": list(b.z)}
+    else:
+        d = {"name": b.name, "x": list(b.x), "y": list(b.y), "z": list(b.z)}
     if b.black:
         d["black"] = True
     return d

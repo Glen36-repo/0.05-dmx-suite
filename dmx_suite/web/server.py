@@ -1220,8 +1220,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     bid = s.put_head_zone(rig, str(b["head"]), b.get("zone") or {}, scope, b.get("old_name"))
                 elif a == "delete":
                     bid = s.delete_head_zone(rig, str(b["head"]), str(b["name"]), scope)
+                elif a == "set":  # v10 zone editor: whole lists per head (auto-save, undo / redo)
+                    bid = s.set_head_zones(rig, b.get("zones"), str(b.get("note") or ""))
                 else:
-                    raise ApiError(400, "zone action: put or delete")
+                    raise ApiError(400, "zone action: put, delete or set")
             elif parts == ["head_limits"] and method == "POST":  # v8: the Heads page's limit sliders
                 bid = s.put_head_limits(str(b.get("rig") or app.names[0]), str(b["fixture"]), b.get("pan"), b.get("tilt"))
             elif parts == ["point"] and method == "POST":  # head position points (v3)

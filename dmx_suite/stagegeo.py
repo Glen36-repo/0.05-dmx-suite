@@ -390,21 +390,62 @@ def arc_param(shape: Callable[[float], tuple[float, float]], samples: int = 720)
 
 @dataclass(frozen=True)
 class Box:
-    """An axis-aligned box in the stage frame (metres): a room zone, e.g. the audience at eye height."""
+    """An axis-aligned box in the stage frame (metres): a room zone, e.g. the audience at eye height.
+    v10: `shape="circle"` is an upright cylinder (centre, radius across the floor, z from / to); x / y are then
+    its bounds."""
 
     x: tuple[float, float]
     y: tuple[float, float]
     z: tuple[float, float]
     name: str = ""
     black: bool = False
+    shape: str = "box"  # box | circle (v10)
+
+    @property
+    def centre(self) -> tuple[float, float]:
+        return ((self.x[0] + self.x[1]) / 2, (self.y[0] + self.y[1]) / 2)
+
+    @property
+    def radius(self) -> float:
+        return (self.x[1] - self.x[0]) / 2
 
     def contains(self, p: Vec3) -> bool:
+        if self.shape == "circle":
+            c = self.centre
+            return (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 <= self.radius ** 2 and self.z[0] <= p[2] <= self.z[1]
         return (self.x[0] <= p[0] <= self.x[1] and self.y[0] <= p[1] <= self.y[1]
                 and self.z[0] <= p[2] <= self.z[1])
 
 
+def _segment_hits_cylinder(a: Vec3, b: Vec3, box: Box) -> bool:
+    t0, t1 = 0.0, 1.0
+    dz = b[2] - a[2]  # the height slab first
+    if abs(dz) < 1e-12:
+        if a[2] < box.z[0] or a[2] > box.z[1]:
+            return False
+    else:
+        ta, tb = sorted(((box.z[0] - a[2]) / dz, (box.z[1] - a[2]) / dz))
+        t0, t1 = max(t0, ta), min(t1, tb)
+        if t0 > t1:
+            return False
+    (cx, cy), r = box.centre, box.radius  # then the circle across the floor: |a + t d - c|^2 <= r^2
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    fx, fy = a[0] - cx, a[1] - cy
+    qa, qb, qc = dx * dx + dy * dy, 2 * (fx * dx + fy * dy), fx * fx + fy * fy - r * r
+    if qa < 1e-12:
+        return qc <= 0
+    disc = qb * qb - 4 * qa * qc
+    if disc < 0:
+        return False
+    sq = math.sqrt(disc)
+    ta, tb = (-qb - sq) / (2 * qa), (-qb + sq) / (2 * qa)
+    return max(t0, ta) <= min(t1, tb)
+
+
 def segment_hits_box(a: Vec3, b: Vec3, box: Box) -> bool:
-    """True if the segment a -> b passes through (or touches) the box (slab method)."""
+    """True if the segment a -> b passes through (or touches) the box (slab method; v10: or the cylinder)."""
+    if box.shape == "circle":
+        return _segment_hits_cylinder(a, b, box)
     t0, t1 = 0.0, 1.0
     for i, (lo, hi) in enumerate((box.x, box.y, box.z)):
         d = b[i] - a[i]

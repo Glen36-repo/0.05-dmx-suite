@@ -384,7 +384,19 @@ def _zones(d: Any, patch: Patch, present: list[str]) -> dict[str, Any]:
 
     heads = {f: patch.fixtures[f] for f in present
              if patch.fixtures[f].type.has("pan") and not patch.fixtures[f].type.colour_only}
-    return parse_zones(d, heads)
+    out = parse_zones(d, heads)  # v10: `scope: type | all` zones spread to every head in scope (missing = head)
+    seen: dict[str, tuple[str, dict[str, Any]]] = {}
+    for fid, zs in out.items():  # copies of one scoped zone must agree (the editor writes them all at once)
+        for z in zs:
+            if z.scope == "head":
+                continue
+            key = f"{z.name}|{z.scope}|{heads[fid].type.key if z.scope == 'type' else ''}"
+            d0 = z.to_dict()
+            if key in seen and seen[key][1] != d0:
+                raise ConfigError(f"head_zones: zone {z.name!r} ({z.scope}) differs on {seen[key][0]} and {fid}; "
+                                  "a zone for several heads is the same on each")
+            seen.setdefault(key, (fid, d0))
+    return out
 
 
 def _zone_speed(v: Any) -> float:

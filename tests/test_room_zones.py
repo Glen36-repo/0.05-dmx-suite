@@ -265,3 +265,76 @@ def test_room_zone_editing_on_the_app(tmp_path):
     app.set_gig_lock(True)  # ... but not under gig lock
     with pytest.raises(LockedError):
         act(action="room_zone", zone=AUDIENCE)
+
+
+# ---------------------------------------------------------------- v10: circle room zones (upright cylinders)
+
+PILLAR = {"name": "Pillar", "shape": "circle", "centre": [0.0, 2.0], "radius": 0.5, "z": [0.0, 3.0]}
+
+
+def test_circle_room_zone_parses_and_round_trips():
+    from dmx_suite.fixtures import ConfigError
+    from dmx_suite.stagecal import parse_room_zones, room_zone_dict
+
+    b = parse_room_zones([PILLAR])[0]
+    assert b.shape == "circle" and b.centre == (0.0, 2.0) and b.radius == 0.5 and b.x == (-0.5, 0.5)
+    assert room_zone_dict(b) == PILLAR
+    assert parse_room_zones([AUDIENCE])[0].shape == "box"  # no shape = a box (v9 files unchanged)
+    assert room_zone_dict(parse_room_zones([AUDIENCE])[0]) == {**AUDIENCE, "x": [-4, 4]}
+    with pytest.raises(ConfigError, match="box or circle"):
+        parse_room_zones([{**PILLAR, "shape": "star"}])
+    with pytest.raises(ConfigError, match="a circle has"):
+        parse_room_zones([{**PILLAR, "x": [0, 1]}])
+    with pytest.raises(ConfigError, match="radius"):
+        parse_room_zones([{**PILLAR, "radius": 0}])
+
+
+def test_segment_against_a_cylinder():
+    c = g.Box((-0.5, 0.5), (1.5, 2.5), (0.0, 3.0), "Pillar", shape="circle")
+    assert g.segment_hits_box((-2, 2, 1), (2, 2, 1), c)  # straight through the middle
+    assert not g.segment_hits_box((-2, 2.6, 1), (2, 2.6, 1), c)  # just past it
+    assert not g.segment_hits_box((0.48, 2.48, 0.5), (0.49, 2.49, 0.5), c)  # in the box's corner, outside the circle
+    assert g.segment_hits_box((0.48, 2.48, 0.5), (0.49, 2.49, 0.5), g.Box(c.x, c.y, c.z))  # ... which a box would hit
+    assert not g.segment_hits_box((-2, 2, 3.5), (2, 2, 3.2), c)  # over the top
+    assert g.segment_hits_box((0, 2, 5), (0, 2, 1), c)  # straight down into it
+    assert c.contains((0.1, 2.1, 1.0)) and not c.contains((0.45, 2.45, 1.0))
+
+
+def test_circle_room_zone_keeps_the_rules_under_both_profiles():
+    pillar = {"name": "Pillar", "shape": "circle", "centre": [0.5, -3.0], "radius": 1.0, "z": [0.0, 2.0]}
+    rig = {"calibration": {"heads": {"mh_a": HUNG.to_dict()}}, "room_zones": [pillar], "head_limits": {}}
+    cyl = g.Box((-0.5, 1.5), (-4.0, -2.0), (0.0, 2.0), "Pillar", shape="circle")
+    target = g.aim(HUNG, (0.5, -3.0, 1.0))
+
+    def action(e, clock):
+        e.set_look(Look(fixtures={"mh_a": FixtureLook(colour={"red": 1.0}, pan=target.pan, tilt=target.tilt)}))
+
+    def after(e, clock):
+        assert g.beam_crosses(HUNG, target.pan, target.tilt, [cyl])  # the target would put the beam through it
+        assert not g.beam_crosses(HUNG, *e.rules.out_position["mh_a"], [cyl])
+
+    rule_matrix(action, seconds=1.0, rig=rig, unused=("bar_1", "bar_2", "wash", "uk"), after=after)
+
+
+def test_room_zones_action_sets_the_whole_list(tmp_path):
+    import shutil
+
+    from test_autopilot import SHOWS
+
+    from dmx_suite.app import App
+    from dmx_suite.showfiles import load_show
+    from dmx_suite.store import LockedError
+
+    root = tmp_path / "shows"
+    shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups"))
+    app = App(load_show(root), [LogDriver()], log_dir=tmp_path / "logs")
+    s = app.calibration.action({"action": "room_zones", "zones": [AUDIENCE, PILLAR]})
+    assert [z["name"] for z in s["room_zones"]] == ["Audience eyes", "Pillar"] and s["room_zones"][1]["shape"] == "circle"
+    assert app.engine.rig.room_zones[1].shape == "circle"  # live at once (rule 8)
+    s = app.calibration.action({"action": "room_zones", "zones": []})
+    assert s["room_zones"] == [] and "room_zones" not in app.store.read("rig", app.names[0])
+    with pytest.raises(Exception, match="a list"):
+        app.calibration.action({"action": "room_zones", "zones": {}})
+    app.set_gig_lock(True)
+    with pytest.raises(LockedError):
+        app.calibration.action({"action": "room_zones", "zones": [AUDIENCE]})

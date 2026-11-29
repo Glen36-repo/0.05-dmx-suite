@@ -66,6 +66,61 @@ def test_rig_zones_only_on_moving_heads():
         parse_rig({**RIG, "zone_speed": 1}, p)
 
 
+# ------------------------------------------------------------------ v10 scope (additive)
+
+
+def _two_heads():
+    import copy
+
+    d = copy.deepcopy(PATCH)
+    d["types"]["head2"] = copy.deepcopy(d["types"]["head"])
+    d["fixtures"] += [{"id": "mh_b", "type": "head", "address": 80}, {"id": "mh_c", "type": "head2", "address": 100}]
+    return parse_patch(d)
+
+
+def test_scope_missing_is_this_head_and_round_trips():
+    z = parse_zone(CIRCLE, "z")
+    assert z.scope == "head" and "scope" not in z.to_dict()  # v9 files load and save unchanged
+    t = parse_zone({**CIRCLE, "scope": "type"}, "z")
+    assert t.scope == "type" and t.to_dict()["scope"] == "type"
+    with pytest.raises(ConfigError, match="head, type or all"):
+        parse_zone({**CIRCLE, "scope": "venue"}, "z")
+
+
+def test_rig_spreads_scoped_zones_to_heads_in_scope():
+    p = _two_heads()
+    rig = {**RIG, "fixtures": ["all"]}
+    r = parse_rig({**rig, "head_zones": {"mh_a": [{**CIRCLE, "scope": "type"}]}}, p)
+    assert [z.name for z in r.head_zones["mh_b"]] == ["Mirror"] and "mh_c" not in r.head_zones  # mh_c: other type
+    r = parse_rig({**rig, "head_zones": {"mh_a": [{**CIRCLE, "scope": "all"}]}}, p)
+    assert {"mh_a", "mh_b", "mh_c"} <= set(r.head_zones) and "uk" not in r.head_zones  # colour only never moves
+    r = parse_rig({**rig, "head_zones": {"mh_a": [CIRCLE]}}, p)
+    assert set(r.head_zones) == {"mh_a"}
+    # an own zone of the same name on a head in scope wins over the spread copy
+    own = {**CIRCLE, "centre": [10, 10]}
+    r = parse_rig({**rig, "head_zones": {"mh_a": [{**CIRCLE, "scope": "all"}], "mh_c": [own]}}, p)
+    assert r.head_zones["mh_c"][0].centre == (0.1, 0.1)
+
+
+def test_rig_refuses_scoped_copies_that_differ():
+    p = _two_heads()
+    rig = {**RIG, "fixtures": ["all"]}
+    a, b = {**CIRCLE, "scope": "type"}, {**CIRCLE, "scope": "type", "centre": [60, 40]}
+    with pytest.raises(ConfigError, match="differs on"):
+        parse_rig({**rig, "head_zones": {"mh_a": [a], "mh_b": [b]}}, p)
+    parse_rig({**rig, "head_zones": {"mh_a": [a], "mh_b": [dict(a)]}}, p)  # same on each: fine
+
+
+@pytest.mark.parametrize("profile", ["generic", "0.05_band"])
+def test_scoped_zone_holds_every_head_in_scope_at_output(profile):
+    p = _two_heads()
+    wall = {"name": "All", "shape": "rect", "pan": [0, 100], "tilt": [0, 100], "scope": "all"}
+    r = parse_rig({**RIG, "fixtures": ["all"], "head_limits": {}, "profile": profile, "head_zones": {"mh_a": [wall]}}, p)
+    e = Engine(r, [LogDriver()], parse_look({}, p), clock=Clock())
+    e.tick()
+    assert all(e.rules.zones[f].holding == "All" for f in ("mh_a", "mh_b", "mh_c"))
+
+
 # ------------------------------------------------------------------ geometry
 
 
@@ -249,6 +304,30 @@ def test_store_zone_per_head_and_per_type(show):
         s.put_head_zone("full", "uking_l", CIRCLE)  # colour only: no zones (rule 7)
 
 
+def test_store_set_head_zones_replaces_lists_and_scope_all(show):
+    import yaml
+
+    from dmx_suite.store import ShowStore, StoreError
+
+    s = ShowStore(show)
+    rig = lambda: yaml.safe_load((show / "rigs" / "full.yaml").read_text())  # noqa: E731
+    s.put_head_zone("full", "mh_a", {"name": "Old", "shape": "rect", "pan": [0, 10], "tilt": [0, 5]})
+    s.set_head_zones("full", {"mh_a": [CIRCLE], "mh_b": [{**CIRCLE, "scope": "type"}]})
+    z = rig()["head_zones"]
+    assert [x["name"] for x in z["mh_a"]] == ["Mirror"] and z["mh_b"][0]["scope"] == "type"
+    s.set_head_zones("full", {"mh_a": [], "mh_b": []})  # empty lists remove
+    assert "head_zones" not in rig()
+    s.undo()  # each auto-save is one store change
+    assert "mh_a" in rig()["head_zones"]
+    with pytest.raises(StoreError):
+        s.set_head_zones("full", {})
+    with pytest.raises(ConfigError):
+        s.set_head_zones("full", {"uking_l": [CIRCLE]})  # rule 7: colour-only heads have no zones
+    s.put_head_zone("full", "mh_a", {"name": "Truss", "shape": "rect", "pan": [0, 10], "tilt": [0, 5]}, scope="all")
+    z = rig()["head_zones"]
+    assert "Truss" in [x["name"] for x in z["mh_b"]] and "uking_l" not in z
+
+
 def test_app_validate_scene_flags_a_zone(show):
     from dmx_suite.app import App
     from dmx_suite.showfiles import load_show
@@ -291,8 +370,11 @@ def test_zone_api_and_gig_lock(show):
         assert call(f"{url}/api/store/zone", "POST", {"action": "put", "head": "mh_a", "zone": CIRCLE})[0] == 200
         status, body = call(f"{url}/api/zones")
         assert status == 200 and body["zones"]["mh_a"][0]["name"] == "Mirror"
+        assert call(f"{url}/api/store/zone", "POST", {"action": "set", "zones": {"mh_b": [CIRCLE]}})[0] == 200
+        assert call(f"{url}/api/zones")[1]["zones"]["mh_b"][0]["name"] == "Mirror"  # live at once (rule 8)
         app.set_gig_lock(True)
         assert call(f"{url}/api/store/zone", "POST", {"action": "delete", "head": "mh_a", "name": "Mirror"})[0] != 200
+        assert call(f"{url}/api/store/zone", "POST", {"action": "set", "zones": {"mh_a": []}})[0] != 200
     finally:
         app.set_gig_lock(False)
         web.stop()
