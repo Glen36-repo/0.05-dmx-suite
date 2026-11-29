@@ -1345,6 +1345,52 @@ class App:
         self.reload()
         return {"ok": True, "backup": bid, **self.curves_view()["types"][type_key]}
 
+    def set_fixture_look(self, fixture: str | list[str] | None = None, type_key: str | None = None,
+                         size: float | None = None, cell: str | None = None) -> dict[str, Any]:
+        """v10 item 10: how lights are drawn on the layout - per light (this rig's layout) or the type's default.
+        size 0.5-3x, cell square | circle; 'default' / 0 clears back to the type's (or 1x square)."""
+        from .fixtures import parse_look
+
+        if fixture and type_key:
+            raise ValueError("give fixture(s) or a type, not both")
+        clear_size, clear_cell = size in (0, "default"), cell in ("", "default")
+        look = parse_look({k: v for k, v in (("size", size), ("cell", cell)) if v is not None and v not in (0, "", "default")},
+                          "look")
+        if type_key:
+            data = self.store.read("fixtures", "fixtures")
+            if type_key not in data.get("types", {}):
+                raise ValueError(f"no fixture type {type_key!r}")
+            t = dict(data["types"][type_key])
+            lk = {**(t.get("look") or {}), **look}
+            for k, clear in (("size", clear_size), ("cell", clear_cell)):
+                if clear:
+                    lk.pop(k, None)
+            if lk:
+                t["look"] = lk
+            else:
+                t.pop("look", None)
+            data["types"][type_key] = t
+            bid = self.store.put("fixtures", "fixtures", data, f"layout look for type {type_key}")
+            self.reload()
+            return {"ok": True, "backup": bid, "type": type_key, "look": lk}
+        ids = [fixture] if isinstance(fixture, str) else list(fixture or [])
+        if not ids:
+            raise ValueError("give fixture(s) or a type")
+        ids = self.engine.rig.patch.resolve(ids)
+        from .layout import full_layout
+
+        lay = {fid: p.to_dict() for fid, p in full_layout(self.engine.rig).items()}
+        for fid in ids:
+            if fid not in lay:
+                raise ValueError(f"{fid} isn't on the layout")
+            lay[fid].update(look)
+            if clear_size:
+                lay[fid].pop("size", None)
+            if clear_cell:
+                lay[fid].pop("cell", None)
+        bid = self.save_layout(lay)
+        return {"ok": True, "backup": bid, "fixtures": ids, "look": look}
+
     def set_min_on(self, type_key: str, value: float) -> dict[str, Any]:
         """A type's minimum on (0-50 %): below it the level sent is 0."""
         data = self.store.read("fixtures", "fixtures")
@@ -2906,6 +2952,7 @@ class App:
                           "gobo": fx.type.has("gobo"), "wheel": fx.type.has("colour_wheel"),
                           "pan_range": fx.type.pan_range, "tilt_range": fx.type.tilt_range,
                           "type_key": fx.type.key, "universe": fx.universe, "address": fx.address,
+                          "look": fx.type.look,  # v10: the type's layout look {size, cell}
                           "footprint": fx.type.footprint, "groups": list(fx.groups),
                           "channels": [c.role + (f" px{c.pixel + 1}" if c.pixel is not None else "") for c in fx.type.channels]}
                          for fx in self.engine.rig.fixtures],

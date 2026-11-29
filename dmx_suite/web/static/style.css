@@ -928,3 +928,5 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .curve-dialog .fade-name { min-width: 70px; color: #aaa; font-size: 0.9em; }
 .curve-dialog .fade-cells { display: flex; gap: 3px; }
 .curve-dialog .fade-swatch { width: 22px; height: 22px; border-radius: 4px; border: 1px solid #222; }
+/* v10 layout look: the size handle */
+.lightgrid .size-handle { fill: var(--accent); stroke: var(--bg); stroke-width: 2; cursor: nwse-resize; }

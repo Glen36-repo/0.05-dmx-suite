@@ -1786,5 +1786,15 @@
  "fade.start": "Start",
  "fade.restart": "Start again",
  "fade.stop": "Stop",
- "fade.now": "Now {level} % → DMX {dmx} % → light {light} %"
+ "fade.now": "Now {level} % → DMX {dmx} % → light {light} %",
+ "layout.g_look": "Look",
+ "layout.p_size": "Size",
+ "layout.p_cell": "Shape",
+ "layout.cell_type": "Type default",
+ "layout.cell_square": "Square",
+ "layout.cell_circle": "Circle",
+ "layout.look_reset": "Type default",
+ "layout.gig_locked": "read-only under gig lock",
+ "fixtures.look_size": "Layout size (×)",
+ "fixtures.look_cell": "Layout shape"
 }

@@ -322,6 +322,13 @@
           </div>
           <label class="ar-param"><span data-i18n="layout.p_pcols"></span><input type="number" id="ar-pcols" min="0" max="64" step="1" data-i18n-placeholder="layout.p_auto"></label>
         </div>
+        <div class="ar-group" data-group="look"><div class="ar-h" data-i18n="layout.g_look"></div>
+          <label class="ar-param"><span data-i18n="layout.p_size"></span><input type="range" id="ar-size" min="0.5" max="3" step="0.05" value="1"><output id="ar-size-v">1×</output></label>
+          <label class="ar-param"><span data-i18n="layout.p_cell"></span><select id="ar-cell">
+            <option value="" data-i18n="layout.cell_type"></option><option value="square" data-i18n="layout.cell_square"></option>
+            <option value="circle" data-i18n="layout.cell_circle"></option></select></label>
+          <button type="button" class="mini" id="ar-look-reset" data-i18n="layout.look_reset"></button>
+        </div>
       </div>
       </div>
       <div class="muted" id="layout-sel"></div>

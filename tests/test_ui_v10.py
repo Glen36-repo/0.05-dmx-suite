@@ -2,6 +2,7 @@
 """v10 in the browser: intensity curves on the Rig page, the simulator display chain, match wizard, fade test,
 layout size / shape."""
 
+import pytest
 import yaml
 from test_ui import browser, fixtures_page, go, ui  # noqa: F401 - pytest fixtures
 
@@ -59,8 +60,7 @@ def test_simulator_gain_glow_dark_room(ui):
     page.fill("#sim-gain", "1")
     page.dispatch_event("#sim-gain", "input")
     page.wait_for_function(f"document.querySelector(\"{sel}\").style.fill === 'rgb(188, 188, 188)'")  # +1 stop = 50 %
-    glow = page.eval_on_selector("#live-grid .glows circle >> nth=0", "e => 1") and page.evaluate(
-        "Math.max(...[...document.querySelectorAll('#live-grid .glows circle')].map(c => +c.style.opacity || 0))")
+    glow = page.evaluate("Math.max(...[...document.querySelectorAll('#live-grid .glows .glow')].map(c => +c.style.opacity || 0))")
     assert glow > 0
     app.engine.tick()
     assert bytes(app.engine.frames[0]) == frame  # screen settings never reach DMX
@@ -105,4 +105,33 @@ def test_fade_test_panel(ui):
     page.click("#fade-close")
     page.wait_for_function("!document.querySelector('#fade-dialog').open")
     assert app.fade_test.started is None
+    assert not errors
+
+
+def test_layout_size_and_shape(ui):
+    page, app, root, errors = ui
+    go(page, "layout")
+    page.wait_for_selector("#layout-grid [data-id=wash_l] .cell")
+    page.click("#layout-grid [data-id=wash_l] .cell")
+    page.wait_for_selector("#layout-grid .size-handle")
+    w0 = page.eval_on_selector("#layout-grid [data-id=wash_l] .cell", "e => e.getBBox().width")
+    page.fill("#ar-size", "2")
+    page.dispatch_event("#ar-size", "input")
+    page.select_option("#ar-cell", "circle")
+    page.wait_for_selector("#layout-grid [data-id=wash_l] circle.cell")
+    w1 = page.eval_on_selector("#layout-grid [data-id=wash_l] .cell", "e => e.getBBox().width")
+    assert w1 == pytest.approx(2 * w0, rel=0.02)
+    # the drag handle grows it further
+    box = page.locator("#layout-grid .size-handle").bounding_box()
+    page.mouse.move(box["x"] + 5, box["y"] + 5)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 60, box["y"] + 60, steps=5)
+    page.mouse.up()
+    assert page.eval_on_selector("#layout-grid [data-id=wash_l] .cell", "e => e.getBBox().width") > w1
+    page.click("#layout-save")
+    page.wait_for_selector("#toast:not(.hidden)")
+    lay = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["layout"]["wash_l"]
+    assert lay["cell"] == "circle" and lay["size"] > 2
+    go(page, "live")  # the Live stage view draws it the same way
+    page.wait_for_selector("#live-grid [data-id=wash_l] circle.cell")
     assert not errors

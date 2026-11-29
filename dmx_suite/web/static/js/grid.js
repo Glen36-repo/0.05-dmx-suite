@@ -191,12 +191,24 @@ export class LightGrid {
     if (this.lastFixtures) this.update(this.lastFixtures);
   }
 
+  // v10: how a light is drawn - size 0.5-3x and cell square | circle (its own, else its type's, else 1x square)
+  lookOf(id) {
+    const p = this.layout[id] || {}, d = this.fixtures[id]?.look || {};
+    return { size: p.size ?? d.size ?? 1, cell: p.cell ?? d.cell ?? "square" };
+  }
+
   cellsOf(id) {
-    const f = this.fixtures[id], p = this.layout[id];
+    const f = this.fixtures[id], p = this.layout[id], k = this.lookOf(id).size;
     return cellOffsets(f.pixels || 1, p.shape, p.cols, p.reverse).map((o) => {
-      const [dx, dy] = rotated(o, p.rot || 0);
+      const [dx, dy] = rotated([o[0] * k, o[1] * k], p.rot || 0); // a bar scales as a whole, still in a line
       return [p.x + dx, p.y + dy];
     });
+  }
+
+  // one cell's shape (v10): a rounded square or a circle, `cs` cells across
+  cellShape(x, y, cs, cell, cls) {
+    if (cell === "circle") return svg("circle", { cx: x * C, cy: y * C, r: (cs * C) / 2, class: cls });
+    return svg("rect", { x: (x - cs / 2) * C, y: (y - cs / 2) * C, width: cs * C, height: cs * C, rx: 3, class: cls });
   }
 
   drawLight(id) {
@@ -204,20 +216,22 @@ export class LightGrid {
     const old = this.items[id];
     const g = svg("g", { class: `fx ${f.kind}` + ((f.pixels || 1) > 1 ? " pixel" : ""), "data-id": id });
     const p0 = this.layout[id];
+    const look = this.lookOf(id);
     if ((f.pixels || 1) > 1) {
       // a pixel light is one object: an outline round its segments, drawn in the light's own frame and turned with it
-      const offs = cellOffsets(f.pixels, p0.shape, p0.cols);
-      const xs = offs.map(([x]) => x), ys = offs.map(([, y]) => y), m = 0.46; // bars end to end still show a gap
+      const offs = cellOffsets(f.pixels, p0.shape, p0.cols).map(([x, y]) => [x * look.size, y * look.size]);
+      const xs = offs.map(([x]) => x), ys = offs.map(([, y]) => y), m = 0.46 * look.size; // bars end to end still show a gap
       const [x0, x1, y0, y1] = [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...ys) - m, Math.max(...ys) + m];
       g.append(svg("rect", { class: "outline", x: (p0.x + x0) * C, y: (p0.y + y0) * C, width: (x1 - x0) * C, height: (y1 - y0) * C, rx: 5,
                              transform: `rotate(${p0.rot || 0} ${p0.x * C} ${p0.y * C})` }));
     }
-    const cs = (f.pixels || 1) > 1 ? 0.74 : SIZE; // segments sit inside the outline
+    const cs = ((f.pixels || 1) > 1 ? 0.74 : SIZE) * look.size; // segments sit inside the outline
     const many = (f.pixels || 1) > 1;
     const glows = [];
+    g.dataset.cell = look.cell;
     const cells = this.cellsOf(id).map(([x, y], i) => {
-      const r = svg("rect", { x: (x - cs / 2) * C, y: (y - cs / 2) * C, width: cs * C, height: cs * C, rx: 3, class: "cell" });
-      glows.push(svg("circle", { cx: x * C, cy: y * C, r: cs * C * 0.95, class: "glow" }));
+      const r = this.cellShape(x, y, cs, look.cell, "cell");
+      glows.push(this.cellShape(x, y, cs * 1.9, look.cell, "glow")); // the glow follows the shape and size
       if (many) {
         r.dataset.px = String(i);
         if (this.pixelSelect) r.append(Object.assign(svg("title"), { textContent: `${id} px${i + 1}` }));
@@ -360,7 +374,7 @@ export class LightGrid {
 
   // the box a light takes up (cells), segments and outline included
   iconBox(id) {
-    const f = this.fixtures[id], pts = this.cellsOf(id), r = (f.pixels || 1) > 1 ? 0.5 : SIZE / 2;
+    const f = this.fixtures[id], pts = this.cellsOf(id), r = ((f.pixels || 1) > 1 ? 0.5 : SIZE / 2) * this.lookOf(id).size;
     const xs = pts.map(([x]) => x), ys = pts.map(([, y]) => y);
     return [Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r];
   }
@@ -576,6 +590,49 @@ export class LightGrid {
       it.g.classList.toggle("psel-some", !!px);
       it.cells.forEach((r, i) => r.classList.toggle("psel", !!px && px.has(i)));
     }
+    this.drawSizeHandle();
+  }
+
+  // v10: a drag handle at the corner of the selection sets its size (layout editor only, not under gig lock)
+  drawSizeHandle() {
+    this.sizeHandle?.remove();
+    this.sizeHandle = null;
+    const ids = [...this.selected].filter((id) => this.items[id]);
+    if (!this.edit || !ids.length || this.readOnly) return;
+    const boxes = ids.map((id) => this.iconBox(id));
+    const box = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+    const h = svg("circle", { cx: box[2] * C, cy: box[3] * C, r: 7, class: "size-handle", "data-size-handle": "1" });
+    h.append(Object.assign(svg("title"), { textContent: "Size" }));
+    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    h.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      h.setPointerCapture(ev.pointerId);
+      const before = JSON.stringify(this.layout);
+      const from = Object.fromEntries(ids.map((id) => [id, this.lookOf(id).size]));
+      const d0 = Math.hypot(box[2] - cx, box[3] - cy) || 1;
+      const move = (e) => {
+        const [x, y] = this.toCells(e);
+        const k = Math.hypot(x - cx, y - cy) / d0;
+        for (const id of ids) this.layout[id].size = Math.round(Math.min(3, Math.max(0.5, from[id] * k)) * 20) / 20;
+        for (const id of ids) this.drawLight(id);
+        if (this.lastFixtures) this.update(this.lastFixtures);
+        h.setAttribute("cx", (cx + (box[2] - cx) * k) * C);
+        h.setAttribute("cy", (cy + (box[3] - cy) * k) * C);
+      };
+      const up = () => {
+        h.removeEventListener("pointermove", move);
+        h.removeEventListener("pointerup", up);
+        if (JSON.stringify(this.layout) !== before) { this.history.push(before); this.future = []; }
+        this.fit();
+        this.markSelection();
+        this.onChange("move");
+      };
+      h.addEventListener("pointermove", move);
+      h.addEventListener("pointerup", up);
+    });
+    this.gArrow.append(h);
+    this.sizeHandle = h;
   }
 
   // ---------------------------------------------------------------- pixel selection (v4, scene editor)
@@ -637,7 +694,7 @@ export class LightGrid {
       const hit = ev.target.closest("[data-id]");
       const at = this.toCells(ev);
       this.root.setPointerCapture(ev.pointerId);
-      const cell = ev.target.closest?.("rect.cell[data-px]");
+      const cell = ev.target.closest?.(".cell[data-px]");
       if (hit && cell && this.pixelSelect) {
         const id = hit.dataset.id, px = +cell.dataset.px;
         const now = performance.now(); // the same segment pressed twice quickly (a double-click): the whole light
@@ -675,7 +732,7 @@ export class LightGrid {
       }
       if (pxDrag) {
         const over = document.elementFromPoint(ev.clientX, ev.clientY);
-        const c = over?.closest?.(`[data-id="${CSS.escape(pxDrag.id)}"] rect.cell[data-px]`);
+        const c = over?.closest?.(`[data-id="${CSS.escape(pxDrag.id)}"] .cell[data-px]`);
         if (c) {
           const to = +c.dataset.px, [a, b] = [Math.min(pxDrag.from, to), Math.max(pxDrag.from, to)];
           this.selectPixels({ [pxDrag.id]: [...Array(b - a + 1).keys()].map((k) => a + k) }, true);
@@ -858,6 +915,15 @@ export class LightGrid {
       this.layout[id].shape = shape;
       if (shape === "grid" && cols > 0) this.layout[id].cols = cols;
       else delete this.layout[id].cols;
+    }));
+  }
+
+  // v10: size / cell for the selected lights (several at once); null clears back to the type's look
+  setLook({ size, cell } = {}) {
+    return this.change((ids) => ids.forEach((id) => {
+      const p = this.layout[id];
+      if (size !== undefined) { if (size === null) delete p.size; else p.size = Math.round(Math.min(3, Math.max(0.5, size)) * 20) / 20; }
+      if (cell !== undefined) { if (cell === null) delete p.cell; else p.cell = cell; }
     }));
   }
 

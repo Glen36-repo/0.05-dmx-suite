@@ -53,15 +53,22 @@ function updateSelection() {
   const px = grid.pixelIds().length;
   const need = { align: n < 2 ? "layout.need_two" : null, distribute: n < 3 ? "layout.need_three" : null,
                  shape: n < 2 ? "layout.need_two" : null, rotate: n < 1 ? "layout.need_one" : null,
-                 pixels: px < 1 ? "layout.need_pixels" : null };
+                 pixels: px < 1 ? "layout.need_pixels" : null,
+                 look: n < 1 ? "layout.need_one" : live.state?.gig_lock ? "layout.gig_locked" : null };
   for (const g of $$("#arrange .ar-group")) {
     const why = need[g.dataset.group];
-    g.querySelectorAll("button:not(.info)").forEach((b) => { // the ⓘ always works
+    g.querySelectorAll("button:not(.info), input[type=range], select").forEach((b) => { // the ⓘ always works
       b.disabled = !!why;
       b.title = tip(b) + (why ? ` - ${t(why)}` : "");
     });
   }
   if (n === 1) $("#ar-angle").value = grid.layout[ids[0]]?.rot ?? 0;
+  if (n) { // v10 look: the first selected light's size and cell
+    const lk = grid.lookOf(ids[0]);
+    $("#ar-size").value = lk.size;
+    $("#ar-size-v").textContent = `${(+lk.size).toFixed(2).replace(/\.?0+$/, "")}×`;
+    $("#ar-cell").value = grid.layout[ids[0]]?.cell || "";
+  }
   $("#group-new").disabled = !n;
   $("#group-set").disabled = !n || group === "all";
   $("#group-rename").disabled = group === "all";
@@ -151,6 +158,10 @@ export function init() {
   $$("[data-flip]").forEach((b) => (b.onclick = () => grid.flip(b.dataset.flip)));
   $$("[data-shape]").forEach((b) => (b.onclick = () => grid.setShape(b.dataset.shape, +$("#ar-pcols").value || 0)));
   $("[data-reverse]").onclick = () => grid.toggleReverse();
+  // v10 look: size (slider, or the drag handle on the selection) and cell shape; several lights at once
+  $("#ar-size").oninput = (e) => grid.setLook({ size: +e.target.value });
+  $("#ar-cell").onchange = (e) => grid.setLook({ cell: e.target.value || null });
+  $("#ar-look-reset").onclick = () => grid.setLook({ size: null, cell: null });
   $("#ar-angle").onchange = (e) => grid.setAngle(+e.target.value || 0);
   $("#layout-undo").onclick = () => grid.undo();
   $("#layout-redo").onclick = () => grid.redo();
@@ -216,6 +227,7 @@ export function init() {
 
   onCatalogue(buildCatalogue);
   onState((s) => {
+    if (grid.readOnly !== !!s.gig_lock) { grid.readOnly = !!s.gig_lock; grid.drawSizeHandle(); updateSelection(); } // v10
     grid.update(s.fixtures, s.haze);
     $$("#lp-fixtures [data-find]").forEach((b) => b.classList.toggle("sel", b.dataset.find === s.setup?.find));
   });

@@ -285,7 +285,11 @@ function renderTypes() {
       field(t("curves.light"), curveSelect(LIGHT_CURVES, ty.light_curve, (v) => { setOr(ty, "light_curve", v, "linear"); renderTypes(); })),
       field(t("curves.min_on"), num(ty.min_on, (v) => { setOr(ty, "min_on", v, 0); dirty(); }, { min: 0, max: 50, step: 0.5 })),
       field(t("curves.fixture_mode"), el("input", { value: ty.fixture_curve_mode || "", placeholder: t("curves.fixture_mode_ph"),
-        oninput: (e) => { setOr(ty, "fixture_curve_mode", e.target.value.trim(), ""); dirty(); } }))),
+        oninput: (e) => { setOr(ty, "fixture_curve_mode", e.target.value.trim(), ""); dirty(); } })),
+      // v10: how lights of this type are drawn on the layout (each light can override it on the Layout page)
+      field(t("fixtures.look_size"), num(ty.look?.size, (v) => { ty.look = { ...(ty.look || {}) }; setOr(ty.look, "size", v, 1); if (!Object.keys(ty.look).length) delete ty.look; dirty(); }, { min: 0.5, max: 3, step: 0.05 })),
+      field(t("fixtures.look_cell"), select([["square", t("layout.cell_square")], ["circle", t("layout.cell_circle")]], ty.look?.cell || "square",
+        (v) => { ty.look = { ...(ty.look || {}) }; setOr(ty.look, "cell", v, "square"); if (!Object.keys(ty.look).length) delete ty.look; dirty(); }))),
     el("h3", { text: t("fixtures.channels", { n: ty.channels.length }) }),
     el("div", { class: "row wrap" }, el("span", { class: "muted", text: t("fixtures.test_on") }),
       select([["", "-"], ...usedBy.map((f) => [f.id, f.id])], testFixture || "", (v) => { testFixture = v || null; renderTypes(); })),

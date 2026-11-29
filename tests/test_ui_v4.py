@@ -308,6 +308,7 @@ def test_arrange_panel_groups_disabled_reasons_redo_revert(ui):
     go(page, "layout")
     page.wait_for_selector("#arrange [data-align=left] svg")
     words = [w for w in page.text_content("#arrange").split() if w != "ⓘ"]
+    words = words[:words.index("Look")] if "Look" in words else words  # v10: the Look group (size, shape) follows
     assert words == ["Align", "Distribute", "Shape", "Spacing", "Columns", "Rotate", "Step", "°", "Angle", "°", "Pixels",
                      "Columns"]
     assert page.is_disabled("[data-align=left]") and "two or more" in page.get_attribute("[data-align=left]", "title")

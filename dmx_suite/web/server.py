@@ -61,6 +61,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
                  "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
+                 "/api/layout/look",  # v10 layout size / shape (a store edit)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -849,6 +850,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.matcher.action(body))
             if path == "/api/fadetest" and method == "POST":  # v10 fade test (refused under gig lock)
                 return self._json(200, app.fade_test.action(body))
+            if path == "/api/layout/look" and method == "POST":  # v10: layout size / shape (a store edit: gig lock)
+                return self._json(200, app.set_fixture_look(body.get("fixture") or body.get("fixtures"), body.get("type"),
+                                                            body.get("size"), body.get("cell", body.get("shape"))))
             if path == "/api/curves" and method == "POST":  # v10: set a curve / minimum on (store edits: gig lock)
                 if body.get("action") == "set_min_on":
                     return self._json(200, app.set_min_on(str(body["type"]), body["value"]))

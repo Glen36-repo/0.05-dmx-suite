@@ -172,7 +172,8 @@ CURVES (v10): output curve = what is sent (linear default; square law evens a fa
   linear | square | log | s_curve | [2-11 points %], scope type | rig}; set_min_on {type, value %}; fade_test
   {fixture | type, mode ramp | steps, seconds} (stop with mode stop); match_start {type}, match_set {step 0-3,
   value light %}, match_save fit the light curve from the person's matches (show stopped, no gig lock). Autopilot
-  Darkness is perceived brightness: 50 % looks half as bright (a quarter of the light).
+  Darkness is perceived brightness: 50 % looks half as bright (a quarter of the light). set_fixture_look {fixture |
+  type, size 0.5-3, shape square | circle} sets how lights are drawn on the layout (display only).
 CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 2 m square or marks_yaml} sets the
   stage and tape marks (metres: x left -> right, y downstage -> upstage, z up, origin front-centre at floor level);
   move a head onto a mark (Heads page pad, or pan / tilt here), then calibration_aim {fixture, mark}; 3+ marks per
@@ -789,6 +790,11 @@ class DmxTools:
     def set_min_on(self, type: str, value: float) -> str:  # noqa: A002
         r = self._live("POST", "/api/curves", {"action": "set_min_on", "type": type, "value": value})
         return f"saved (backup {r['backup']}): {type} minimum on {r['min_on']} %"
+
+    def set_fixture_look(self, fixture: Any = None, type: str = "", size: Any = None, shape: str = "") -> str:  # noqa: A002
+        body = {"fixture": fixture or None, "type": type or None, "size": size, "cell": shape or None}
+        r = self._live("POST", "/api/layout/look", body)
+        return f"saved (backup {r['backup']}): {r.get('type') or ', '.join(r.get('fixtures', []))} look {r['look']}"
 
     def fade_test(self, **kw: Any) -> str:
         return _dump(self._live("POST", "/api/fadetest", {k: v for k, v in kw.items() if v is not None}))

@@ -72,6 +72,8 @@ class Placement:
     cols: int = 0  # grid shape: pixels across (0 = as square as possible)
     z: float | None = None  # v4: height above the stage in metres (kept for Claude; not drawn)
     reverse: bool = False  # v4: pixel light mounted backwards: pixel 1 at the other end
+    size: float | None = None  # v10: drawn size 0.5-3x (None: the type's look, else 1x) - display only
+    cell: str | None = None  # v10: drawn cell square | circle (None: the type's look, else square)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"x": self.x, "y": self.y, "rot": self.rot}
@@ -83,6 +85,10 @@ class Placement:
             d["z"] = self.z
         if self.reverse:
             d["reverse"] = True
+        if self.size is not None:
+            d["size"] = self.size
+        if self.cell is not None:
+            d["cell"] = self.cell
         return d
 
 
@@ -692,9 +698,12 @@ def parse_placement(fid: str, v: Any) -> Placement:
         z = None if v.get("z") is None else float(v["z"])
     except (KeyError, TypeError, ValueError) as e:
         raise ConfigError(f"layout {fid}: needs x and y in grid cells (z, if given, in metres)") from e
-    bad = set(v) - {"x", "y", "rot", "shape", "cols", "z", "reverse"}
+    bad = set(v) - {"x", "y", "rot", "shape", "cols", "z", "reverse", "size", "cell"}
     if bad:
-        raise ConfigError(f"layout {fid}: unknown keys {sorted(bad)}; a place is x, y, z, rot, shape, cols, reverse")
+        raise ConfigError(f"layout {fid}: unknown keys {sorted(bad)}; a place is x, y, z, rot, shape, cols, reverse, size, cell")
+    from .fixtures import parse_look
+
+    look = parse_look({k: v[k] for k in ("size", "cell") if k in v}, f"layout {fid}")
     if not isinstance(v.get("reverse", False), bool):
         raise ConfigError(f"layout {fid}: reverse is true or false")
     if z is not None and not -10 <= z <= 50:
@@ -706,7 +715,8 @@ def parse_placement(fid: str, v: Any) -> Placement:
         raise ConfigError(f"layout {fid}: x/y must be 0-{GRID_MAX} cells")
     if not 0 <= cols <= 64:
         raise ConfigError(f"layout {fid}: cols must be 0-64")
-    return Placement(_half(x), _half(y), round(rot, 1), shape, cols, z, bool(v.get("reverse", False)))
+    return Placement(_half(x), _half(y), round(rot, 1), shape, cols, z, bool(v.get("reverse", False)),
+                     look.get("size"), look.get("cell"))
 
 
 def _half(n: float) -> float:

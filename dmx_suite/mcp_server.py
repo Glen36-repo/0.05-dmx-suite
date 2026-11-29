@@ -502,6 +502,13 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_min_on(type, value)
 
     @tool
+    def set_fixture_look(fixture: str = "", type: str = "", size: float | None = None, shape: str = "") -> str:  # noqa: A002
+        """How lights are drawn on the layout (Layout page, Stage view, simulator): size 0.5-3 (x) and shape
+        square | circle, for a light / group (this rig) or a fixture type's default ('default' clears). Bars scale as
+        a whole; the shape applies to each segment. Display only. Refused under gig lock."""
+        return t.set_fixture_look(fixture or None, type, size, shape)
+
+    @tool
     def fade_test(fixture: str = "", type: str = "", mode: str = "ramp", seconds: float = 8.0) -> str:  # noqa: A002
         """Fade test on a fixture or every fixture of a type: mode ramp (0 -> 100 -> 0 % over seconds, repeating)
         or steps (10 / 25 / 50 / 75 / 100 %), white, the rest off (MASTER must be on); mode stop ends it. Show
