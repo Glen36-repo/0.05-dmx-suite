@@ -438,14 +438,18 @@ def test_draw_save_and_delete_a_zone(ui):
     page.click("#zones-mode")
     r = page.eval_on_selector(area, "e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }")
     x, y, w, h = r
+    page.click("#zone-tools [data-zone-tool=rect]")  # v10: drawing needs the Add rectangle tool; it saves itself
     page.mouse.move(x + 0.4 * w, y + 0.6 * h)  # pan 40 %, tilt 40 %
     page.mouse.down()
     page.mouse.move(x + 0.6 * w, y + 0.3 * h, steps=5)  # to pan 60 %, tilt 70 %
     page.mouse.up()
-    page.wait_for_selector("#zone-editor:not(.hidden)")
-    page.fill("#zone-name", "Mirror")
-    page.select_option("#zone-scope", "type")
-    page.click("#zone-save")
+    row = "[data-zone-side=mh_a] [data-zone-row='Zone 1']"
+    page.wait_for_selector(row)
+    page.fill(f"{row} [data-zone-name]", "Mirror")
+    page.press(f"{row} [data-zone-name]", "Enter")
+    row = "[data-zone-side=mh_a] [data-zone-row=Mirror]"
+    page.wait_for_selector(row)
+    page.select_option(f"{row} [data-zone-scope]", "type")
     for _ in range(80):
         if app.engine.rig.head_zones.get("mh_b"):
             break
@@ -454,19 +458,20 @@ def test_draw_save_and_delete_a_zone(ui):
     m = z["mh_a"][0]
     assert m["name"] == "Mirror" and m["shape"] == "rect" and z["mh_b"][0]["name"] == "Mirror"
     assert abs(m["pan"][0] - 40) < 2 and abs(m["pan"][1] - 60) < 2 and abs(m["tilt"][0] - 40) < 2 and abs(m["tilt"][1] - 70) < 2
-    page.wait_for_selector("[data-pad=mh_a] svg.zones .zone[data-zone=Mirror]")
-    # aiming isn't possible while drawing; tap the zone to edit it, then delete it
-    page.mouse.click(x + 0.5 * w, y + 0.5 * h)
-    page.wait_for_selector("#zone-editor:not(.hidden)")
-    assert page.input_value("#zone-name") == "Mirror"
-    page.select_option("#zone-scope", "head")  # just this one
-    page.once("dialog", lambda d: d.accept())
-    page.click("#zone-delete")
+    page.wait_for_selector("[data-pad=mh_a] svg.zones .zone[data-zone=Mirror]", state="attached")
+    # aiming isn't possible while editing zones; back to this head only, then delete it
+    page.select_option(f"{row} [data-zone-scope]", "head")  # the copy on mh_b goes
+    for _ in range(80):
+        if not app.engine.rig.head_zones.get("mh_b"):
+            break
+        page.wait_for_timeout(25)
+    assert not app.engine.rig.head_zones.get("mh_b")
+    page.click(f"{row} [data-zone-delete]")
     for _ in range(80):
         if not app.engine.rig.head_zones.get("mh_a"):
             break
         page.wait_for_timeout(25)
-    assert not app.engine.rig.head_zones.get("mh_a") and app.engine.rig.head_zones.get("mh_b")
+    assert not app.engine.rig.head_zones.get("mh_a")
 
 
 def test_pad_shows_a_head_held_at_a_zone(ui):

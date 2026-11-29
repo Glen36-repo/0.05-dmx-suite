@@ -138,7 +138,8 @@ def test_every_ui_text_key_exists():
     used |= {f"cal.col_{c}" for c in ("name", "x", "y", "z")}
     used |= {f"cal.mount_{m}" for m in ("upright", "hung", "side_l", "side_r")}
     used |= {"cal.convert", "cal.reconvert"}
-    used |= {f"cal.zcol_{c}" for c in ("name", "x0", "x1", "y0", "y1", "z0", "z1", "black")}
+    used |= {f"zones.{s}_status" for s in ("saved", "saving", "failed", "locked")}  # v10 zone editor
+    used |= {f"zones.scope_{s}" for s in ("head", "type", "all")}
     places = ("left", "centre", "right", "front", "middle", "back", "floor", "low", "mid", "high", "ceiling")
     used |= {f"heads.place_{p}" for p in places}
     used |= {f"midi.role_{r}" for r in ("kick", "snare", "tom", "cymbal", "count_in", "activity", "darkness")}

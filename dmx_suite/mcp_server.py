@@ -470,7 +470,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Add or replace an exclusion zone on a moving head (by name; old_name renames). zone_yaml e.g.
         '{name: Mirror, shape: rect, pan: [40, 55], tilt: [10, 30]}' or
         '{name: Front row, shape: ellipse, centre: [50, 80], radius: [20, 8], black: true}' (all %).
-        scope: head (this one) or type (every head of the same type in the rig). Not under gig lock."""
+        scope: head (this one), type (every head of the same type in the rig) or all (every moving head); a
+        zone dict may also carry `scope: type | all` (v10), kept in the rig so heads added later get it too.
+        Not under gig lock."""
         return t.save_head_zone(rig, head, zone_yaml, scope, old_name)
 
     @tool
@@ -591,7 +593,7 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:
-        """Delete an exclusion zone from a head (scope type: from every head of its type)."""
+        """Delete an exclusion zone from a head (scope type: from every head of its type; all: every head)."""
         return t.delete_head_zone(rig, head, name, scope)
 
     @tool

@@ -841,16 +841,43 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .between-badge { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
   background: color-mix(in srgb, var(--accent) 28%, var(--panel)); border: 1px solid var(--accent); white-space: nowrap; }
 
-/* v7 head exclusion zones: red hatch on the pad; the zone being drawn is outlined; held at an edge: amber */
-.pad .area svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.pad svg.zones .hatch { stroke: #e33; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.pad svg.zones .zone { stroke: #e33; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.pad svg.zones .zone.black { stroke: #fff; stroke-dasharray: 4 3; }
-.pad svg.zones .zone.draft { fill: rgba(238, 51, 51, .25); stroke: #fff; stroke-dasharray: 5 3; }
-.pad svg.zones .zone-handle { fill: #fff; stroke: #e33; vector-effect: non-scaling-stroke; }
-#heads.zoning .area { cursor: cell; }
+/* v7 head exclusion zones: red hatch on the pad; held at an edge: amber.
+   v10 zone editor (zoneedit.js): drawn in px; the selected zone outlined white with big handles; the zone list
+   beside each pad in Zones mode; room zones the same on the stage drawing */
+svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+svg.zones .hatch { stroke: #e33; stroke-width: 1.2; }
+svg.zones .zone { stroke: #e33; stroke-width: 1.5; fill: rgb(238 51 51 / 12%); }
+svg.zones .zone.black { stroke: #fff; stroke-dasharray: 4 3; fill: rgb(0 0 0 / 45%); }
+svg.zones .zone.sel { stroke: #fff; stroke-width: 2.5; }
+svg.zones .zone.draft { fill: rgb(238 51 51 / 25%); stroke: #fff; stroke-dasharray: 5 3; }
+svg.zones .zone-handle { fill: #fff; stroke: #e33; stroke-width: 2; fill-opacity: .85; }
+svg.zones .zone-handle.h-move { fill: var(--accent); stroke: #fff; }
+svg.zones .zone-handle.hot { fill: var(--accent); stroke: #fff; stroke-width: 3; fill-opacity: 1; }
+svg.zones .zone-label { fill: #ddd; font-size: 12px; }
+#heads.zoning { grid-template-columns: 1fr; }
+#heads.zoning .area { cursor: default; }
+.pad-body { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.pad-main { flex: 1 1 420px; min-width: 0; }
+.zone-side { display: none; flex: 1 1 300px; max-width: 520px; }
+#heads.zoning .zone-side, .zone-edit-row .zone-side { display: grid; gap: 6px; align-content: start; }
+.zone-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.zone-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); }
+.zone-row.sel { border-color: var(--accent); }
+.zone-row input[data-zone-name] { width: 9em; }
+.zone-values { gap: 6px; }
+.zone-field { display: grid; gap: 2px; font-size: 12px; }
+.zone-field input.narrow { width: 5.5em; }
+.zone-copy { position: relative; }
+.zone-copy summary { cursor: pointer; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); list-style: none; }
+.zone-copy[open] .zone-copy-body { position: absolute; z-index: 5; display: grid; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); min-width: 160px; }
+.zone-tools { gap: 6px; }
+.zone-tools button { min-height: 36px; }
+.zone-status[data-zone-status=failed] { color: var(--bad, #e55); }
+.pad .pt.dark { background: transparent !important; border-style: dashed; box-shadow: 0 0 0 1px #000; } /* dark (a black zone): still seen */
 .pad.zone-held { border-color: var(--warn, #e9a400); box-shadow: 0 0 0 2px var(--warn, #e9a400); }
-.zone-editor { padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); margin: 8px 0; }
+.zone-edit-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.cal-zone-wrap { position: relative; flex: 1 1 320px; max-width: 520px; line-height: 0; touch-action: none; }
+.cal-zone-wrap .cal-frame { max-width: none; }
 /* v7 unsaved changes */
 #unsaved-dialog { max-width: 420px; border: 1px solid var(--accent); }
 #unsaved-dialog::backdrop { background: rgba(0, 0, 0, .5); }
