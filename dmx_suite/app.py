@@ -90,6 +90,9 @@ class App:
         self.router.input_listeners.append(self._input_hit)  # step scenes waiting on an input (v3.2)
         self.router.flash_fx = self.flash_fx_input  # MIDI / OSC action flash_fx (v3.3)
         self.router.open_3d = self.open_3d  # v13: MIDI open_3d
+        from .web.frames3d import Frames3D
+
+        self.frames3d = Frames3D(self.engine)  # v13: the 3D windows' frame feed (attached only while one is open)
         from .midi.seen import SeenList
 
         # v12: the MIDI Seen list - rows in app data next to the resume state, groups / tags in the show
@@ -3588,7 +3591,8 @@ class App:
             types[t.key] = {"name": t.name, "kind": t.kind.value, "pixels": t.pixels, "colour_only": t.colour_only,
                             "pan_range": t.pan_range, "tilt_range": t.tilt_range, "has_dimmer": t.has_dimmer,
                             "light_curve": t.light_curve, "verified": t.verified,
-                            "channels": [{"o": c.offset, "role": c.role, "px": c.pixel, "inv": c.invert} for c in t.channels],
+                            "channels": [{"o": c.offset, "role": c.role, "px": c.pixel, "inv": c.invert, "d": c.default}
+                                         for c in t.channels],
                             **type_figures(t)}
         cal = rig.calibration
         lay = rig.layout_centre()
@@ -3610,6 +3614,18 @@ class App:
     def simulated_output(self) -> bool:
         """v13: no real DMX output (only the log / null drivers): the 3D window says "Simulator - no DMX output"."""
         return all(str(getattr(d, "name", "")).split(":")[0] in ("log", "null", "") for d in self.engine.drivers)
+
+    def view3d_live(self) -> dict[str, Any]:
+        """v13: the bits of state the 3D window shows beside the frames (cheap reads, no snapshot)."""
+        e = self.engine
+        h = e.haze
+        pick = self.ride_pick
+        return {"master": e.master, "drum": e.drum, "blackout": e.blackout, "grand": round(e.masters.grand.target, 3),
+                "haze": {"level": round(getattr(h, "_out", 0.0), 3), "mode": h.mode.value}, "describe": self.ctl.describe(),
+                "look": {"colour": pick.colour, "move": pick.move, "palette": pick.palette} if self.ctl.mode == "ride" else None,
+                "files_rev": self.files_rev, "selected": list(getattr(self, "view3d_selected", [])),
+                "focus": getattr(self, "view3d_focus", None), "gig_lock": bool(self.gig_lock),
+                "follow": getattr(getattr(self.files.palettes, "stage", None), "follow", None)}
 
     def view3d_state(self) -> dict[str, Any]:
         hub = getattr(self, "frames3d", None)

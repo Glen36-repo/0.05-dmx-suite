@@ -106,3 +106,10 @@ Listed in the build summary; the synthetic checks above cover what can be checke
 4. Labels are canvas sprites (three.js core has no CSS2D renderer without its add-ons); a not-confirmed light gets an amber box outline.
 5. Parts C-F load as small modules (`live.js`, `beams.js`, `setup.js`, `extras.js`) that plug into the view's hooks, so each part is its own file.
 
+**Part C (30/11/2026)**
+1. The hub is fed by the engine's existing `on_frame` listener list (called with every completed frame, drum hits included); attached only while a stream is open.
+2. "Urgent" = a frame where a drum flash started (new keys in `engine.flashes`): it skips the rate cap.
+3. A closed window is noticed within 0.5 s: an idle stream writes an SSE comment every half second (the main feed's 15 s heartbeat is too slow for the "within 1 s" test).
+4. Wash spill is an additive ellipse on the floor in front of each bar / wash / par / kick, tinted by the light's average colour (no GPU light per fixture); real GPU spotlights are only for heads on High (Part D).
+5. Strobe: a strobe channel away from its "open" default (by > 8) flashes at 1-20 Hz by its value; Reduce flashing (default on for touch screens) shows it at a steady 50 %.
+

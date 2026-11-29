@@ -118,6 +118,8 @@ def test_every_ui_text_key_exists():
     used |= {f"v3d.cam_{k}" for k in ("audience", "front", "top", "side", "drummer", "free")}
     used |= {f"v3d.ov_{k}" for k in ("centrelines", "marks", "points", "zones", "limits", "labels", "grid", "axes")}
     used |= {f"v3d.q_{k}" for k in ("low", "medium", "high", "auto")}
+    used |= {"v3d.on", "v3d.off", "v3d.why_master", "v3d.why_blackout"}  # ternaries (the regex above needs [a-z]+ keys)
+    used |= {f"v3d.st_{k}" for k in ("master", "drum", "blackout")}
     # v12.1 Haze tab (views/haze.js): field labels, hints, blocks, modes, pause reasons built at run time
     hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
           "boost_cooldown_s", "max_on_s", "rest_s", "min_gap_s", "warm_up_s", "auto_off_min", "mood_link", "mood_every_low",

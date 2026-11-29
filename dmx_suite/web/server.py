@@ -446,6 +446,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.channel_names(int(q.get("u", 0))))
             if path == "/api/frame":  # one look at what an interface sent (Monitor, Claude)
                 return self._json(200, app.frame_view(int(q.get("u", 0)), q.get("out")))
+            if path == "/api/frames3d":  # v13: every universe after the rule layer, for the 3D windows
+                rate = int(q.get("rate", 20))
+                return self._frames3d(rate if rate in (10, 20, 40) else 20)
             if path == "/api/events/frames":  # live frames, only while a page shows them
                 return self._frames(int(q.get("u", 0)), q.get("out"))
             if path == "/api/catalogue":
@@ -791,6 +794,52 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     self.wfile.flush()
                     last, quiet = body, time.monotonic()
                 time.sleep(FRAMES_S)
+
+        def _frames3d(self, rate: int) -> None:
+            """v13 Part C: server-sent events for a 3D window - {t, seq, u: {universe: base64}, + live state} on
+            change at `rate` a second at most, at once on a drum hit; requests for the window (snapshot) ride along."""
+            import base64
+
+            hub = app.frames3d
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            self.connection.settimeout(5.0)
+            local, sid = self._local(), self._sid()
+            period = 1.0 / rate
+            hub.attach()
+            try:
+                seen = urgent_sent = -1
+                cmd_seen = hub.cmd_seq
+                last_send = quiet = 0.0
+                while not app_stopping.is_set() and not live.stopped:
+                    if not local and (not access.lan or access.session(sid, touch=False) is None):
+                        return
+                    seq, urgent, frames, at = hub.wait(seen, 0.5)
+                    cmds = hub.commands_after(cmd_seen)
+                    now = time.monotonic()
+                    fresh = seq != seen
+                    if fresh and urgent <= urgent_sent and now - last_send < period and not cmds:
+                        time.sleep(max(0.0, period - (now - last_send)))  # capped: the latest frame after the gap
+                        continue
+                    if fresh or cmds:
+                        body = {"t": at, "seq": seq, "u": {str(u): base64.b64encode(f).decode() for u, f in frames.items()},
+                                **app.view3d_live()}
+                        if cmds:
+                            body["cmds"] = cmds
+                            cmd_seen = cmds[-1]["id"]
+                        self.wfile.write(f"data: {json.dumps(body, default=str)}\n\n".encode())
+                        self.wfile.flush()
+                        seen, urgent_sent, last_send, quiet = seq, max(urgent, urgent_sent), now, now
+                    elif now - quiet > 0.5:  # a comment now and then: a closed window is noticed within a second
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+                        quiet = now
+            finally:
+                hub.detach()
 
         def _stream(self, seq: int) -> None:
             """Send the shared state when it changes, new MIDI monitor lines, else a heartbeat."""
