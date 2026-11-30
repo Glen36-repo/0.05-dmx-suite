@@ -11,6 +11,8 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 ### Fixed
 - **Firmware 0.2.1: the node dropped to its fallback look, and receivers went black or went looking for the node, while frames were arriving.** A time stamped by a message handler (or the radio task) could be a millisecond later than the loop's own clock reading, and the unsigned subtraction read that as a 49-day silence. Found on the first bench test with real boards: the node flipped LIVE → FALLBACK about 25 times a second at 40 fps, and receivers were flagged offline. Node and receivers both need re-flashing.
 
+- **Firmware 0.2.2: no DMX out of the Unit DMX.** The DMX library's signal made a bar leave its no-signal mode but it could not read the data. The output is now a plain UART sender (250 kbaud 8N2, break sent as one 0x00 at 80 kbaud), proven on an AtomS3 Lite + Unit DMX with an LCB803 bar. Pins confirmed: G2 transmit, G1 receive. The Unit DMX's 120 Ω switch must be **off** when it is the sender.
+
 ## Unreleased (UI polish: Perform pages)
 
 ### Changed

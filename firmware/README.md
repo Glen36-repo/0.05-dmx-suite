@@ -20,7 +20,7 @@ Protocol: `../docs/PROTOCOL.md`. Shared code: `include/proto.h` (also compiled o
 
 ## Before the first flash
 
-1. Confirm the Unit DMX pins in `include/config.h` (`DMX_TX_PIN`, `DMX_RX_PIN`, `DMX_EN_PIN`) against the U183 schematic. Defaults: CoreS3 SE PORT.C G17 TX / G18 RX; AtomS3 Lite Grove G2 TX / G1 RX; no direction pin.
+1. Unit DMX pins are in `include/config.h` (`DMX_TX_PIN`, `DMX_RX_PIN`). AtomS3 Lite Grove G2 TX / G1 RX is confirmed on the bench; CoreS3 SE PORT.C G17 TX / G18 RX is not yet. There is no direction pin. Set the Unit DMX's **120 Ω switch off** when it sends: with it on, a bar saw no DMX at all.
 2. Pick the band pairing key. Every board must use the same one.
 
 ## Build and flash
