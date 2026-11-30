@@ -2,8 +2,6 @@
 """v13 Part C in the browser: bar_1 pixel 1 set red -> the screen at its lens is red and pixel 2 black; MASTER off ->
 every lens dark but the kick light; the status strip explains a dark view; the simulator banner."""
 
-import io
-
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_view3d import open3d
 
@@ -18,10 +16,12 @@ def _lens_xy(page, fid, i):
 
 
 def _pixel(page, x, y):
-    from PIL import Image
-
-    img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-    return img.getpixel((round(x), round(y)))
+    """The colour drawn at (x, y) CSS px, read back from the 3D canvas (no image library needed)."""
+    page.evaluate("window.__v3d.renderer.render(window.__v3d.stageScene.scene, window.__v3d.cam3)")
+    return tuple(page.evaluate("""([x, y]) => { const r = window.__v3d.renderer, gl = r.getContext();
+      const pr = r.getPixelRatio(), out = new Uint8Array(4);
+      gl.readPixels(Math.round(x * pr), Math.round(gl.drawingBufferHeight - 1 - y * pr), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+      return [out[0], out[1], out[2]]; }""", [x, y]))
 
 
 def _set_dark_but(app, fid, px_red):
