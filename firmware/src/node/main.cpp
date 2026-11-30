@@ -460,11 +460,16 @@ static void draw_screen(uint32_t now) {
 static void show_status(uint32_t now) { draw_screen(now); }
 
 static void board_begin() {
-  board_begin();
+  auto cfg = M5.config();
+  cfg.output_power = true;  // 5 V out on the Grove ports: the Unit DMX on PORT.C needs it
+  cfg.serial_baudrate = 0;  // USB CDC below
+  M5.begin(cfg);
+  M5.Display.setRotation(1);
 }
 
 static void board_update(uint32_t now) {
-  board_update(now);
+  M5.update();
+  if (M5.Touch.getCount() && M5.Touch.getDetail().wasPressed()) identify_until_ms = now + 3000;  // tap: show it's alive
 }
 
 #endif
@@ -473,11 +478,7 @@ static void board_update(uint32_t now) {
 
 void setup() {
   boot_ms = millis();
-  auto cfg = M5.config();
-  cfg.output_power = true;  // 5 V out on the Grove ports: the Unit DMX on PORT.C needs it
-  cfg.serial_baudrate = 0;  // USB CDC below
-  M5.begin(cfg);
-  M5.Display.setRotation(1);
+  board_begin();
   Serial.setTxTimeoutMs(0);
   Serial.setRxBufferSize(4096);
   Serial.begin(115200);
@@ -494,8 +495,7 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
-  M5.update();
-  if (M5.Touch.getCount() && M5.Touch.getDetail().wasPressed()) identify_until_ms = now + 3000;  // tap: show it's alive
+  board_update(now);
 
   // USB in: drain everything available, handle each complete message immediately
   int n = Serial.available();
