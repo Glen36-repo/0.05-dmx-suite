@@ -3,7 +3,7 @@
 Brief: `docs/v14-brief.md`. Base: `main` after `v13-build` is merged into it (v13 was only on `v13-build` when the brief was written). Parts as the brief: **A** fixes and small 3D (items 3, 4, 5), **B** head trim (item 2), **C** beam match (item 1). One branch and PR each, stacked A → B → C (`v14-a-fixes`, `v14-b-trim`, `v14-c-match`); **stop after each part for a rig test**. One commit per item with its tests; `ruff`, `mypy`, `pytest` green before each push. CHANGELOG and SCOPE updated in each part.
 Rules unchanged. Every rule keeps its tests under both profiles (`tests/rulecheck.py`). New rule tests: trim never puts a beam in a room zone or past a limit (rule 8); match jogging and the test click go through the rule layer (rule 8); bar flip and Names change no frame (viewer).
 
-Reuse first: `stagegeo.py` (LM solver, `aim`, `beam`), the v9 calibration session (`calibration.py`: head lighting, held positions, guard, backups), the v13 3D Setup panel / click-to-room / snaps (`js/view3d/setup.js`), `approxPose` (`js/view3d/models.js`), the calibrate page's aim pad (`js/views/calibrate.js`), the existing overlay toggle, and `set_between`'s gig-lock lift. New modules only where nothing fits: `dmx_suite/headtrim.py`, `dmx_suite/beammatch.py`, `js/view3d/lightmenu.js`, `js/view3d/match.js`.
+Reuse first: `stagegeo.py` (LM solver, `aim`, `beam`), the v9 calibration session (`calibration.py`: head lighting, held positions, guard, backups), the v13 3D Setup panel / click-to-room / snaps (`js/view3d/setup.js`), `approxPose` (`js/view3d/models.js`), the calibrate page's aim pad (`js/views/calibrate.js`), the existing overlay toggle, and `set_between`'s gig-lock lift. New modules only where nothing fits: `dmx_suite/headtrim.py`, `dmx_suite/beammatch.py`, `js/view3d/match.js`.
 
 ## Answers to the brief's "plan to confirm" points
 | Point | Answer |
@@ -28,7 +28,7 @@ Reuse first: `stagegeo.py` (LM solver, `aim`, `beam`), the v9 calibration sessio
 ## Decisions (30/11/2026)
 1. `v13-build` merged into `main` first; v14 builds on `main`.
 2. Three stacked PRs A → B → C; stop after each for a rig test.
-3. Trim sliders: the 3D window's light menu (click a head outside Setup) and the Autopilot page table. No Live-view popover.
+3. Head trim: one Width and one Throw for the whole rig, on the Autopilot page (revised after review; was a per-head 3D menu + table).
 4. Side mount: the existing `side_l` / `side_r` only. No base angle, no extra solver unknown.
 5. Match jogging: on-screen pad and arrow keys only (no MIDI jog).
 6. No "Copy to pair".
@@ -47,7 +47,7 @@ calibration:
     mh_a: {pos: [...], rot: [...], tilt_zero: 0.5, pan_range: -540, tilt_range: 270,      # C: signed pan_range
            mount: upright, source: match, error_cm: 6.1, marks_used: 2, date: 05/12/2026}   # C: source
 autopilot:
-  head_trim: {mh_a: {width: 0, throw: 0}, mh_b: {width: 0, throw: 0}, link: true}       # B
+  head_trim: {width: 0, throw: 0}                                                       # B: the whole rig
 ```
 - `source`: `wizard` (default when missing), `match`, `quick`, `edited` (position changed by hand since; badge Approximate). `error_cm` holds the match residual (no new key).
 - Upgrade 13 → 14 (Part A): each `standing` bar with layout `reverse: true` and no `flip` gets `place3d.<bar>.flip: true` (the v13 picture is kept); otherwise a restamp. Shipped `shows/` restamped (no bar uses `reverse`). Parts B and C add their keys under format 14 (one release).
@@ -84,12 +84,12 @@ autopilot:
 | Pan sweep, Tilt sweep, Circle, Figure 8, Fan out / in, Swim, Float, Ballyhoo, Audience sweep, Crossfire, Mirror sweep, Pendulum, Spiral, Square / triangle / star, Lissajous search, Tilt nod, Sky scan, Contrast | Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Follow, Position, Point tour |
 Never trimmed: manual aim, click-to-aim, stage points, Follow drag, and Override / scenes / shows playing the same effects.
 
-1. `dmx_suite/headtrim.py`: `HeadTrim` holds targets per head, the glided current values and `link`; glides at full scale per ~1 s; `apply_stage(fid, tgt, centre)` (Width: x distance from the shape centre × 2^(w/100); Throw: y − 3 m × t/100) and `apply_head(fid, pan, tilt, cp, ct)` (Width: `cp + (pan − cp) × 2^(w/100)`; Throw: tilt ± 0.1 × t/100, sign from the head's approximate pose so + is toward the audience). Exactly identity at 0.
+1. `dmx_suite/headtrim.py`: `HeadTrim` holds the rig's (width, throw) target and its glided value; glides at full scale per ~1 s; `apply_stage(fid, tgt, centre)` (Width: x distance from the shape centre × 2^(w/100); Throw: y − 3 m × t/100) and `apply_head(fid, pan, tilt, cp, ct)` (Width: `cp + (pan − cp) × 2^(w/100)`; Throw: tilt ± 0.1 × t/100, sign from the head's approximate pose so + is toward the audience). Exactly identity at 0.
 2. `fxbanks.compose()` marks the Autopilot's Move layer `trim: true` (hidden `move` param, default false), so only Autopilot output is trimmed. `effects/ride.py` `MoveRide.render` applies it after `stagemove.target()` (stage space) and before `run.aim` for the shape patterns (head space). The trim reaches the effect the way the drum bus does (`run` attribute).
-3. Rule 8 after, unchanged. `rules._position` records heads whose output differs from the request (`clamped`); `autopilot_status` reports `head_trim` and `clamping` (heads with a non-zero trim); the slider shows "limited by zone".
+3. Rule 8 after, unchanged. `rules._position` records heads whose output differs from the request (`clamped`); `autopilot_status` reports `head_trim` and `clamping` (when the trim is non-zero); the strip shows "limited by zone".
 4. Python twin of `approxPose` in `place3d.py` (`approx_pose`, parity-tested with the JS) for the uncalibrated Throw sign and Part C's seed.
-5. Settings: `autopilot.parse_config` / `merge_settings` accept `head_trim` (moving heads only; −100 … 100). Live: `POST /api/autopilot/trim {head | all, width, throw, link}` applies at once and saves debounced through `store.recovery()` like `set_between` — allowed under gig lock, nothing else unlocks.
-6. UI: `js/view3d/lightmenu.js` — a small menu for one moving head in the 3D window (click it outside Setup): Width, Throw (number shown, double-click = 0), Link heads; "trimmed" dot on the head while non-zero. Autopilot settings page: Head trim table (all heads, Reset all).
+5. Settings: `autopilot.parse_config` / `merge_settings` accept `head_trim: {width, throw}` (−100 … 100). Live: `POST /api/autopilot/trim {width, throw}` applies at once and saves debounced through `store.recovery()` like `set_between` — allowed under gig lock, nothing else unlocks.
+6. UI: a Head trim strip on the Autopilot page under Darkness: Width and Throw sliders (number shown, double-click = 0), Reset, "Limited by zone".
 7. MIDI: `trim_width`, `trim_throw` (CC 0–127 → −100 … +100, all heads).
 8. MCP: `save_autopilot_settings` accepts `head_trim` (Claude stays read-only under gig lock); `autopilot_status` returns it with `clamping`.
 - Tests: Width ±100 = pan span ×2 / ×0.5 about the same centre (Pan sweep, head and stage space); Throw ±100 moves the pool centre 3 m on a calibrated head; trim 0 → frames byte-identical to v13 for every Move FX, both profiles; Throw +100 with an audience zone → no beam in the zone (both profiles); manual aim / Follow / stage points / Position / Point tour / an Override Pan sweep unchanged; glide; link on / off; reset; restart keeps values; gig lock: slider and MIDI work, a store edit is still refused; MCP round trip; Playwright: 3D menu and Autopilot table show the same values.
@@ -137,6 +137,19 @@ Never trimmed: manual aim, click-to-aim, stage points, Follow drag, and Override
 3. A flat / hung bar's flip turns it end for end about the lens normal (the lens still faces the same way); hung keeps hanging below its point.
 4. The "Reverse it in Layout" note is text only: the bar is already selected on the Layout page through the v13 selection link, and the 3D window can't drive the main window's page.
 5. The live spill meshes were parented through the old `labels` group's parent; now added to the scene directly (same place).
+
+**Part B (30/11/2026)**
+1. `TRIM` is a module-level instance (like `drums.BUS`): the effect reads it, the app loads it from the rig and resets it when an app starts.
+2. A clock that goes back (a new player) snaps the glide to the set value; the engine's clock never goes back.
+3. `/api/autopilot/trim` is routed as `/api/ride/trim` (the server maps `/api/autopilot/*` to the Ride routes). Not a Claude route: Claude trims through `save_autopilot_settings` (gig-locked).
+4. A save that fails (show file open read-only elsewhere) leaves the trim live and reports `unsaved` in the status.
+5. "Limited by zone" = the rule layer moved the head from where the look asked (limits, exclusion or room zones) on the last frame, shown only for heads with a non-zero trim.
+6. ~~The trimmed dot is drawn in the 3D window only.~~
+
+**Part B after review (30/11/2026, Glen)**: the trim is **one Width and one Throw for the whole rig**, on the
+**Autopilot page** (a strip under Darkness), not per head. `head_trim: {width, throw}` (merges one level down like
+`between`); the 3D light menu, the per-head table in Autopilot settings, Link heads and the trimmed dot are gone. The
+maths is unchanged (each head still gets its own Throw direction from its pose).
 
 ## Open items (brief), answers taken
 1. Match stored as a calibration pose with `source: match` — yes.

@@ -244,6 +244,36 @@ def placements(rig: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+LENS_H = 0.75  # the beam leaves the head this far up its height (js/view3d/models.js approxPose)
+
+
+def approx_pose(place: dict[str, Any], mount: str | None, size_m: list[float] | None = None,
+                pan_range: float = 540.0, tilt_range: float = 270.0) -> Any:
+    """v14: an uncalibrated head's pose from its 3D place + mount - the Python twin of models.js `approxPose`: the
+    yoke axis up (upright), down (hung) or along x (side_l +x, side_r -x); pan 0.5 with tilt above tilt zero aims
+    toward `face` (0 = the audience). Used for the head trim's Throw direction and the beam match's first guess."""
+    from . import stagegeo as g
+
+    f = math.radians(float(place.get("face") or 0.0))
+    fx = (-math.sin(f), -math.cos(f), 0.0)  # where the light faces (0 = the audience, -y)
+    hung = mount == "hung" or place.get("pose") == "hung"
+    if mount == "side_l":
+        z: g.Vec3 = (1.0, 0.0, 0.0)
+    elif mount == "side_r":
+        z = (-1.0, 0.0, 0.0)
+    else:
+        z = (0.0, 0.0, -1.0) if hung else (0.0, 0.0, 1.0)
+    if abs(g.dot(fx, z)) > 0.99:  # facing along the yoke axis: front is then straight up
+        fx = (0.0, 0.0, 1.0)
+    x = g.unit(g.sub(fx, g.scale(z, g.dot(fx, z))))
+    y = g.cross(z, x)
+    m = ((x[0], y[0], z[0]), (x[1], y[1], z[1]), (x[2], y[2], z[2]))  # columns: head x, y, z in the stage frame
+    lens = (size_m or [0.3, 0.3, 0.45])[2] * LENS_H
+    at = place["at"]
+    pos = (float(at[0]) + z[0] * lens, float(at[1]) + z[1] * lens, float(at[2]) + z[2] * lens)
+    return g.HeadPose(pos, g.rotvec(m), 0.5, pan_range, tilt_range)
+
+
 def stage_size(rig: Any) -> dict[str, float]:
     """Stage width x depth: room setting, else calibration `stage`, else the layout's extent (+1 m)."""
     room = getattr(rig, "room", None) or ROOM_DEFAULT

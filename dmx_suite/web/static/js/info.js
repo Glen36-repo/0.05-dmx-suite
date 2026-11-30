@@ -29,6 +29,7 @@ export const INFO_MANUAL = {
   "autopilot.fx": "auto-show.md",
   "autopilot.palette": "auto-show.md",
   "autopilot.feel": "auto-show.md",
+  "autopilot.trim": "auto-show.md#head-trim-v14",
   "autopilot.presets": "auto-show.md",
   "autopilot.priority": "auto-show.md",
   "autopilot.why": "auto-show.md",

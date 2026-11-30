@@ -125,6 +125,11 @@ class App:
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
             darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
         self.router.ride = self.ride_action
+        from .headtrim import TRIM
+
+        TRIM.reset()  # v14: this app's head trim (from the rig's autopilot settings)
+        self._trim_pending: Any = None
+        self._load_trim()
         # v12.1 haze linking (all off by default; the haze controller only reads this, it never drives scenes)
         self.engine.haze.context = lambda: {"mood": self.autopilot.st.mood, "between": bool(self.autopilot.st.between),
                                             "blackout": bool(self.engine.blackout or not self.engine.master)}
@@ -1340,6 +1345,7 @@ class App:
             if (old_ap.get("timing"), old_ap.get("layers")) != (new.rig.autopilot.get("timing"), new.rig.autopilot.get("layers")):
                 self.autopilot.st.layer_next.clear()  # v7: new layer timing starts its clocks from now
             self.darkness.configure(new.rig.autopilot)
+            self._load_trim()  # v14
             self._loaded_sig = sig
             self.files = new
             self.ctl.files = new
@@ -1702,6 +1708,7 @@ class App:
         if (old_ap.get("timing"), old_ap.get("layers")) != (cfg.get("timing"), cfg.get("layers")):
             self.autopilot.st.layer_next.clear()  # new layer timing starts its clocks from now
         self.darkness.configure(cfg)
+        self._load_trim()  # v14
         if self.ctl.mode == "ride":
             self._replay_ride()
 
@@ -2603,6 +2610,79 @@ class App:
             self.save_autopilot({"between": {"on": want}})
         return f"between songs {'on' if want else 'off'}"
 
+    # ------------------------------------------------------------------ v14 head trim
+
+    def trim_heads(self) -> list[str]:
+        """The moving heads the head trim applies to (pan / tilt, not colour only)."""
+        return [f.id for f in self.engine.rig.fixtures if f.type.has("pan") and not f.type.colour_only]
+
+    def _load_trim(self) -> None:
+        """The rig's saved `head_trim` into the live trim (unless live changes are waiting to be saved), with each
+        uncalibrated head's approximate pose for the Throw direction."""
+        from .headtrim import TRIM
+        from .place3d import approx_pose, placements, type_figures
+
+        rig = self.engine.rig
+        poses = {}
+        try:
+            pl = placements(rig)
+            for fid in self.trim_heads():
+                if rig.pose(fid) is None and fid in pl:
+                    t = rig.patch.fixtures[fid].type
+                    poses[fid] = approx_pose(pl[fid], rig.head_mount(fid), type_figures(t).get("size_m"),
+                                             t.pan_range, t.tilt_range)
+        except Exception as e:  # a half-set place must never stop the show: Throw falls back to + tilt
+            log.warning("head trim: no approximate poses (%s)", e)
+        cfg = (rig.autopilot or {}).get("head_trim") or {}
+        if getattr(self, "_trim_pending", None) is None:
+            TRIM.load(cfg, poses)
+        else:
+            TRIM.poses = poses
+
+    def set_head_trim(self, width: float | None = None, throw: float | None = None, save: bool = True) -> dict[str, Any]:
+        """v14: the rig's Width / Throw (-100 ... 100, every moving head) for the Autopilot's Move FX. Applied at once
+        (gliding in); saved to the rig a second after the last change. A performance trim like the Autopilot's energy
+        controls, so it works under gig lock (only this change is let through)."""
+        from .headtrim import TRIM
+
+        TRIM.set(width, throw)
+        if save:
+            self._trim_save_soon()
+        return self.trim_status()
+
+    def _trim_save_soon(self) -> None:
+        import threading
+
+        old = getattr(self, "_trim_pending", None)
+        if old is not None:
+            old.cancel()
+        t = threading.Timer(1.0, self._trim_save)
+        t.daemon = True
+        self._trim_pending = t
+        t.start()
+
+    def _trim_save(self) -> None:
+        """The live head trim written into the rig (backed up; lifts only the gig lock, like Between songs)."""
+        from .headtrim import TRIM
+
+        self._trim_pending = None
+        try:
+            with self.store.recovery():
+                self.save_autopilot({"head_trim": TRIM.to_config()})
+        except Exception as e:  # e.g. the show file is open read-only elsewhere: the trim stays live, unsaved
+            log.warning("head trim not saved: %s", e)
+            self._trim_unsaved = str(e)
+        else:
+            self._trim_unsaved = ""
+
+    def trim_status(self) -> dict[str, Any]:
+        from .headtrim import TRIM
+
+        clamped: set[str] = getattr(self.engine.rules, "clamped", set())
+        w, t = TRIM.target
+        return {"width": w, "throw": t, "unsaved": getattr(self, "_trim_unsaved", ""),
+                "clamping": sorted(h for h in self.trim_heads() if h in clamped) if (w or t) else []}
+
     def preview_between(self, which: str = "between", look: dict[str, Any] | None = None, seconds: float = 10) -> str:
         """v10: the Between songs builder's Preview: the gap look (or walk-on / walk-off), as the page has it
         (`look`, checked as it would be saved) or as saved, for a while; then back to what was running.
@@ -2679,6 +2759,14 @@ class App:
         if action == "preset":
             self.play_preset(str(p.get("preset")))
             return f"preset {p.get('preset')}"
+        if action in ("trim_width", "trim_throw"):  # v14: head trim on a CC, every moving head (works under gig lock)
+            v = level if level is not None else float(p.get("value", 50)) / 100
+            val = round((min(1.0, max(0.0, v)) * 2 - 1) * 100, 1)
+            if action == "trim_width":
+                self.set_head_trim(width=val)
+            else:
+                self.set_head_trim(throw=val)
+            return f"head trim {action[5:]} {val:+g}"
         if action in ("follow_x", "follow_y"):  # v9: a CC / fader moves the Follow target across / back
             return self.follow_axis(action[-1], level if level is not None else float(p.get("value", 50)) / 100)
         if action == "darkness":  # v6: live, eased; the look carries on (no re-play)
@@ -3552,7 +3640,7 @@ class App:
             "alerts": self.alerts[-5:],
             "alert_center": self.alerts_view(),
             "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock()),
-                          "crossfade": self.crossfade_status(now)},
+                          "crossfade": self.crossfade_status(now), "head_trim": self.trim_status()},
             "ride": {"pick": self.ride_pick.to_dict(), "palette_lock": self.autopilot.locked("palette")},
             "priority": self.priority(),
             "learning": self.router.learning,

@@ -93,6 +93,7 @@ DEFAULTS: dict[str, Any] = {
     "walk_off": {"colour": "static", "palette": "warm", "feel": {"fade": 1.0}},
     "palettes": [],
     "palette_cycle": {},  # v12: default palette cycling for every Colour FX (palcycle.py; empty = its defaults)
+    "head_trim": {},  # v14: {head: {width, throw}, link} - the Move FX per head (headtrim.py; empty = as written)
     "seed": "",
     "darkness": 0,  # v6: % black put into the Autopilot's effects (not a dimmer)
     "set_darkness": {},  # v6: per set {low, mid, high} % (v7: or {mode, value, min, max, time_at_max, hold_s})
@@ -207,6 +208,9 @@ def parse_config(d: Any) -> dict[str, Any]:
         from .palcycle import check as check_cycle
 
         out["palette_cycle"] = check_cycle(out["palette_cycle"], "autopilot palette_cycle")
+    from .headtrim import parse as parse_trim
+
+    out["head_trim"] = parse_trim(out.get("head_trim"))  # v14
     if out["timing"] not in TIMINGS:
         raise ConfigError("autopilot timing: together or staggered")
     for k, v in out["layers"].items():
@@ -281,6 +285,9 @@ def _check_look_pick(p: dict[str, Any], where: str) -> None:
             raise ConfigError(f"{where} feel {f}: {lo:g}-{hi:g}")
 
 
+MERGED = ("between", "set_darkness", "darkness_auto", "head_trim")  # blocks that merge one level down (v14: head_trim)
+
+
 def merge_settings(cur: dict[str, Any] | None, changes: dict[str, Any]) -> dict[str, Any]:
     """A rig's `autopilot:` block with some settings changed (page, Claude). Blocks merge one level down
     (between, set_darkness, darkness_auto; layers per layer, a layer's schedule replaced whole); the rest
@@ -295,7 +302,7 @@ def merge_settings(cur: dict[str, Any] | None, changes: dict[str, Any]) -> dict[
                     old = {a: b for a, b in old.items() if a not in SCHEDULE_KEYS}
                 lay[name] = {**old, **x} if isinstance(x, dict) else x
             out["layers"] = lay
-        elif k in ("between", "set_darkness", "darkness_auto") and isinstance(v, dict) and isinstance(out.get(k), dict):
+        elif k in MERGED and isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = {**out[k], **v}
         else:
             out[k] = v

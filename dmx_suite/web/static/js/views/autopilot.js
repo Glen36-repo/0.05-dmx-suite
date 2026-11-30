@@ -700,6 +700,42 @@ function renderSettings() {
     el("div", { class: "row" }, el("button", { id: "ap-settings-save", class: "primary", onclick: saveSettings }, t("common.save"))));
 }
 
+// v14 Head trim: one Width and one Throw for every moving head, for the Autopilot's Move FX (a strip under Darkness).
+// Live (sent at most every 60 ms), saved by the app a second after the last change; works under gig lock.
+let trimTimer = null, trimHeld = false, trimSentAt = 0;
+const fmtTrim = (v) => (v > 0 ? "+" : "") + Math.round(v);
+const TRIM_QUIET_MS = 1500; // after a change here, the state feed's (older) values don't move the sliders back
+function trimSend(change) {
+  trimSentAt = performance.now();
+  clearTimeout(trimTimer);
+  trimTimer = setTimeout(() => api("POST", "/api/autopilot/trim", change).then((ht) => drawTrim(ht, true))
+    .catch((e) => toast(e.message, true)), 60);
+}
+// ht: the trim from the state feed, or (reply = true) from our own POST's reply, which is always current
+function drawTrim(ht, reply = false) {
+  if (!ht) return;
+  const quiet = !reply && (trimHeld || performance.now() - trimSentAt < TRIM_QUIET_MS);
+  for (const k of ["width", "throw"]) {
+    const inp = $(`#trim-${k}`);
+    if (!inp) continue;
+    if (!quiet) inp.value = ht[k];
+    $(`#trim-${k}-v`).textContent = fmtTrim(quiet ? +inp.value : ht[k]);
+  }
+  $("#trim-clamp")?.classList.toggle("hidden", !(ht.clamping || []).length);
+}
+export const __drawTrimForTest = (ht) => drawTrim(ht); // tests: a state-feed frame arriving now
+
+function initTrim() {
+  for (const k of ["width", "throw"]) {
+    const inp = $(`#trim-${k}`);
+    inp.addEventListener("pointerdown", () => { trimHeld = true; });
+    inp.addEventListener("pointerup", () => { trimHeld = false; });
+    inp.addEventListener("input", () => { $(`#trim-${k}-v`).textContent = fmtTrim(+inp.value); trimSend({ [k]: +inp.value }); });
+    inp.addEventListener("dblclick", () => { inp.value = 0; $(`#trim-${k}-v`).textContent = "0"; trimSend({ [k]: 0 }); });
+  }
+  $("#trim-reset").onclick = () => { for (const k of ["width", "throw"]) $(`#trim-${k}`).value = 0; trimSend({ width: 0, throw: 0 }); };
+}
+
 function readLayers() {
   const out = {};
   for (const k of LAYERS) {
@@ -782,6 +818,7 @@ function update(s) {
   if (!s || !fx || !$("#page-autopilot").classList.contains("on")) return;
   const ap = s.autopilot, pick = s.ride.pick;
   drawDarkness(ap.darkness);
+  drawTrim(ap.head_trim); // v14
   $("#ap-toggle").classList.toggle("on", ap.on);
   $("#ap-toggle").textContent = t(ap.on ? "autopilot.autopilot_on" : "autopilot.autopilot_off");
   $("#ap-hold").classList.toggle("on", ap.hold);
@@ -851,6 +888,7 @@ export function init() {
     grid.build(cat);
   });
   onState(update);
+  initTrim(); // v14
   const dk = $("#dk-slider");
   dk.addEventListener("pointerdown", (e) => { if (learning) { e.preventDefault(); act("darkness", {}); return; } dkHeld = true; });
   dk.addEventListener("pointerup", () => { dkHeld = false; });

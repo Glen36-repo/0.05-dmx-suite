@@ -240,6 +240,19 @@ Each item says what it needs (heads, colour lights, pixels). Only what the rig c
 - each can be set for everything and per bank (move, colour) on top
 - a **palette** (Warm, Cool, Fire, Ice, Neon, White, Band colours or your own) is picked from the palette bank; lock the Palette layer to keep it
 
+## Head trim (v14)
+
+Fit what the Autopilot's Move FX do to the room without editing any FX. A small stage needs them narrower; a deep room needs them thrown further out to the crowd. **Head trim** sits on the Autopilot page under Darkness, with one setting for the whole rig:
+
+- **Width** (Narrower ↔ Wider, −100 … +100): how far every moving head moves about its centre aim, from half to double.
+- **Throw** (Stage ↔ Crowd, −100 … +100): moves where the heads aim, upstage or out to the audience. At full it's 3 m on a calibrated or matched head, and a tilt offset on the others.
+- 0 = as the FX are written. Double-click a slider to put it back to 0; **Reset** puts both back.
+- Only the Autopilot's shape Move FX are trimmed: the sweeps, circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan and contrast. Moves that go where they're told aren't trimmed: Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Follow, Position and Point tour. Nor are manual aim, stage points, or FX played from Override or scenes.
+- Head limits and room zones always win. A wide or crowd setting stops at the limit or the audience zone, and the strip shows **Limited by zone**.
+- Changes glide in over about a second and are saved with the rig a second after the last change.
+- Works under gig lock (a performance trim, like the energy controls).
+- MIDI: `trim_width` and `trim_throw` on a CC.
+
 ## Darkness
 
 **Darkness** (Autopilot page, under the Feel controls) makes the show darker by putting **black into the effects**, not by dimming. From v10 it's in **perceived brightness**: 50 % looks half as bright, 25 % about ¾, 75 % about ¼ (the light kept is (1 − darkness)², the square law; `autopilot: darkness_exponent` changes it). Values saved before v10 are converted on load so shows look the same. At 0 the looks play as programmed. As it goes up, sweeps get narrower lit bands, colour cycles and palettes get black slots (50 % = colour, black, colour, black), gradients and rainbows get gaps between colours. From v8 the other Colour FX put black **into the effect** too, so it moves with it: the background goes black and each pulse (a wave crest, a comet lap, a bounce pass, a fill, a spark, a breath, a lightning burst) is the next palette colour or black. More Darkness, more black pulses; no light or bar segment stays off for the whole look. Sparkle and Twinkle simply spark half as often at 50 %. Fire and Plasma get dark patches that drift. Only a still single colour (e.g. the white for strobe lights) still gets a regular pattern of black lights that moves with the look's shift. At 100 % the rig is black.

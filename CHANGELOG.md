@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v14 Part B: Autopilot head trim)
+
+### Added
+- **Head trim** on the Autopilot page (under Darkness): one **Width** (Narrower ↔ Wider) and one **Throw** (Stage ↔ Crowd) for the whole rig. They fit the Autopilot's Move FX to the room without editing any FX.
+  - Double-click a slider or press **Reset** to go back to 0. Changes glide in and are saved with the rig.
+  - Head limits and room zones still win ("Limited by zone").
+  - Works under gig lock. MIDI: `trim_width` / `trim_throw`.
+  - Only the shape Move FX are trimmed, not points, Follow, Position, manual aim or Override / scene FX.
+  - Claude: `save_autopilot_settings` takes `head_trim: {width, throw}`; `autopilot_status` shows it and which heads are held back.
+
 ## Unreleased (v14 Part A: 3D names, bar flip, palette wrap)
 
 ### Added
