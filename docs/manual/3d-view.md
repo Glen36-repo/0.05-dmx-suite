@@ -27,7 +27,7 @@ Honest limits: no gobos, prisms or colour-wheel optics yet (a colour wheel shows
 
 - Drag to orbit, right-drag (or Shift-drag, or two fingers) to pan, wheel or pinch to zoom; double-click a light or point to centre on it. The camera never goes under the floor.
 - Presets **1–6**: Audience (eye height, 6 m in front), Front, Top (as the Layout page), Side, Drummer (from the kit looking out), Free (your last view). **Save view** keeps the current view by name for this rig.
-- **Show**: centrelines, calibration marks, stage points, room zones (the audience box edged red), head limits (a fan per head), labels, 1 m grid, axes.
+- **Overlays**: **Names** (key N: every light's name; off for a clean picture on a second screen or projector — the hover tip still shows the name, and a light that isn't confirmed or is approximate keeps its amber / blue outline), centrelines, calibration marks, stage points, room zones (the audience box edged red), head limits (a fan per head), 1 m grid, axes. Full screen doesn't change them.
 - **Quality**: Low (lenses and pools, 20 fps), Medium (beams too, 30 fps), High (full resolution, 60 fps, a real light per head so props light up), Auto (drops a level when drawing gets slow, climbs back when it's clear).
 - **Haze**: Auto follows the real haze machine (the picture only - it never runs the machine, rule 5); Fixed sets it with the slider (for example to check beams without running haze).
 - **Head travel**: Real travel moves the heads as fast as the real ones (the type's travel time, slower with the pan / tilt speed channel), so "moving while lit" shows; Instant jumps straight there.

@@ -43,7 +43,7 @@ def test_pixel_red_on_screen(ui):
     _set_dark_but(app, "bar_1", 0)
     open3d(page)
     page.click("#v3d-overlays summary")
-    page.uncheck("[data-ov=labels]")
+    page.uncheck("[data-ov=names]")
     page.click("#v3d-overlays summary")
     page.click("[data-cam=front]")
     page.wait_for_function("window.__v3d.live.cur.bar_1 && window.__v3d.live.cur.bar_1.pixels[0].colour === '#ff0000'")

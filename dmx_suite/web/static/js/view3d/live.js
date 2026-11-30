@@ -25,7 +25,7 @@ function spillFor(view, g) {
   m.scale.set(r, r * 0.7, 1);
   m.rotation.z = -f;
   m.userData.spill = g.userData.id;
-  view.stageScene.overlays.labels.parent.add(m);
+  view.stageScene.scene.add(m);
   return m;
 }
 

@@ -33,12 +33,18 @@ export function buildToolbar(view) {
   };
   document.addEventListener("pointermove", wake);
   document.addEventListener("fullscreenchange", wake);
-  // keys: 1-6 camera presets, F11 / Esc full screen (the browser does Esc itself)
+  // keys: 1-6 camera presets, F11 / Esc full screen (the browser does Esc itself), N names (v14)
   document.addEventListener("keydown", (e) => {
     if (e.target.closest?.("input, select, textarea")) return;
     const n = Number(e.key);
     if (n >= 1 && n <= 6 && !e.ctrlKey && !e.metaKey && !e.altKey) view.camera.go(PRESETS[n - 1]);
     if (e.key === "F11") { e.preventDefault(); view.toggleFull(); }
+    if (e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey) { // v14: Names on / off
+      const on = !view.state.overlays.names;
+      view.setOverlay("names", on);
+      const box = bar.querySelector("[data-ov=names]");
+      if (box) box.checked = on;
+    }
   });
   return bar;
 }

@@ -1,10 +1,13 @@
 // 3D view scene (v13): the room (stage floor, audience floor, walls, ceiling - dark matt so light pools read),
 // the lights at their true places (models.js), props, and the overlays (centrelines, calibration marks, stage
-// points, room zones, head limit fans, labels, 1 m grid, axes). Static: rebuilt when the show files change.
+// points, room zones, head limit fans, light names, 1 m grid, axes). Static: rebuilt when the show files change.
+// v14: Names (key N) holds only the light name sprites; the not-confirmed / approximate outlines are their own
+// always-on group, so with Names off a light's state still shows as its outline colour.
 import * as THREE from "../vendor/three.module.min.js";
 import { buildLight, buildProp } from "./models.js";
 
-export const OVERLAYS = ["centrelines", "marks", "points", "zones", "limits", "labels", "grid", "axes"];
+export const OVERLAYS = ["names", "centrelines", "marks", "points", "zones", "limits", "grid", "axes"];
+const OUTLINE = { unconfirmed: 0xffb020, approximate: 0x4aa3ff }; // v14: amber = not confirmed, blue = approximate
 const FLOOR = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 1 });
 const AUDIENCE = new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 1 });
 const WALL = new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 1, side: THREE.DoubleSide });
@@ -40,7 +43,8 @@ export class StageScene {
     this.room = new THREE.Group();
     this.props = new THREE.Group();
     this.rigGroup = new THREE.Group();
-    this.scene.add(this.room, this.props, this.rigGroup, ...Object.values(this.overlays));
+    this.outlines = new THREE.Group(); // v14: always shown (not an overlay)
+    this.scene.add(this.room, this.props, this.rigGroup, this.outlines, ...Object.values(this.overlays));
     this.scene.add(new THREE.HemisphereLight(0x9098b0, 0x16161c, 0.7)); // enough to see the rig in the dark
     const key = new THREE.DirectionalLight(0xffffff, 0.25);
     key.position.set(-3, -8, 6);
@@ -49,7 +53,7 @@ export class StageScene {
 
   build(data, shown) {
     this.data = data;
-    for (const g of [this.room, this.props, this.rigGroup, ...Object.values(this.overlays)]) g.clear();
+    for (const g of [this.room, this.props, this.rigGroup, this.outlines, ...Object.values(this.overlays)]) g.clear();
     this.lights.clear();
     const st = data.stage, room = data.room || {};
     const W = st.width, D = st.depth;
@@ -89,11 +93,13 @@ export class StageScene {
       this.rigGroup.add(g);
       const lab = textSprite(f.id + (f.place.approximate ? " ≈" : ""), f.place.confirmed ? "#d8d8e0" : "#ffb020");
       lab.position.set(f.place.at[0], f.place.at[1], f.place.at[2] + ((data.types[f.type].size_m || [0, 0, 0.3])[2] || 0.3) + 0.25);
-      this.overlays.labels.add(lab);
-      if (!f.place.confirmed && !f.place.haze) { // not confirmed: an amber outline (box helper)
-        const box = new THREE.BoxHelper(g, 0xffb020);
-        box.userData.unconfirmed = f.id;
-        this.overlays.labels.add(box);
+      lab.userData.name = f.id;
+      this.overlays.names.add(lab);
+      const state = !f.place.confirmed && !f.place.haze ? "unconfirmed" : f.place.approximate ? "approximate" : null;
+      if (state) { // v14: the light's state as an outline colour, whatever Names is set to
+        const box = new THREE.BoxHelper(g, OUTLINE[state]);
+        box.userData[state] = f.id;
+        this.outlines.add(box);
       }
     }
     for (const p of data.props || []) this.props.add(buildProp(p));
