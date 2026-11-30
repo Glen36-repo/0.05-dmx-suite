@@ -130,6 +130,14 @@ Never trimmed: manual aim, click-to-aim, stage points, Follow drag, and Override
 | Palette panel, no sideways scroll | Playwright, 3 widths | Gig laptop |
 | Bar upside down + flag → chase runs the same way in 3D as on the real bar | Pixel test | By eye |
 
+## Changes on build
+**Part A (30/11/2026)**
+1. `v13-build` merged into `main` locally (no conflicts) as the base.
+2. The 13 → 14 upgrade can only copy `reverse` → `flip` for bars that have a `place3d` entry; a bar still seeded (no entry) with `reverse` set now draws pixel 1 at the bottom. No shipped rig uses `reverse`.
+3. A flat / hung bar's flip turns it end for end about the lens normal (the lens still faces the same way); hung keeps hanging below its point.
+4. The "Reverse it in Layout" note is text only: the bar is already selected on the Layout page through the v13 selection link, and the 3D window can't drive the main window's page.
+5. The live spill meshes were parented through the old `labels` group's parent; now added to the scene directly (same place).
+
 ## Open items (brief), answers taken
 1. Match stored as a calibration pose with `source: match` — yes.
 2. Trim works under gig lock and is MIDI-mappable — yes (UI and MIDI; Claude stays read-only under gig lock).

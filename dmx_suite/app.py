@@ -3699,8 +3699,9 @@ class App:
         return None
 
     def set_place3d(self, positions: dict[str, Any], confirm: bool = False, rig_name: str | None = None) -> dict[str, Any]:
-        """Merge `positions` {fixture: {at, pose, face, tilt}} into the rig's place3d (backed up; refused under gig
-        lock). confirm=True marks every light confirmed (the seeded ones are written as seeded, confirmed)."""
+        """Merge `positions` {fixture: {at, pose, face, tilt, flip}} into the rig's place3d (backed up; refused under
+        gig lock). confirm=True marks every light confirmed (the seeded ones are written as seeded, confirmed).
+        v14: `flip` (pixel lights) turns the bar over in the 3D picture only."""
         from .place3d import parse_place3d, placements
 
         if not isinstance(positions, dict):
@@ -3714,8 +3715,10 @@ class App:
                     cur.pop(str(fid), None)
                     continue
                 old = dict(cur.get(str(fid)) or {})
-                old.update({k: x for k, x in dict(v).items() if k in ("at", "pose", "face", "tilt", "confirmed")})
+                old.update({k: x for k, x in dict(v).items() if k in ("at", "pose", "face", "tilt", "confirmed", "flip")})
                 old.setdefault("confirmed", bool(confirm))
+                if old.get("flip") is False:  # v14: written only when on
+                    del old["flip"]
                 cur[str(fid)] = old
             if confirm:
                 rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)

@@ -116,13 +116,13 @@ def test_every_ui_text_key_exists():
     used |= {f"live.sub_{k}" for k in ("head", "bar", "wash", "kick")} | {f"haze.{m}" for m in ("off", "manual", "pulse")}
     # v13 3D view (js/view3d): camera presets, overlays, quality levels built at run time
     used |= {f"v3d.cam_{k}" for k in ("audience", "front", "top", "side", "drummer", "free")}
-    used |= {f"v3d.ov_{k}" for k in ("centrelines", "marks", "points", "zones", "limits", "labels", "grid", "axes")}
+    used |= {f"v3d.ov_{k}" for k in ("names", "centrelines", "marks", "points", "zones", "limits", "grid", "axes")}
     used |= {f"v3d.q_{k}" for k in ("low", "medium", "high", "auto")}
     used |= {"v3d.on", "v3d.off", "v3d.why_master", "v3d.why_blackout"}  # ternaries (the regex above needs [a-z]+ keys)
     used |= {f"v3d.st_{k}" for k in ("master", "drum", "blackout")}
     used |= {f"v3d.haze_{k}" for k in ("auto", "fixed")} | {f"v3d.travel_{k}" for k in ("real", "instant")}  # Part D
     # Part E (view3d/setup.js)
-    used |= {f"v3d.helper_{k}" for k in ("row", "mirror", "height", "bars")}
+    used |= {f"v3d.helper_{k}" for k in ("row", "mirror", "height", "bars", "flip")}
     used |= {f"v3d.pose_{k}" for k in ("floor", "stand", "standing", "flat", "hung", "upright", "kick")}
     used |= {f"v3d.prop_{k}" for k in ("box", "cylinder", "person", "kit", "amp", "mic")}
     used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}

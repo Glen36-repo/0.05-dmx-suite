@@ -12,6 +12,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { api, attempt, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
+import { poseLight } from "./models.js";
 
 const POSES = ["floor", "stand", "standing", "flat", "hung", "upright", "kick"];
 const PROP_KINDS = ["box", "cylinder", "person", "kit", "amp", "mic"];
@@ -213,6 +214,10 @@ export function install(view) {
       g.position.y += cur.at[1] - (g.userData.drawnAt || old)[1];
       g.position.z += cur.at[2] - (g.userData.drawnAt || old)[2];
       g.userData.drawnAt = cur.at;
+      if (("flip" in change || "pose" in change) && f.kind === "bar") { // v14: turn the bar over straight away
+        poseLight(g, cur, view.data.types[f.type]?.size_m || [1, 0.1, 0.1]);
+        g.userData.place = cur;
+      }
     }
   }
   function undoRedo(from, to) {
@@ -224,7 +229,7 @@ export function install(view) {
   }
   async function save(confirm = false) {
     const positions = {};
-    for (const [id, p] of Object.entries(S.draft || {})) positions[id] = { at: p.at.map((v) => +(+v).toFixed(3)), pose: p.pose, face: +p.face || 0, tilt: +p.tilt || 0 };
+    for (const [id, p] of Object.entries(S.draft || {})) positions[id] = { at: p.at.map((v) => +(+v).toFixed(3)), pose: p.pose, face: +p.face || 0, tilt: +p.tilt || 0, flip: !!p.flip };
     const r = await attempt(() => api("POST", "/api/view3d/place", { positions, confirm }), t(confirm ? "v3d.confirmed" : "v3d.saved"));
     if (r) { S.draft = null; S.undo = []; S.redo = []; S.dirty = false; await view.loadStatic(); renderPanel(); }
   }
@@ -287,7 +292,33 @@ export function install(view) {
       pushUndo(draftPlaces(bars));
       for (const id of bars) setPlace(id, { pose: "standing" }, false);
     },
+    flip: () => { // v14: turn the selected bars over (3D picture only)
+      const bars = selectedBars();
+      if (!bars.length) return toast(t("v3d.need_bar"), true);
+      pushUndo(draftPlaces(bars));
+      const on = !bars.every((id) => placeOf(id).flip);
+      for (const id of bars) setPlace(id, { flip: on }, false);
+    },
   };
+  function selectedBars() {
+    return [...S.selected].filter((id) => view.data.fixtures.find((f) => f.id === id)?.kind === "bar");
+  }
+  function flipBox() { // v14: "Upside down" (standing) / "Reversed" (flat, hung) for the selected bars
+    const bars = selectedBars();
+    if (!bars.length || bars.length !== S.selected.size) return [];
+    const standing = bars.every((id) => placeOf(id).pose === "standing");
+    const on = bars.every((id) => placeOf(id).flip);
+    return [el("label", { class: "check", title: t("v3d.flip_tip") },
+      el("input", { type: "checkbox", "data-f": "flip", checked: on || undefined, onchange: (e) => {
+        pushUndo(draftPlaces(bars));
+        for (const id of bars) setPlace(id, { flip: e.target.checked }, false);
+        renderPanel();
+      } }), el("span", { text: standing ? t("v3d.flip_standing") : t("v3d.flip_other") })),
+    el("p", { class: "muted", "data-f": "flip-note", text: t("v3d.flip_note") })];
+  }
+  function showPx1(on) {
+    for (const g of view.stageScene.lights.values()) g.traverse((c) => { if (c.userData.px1) c.visible = on; });
+  }
 
   // ------------------------------------------------------------ the panel
   function field(label, input) { return el("label", { class: "hz-field" }, el("span", { text: label }), input); }
@@ -297,6 +328,7 @@ export function install(view) {
   function renderPanel() {
     const side = document.getElementById("v3d-side");
     side.classList.toggle("hidden", !S.setup);
+    showPx1(S.setup);
     if (!S.setup) return;
     const room = view.data.room || {};
     const stage = view.data.stage;
@@ -318,6 +350,7 @@ export function install(view) {
         field(t("v3d.f_face"), num(p.face || 0, (v) => setPlace(sel, { face: v }), 5, { "data-f": "face" })),
         field(t("v3d.f_tilt"), num(p.tilt || 0, (v) => setPlace(sel, { tilt: v }), 5, { "data-f": "tilt" })),
       ] : f ? [el("p", { class: "muted", text: t("v3d.calibrated_ro") })] : []),
+      ...flipBox(),
       el("div", { class: "row wrap" }, ...Object.keys(helpers).map((k) => el("button", { class: "mini", "data-helper": k, onclick: () => { helpers[k](); renderPanel(); } }, t("v3d.helper_" + k)))));
     const props = el("div", { class: "hz-block", "data-block": "props" }, el("h3", { text: t("v3d.props") }),
       ...(view.data.props || []).map((pr) => el("div", { class: "row" }, el("span", { class: "grow", text: `${pr.name} (${t("v3d.prop_" + pr.kind)})` }),

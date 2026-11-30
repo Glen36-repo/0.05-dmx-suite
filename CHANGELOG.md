@@ -2,6 +2,18 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v14 Part A: 3D names, bar flip, palette wrap)
+
+### Added
+- **3D: Upside down / Reversed per pixel bar** (Setup, also on several bars and as **Flip selected**): the bar is drawn the other way up or round, pixel 1 marked with a dot in Setup. 3D picture only: the 2D layout, effects and output don't change (that's the Layout page's Reverse). Claude: `set_place3d` takes `flip`, `get_view3d` returns it.
+
+### Fixed
+- **3D: light names can be turned off.** The v13 Labels switch was hidden in a dropdown called "Show" with no key, and also hid the not-confirmed outlines. Now **Names** (key **N**) is first in **Overlays**, hides every light name (hover still shows it), and the not-confirmed (amber) / approximate (blue) outlines stay. Saved per window; full screen doesn't change it.
+- **Autopilot page: the palette bank wraps down** to the panel's width instead of three rows scrolling sideways; names and the LOW · MID · HIGH line are no longer cut off. The banks stack on a phone.
+
+### Changed
+- Show file format 14: a bar's `place3d` may carry `flip`. The 3D view no longer reads the Layout Reverse flag; upgrading copies it into `flip` for placed standing bars, so the picture is unchanged. An older app refuses a format 14 file.
+
 ## Unreleased (v13: 3D view)
 
 ### Added

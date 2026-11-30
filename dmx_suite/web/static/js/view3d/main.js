@@ -14,7 +14,15 @@ const params = new URLSearchParams(location.search);
 const VIEW = params.get("view") || "1";
 const PHONE = matchMedia("(pointer: coarse) and (max-width: 900px)").matches;
 const FPS = { low: 20, medium: 30, high: 60 };
-const DEFAULT_OVERLAYS = { centrelines: true, marks: false, points: true, zones: true, limits: false, labels: true, grid: true, axes: false };
+const DEFAULT_OVERLAYS = { centrelines: true, marks: false, points: true, zones: true, limits: false, names: true, grid: true, axes: false };
+
+// v14: the v13 "labels" overlay is now "names" (a window saved with labels off comes back with Names off)
+export function overlaysFrom(saved) {
+  const o = { ...DEFAULT_OVERLAYS, ...(saved || {}) };
+  if (saved && "labels" in saved && !("names" in saved)) o.names = !!saved.labels;
+  delete o.labels;
+  return o;
+}
 
 export class View {
   constructor() {
@@ -33,7 +41,7 @@ export class View {
     apply();
     document.title = t("v3d.title");
     const saved = await get(`/api/view3d/window?view=${encodeURIComponent(VIEW)}`).catch(() => null);
-    if (saved?.state) this.state = { ...this.state, ...saved.state, overlays: { ...DEFAULT_OVERLAYS, ...(saved.state.overlays || {}) } };
+    if (saved?.state) this.state = { ...this.state, ...saved.state, overlays: overlaysFrom(saved.state.overlays) };
     if (PHONE && !saved?.state?.quality) this.state.quality = "low";
     const canvas = document.createElement("canvas");
     let gl = null;

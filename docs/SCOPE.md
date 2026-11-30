@@ -341,6 +341,16 @@ Brief 30/11/2026 (`docs/v13-brief.md`), plan `docs/v13-plan.md`. Show file forma
 | Claude | `get_view3d`, `set_place3d`, `save_prop`, `delete_prop`, `set_room` (writes gig-locked), `open_3d` (desktop shell hook; a browser session is told to use the button), `snapshot_3d` (drawn by an open window; none open = an error, no hidden renderer - open item 3). Decided 30/11/2026 |
 | Not in v13 | Gobos / prisms / wheel optics (flat colour), shadows between lights, photometric brightness, glTF props (open item 4), 3D room-zone face dragging (zones are edited in the wizard / zone editor). Decided 30/11/2026 |
 
+## v14 (beam match, head trim, 3D fixes)
+
+Brief 30/11/2026 (`docs/v14-brief.md`), plan `docs/v14-plan.md`. Show file format 14. On `main` after `v13-build` was merged; three stacked parts, a rig test after each.
+
+| v14 Part A | |
+|---|---|
+| 3D Names | The v13 `labels` overlay is `names` (key N; a saved `labels` value is read as `names`). Names holds only the light name sprites; not-confirmed (amber) / approximate (blue) outlines are always shown. Replaces v13's Labels. Decided 30/11/2026 |
+| Palette bank | Wraps to the panel's width and grows down (`#ride-palettes` auto-fill grid, min 150 px); replaces v12.1 item 7's three sideways rows. Decided 30/11/2026 |
+| Bar flip | `place3d.<bar>.flip`: the 3D picture only. Independent of the layout `reverse` flag (2D layout / effects / output), which the 3D view no longer reads; the 13 -> 14 step copies `reverse` into `flip` for placed standing bars. Decided 30/11/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

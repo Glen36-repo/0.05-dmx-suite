@@ -1,5 +1,5 @@
 # ruff: noqa: F811 - pytest fixtures imported from other tests are used as arguments
-"""v12.1 item 7 in the browser: no Flash FX on the Autopilot page; the palette bank is three rows; the page uses the
+"""v12.1 item 7 in the browser: no Flash FX on the Autopilot page; the palette bank wraps (v14); the page uses the
 window's width (more tiles per row when wider, no empty side margins); the stage view keeps its size."""
 
 from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
@@ -29,7 +29,7 @@ def test_layout_scales_with_the_window(ui):
         go(page, "autopilot")
         page.wait_for_selector("#ride-palettes [data-palette]")
         page.wait_for_timeout(200)
-        assert _rows(page, "#ride-palettes [data-palette]") == 3, w
+        assert _rows(page, "#ride-palettes [data-palette]") >= 1, w  # v14: wraps down (was 3 sideways rows)
         main = page.eval_on_selector("main", "m => m.getBoundingClientRect().right")
         assert w - main < 24, (w, main)  # no empty margin on the right
         banks = page.eval_on_selector(".ride-banks", "e => e.getBoundingClientRect().right")
