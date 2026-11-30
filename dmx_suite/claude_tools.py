@@ -213,8 +213,10 @@ AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour; v12.1: 
   save_quality_rules tune them: busy scores, one lead at a time, mood speeds, contrast, palettes).
 3D VIEW (v13): a pop-out window showing the rig in the room. Each light has a true place in metres separate
   from the 2D layout (which spatial effects keep using): get_view3d; set_place3d {fixture: {at: [x, y, z], pose,
-  face, tilt}}, confirm; save_prop / delete_prop; set_room {ceiling, walls}. Seeded places (x from the layout,
-  y / z by kind) are flagged not confirmed until the band confirms them; a calibrated head uses its calibration.
+  face, tilt, flip}}, confirm (flip, v14: a pixel bar upside down / reversed in the room - 3D picture only; effects
+  running backwards on the real bar are the layout's reverse flag instead); save_prop / delete_prop; set_room
+  {ceiling, walls}. Seeded places (x from the layout, y / z by kind) are flagged not confirmed until the band
+  confirms them; a calibrated head uses its calibration.
   Fixture types take size_m, beam_deg, lens (spot / wash / pixel), move_speed {pan_s, tilt_s} (save_fixture_type).
   open_3d {camera: audience | front | top | side | drummer} opens / focuses the 3D window (desktop app only);
   snapshot_3d {camera, width, height} returns a picture of the current look as an open 3D window draws it, so
@@ -1188,7 +1190,7 @@ class DmxTools:
                  "types": {f.type.key: type_figures(f.type) for f in r.fixtures}}
             st = {}
         out = {"rig": v["rig"], "stage": v["stage"], "room": v["room"], "props": v["props"], "counts": v["counts"],
-               "place3d": {f["id"]: {k: f["place"][k] for k in ("at", "pose", "face", "tilt", "confirmed", "seeded",
+               "place3d": {f["id"]: {k: f["place"][k] for k in ("at", "pose", "face", "tilt", "flip", "confirmed", "seeded",
                                                                   "calibrated", "approximate") if k in f["place"]}
                            for f in v["fixtures"]},
                "types": {k: {x: t.get(x) for x in ("size_m", "beam_deg", "lens", "move_speed", "defaults")}

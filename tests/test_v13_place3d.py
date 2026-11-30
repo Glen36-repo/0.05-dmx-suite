@@ -25,7 +25,8 @@ def _rig():
 def test_parse_and_bad_input():
     ids = {"bar_1", "mh_a"}
     p = parse_place3d({"bar_1": {"at": [-3.75, 1.5, 0], "pose": "standing"}}, ids)
-    assert p["bar_1"] == {"at": [-3.75, 1.5, 0.0], "pose": "standing", "face": 0.0, "tilt": 0.0, "confirmed": True}
+    assert p["bar_1"] == {"at": [-3.75, 1.5, 0.0], "pose": "standing", "face": 0.0, "tilt": 0.0, "confirmed": True,
+                         "flip": False}
     for bad, msg in (({"nope": {"at": [0, 0, 0]}}, "unknown fixture"), ({"bar_1": {"at": [0, 0]}}, r"\[x, y, z\]"),
                      ({"bar_1": {"at": [0, 0, 0], "pose": "sideways"}}, "pose"),
                      ({"bar_1": {"at": [0, 0, 0], "colour": 1}}, "at:"), ({"bar_1": {"at": [0, 0, 99]}}, "-50")):

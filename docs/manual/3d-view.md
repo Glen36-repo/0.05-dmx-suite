@@ -44,7 +44,8 @@ The first time, places are **seeded**: left / right from the 2D layout through t
 
 - **Stage and room**: width, depth, ceiling, walls.
 - Click a light (Ctrl / Shift adds more) to set **x / y / height, pose** (on the floor, on a stand, bar standing, bar lying flat, hung, upright, kick drum), **face** (degrees, 0 = toward the audience, + = turned to stage right) and **tilt**. Drag a selected light on the floor (it lands on a 5 cm grid; hold Shift for free), PageUp / PageDown for height, arrow keys nudge.
-- Helpers: **Row** (spread the selection evenly between two x values), **Mirror** (copies to the partner light across the centreline: _l / _r, _a / _b, 1 / 4, 2 / 3), **Copy height**, **All bars standing**.
+- Helpers: **Row** (spread the selection evenly between two x values), **Mirror** (copies to the partner light across the centreline: _l / _r, _a / _b, 1 / 4, 2 / 3), **Copy height**, **All bars standing**, **Flip selected**.
+- **Upside down** (a standing bar) / **Reversed** (a bar lying flat or hung): tick it when the real bar is the other way up or round, so pixel 1 is at the other end. In Setup a white dot marks pixel 1 on every bar, to check against the real one. This changes the 3D picture only. If the real bar's effects run the wrong way too (a chase going down instead of up), that's **Reverse** on the Layout page, which the effects use; the two are separate, so ticking both never cancels out.
 - **Props** (boxes, a person, drum kit, amp, mic stand...) catch light pools, so "aimed at the drum kit" is visible.
 - **Undo / Redo**, **Save** (backed up like every rig save), **Revert to saved**, **Confirm all** (clears the not-confirmed flags), and **Tape list**: a printable load-in list (light, x from centre, y from the stage front, height).
 

@@ -15,6 +15,9 @@ sees it, y downstage -> upstage, z up):
 - `at`: x, y, z; z = the bottom of the light (the hang point for `hung`, the lens height for `stand`).
 - `pose`: floor | stand | standing (a pixel bar on end) | flat (bar lying, along face + 90) | hung | upright | kick.
 - `face`: degrees, 0 = toward the audience, + = turned to stage right; `tilt`: lens tilted up from level.
+- `flip` (v14, pixel lights): the bar is the other way up / round in the room - pixel 1 at the top of a `standing`
+  bar, at the other end of a `flat` / `hung` one. The 3D picture only: the 2D layout, effects and output are unchanged
+  (that's the layout `reverse` flag, which the 3D view no longer reads; the 13 -> 14 upgrade copied it into `flip`).
 - `confirmed`: set by Confirm in the 3D window's Setup. A light with no entry is seeded from the 2D layout (x through
   the v8 centrelines) and kind defaults (y, z, pose), flagged not confirmed.
 - A calibrated moving head uses its calibration pose; its `place3d` is ignored (shown read-only). An uncalibrated
@@ -66,8 +69,10 @@ def parse_place3d(d: Any, fixture_ids: set[str]) -> dict[str, dict[str, Any]]:
         fid = str(fid)
         if fid not in fixture_ids:
             raise ConfigError(f"place3d: unknown fixture {fid!r}")
-        if not isinstance(v, dict) or "at" not in v or set(v) - {"at", "pose", "face", "tilt", "confirmed"}:
-            raise ConfigError(f"place3d {fid}: {{at: [x, y, z], pose, face, tilt, confirmed}}")
+        if not isinstance(v, dict) or "at" not in v or set(v) - {"at", "pose", "face", "tilt", "confirmed", "flip"}:
+            raise ConfigError(f"place3d {fid}: {{at: [x, y, z], pose, face, tilt, confirmed, flip}}")
+        if not isinstance(v.get("flip", False), bool):
+            raise ConfigError(f"place3d {fid} flip: true or false")
         pose = v.get("pose", "floor")
         if pose not in POSES:
             raise ConfigError(f"place3d {fid} pose: one of {', '.join(POSES)}")
@@ -76,7 +81,8 @@ def parse_place3d(d: Any, fixture_ids: set[str]) -> dict[str, dict[str, Any]]:
             raise ConfigError(f"place3d {fid} confirmed: true or false")
         out[fid] = {"at": _vec(v["at"], f"place3d {fid} at"), "pose": pose,
                     "face": _num(v.get("face", 0), f"place3d {fid} face", -360, 360),
-                    "tilt": _num(v.get("tilt", 0), f"place3d {fid} tilt", -90, 90), "confirmed": conf}
+                    "tilt": _num(v.get("tilt", 0), f"place3d {fid} tilt", -90, 90), "confirmed": conf,
+                    "flip": bool(v.get("flip", False))}
     return out
 
 
@@ -220,7 +226,7 @@ def placements(rig: Any) -> dict[str, dict[str, Any]]:
         else:
             s = _seed_for(fx)
             p = {"at": [xs.get(fx.id, 0.0), s["y"], s["z"]], "pose": s["pose"], "face": 0.0, "tilt": 0.0,
-                 "confirmed": False, "seeded": True}
+                 "confirmed": False, "seeded": True, "flip": False}
             if fx.kind == Kind.HAZE:
                 p.update(at=[xs.get(fx.id, 0.0) + 0.5, 3.5, 0.0], pose="floor")
         if pose is not None:  # calibrated: the calibration pose wins (read-only in the view)

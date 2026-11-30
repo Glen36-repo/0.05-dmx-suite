@@ -65,6 +65,12 @@ function barModel(size, pixels) {
     g.add(lens);
     lenses.push(lens);
   }
+  // v14: pixel 1 marked with a small dot in Setup mode, to check the direction against the real bar
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.min(0.025, seg * 0.2), 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  dot.position.set(-len / 2 + seg * 0.5, -d / 2 - 0.03, h / 2);
+  dot.userData.px1 = true;
+  dot.visible = false;
+  g.add(dot);
   return { group: g, lenses };
 }
 
@@ -115,17 +121,27 @@ function hazeModel(size) {
   return { group: g, lenses: [] };
 }
 
-// pose a light's group: place, facing, and how it stands (place3d.pose)
-function pose(group, p, size, reverse) {
+// pose a light's group: place, facing, and how it stands (place3d.pose). v14: a pixel bar's `flip` turns it end for
+// end about its lens normal (the body with it, so the cable / label end follows): pixel 1 at the top of a standing
+// bar, at the other end of a flat / hung one. The layout `reverse` flag isn't read here (it's for effects).
+export function poseLight(group, p, size) {
   const [x, y, z] = p.at;
   group.position.set(x, y, z);
   group.rotation.set(0, 0, -(p.face || 0) * DEG); // face 0 = toward the audience (-y), + = turned to stage right (-x)
   const inner = group.children[0];
-  if (p.pose === "standing" && inner) { // a bar on end: pixel 1 at the bottom (unless the layout reverses it)
-    inner.rotation.y = (reverse ? 1 : -1) * Math.PI / 2;
+  if (!inner) return;
+  const flip = !!p.flip;
+  inner.rotation.set(0, 0, 0);
+  inner.position.set(0, 0, 0);
+  if (p.pose === "standing") { // a bar on end: pixel 1 at the bottom (top when flipped)
+    inner.rotation.y = (flip ? 1 : -1) * Math.PI / 2;
     inner.position.z = size[0] / 2;
-  } else if (p.pose === "hung" && inner) {
-    inner.rotation.y = Math.PI; // upside down from the hang point
+  } else if (p.pose === "hung") { // upside down from the hang point
+    inner.rotation.y = flip ? 0 : Math.PI;
+    if (flip) inner.position.z = -size[2];
+  } else if (flip) { // floor / flat / stand: end for end, still the right way up
+    inner.rotation.y = Math.PI;
+    inner.position.z = size[2];
   }
 }
 
@@ -180,7 +196,7 @@ export function buildLight(f, type) {
   inner.add(m.group);
   outer.add(inner);
   if (m.head) placeHead(outer, f.place, type);
-  else pose(outer, f.place, size, f.reverse);
+  else poseLight(outer, f.place, size);
   if (m.tiltG) m.tiltG.rotation.x = (f.place.tilt || 0) * DEG;
   outer.userData = { id: f.id, kind: f.kind, style, lenses: m.lenses, pan: m.pan || null, tilt: m.tilt || null, type, place: f.place,
     pose: m.head ? headPose(f.place, type) : null, moves: !!m.head && !type.colour_only };

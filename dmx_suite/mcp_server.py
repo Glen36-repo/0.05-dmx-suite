@@ -670,9 +670,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def set_place3d(positions: dict, confirm: bool = False, rig: str = "") -> str:
         """Set lights' true 3D places: {fixture: {at: [x, y, z] m, pose: floor|stand|standing|flat|hung|upright|kick,
-        face: degrees (0 = to the audience, + = turned stage right), tilt: degrees up}}; null removes one (back to
-        seeded). confirm=True marks every light confirmed. A calibrated head keeps its calibration pose. Only the 3D
-        view uses this (spatial effects keep the 2D layout). Refused under gig lock."""
+        face: degrees (0 = to the audience, + = turned stage right), tilt: degrees up, flip: true for a pixel bar that's
+        upside down / reversed in the room (3D picture only; the layout's reverse flag is what effects use)}}; null
+        removes one (back to seeded). confirm=True marks every light confirmed. A calibrated head keeps its
+        calibration pose. Only the 3D view uses this (spatial effects keep the 2D layout). Refused under gig lock."""
         return t.set_place3d(positions, confirm, rig)
 
     @tool
