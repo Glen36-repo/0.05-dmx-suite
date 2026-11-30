@@ -465,7 +465,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def save_fixture(yaml_text: str) -> str:
-        """Add or replace one patched fixture: {id, type, address, universe, groups}. Needs an engine restart."""
+        """Add or replace one patched fixture: {id, type, address, universe, groups}. Needs an engine restart.
+        v14: a moving head may also take mount (upright | hung | side_l | side_r - what the beam match uses; changing
+        it clears a calibration made for another mount) and facing (degrees the front of the base faces, 0 = the
+        audience); {id, mount, facing} alone changes only those."""
         return t.save_fixture(yaml_text)
 
     @tool
@@ -657,6 +660,41 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         if action not in ("aim", "solve", "save"):
             return "action: aim, solve or save"
         return t.calibration(f"quick_{action}", fixture=fixture or None, mark=mark or None, pan=pan, tilt=tilt)
+
+    # v14 two-mark beam match (names kept apart from the v10 light-curve match_start / match_set / match_save)
+    @tool
+    def beam_match_start(head: str) -> str:
+        """Two-mark beam match: light this moving head (white) and hold it, so it can be jogged onto a spot. Needs
+        its mount set first (save_fixture {id, mount}); show stopped, Autopilot off, not under gig lock."""
+        return t.beam_match("beam_match_start", head)
+
+    @tool
+    def beam_match_set(head: str, mark: int, at: list[float], pan: float | None = None, tilt: float | None = None) -> str:
+        """Mark 1, 2 (or 3): the spot in metres [x, y, z] (stage frame) the real beam is on now; takes the head's
+        held pan / tilt (or pan / tilt 0-1 given). Marks 1.5 m+ apart, not in line with the head, and the head must
+        turn and tilt between them (refused with the reason)."""
+        return t.beam_match("beam_match_set", head, mark=mark, at=at, pan=pan, tilt=tilt)
+
+    @tool
+    def beam_match_solve(head: str) -> str:
+        """Solve the head's facing, tilt zero and pan / tilt invert from its marks (position as measured, mount as
+        set). Returns the miss per mark in cm (15 or under = good) and whether a third mark is needed."""
+        return t.beam_match("beam_match_solve", head)
+
+    @tool
+    def beam_match_test(head: str, at: list[float]) -> str:
+        """Point the head at a spot [x, y, z] m with the solved (unsaved) pose, to check it on the real light."""
+        return t.beam_match("beam_match_test", head, at=at)
+
+    @tool
+    def beam_match_save(head: str) -> str:
+        """Save the solved pose as the head's calibration (source: match), backed up. Not under gig lock."""
+        return t.beam_match("beam_match_save", head)
+
+    @tool
+    def beam_match_cancel() -> str:
+        """Stop a beam match and release the head."""
+        return t.beam_match("beam_match_cancel", "")
 
     @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:

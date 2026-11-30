@@ -28,6 +28,18 @@ function headModel(size) {
   const base = new THREE.Mesh(new THREE.BoxGeometry(w, w * 0.8, h * 0.25), BODY);
   base.position.z = h * 0.125;
   g.add(base);
+  // v14: the front of the base (head frame +x: where pan 0.5 with the beam tilted out points) - an arrow on top and
+  // a small "display" face, so the model can be checked against the real light by eye
+  const tri = new THREE.Shape();
+  tri.moveTo(w * 0.45, 0); tri.lineTo(w * 0.05, w * 0.22); tri.lineTo(w * 0.05, -w * 0.22); tri.closePath();
+  const arrow = new THREE.Mesh(new THREE.ShapeGeometry(tri), new THREE.MeshBasicMaterial({ color: 0xffb020, side: THREE.DoubleSide }));
+  arrow.position.z = h * 0.25 + 0.002;
+  arrow.userData.front = true;
+  g.add(arrow);
+  const display = new THREE.Mesh(new THREE.BoxGeometry(0.004, w * 0.4, h * 0.14), new THREE.MeshBasicMaterial({ color: 0x5aa0ff }));
+  display.position.set(w / 2 + 0.002, 0, h * 0.125);
+  display.userData.display = true;
+  g.add(display);
   const pan = new THREE.Group(); // turns with pan, about z
   pan.position.z = h * 0.25;
   g.add(pan);
@@ -157,7 +169,10 @@ export function approxPose(place, type) {
   const f = (place.face || 0) * DEG;
   const fx = [-Math.sin(f), -Math.cos(f), 0]; // where the light faces (0 = the audience)
   const hung = place.mount === "hung" || place.pose === "hung";
-  const z = hung ? [0, 0, -1] : [0, 0, 1];
+  // v14: side mounts lie the yoke along x (side_l: +x, side_r: -x); the front then turns about it (0 = audience)
+  const side = place.mount === "side_l" ? 1 : place.mount === "side_r" ? -1 : 0;
+  const z = side ? [side, 0, 0] : hung ? [0, 0, -1] : [0, 0, 1];
+  if (side) { fx[0] = 0; fx[1] = -Math.cos(f); fx[2] = Math.sin(f); }
   const y = [z[1] * fx[2] - z[2] * fx[1], z[2] * fx[0] - z[0] * fx[2], z[0] * fx[1] - z[1] * fx[0]];
   const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...fx), new THREE.Vector3(...y), new THREE.Vector3(...z));
   const q = new THREE.Quaternion().setFromRotationMatrix(m);
@@ -165,7 +180,7 @@ export function approxPose(place, type) {
   const sn = Math.sqrt(Math.max(0, 1 - q.w * q.w));
   const axis = sn < 1e-9 ? [0, 0, 0] : [q.x / sn, q.y / sn, q.z / sn];
   const lensH = (type.size_m || [0.3, 0.3, 0.45])[2] * 0.75; // the beam leaves the head, not the floor
-  const pos = [place.at[0], place.at[1], place.at[2] + (hung ? -lensH : lensH)];
+  const pos = [place.at[0] + z[0] * lensH, place.at[1] + z[1] * lensH, place.at[2] + z[2] * lensH];
   return { pos, rot: axis.map((a) => a * ang), tilt_zero: 0.5, pan_range: type.pan_range || 540,
     tilt_range: type.tilt_range || 270, approximate: true };
 }

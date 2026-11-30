@@ -412,6 +412,12 @@ function solveStep() {
     el("div", { class: "row wrap" },
       el("button", { class: "primary", id: "cal-solve", onclick: () => call("solve") }, t("cal.solve"))),
     ...rows,
+    // v14: how each saved head was set: the wizard (Calibrated), a beam match from the 3D window (Matched), or a
+    // position edited by hand since (Approximate until matched again)
+    el("div", { class: "row wrap", id: "cal-badges" }, ...st.heads.filter((h) => h.saved).map((h) => {
+      const b = { match: "matched", edited: "approximate" }[h.saved.source] || "calibrated";
+      return el("span", { class: "badge", "data-badge": b, "data-head": h.id, text: `${h.id}: ${t("match.badge_" + b)}` });
+    })),
     mounts.length ? el("div", { class: "row wrap" }, ...mounts) : null,
     frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, st.marks, poses),
     el("div", { class: "row wrap" },

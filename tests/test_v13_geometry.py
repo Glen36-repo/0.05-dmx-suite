@@ -19,7 +19,8 @@ def _poses(n, seed=13):
     for _ in range(n):
         rv = [rng.uniform(-math.pi, math.pi) for _ in range(3)]
         pos = [rng.uniform(-3, 3), rng.uniform(0, 4), rng.uniform(1.5, 4)]
-        pose = g.HeadPose(tuple(pos), tuple(rv), rng.uniform(0.4, 0.6), rng.choice([540.0, 360.0]), rng.choice([270.0, 180.0]))
+        pr = rng.choice([540.0, 360.0, -540.0])  # v14: a negative pan range = pan runs the other way (beam match)
+        pose = g.HeadPose(tuple(pos), tuple(rv), rng.uniform(0.4, 0.6), pr, rng.choice([270.0, 180.0]))
         out.append((pose, rng.random(), rng.random()))
     return out
 

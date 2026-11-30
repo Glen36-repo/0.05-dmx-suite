@@ -49,6 +49,7 @@ export function install(view) {
     const p = new THREE.Vector3();
     return ray.ray.intersectPlane(floor, p) ? p : null;
   };
+  view.pickRoom = pickRoom; // v14: the beam match picks its marks with it
   const floorAt = (e) => {
     ray.setFromCamera(ndc(e), view.cam3);
     const p = new THREE.Vector3();
@@ -141,7 +142,8 @@ export function install(view) {
       const wasDrag = !!drag;
       drag = null;
       if (!down || moved || wasDrag) { down = null; return; }
-      if (S.aim && !down.id) await aimAt(e);
+      if (v.match?.active() && !down.id) v.match.room(pickRoom(e)); // v14: a mark / test spot for the beam match
+      else if (S.aim && !down.id) await aimAt(e);
       else if (down.id) select([down.id], e.ctrlKey || e.metaKey || e.shiftKey);
       else if (!S.setup) select([]);
       down = null;
@@ -343,14 +345,16 @@ export function install(view) {
     const f = sel && view.data.fixtures.find((x) => x.id === sel);
     const p = sel && placeOf(sel);
     const lightBox = el("div", { class: "hz-block", "data-block": "light" }, el("h3", { text: sel ? sel : t("v3d.pick_light", { n: ids.length }) }),
-      ...(f && !f.place.calibrated ? [
+      ...(f ? [
+        f.place.calibrated ? el("p", { class: "muted", text: t("v3d.calibrated_edit") }) : null,
         ...["x", "y", "z"].map((k, i) => field(t("v3d.f_" + k), num(p.at[i], (v) => { const at = [...p.at]; at[i] = v; setPlace(sel, { at }); renderPanel(); }, 0.05, { "data-f": k }))),
         field(t("v3d.f_pose"), el("select", { "data-f": "pose", onchange: (e) => { setPlace(sel, { pose: e.target.value }); renderPanel(); } },
           ...POSES.map((x) => el("option", { value: x, selected: p.pose === x || undefined }, t("v3d.pose_" + x))))),
-        field(t("v3d.f_face"), num(p.face || 0, (v) => setPlace(sel, { face: v }), 5, { "data-f": "face" })),
-        field(t("v3d.f_tilt"), num(p.tilt || 0, (v) => setPlace(sel, { tilt: v }), 5, { "data-f": "tilt" })),
-      ] : f ? [el("p", { class: "muted", text: t("v3d.calibrated_ro") })] : []),
+        field(t("v3d.f_face"), num(p.face || 0, (v) => { setPlace(sel, { face: v }); renderPanel(); }, 5, { "data-f": "face" })),
+        field(t("v3d.f_tilt"), num(p.tilt || 0, (v) => { setPlace(sel, { tilt: v }); renderPanel(); }, 5, { "data-f": "tilt" })),
+      ] : []),
       ...flipBox(),
+      ...(sel && view.match ? view.match.panel(sel) : []),
       el("div", { class: "row wrap" }, ...Object.keys(helpers).map((k) => el("button", { class: "mini", "data-helper": k, onclick: () => { helpers[k](); renderPanel(); } }, t("v3d.helper_" + k)))));
     const props = el("div", { class: "hz-block", "data-block": "props" }, el("h3", { text: t("v3d.props") }),
       ...(view.data.props || []).map((pr) => el("div", { class: "row" }, el("span", { class: "grow", text: `${pr.name} (${t("v3d.prop_" + pr.kind)})` }),

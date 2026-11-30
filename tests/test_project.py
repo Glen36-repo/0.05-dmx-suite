@@ -123,6 +123,9 @@ def test_every_ui_text_key_exists():
     used |= {f"v3d.haze_{k}" for k in ("auto", "fixed")} | {f"v3d.travel_{k}" for k in ("real", "instant")}  # Part D
     # Part E (view3d/setup.js)
     used |= {f"v3d.helper_{k}" for k in ("row", "mirror", "height", "bars", "flip")}
+    used |= {f"match.mount_{m}{tip}" for m in ("upright", "hung", "side_l", "side_r") for tip in ("", "_tip")}  # v14
+    used |= {f"match.badge_{b}" for b in ("matched", "calibrated", "approximate")}
+    used |= {f"trim.{k}{e}" for k in ("width", "throw") for e in ("", "_lo", "_hi")}
     used |= {f"v3d.pose_{k}" for k in ("floor", "stand", "standing", "flat", "hung", "upright", "kick")}
     used |= {f"v3d.prop_{k}" for k in ("box", "cylinder", "person", "kit", "amp", "mic")}
     used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}
