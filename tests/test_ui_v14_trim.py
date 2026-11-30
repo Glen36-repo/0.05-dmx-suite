@@ -22,7 +22,11 @@ def test_strip_sets_the_rig_trim(ui):
     assert page.locator("#ap-settings #ride-trim").count() == 0
     _slide(page, "#trim-width", -60)
     assert _wait(page, lambda: TRIM.target[0] == -60)
-    assert page.inner_text("#trim-width-v") == "-60"
+    page.wait_for_function("document.querySelector('#trim-width-v').textContent === '-60'")
+    # a state-feed frame made before the change landed (old value) must not move the slider back
+    page.evaluate("""async () => { const m = await import('/static/js/views/autopilot.js');
+      m.__drawTrimForTest?.({ width: 0, throw: 0, clamping: [] }); }""")
+    assert page.input_value("#trim-width") == "-60" and page.inner_text("#trim-width-v") == "-60"
     app.set_gig_lock(True)  # a performance trim: still works
     _slide(page, "#trim-throw", 50)
     assert _wait(page, lambda: TRIM.target == (-60, 50))

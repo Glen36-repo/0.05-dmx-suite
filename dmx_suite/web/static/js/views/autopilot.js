@@ -702,22 +702,29 @@ function renderSettings() {
 
 // v14 Head trim: one Width and one Throw for every moving head, for the Autopilot's Move FX (a strip under Darkness).
 // Live (sent at most every 60 ms), saved by the app a second after the last change; works under gig lock.
-let trimTimer = null, trimHeld = false;
+let trimTimer = null, trimHeld = false, trimSentAt = 0;
 const fmtTrim = (v) => (v > 0 ? "+" : "") + Math.round(v);
+const TRIM_QUIET_MS = 1500; // after a change here, the state feed's (older) values don't move the sliders back
 function trimSend(change) {
+  trimSentAt = performance.now();
   clearTimeout(trimTimer);
-  trimTimer = setTimeout(() => api("POST", "/api/autopilot/trim", change).then(drawTrim).catch((e) => toast(e.message, true)), 60);
+  trimTimer = setTimeout(() => api("POST", "/api/autopilot/trim", change).then((ht) => drawTrim(ht, true))
+    .catch((e) => toast(e.message, true)), 60);
 }
-function drawTrim(ht) {
+// ht: the trim from the state feed, or (reply = true) from our own POST's reply, which is always current
+function drawTrim(ht, reply = false) {
   if (!ht) return;
+  const quiet = !reply && (trimHeld || performance.now() - trimSentAt < TRIM_QUIET_MS);
   for (const k of ["width", "throw"]) {
     const inp = $(`#trim-${k}`);
     if (!inp) continue;
-    if (!trimHeld || document.activeElement !== inp) inp.value = ht[k];
-    $(`#trim-${k}-v`).textContent = fmtTrim(document.activeElement === inp && trimHeld ? +inp.value : ht[k]);
+    if (!quiet) inp.value = ht[k];
+    $(`#trim-${k}-v`).textContent = fmtTrim(quiet ? +inp.value : ht[k]);
   }
   $("#trim-clamp")?.classList.toggle("hidden", !(ht.clamping || []).length);
 }
+export const __drawTrimForTest = (ht) => drawTrim(ht); // tests: a state-feed frame arriving now
+
 function initTrim() {
   for (const k of ["width", "throw"]) {
     const inp = $(`#trim-${k}`);
