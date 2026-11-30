@@ -1,7 +1,7 @@
 # ruff: noqa: F811 - pytest fixtures imported from other tests are used as arguments
-"""v14 Part B in the browser: the Autopilot page's Head trim table and the 3D window's light menu set the same
-Width / Throw (live, link on by default), double-click resets, the menu only opens for moving heads, a trimmed head
-gets its dot, and it all works under gig lock."""
+"""v14 Part B in the browser: the Head trim strip on the Autopilot page (under Darkness, not inside the settings) sets
+one Width / Throw for the whole rig, live; double-click and Reset put it back to 0; it works under gig lock; it fits a
+phone; the 3D window has no per-head trim menu."""
 
 from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_setup import _wait
@@ -14,31 +14,46 @@ def _slide(page, sel, v):
     page.eval_on_selector(sel, "(e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }", v)
 
 
-def test_table_and_3d_menu_share_the_trim(ui):
+def test_strip_sets_the_rig_trim(ui):
     page, app, root, errors = ui
-    heads = app.trim_heads()
     go(page, "autopilot")
-    page.click("#ap-settings summary")
-    page.wait_for_selector("#ap-trim [data-trim=width]")
-    assert page.locator("#ap-trim tr[data-trim-head]").count() == len(heads)
-    assert page.is_checked("#ap-trim-link")  # Link on by default
-    _slide(page, f'#ap-trim [data-trim=width][data-head="{heads[0]}"]', -60)
-    assert _wait(page, lambda: all(TRIM.target.get(h, (0, 0))[0] == -60 for h in heads))  # linked: every head
-    # the 3D window's menu for the same head shows the same values and moves them too
-    open3d(page)
-    page.evaluate(f"window.__v3d.lightMenu.open('{heads[0]}', 200, 200)")
-    page.wait_for_selector("#v3d-lightmenu [data-trim=width]")
-    assert page.input_value("#v3d-lightmenu [data-trim=width]") == "-60"
-    page.wait_for_function(f"window.__v3d.stageScene.lights.get('{heads[0]}').userData.trimDot?.visible === true")
+    page.wait_for_selector("#trim-width")
+    assert page.is_visible("#ride-trim") and page.is_visible("#trim-throw")  # on the page, not in the settings
+    assert page.locator("#ap-settings #ride-trim").count() == 0
+    _slide(page, "#trim-width", -60)
+    assert _wait(page, lambda: TRIM.target[0] == -60)
+    assert page.inner_text("#trim-width-v") == "-60"
     app.set_gig_lock(True)  # a performance trim: still works
-    _slide(page, "#v3d-lightmenu [data-trim=throw]", 50)
-    assert _wait(page, lambda: all(TRIM.target.get(h, (0, 0))[1] == 50 for h in heads))
-    page.dblclick("#v3d-lightmenu [data-trim=width]")  # back to 0
-    assert _wait(page, lambda: all(TRIM.target.get(h, (0, 0))[0] == 0 for h in heads))
+    _slide(page, "#trim-throw", 50)
+    assert _wait(page, lambda: TRIM.target == (-60, 50))
+    page.dblclick("#trim-width")  # back to 0
+    assert _wait(page, lambda: TRIM.target == (0, 50))
+    page.click("#trim-reset")
+    assert _wait(page, lambda: TRIM.target == (0, 0))
     app.set_gig_lock(False)
     if app._trim_pending is not None:
         app._trim_pending.cancel()
-    # not a moving head: no menu
-    page.evaluate("window.__v3d.lightMenu.open('bar_1', 200, 200)")
+    # a change from elsewhere (MIDI) shows on the page
+    app.set_head_trim(width=25, save=False)
+    page.wait_for_function("document.querySelector('#trim-width').value === '25'")
+    assert not errors
+
+
+def test_strip_on_a_phone(ui):
+    page, app, root, errors = ui
+    page.set_viewport_size({"width": 390, "height": 844})
+    go(page, "autopilot")
+    page.wait_for_selector("#trim-width")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    box = page.locator("#trim-width").bounding_box()
+    assert box["width"] > 150  # the slider gets the width
+    assert not errors
+
+
+def test_no_trim_menu_in_the_3d_window(ui):
+    page, app, root, errors = ui
+    open3d(page)
+    assert page.evaluate("window.__v3d.lightMenu === undefined")
+    page.evaluate("window.__v3d.select(['mh_a'])")
     assert page.locator("#v3d-lightmenu").count() == 0
     assert not errors

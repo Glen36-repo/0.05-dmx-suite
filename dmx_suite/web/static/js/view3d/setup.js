@@ -142,10 +142,8 @@ export function install(view) {
       drag = null;
       if (!down || moved || wasDrag) { down = null; return; }
       if (S.aim && !down.id) await aimAt(e);
-      else if (down.id) {
-        select([down.id], e.ctrlKey || e.metaKey || e.shiftKey);
-        if (!S.setup && !S.aim) v.lightMenu?.open(down.id, e.clientX, e.clientY); // v14: Width / Throw for a head
-      } else if (!S.setup) { select([]); v.lightMenu?.close(); }
+      else if (down.id) select([down.id], e.ctrlKey || e.metaKey || e.shiftKey);
+      else if (!S.setup) select([]);
       down = null;
     });
     cv.addEventListener("dblclick", (e) => {

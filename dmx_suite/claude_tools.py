@@ -177,8 +177,8 @@ AUTOPILOT (v3.4): changes looks on a timer per mood (rig `autopilot:` moods {low
   Layer timing (v7): save_autopilot_settings timing together | staggered, layers {move, colour, palette,
   darkness: {every_s | every_looks | on: song|set, spread, locked}}. Palette bank (v7): play_palette plays one
   now; exclude_palette leaves one out of the autopilot's picks (v8: priority 0), like FX types.
-  Head trim (v14): save_autopilot_settings head_trim {head: {width, throw}, link} - width -100 (x0.5) ... 100 (x2) and
-  throw -100 (toward the stage) ... 100 (out to the crowd, 3 m on a calibrated head) per moving head, on the
+  Head trim (v14): save_autopilot_settings head_trim {width, throw} - one pair for the whole rig: width -100 (x0.5) ...
+  100 (x2) and throw -100 (toward the stage) ... 100 (out to the crowd, 3 m on a calibrated head), on the
   Autopilot's shape Move FX only (not points, Follow, Position, manual aim); limits and room zones still win.
   autopilot_status shows it with `clamping` (heads held back). The band trims live from the app / MIDI.
 HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the Heads page sliders). Points can have a

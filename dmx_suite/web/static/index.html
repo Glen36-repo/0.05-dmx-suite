@@ -541,6 +541,17 @@
         <div class="row wrap"><span class="muted" data-i18n="darkness.store"></span>
           <button class="mini" data-dkset="low"></button><button class="mini" data-dkset="mid"></button><button class="mini" data-dkset="high"></button></div>
       </div>
+      <div class="head-trim" id="ride-trim">
+        <div class="row"><span class="grow"><span data-i18n="trim.title"></span> <button type="button" class="info" data-info="autopilot.trim" aria-expanded="false">ⓘ</button></span>
+          <span class="warn-text hidden" id="trim-clamp" data-i18n="trim.limited"></span>
+          <button type="button" class="mini" id="trim-reset" data-i18n="trim.reset"></button></div>
+        <label class="ht-row"><span class="ht-name" data-i18n="trim.width"></span><span class="muted" data-i18n="trim.width_lo"></span>
+          <input type="range" id="trim-width" data-trim="width" min="-100" max="100" step="1" value="0" data-i18n-title="trim.reset_tip">
+          <span class="muted" data-i18n="trim.width_hi"></span><output id="trim-width-v">0</output></label>
+        <label class="ht-row"><span class="ht-name" data-i18n="trim.throw"></span><span class="muted" data-i18n="trim.throw_lo"></span>
+          <input type="range" id="trim-throw" data-trim="throw" min="-100" max="100" step="1" value="0" data-i18n-title="trim.reset_tip">
+          <span class="muted" data-i18n="trim.throw_hi"></span><output id="trim-throw-v">0</output></label>
+      </div>
       <h2><span data-i18n="autopilot.presets"></span> <button type="button" class="info" data-info="autopilot.presets" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap ride-presets" id="ride-presets"></div>
       <div class="row wrap">

@@ -697,57 +697,37 @@ function renderSettings() {
     el("p", { class: "muted", text: t("layers.help") }),
     ...LAYERS.map((k) => layerRow(k, apCfg.layers[k])),
     ...betweenSection(),
-    el("div", { class: "row" }, el("button", { id: "ap-settings-save", class: "primary", onclick: saveSettings }, t("common.save"))),
-    trimSection());
+    el("div", { class: "row" }, el("button", { id: "ap-settings-save", class: "primary", onclick: saveSettings }, t("common.save"))));
 }
 
-// v14 Head trim: Width / Throw per moving head for the Autopilot's Move FX (live; the 3D window's light menu sets
-// the same values). Saved by the app a second after the last change; works under gig lock.
-let apTrim = null, trimTimer = null;
+// v14 Head trim: one Width and one Throw for every moving head, for the Autopilot's Move FX (a strip under Darkness).
+// Live (sent at most every 60 ms), saved by the app a second after the last change; works under gig lock.
+let trimTimer = null, trimHeld = false;
+const fmtTrim = (v) => (v > 0 ? "+" : "") + Math.round(v);
 function trimSend(change) {
   clearTimeout(trimTimer);
-  trimTimer = setTimeout(async () => {
-    try { apTrim = await api("POST", "/api/autopilot/trim", change); drawTrim(); } catch (e) { toast(e.message, true); }
-  }, 60);
+  trimTimer = setTimeout(() => api("POST", "/api/autopilot/trim", change).then(drawTrim).catch((e) => toast(e.message, true)), 60);
 }
-function trimSection() {
-  const box = el("div", { id: "ap-trim", class: "ap-trim" });
-  drawTrim(box);
-  return box;
-}
-function drawTrim(box = $("#ap-trim")) {
-  if (!box || !apTrim) return;
-  const heads = Object.keys(apTrim.heads);
-  const live = document.activeElement?.closest?.("#ap-trim [data-trim]");
-  if (live && box.isConnected) { // don't redraw under the finger: just the numbers / notes
-    for (const h of heads) for (const k of ["width", "throw"]) {
-      const inp = box.querySelector(`[data-trim="${k}"][data-head="${h}"]`);
-      if (inp && inp !== live) inp.value = apTrim.heads[h][k];
-      const o = box.querySelector(`[data-trim-out="${k}"][data-head="${h}"]`);
-      if (o) o.textContent = fmtTrim(inp && inp === live ? +inp.value : apTrim.heads[h][k]);
-    }
-    return;
+function drawTrim(ht) {
+  if (!ht) return;
+  for (const k of ["width", "throw"]) {
+    const inp = $(`#trim-${k}`);
+    if (!inp) continue;
+    if (!trimHeld || document.activeElement !== inp) inp.value = ht[k];
+    $(`#trim-${k}-v`).textContent = fmtTrim(document.activeElement === inp && trimHeld ? +inp.value : ht[k]);
   }
-  const slider = (h, k) => el("span", { class: "row trim-cell" },
-    el("input", { type: "range", min: -100, max: 100, step: 1, value: apTrim.heads[h][k], "data-trim": k, "data-head": h,
-      "aria-label": `${h} ${t("trim." + k)}`, title: t("trim.reset_tip"),
-      oninput: (e) => { box.querySelector(`[data-trim-out="${k}"][data-head="${h}"]`).textContent = fmtTrim(+e.target.value); trimSend({ head: h, [k]: +e.target.value }); },
-      ondblclick: (e) => { e.target.value = 0; trimSend({ head: h, [k]: 0 }); } }),
-    el("output", { "data-trim-out": k, "data-head": h, text: fmtTrim(apTrim.heads[h][k]) }));
-  box.replaceChildren(
-    el("h3", { text: t("trim.title") }), el("p", { class: "muted", text: t("trim.table_help") }),
-    heads.length ? el("table", { class: "trim-table" },
-      el("tr", {}, el("th", { text: t("trim.head") }), el("th", { text: `${t("trim.width")} (${t("trim.width_lo")} ↔ ${t("trim.width_hi")})` }),
-        el("th", { text: `${t("trim.throw")} (${t("trim.throw_lo")} ↔ ${t("trim.throw_hi")})` }), el("th", {})),
-      ...heads.map((h) => el("tr", { "data-trim-head": h }, el("td", { text: h }), el("td", { "data-label": t("trim.width") }, slider(h, "width")),
-        el("td", { "data-label": t("trim.throw") }, slider(h, "throw")),
-        el("td", { class: "warn-text", text: apTrim.clamping.includes(h) ? t("trim.limited") : "" })))) : null,
-    el("div", { class: "row wrap" },
-      el("label", { class: "check" }, el("input", { type: "checkbox", id: "ap-trim-link", checked: apTrim.link || undefined,
-        onchange: (e) => trimSend({ link: e.target.checked }) }), el("span", { text: t("trim.link") })),
-      el("button", { id: "ap-trim-reset", onclick: () => trimSend({ head: "all", width: 0, throw: 0 }) }, t("trim.reset_all"))));
+  $("#trim-clamp")?.classList.toggle("hidden", !(ht.clamping || []).length);
 }
-const fmtTrim = (v) => (v > 0 ? "+" : "") + Math.round(v);
+function initTrim() {
+  for (const k of ["width", "throw"]) {
+    const inp = $(`#trim-${k}`);
+    inp.addEventListener("pointerdown", () => { trimHeld = true; });
+    inp.addEventListener("pointerup", () => { trimHeld = false; });
+    inp.addEventListener("input", () => { $(`#trim-${k}-v`).textContent = fmtTrim(+inp.value); trimSend({ [k]: +inp.value }); });
+    inp.addEventListener("dblclick", () => { inp.value = 0; $(`#trim-${k}-v`).textContent = "0"; trimSend({ [k]: 0 }); });
+  }
+  $("#trim-reset").onclick = () => { for (const k of ["width", "throw"]) $(`#trim-${k}`).value = 0; trimSend({ width: 0, throw: 0 }); };
+}
 
 function readLayers() {
   const out = {};
@@ -772,7 +752,6 @@ async function saveSettings() {
 async function loadSettings() {
   const [r, ins] = await Promise.all([get("/api/autopilot?n=1"), get("/api/inputs")]);
   apCfg = r.config;
-  apTrim = r.head_trim || null; // v14
   apDefaults = r.defaults;
   inputs = ins.inputs || [];
   renderSettings();
@@ -832,7 +811,7 @@ function update(s) {
   if (!s || !fx || !$("#page-autopilot").classList.contains("on")) return;
   const ap = s.autopilot, pick = s.ride.pick;
   drawDarkness(ap.darkness);
-  if (ap.head_trim && JSON.stringify(ap.head_trim) !== JSON.stringify(apTrim)) { apTrim = ap.head_trim; drawTrim(); } // v14
+  drawTrim(ap.head_trim); // v14
   $("#ap-toggle").classList.toggle("on", ap.on);
   $("#ap-toggle").textContent = t(ap.on ? "autopilot.autopilot_on" : "autopilot.autopilot_off");
   $("#ap-hold").classList.toggle("on", ap.hold);
@@ -902,6 +881,7 @@ export function init() {
     grid.build(cat);
   });
   onState(update);
+  initTrim(); // v14
   const dk = $("#dk-slider");
   dk.addEventListener("pointerdown", (e) => { if (learning) { e.preventDefault(); act("darkness", {}); return; } dkHeld = true; });
   dk.addEventListener("pointerup", () => { dkHeld = false; });
