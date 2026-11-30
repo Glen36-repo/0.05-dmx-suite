@@ -41,6 +41,7 @@ Every alert is kept in the gig log (`logs/alerts-YYYY-MM-DD.jsonl` in app data),
 | Status bar: **node firmware … is older** | The node runs firmware 0.1 | It still works; flash firmware 0.2 for fallback on every universe and the radio fixes (`firmware/README.md`) |
 | Status bar: **development pairing key** | The node was built without the band's key | Rebuild and flash it with `PAIRING_KEY` set; until then, any other development build nearby can join |
 | A receiver blinks purple | It lost the node and is looking on every radio channel | Wait about 15 s; if it doesn't find it, check the node is on and the pairing key matches |
+| Claude says a tool **doesn't exist**, or `get_guide` starts with **WARNING: the app was updated** | The Claude app is still running the tools from before the 0.05 DMX Suite update | Quit the Claude app completely (tray icon too) and start it again: it starts the 0.05 tools fresh. `get_guide` shows `Build: tools … app …` and both should match |
 | A receiver died mid-gig | | Switch on a spare; Setup page: **Replace with spare…** on the dead one. The spare takes its name and universe |
 
 ## Log file

@@ -1,0 +1,66 @@
+# Haze
+
+v12.1. Every haze control is in one place: **Perform › Haze** and the yellow **HAZE** button in the top bar. Scenes, shows, the Autopilot and Flash FX never set haze (rule 5): only these controls do.
+
+## The HAZE button
+
+Beside MASTER, DRUM and BLACKOUT. **Yellow** while haze is active, a dim yellow outline when it's off. The box shows what the machine is doing:
+
+| Shows | Means |
+|---|---|
+| `0:42` | Auto: time to the next pulse |
+| `ON 0:03` | Auto: a pulse is firing, on-time left |
+| `41 %` | Manual, at that level |
+| `BOOST 0:03` / `BOOST` | Boost: time left (or held) |
+| `REST 0:25` | Resting after the longest run |
+| `WARM 0:40` | Warming up after the app started |
+| `OFF` | Off |
+
+- **Tap**: haze on in the default mode (the rig's tap / start-up mode; Auto if that's Off) or off.
+- **Long-press** (or right-click): a quick menu with the Auto presets, **Less** / **More** and **Open Haze tab**, so you can change it without leaving the page you're on.
+- The tooltip shows the preset in use (and "modified") and the auto-off time left.
+
+It works under gig lock, like MASTER and DRUM: gig lock stops haze *settings* being changed, not on / off, presets, Less / More, Pulse now or Boost.
+
+## Auto presets: quick changes for the room
+
+The main way to run haze live. Along the top of the Haze tab, one button per preset; the one in use is lit. A preset holds the Auto pulse level, on-time, interval and random variation (and boost level / length). Every rig starts with **Light**, **Medium**, **Heavy** and room presets (**Small pub**, **Big room**, **Outdoor**, **Aircon on**).
+
+- Tap a preset: it applies at once. If Auto is running it stays on, the countdown starts again and the next pulse uses the new settings.
+- **Less** / **More** for "not enough / too much right now": each press makes the gap 15 % longer / shorter and the level 10 points lower / higher, within the machine-protection limits. A **modified** mark shows until you save it or pick a preset again.
+- **Save current as…** makes a new preset from what's set now; **Update preset** saves Less / More changes into the preset in use; **Manage presets** renames, deletes and reorders them.
+- MIDI: `haze_preset` (with `preset: Small pub`), `haze_preset_next`, `haze_preset_prev`, `haze_more`, `haze_less`, `haze_toggle` (and `haze_pulse`, `haze_boost` as before), e.g. on FCB1010 pedals. They work under gig lock.
+
+## Live
+
+Mode (**Off**, **Manual**, **Auto pulse**), the manual **level** fader, **Pulse now** (one pulse at the pulse level), **Boost** (held, or timed if a boost length is set) and the status: state, next pulse, preset, the machine's on-time this session and today, and time since the last output.
+
+## Settings
+
+Every setting has a one-line ⓘ and saves as soon as you change it (backed up, refused under gig lock).
+
+- **Auto (pulse)**: pulse level, pulse on-time, pulse interval, random variation (each gap varies by up to ± this %, drawn once per gap), start delay (after Auto is turned on).
+- **Boost**: level, length (0 = while held), cooldown.
+- **Machine protection**: max continuous on-time, rest after it, minimum gap between outputs, warm-up after power-on (counted from when the app starts: no output until then), auto-off after N minutes; the on-time readout.
+- **Linking** (optional, all off by default): more / less haze by Autopilot mood (the interval × the Low / Mid / High multiplier), pause between songs, pause while MASTER is off or BLACKOUT is on (Boost still works). Done in the haze controller only.
+- **Machine**: which light is the haze machine (the others get no haze output), the lowest level that actually makes haze (any output below it is raised to it), the Test burst level and **Test** (3 s; not under gig lock), the manual level and the tap / start-up mode.
+
+In the rig file (`haze:`), levels in %:
+
+```yaml
+haze:
+  default_mode: pulse
+  pulse_level: 45
+  pulse_on_s: 5
+  pulse_every_s: 120
+  variation_pct: 15
+  min_gap_s: 20
+  warm_up_s: 60
+  machine: haze
+  min_useful: 12
+  presets:
+    - {name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240, variation_pct: 20}
+    - {name: Haze 4 Med, mode: manual, level: 41}   # v4 presets still work
+```
+
+Claude: `set_haze {preset: Small pub}`, `set_haze {action: more | less | next | prev | toggle}`, `save_haze_settings` (every setting above, and `presets`); `now_playing` shows the preset, modified, `next_pulse_s`, `pulse_left_s`, `rest_left_s` and the on-time.

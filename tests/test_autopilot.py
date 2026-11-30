@@ -186,7 +186,7 @@ def test_every_change_follows_the_quality_rules(app):
             prev = p
 
 
-def test_fill_and_crash_forces_an_early_change_with_a_colour_hit(app):
+def test_fill_and_crash_forces_an_early_change(app):
     ap = app.autopilot
     ap.set_mood("mid", app.t.t)
     ap.set_on(True, app.t.t)
@@ -197,7 +197,7 @@ def test_fill_and_crash_forces_an_early_change_with_a_colour_hit(app):
     app.t.advance(0.8)
     d = ap.tick(app.t.t)
     assert d is not None and d.trigger == "fill_crash" and "fill" in d.why
-    assert any(o.key == "flashfx/colour_hit" for o in app.engine.overrides)
+    assert not any(o.key.startswith("flashfx/") for o in app.engine.overrides)  # v12.1: no Colour hit any more
 
 
 def test_mood_follows_energy_unless_set(app):

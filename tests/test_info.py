@@ -25,7 +25,6 @@ def used_info_keys():
     keys = set(re.findall(r'data-info="([^"]+)"', (STATIC / "index.html").read_text(encoding="utf-8")))
     for js in (STATIC / "js").rglob("*.js"):
         keys |= set(re.findall(r'infoButton\("([a-z0-9_]+\.[a-z0-9_]+)"\)', js.read_text(encoding="utf-8")))
-    keys |= {f"haze.{m}" for m in ("manual", "pulse", "boost", "safety")}  # hazepanel.js: infoButton(`haze.${mode}`)
     return keys
 
 
@@ -64,15 +63,14 @@ def test_open_close_by_second_tap_outside_tap_and_esc(ui):
 
 def test_info_in_summary_doesnt_fold_the_section(ui):
     page, *_ = ui
-    go(page, "live")
-    assert page.get_attribute("#haze-settings", "open") is None
-    page.click("#haze-settings summary button.info")
+    go(page, "autopilot")  # v12.1: the Live page's haze settings moved to the Haze tab; same check on another one
+    assert page.get_attribute("#ap-settings", "open") is None
+    page.click("#ap-settings summary button.info")
     page.wait_for_selector(POP)
-    assert page.get_attribute("#haze-settings", "open") is None  # still folded
-    assert "rule 5" in page.inner_text("#info-pop")
-    page.click("#haze-settings summary span[data-i18n='haze.settings']")  # the rest of the summary still folds
+    assert page.get_attribute("#ap-settings", "open") is None  # still folded
+    page.click("#ap-settings summary span[data-i18n='apset.title']")  # the rest of the summary still folds
     page.wait_for_selector(POP, state="hidden")
-    assert page.get_attribute("#haze-settings", "open") is not None
+    assert page.get_attribute("#ap-settings", "open") is not None
 
 
 def test_info_on_the_stage_doesnt_select_lights(ui):
@@ -146,8 +144,8 @@ def test_one_at_a_time_and_inside_a_phone_screen(ui):
     page, *_ = ui
     go(page, "live")
     page.click("#page-live button.info[data-info='live.shows']")
-    page.click("#haze-settings summary button.info")
-    assert page.locator(".info-pop").count() == 1 and page.get_attribute("#info-pop", "data-key") == "live.haze"
+    page.click("#page-live button.info[data-info='live.scenes']")
+    assert page.locator(".info-pop").count() == 1 and page.get_attribute("#info-pop", "data-key") == "live.scenes"
     page.set_viewport_size({"width": 390, "height": 760})
     page.keyboard.press("Escape")
     page.click("#page-live button.info[data-info='live.shows']")

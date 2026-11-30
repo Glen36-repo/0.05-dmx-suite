@@ -36,6 +36,7 @@ Name: "startup"; Description: "Start live at login (resumes the show after a reb
 
 [Files]
 Source: "..\dist\dmx-suite\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 ; the app, Claude Desktop and the command line all use this show file (or older show folder)

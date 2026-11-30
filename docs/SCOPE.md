@@ -311,6 +311,36 @@ Brief 29/11/2026 (`docs/v12-brief.md`), plan `docs/v12-plan.md`. Show file forma
 | MIDI Seen list (6) | `midi/seen.py`: rows (port, type, channel, number; OSC by address) counted in `MidiRouter.handle` before the monitor; stored in app data next to the resume state (written every 2 s, works under gig lock), cap 500 (oldest unmapped / untagged first). Groups (colour, rules {device, channel, type, low, high}, mute), tags and hand-set row groups in `midi_seen.yaml` (a show file kind). Tag = a named input (Learn's writer) + optional MIDI-map action; a drum role gets its sub-group. Clear = rows only. Kit unmapped notes read from it; group colours on the Drum page and MIDI monitor. Decided 29/11/2026 |
 | MCP fixes (8) | `save_autopilot_settings` names an unknown key (+ palette hint) and accepts `excluded_palettes: [..]` (priority 0); `set_drum` uses `/api/drum`; new `set_drum_exclude`; the kick light takes the first non-black palette colour. The palette and curve tools were already exposed (a stale Claude Desktop install). Decided 29/11/2026 |
 
+## v12.1 (fixes on v12)
+
+Fixes 30/11/2026 (`docs/v12.1-fixes.md`), plan section in `docs/v12-plan.md`. Built as part 0 of the v13 build (branch `v13-build`). No format bump (additions are optional keys; v13's format 13 covers them).
+
+| v12.1 | |
+|---|---|
+| MCP tools (1) | The v12 tools were registered; a Claude app keeps the tools it started with. `tools_build()` (version + guide hash) is reported by the MCP server and the engine (`/api/state build`); `get_guide` / `now_playing` warn when they differ. The guide's TOOLS section lists every tool; a test checks it against the MCP registry both ways. Decided 30/11/2026 |
+| Seen list Tag (2) | One role list (`midi/named.TAG_ROLES`, served to the dialog): adds `pedal`, `button`, `fader` (labels, no behaviour); `trigger_only` stays a kit setting. Role optional. A message an existing named input claims re-tags that input. Everything is checked before anything is written. Decided 30/11/2026 |
+| Seen list groups (3) | Most specific rule wins (most conditions; a note range counts once; ties by file order). Delete closes the editor and redraws; new group ids are made unique; headers fold (per browser); group colour also on the MIDI page monitor (feed), MIDI map list and kit rows (`App.input_colours`). Decided 30/11/2026 |
+| Stage view (8) | `js/stageview.js` is the one stage view (Autopilot's look and box); Live adds centrelines, the stage layer (points, zones, beams, Follow drag), held-light marks and fold on top. Decided 30/11/2026 |
+| Autopilot page (7) | `fxbanks.BANKS` = move, colour: Flash FX are never picked or fired by the Autopilot (the fill-and-crash Colour hit is gone), not on the page, not in `list_fx`; rig `fx:` entries for them load and are dropped (log). They stay on Override pages (new `flashfx` button type), MIDI `flash_fx` and kit triggers. Palette bank: three rows running sideways; the page uses the full window width. Decided 30/11/2026 |
+| Between songs (5) | One switch right of the energy bar (Autopilot page only); `between_toggle` MIDI action; a performance control - saved through the store with the gig lock lifted for that one change (`ShowStore.recovery`). Decided 30/11/2026 |
+| Masters (4) | Mixing-desk strip of upright faders (native range, `writing-mode: vertical-lr`), Grand first and wider, ≥ 300 px tall on a laptop, sideways scroll on a phone; wheel / arrows 1 % (Shift 10 %), double-click = 100 %. Decided 30/11/2026 |
+| Haze (6) | HAZE button (top bar) and Perform › Haze replace the Live / Autopilot haze controls. Controller: Auto pulses scheduled one gap at a time (variation ± %, seeded; mood multiplier when linked), start delay, minimum gap, warm-up from app start, min useful level, machine fixture (others get 0), pause between songs / MASTER off or BLACKOUT (linking, off by default; Boost unaffected), Pulse now, on-time (session + today in app data). Auto presets (starters Light / Medium / Heavy / Small pub / Big room / Outdoor / Aircon on until a rig has its own; v4 presets still load); switching keeps Auto on and restarts the countdown; Less / More = interval ÷ / × 1.15 and level ± 10 points, clamped; "modified" until saved or re-picked. Presets, Less / More, mode, Pulse now, Boost and the level fader are performance controls (gig lock allowed); settings saves are store edits (gig-locked). Rule 5 unchanged. Decided 30/11/2026 |
+
+## v13 (3D view)
+
+Brief 30/11/2026 (`docs/v13-brief.md`), plan `docs/v13-plan.md`. Show file format 13. Built on `v13-build` after the v12.1 fixes (one branch, one PR).
+
+| v13 | |
+|---|---|
+| Pop-out window | `/3d` (`view3d.html`, `js/view3d/*`), never a page in the main window; the main window never loads three.js. Desktop: pywebview second window (`Desktop.open_3d`, Bridge `open_3d`), one per view id, saved place per machine (`settings.view3d`, `place_on_screen` falls back to the main screen). Browser: one named pop-up; phone: a new tab at Low. Decided 30/11/2026 |
+| Renderer | three.js r170 vendored (`js/vendor/three.module.min.js`, MIT, sha256 in the notices); no other dependency. Core only: no bloom (High = full resolution, 60 fps, GPU spotlight per head). Decided 30/11/2026 |
+| Placement data | Rig `place3d` / `props` / `room` (`place3d.py`), separate from the 2D layout (spatial effects keep the layout - open item 2). Seeding: x from the layout through the centrelines, y / z / pose by kind, flagged not confirmed. Calibrated heads use calibration; uncalibrated heads approximate. Type figures `size_m`, `beam_deg`, `lens`, `move_speed` with kind defaults. Format 13 (no-op step). Decided 30/11/2026 |
+| Frame feed | `/api/frames3d`: the rule layer's frames (the bytes every driver gets) via `engine.on_frame` into `Frames3D` (copy only under the engine lock, latest wins, attached only while a stream is open), 10 / 20 / 40 Hz cap, drum-hit frames skip the cap; not the Monitor's per-output feed. Decided 30/11/2026 |
+| Decode | In the browser (`decode.js`), the same maths as `app.display_colour` (tested against it in Node). Decided 30/11/2026 |
+| Main <-> 3D link | Through the server (`/api/view3d/select`, the state feed and the frame feed), so browser and desktop windows work the same. Layout page selection only. Decided 30/11/2026 |
+| Claude | `get_view3d`, `set_place3d`, `save_prop`, `delete_prop`, `set_room` (writes gig-locked), `open_3d` (desktop shell hook; a browser session is told to use the button), `snapshot_3d` (drawn by an open window; none open = an error, no hidden renderer - open item 3). Decided 30/11/2026 |
+| Not in v13 | Gobos / prisms / wheel optics (flat colour), shadows between lights, photometric brightness, glTF props (open item 4), 3D room-zone face dragging (zones are edited in the wizard / zone editor). Decided 30/11/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

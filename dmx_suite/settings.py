@@ -16,7 +16,8 @@ log = logging.getLogger(__name__)
 THEMES = Path(__file__).parent / "web" / "static" / "themes"
 DEFAULTS: dict[str, Any] = {"theme": "neutral", "recent": [], "wizard": "", "density": "compact",  # wizard: "", "done", "skipped"
             "save_mode": "auto",  # v7: auto (every change written to the .dms, as before) | manual (Save)
-            "startup": "autopilot_low"}  # v7: autopilot_low (Autopilot on, LOW, MASTER on) | resume (v4 behaviour)
+            "startup": "autopilot_low",  # v7: autopilot_low (Autopilot on, LOW, MASTER on) | resume (v4 behaviour)
+            "view3d": {}}  # v13: the 3D windows on this machine: {windows: {view: state}, reopen: false}
 SAVE_MODES = ("auto", "manual")
 STARTUP_MODES = ("autopilot_low", "resume")
 RECENT = 8
@@ -47,6 +48,8 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"save_mode is {' or '.join(SAVE_MODES)}")
     if "startup" in changes and changes["startup"] not in STARTUP_MODES:
         raise ValueError(f"startup is {' or '.join(STARTUP_MODES)}")
+    if "view3d" in changes and not isinstance(changes["view3d"], dict):
+        raise ValueError("view3d is {windows: {view: state}, reopen}")
     if "theme" in changes and changes["theme"] not in themes():
         raise ValueError(f"no theme {changes['theme']!r}; have {', '.join(themes())}")
     data = {**load(), **changes}
@@ -96,3 +99,51 @@ def last_file() -> str | None:
     """v7: the show file (or folder) opened most recently on this laptop: what a launch opens."""
     recent = [r for r in load().get("recent", []) if isinstance(r, str) and r.strip()]
     return recent[0] if recent else None
+
+
+# ---------------------------------------------------------------- v13: 3D windows (per machine)
+
+VIEW_KEYS = {"overlays", "quality", "camera", "fullscreen", "haze", "cameras", "window", "on_top", "travel", "reduce_flash",
+             "orbit", "caption", "rate"}
+
+
+def view3d_window(view: str) -> dict[str, Any]:
+    """A 3D window's saved state (camera, overlays, quality, haze, window place / size, full screen ...)."""
+    return dict(((load().get("view3d") or {}).get("windows") or {}).get(str(view)) or {})
+
+
+def save_view3d_window(view: str, state: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(state, dict) or not str(view).strip() or len(str(view)) > 20:
+        raise ValueError("a 3D window's state is {camera, overlays, quality, ...} for a view id")
+    clean = {k: v for k, v in state.items() if k in VIEW_KEYS}
+    v3 = dict(load().get("view3d") or {})
+    wins = dict(v3.get("windows") or {})
+    wins[str(view)] = {**wins.get(str(view), {}), **clean}
+    v3["windows"] = wins
+    save({"view3d": v3})
+    return wins[str(view)]
+
+
+def view3d_reopen(on: bool | None = None) -> bool:
+    """Reopen the 3D window(s) with the app (default off)."""
+    v3 = dict(load().get("view3d") or {})
+    if on is not None:
+        v3["reopen"] = bool(on)
+        save({"view3d": v3})
+    return bool(v3.get("reopen", False))
+
+
+def place_on_screen(saved: dict[str, Any] | None, screens: list[dict[str, int]], default: tuple[int, int] = (1100, 700)
+                    ) -> dict[str, int]:
+    """Where to open a 3D window: its saved place if that's on a screen that's still there (its centre inside one),
+    else centred on the main screen (the first)."""
+    w = int((saved or {}).get("width") or default[0])
+    h = int((saved or {}).get("height") or default[1])
+    if saved and saved.get("x") is not None and saved.get("y") is not None:
+        cx, cy = int(saved["x"]) + w // 2, int(saved["y"]) + h // 2
+        for s in screens:
+            if s["x"] <= cx < s["x"] + s["width"] and s["y"] <= cy < s["y"] + s["height"]:
+                return {"x": int(saved["x"]), "y": int(saved["y"]), "width": w, "height": h}
+    main = screens[0] if screens else {"x": 0, "y": 0, "width": 1920, "height": 1080}
+    w, h = min(w, main["width"]), min(h, main["height"])
+    return {"x": main["x"] + (main["width"] - w) // 2, "y": main["y"] + (main["height"] - h) // 2, "width": w, "height": h}

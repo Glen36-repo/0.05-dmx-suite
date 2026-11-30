@@ -106,13 +106,36 @@ def test_every_ui_text_key_exists():
     static = ROOT / "dmx_suite" / "web" / "static"
     strings = json.loads((static / "i18n" / "en.json").read_text(encoding="utf-8"))
     attr = r'data-(?:i18n(?:-title|-placeholder)?|tip)="([^"]+)"'
-    used = {k for page in ("index.html", "login.html") for k in re.findall(attr, (static / page).read_text(encoding="utf-8"))}
+    pages = ("index.html", "login.html", "view3d.html")  # v13: the 3D window's page too
+    used = {k for page in pages for k in re.findall(attr, (static / page).read_text(encoding="utf-8"))}
     for js in (static / "js").rglob("*.js"):
         text = js.read_text(encoding="utf-8")
         used |= set(re.findall(r'\bt\(\s*"([a-z0-9_]+\.[a-z0-9_]+)"', text))
         used |= {k for pair in re.findall(r'\?\s*"([a-z]+\.[a-z0-9_]+)"\s*:\s*"([a-z]+\.[a-z0-9_]+)"', text) for k in pair}
     used = {k for k in used if not k.endswith(("_", "."))}  # prefixes of keys built at run time:
     used |= {f"live.sub_{k}" for k in ("head", "bar", "wash", "kick")} | {f"haze.{m}" for m in ("off", "manual", "pulse")}
+    # v13 3D view (js/view3d): camera presets, overlays, quality levels built at run time
+    used |= {f"v3d.cam_{k}" for k in ("audience", "front", "top", "side", "drummer", "free")}
+    used |= {f"v3d.ov_{k}" for k in ("centrelines", "marks", "points", "zones", "limits", "labels", "grid", "axes")}
+    used |= {f"v3d.q_{k}" for k in ("low", "medium", "high", "auto")}
+    used |= {"v3d.on", "v3d.off", "v3d.why_master", "v3d.why_blackout"}  # ternaries (the regex above needs [a-z]+ keys)
+    used |= {f"v3d.st_{k}" for k in ("master", "drum", "blackout")}
+    used |= {f"v3d.haze_{k}" for k in ("auto", "fixed")} | {f"v3d.travel_{k}" for k in ("real", "instant")}  # Part D
+    # Part E (view3d/setup.js)
+    used |= {f"v3d.helper_{k}" for k in ("row", "mirror", "height", "bars")}
+    used |= {f"v3d.pose_{k}" for k in ("floor", "stand", "standing", "flat", "hung", "upright", "kick")}
+    used |= {f"v3d.prop_{k}" for k in ("box", "cylinder", "person", "kit", "amp", "mic")}
+    used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}
+    used |= {"v3d.confirmed", "v3d.saved", "v3d.setup_tip", "v3d.aim_tip"}
+    used |= {f"v3d.{k}" for k in ("orbit", "reduce_flash", "on_top", "caption")}  # Part F: check boxes (extras.js)
+    # v12.1 Haze tab (views/haze.js): field labels, hints, blocks, modes, pause reasons built at run time
+    hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
+          "boost_cooldown_s", "max_on_s", "rest_s", "min_gap_s", "warm_up_s", "auto_off_min", "mood_link", "mood_every_low",
+          "mood_every_mid", "mood_every_high", "pause_between", "pause_blackout", "machine", "min_useful", "test_level",
+          "level", "default_mode")
+    used |= {f"hazetab.{p}_{k}" for k in hz for p in ("f", "i")} | {"hazetab.i_live"}
+    used |= {f"hazetab.b_{b}" for b in ("auto", "boost", "protect", "link", "machine")} | {"hazetab.u_x"}
+    used |= {f"hazetab.mode_{m}" for m in ("off", "manual", "pulse")} | {f"hazetab.paused_{m}" for m in ("between", "blackout")}
     used |= {f"scenes.blend_{b}" for b in ("replace", "max", "add")}
     used |= {f"tempo.{s}" for s in ("tap", "kick", "midi_clock", "drums", "off")}
     used |= {f"shows.hold_{h}" for h in ("repeats", "hold_s", "hold_beats", "hold_bars")}
@@ -120,7 +143,8 @@ def test_every_ui_text_key_exists():
     used |= {f"shows.mix_{m}" for m in ("matching", "white", "contrast")}
     used |= {f"shows.pattern_{p}" for p in ("all", "heads_only", "bars_only", "kit")}
     used |= {f"shows.move_{m}" for m in ("random", "sweep", "static")}
-    used |= {f"override.type_{k}" for k in ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi")}
+    used |= {f"override.type_{k}" for k in ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi", "flashfx")}
+    used |= {f"override.fx_{k}" for k in ("colour_hit", "flash_decay", "blinder_hit", "blinder", "strobe", "blackout", "freeze")}
     used |= {f"override.midi_{k}" for k in ("note", "cc", "pc")}  # v10: Override MIDI message types
     used |= {f"override.haze_{a}" for a in ("off", "manual", "pulse", "boost")}
     used |= {f"wizard.{s}_{x}" for s in ("interface", "lights", "profile", "starter", "pin") for x in ("title", "help")}
@@ -130,7 +154,9 @@ def test_every_ui_text_key_exists():
     used |= {f"fxp.every_{e}" for e in ("cycle", "beats", "bars")}  # v12: palette cycle change point
     used |= {f"seen.state_{x}" for x in ("all", "mapped", "unmapped", "tagged")}  # v12: Seen list filters / sort
     used |= {f"seen.sort_{x}" for x in ("last", "number", "group")}
-    used |= {f"seen.role_{x}" for x in ("kick", "snare", "hat", "tom", "cymbal", "tap", "pedal", "count_in", "trigger_only")}
+    from dmx_suite.midi.named import TAG_ROLES  # v12.1: the Tag dialog's roles come from the server
+
+    used |= {f"seen.role_{x}" for x in TAG_ROLES}
     used |= {f"seen.type_{x}" for x in ("note", "control_change", "program_change", "osc")}
     used |= {f"darkness.src_{s}" for s in ("default", "set", "slider", "cc", "claude")}  # v6: darkness source
     used |= {"tempo2.freewheel", "tempo2.locked", "tempo2.empty_hits", "tempo2.empty_other"}  # v6: tempo state
@@ -168,16 +194,12 @@ def test_every_ui_text_key_exists():
     used |= {"review.banned_toast", "review.rated"}
     # v4
     used |= {f"layout.need_{n}" for n in ("one", "two", "three", "pixels")}
-    used |= {f"haze.b_{b}" for b in ("manual", "pulse", "boost", "safety")}
     # v4.1: ⓘ buttons name info.<key>.title / .text
     info = set(re.findall(r'data-info="([^"]+)"', (static / "index.html").read_text(encoding="utf-8")))
     for js in (static / "js").rglob("*.js"):
         info |= set(re.findall(r'infoButton\("([a-z0-9_]+\.[a-z0-9_]+)"\)', js.read_text(encoding="utf-8")))
-    info |= {f"haze.{m}" for m in ("manual", "pulse", "boost", "safety")}  # hazepanel.js: infoButton(`haze.${mode}`)
     used |= {f"info.{k}.{part}" for k in info for part in ("title", "text")} | {"info.contents"}  # manual page (server)
     used |= {f"haze.u_{u}" for u in ("pct", "s", "min")}
-    used |= {f"haze.f_{k}" for k in ("level", "pulse_level", "pulse_on_s", "pulse_every_s", "boost_level", "boost_s",
-                                     "boost_cooldown_s", "max_on_s", "rest_s", "auto_off_min", "default_mode")}
     # v7
     used |= {f"picker.{x}_{k}" for x in ("kind", "count") for k in ("head", "bar", "wash", "kick")}
     used |= {f"layers.{k}" for k in ("move", "colour", "palette", "darkness")}

@@ -5,6 +5,7 @@ import { applyMotion } from "./dom.js";
 import { apply, load } from "./i18n.js";
 import { initInfo } from "./info.js";
 import * as nav from "./nav.js";
+import { initOpen3d } from "./open3d.js";
 import { start } from "./state.js";
 import * as override from "./views/override.js";
 import * as claude from "./views/claude.js";
@@ -28,6 +29,7 @@ import * as curvetools from "./views/curvetools.js";
 import * as fadetest from "./views/fadetest.js";
 import * as drum from "./views/drum.js";
 import * as masters from "./views/masters.js";
+import * as haze from "./views/haze.js";
 import * as seen from "./views/seen.js";
 
 // any button with data-cmd sends that control command, with its other data-* as arguments
@@ -51,9 +53,10 @@ document.addEventListener("visibilitychange", wakeLock);
   wakeLock();
   await load("en");
   apply();
-  for (const view of [top, liveView, autopilot, review, layout, scenes, shows, override, fixtures, heads, palettes, midi, monitor, setup, claude, files, wizard, calibrate, curvetools, fadetest, drum, masters, seen]) view.init();
+  for (const view of [top, liveView, autopilot, review, layout, scenes, shows, override, fixtures, heads, palettes, midi, monitor, setup, claude, files, wizard, calibrate, curvetools, fadetest, drum, masters, haze, seen]) view.init();
   nav.init();
   initInfo();
+  initOpen3d();
   initA11y();
   applyMotion();
   await start();

@@ -140,6 +140,12 @@ DMX DIAGNOSTICS (v5): "rig dark, lights in auto / sound mode, frames counting" =
 HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only (level, pulse_level,
   pulse_on_s, pulse_every_s, boost_level, boost_s, boost_cooldown_s, max_on_s, rest_s, auto_off_min,
   default_mode, presets [{name, mode, level}]). Scenes and shows still never set haze (rule 5).
+  v12.1: Auto presets are how haze is run live: set_haze {preset: Small pub} (Auto stays on, the next pulse uses
+  it), set_haze {action: more | less | next | prev | toggle}; presets [{name, pulse_level, pulse_on_s,
+  pulse_every_s, variation_pct, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
+  own); settings variation_pct, start_delay_s, min_gap_s, warm_up_s, mood_link, mood_every {low, mid, high},
+  pause_between, pause_blackout, machine (fixture), min_useful, test_level. now_playing haze shows preset,
+  modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s.
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
   MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
@@ -200,11 +206,20 @@ FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
   never right after its original); delete_fx removes a variant. set_fx_priority sets 0-5 or steps 1-5.
-AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour, Flash), how the
+AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour; v12.1: Flash FX are hand-played only), how the
   lights are classified, and the palettes. v11: the Autopilot has no drum FX (DRUM mode is the only
   drum-driven lighting; the drum effects stay for hand-built scenes). preview_look tries a pick {move, colour, palette, feel:
   {speed, fade, fan, size, shift}, mood} and says what the look quality rules think (get_quality_rules,
   save_quality_rules tune them: busy scores, one lead at a time, mood speeds, contrast, palettes).
+3D VIEW (v13): a pop-out window showing the rig in the room. Each light has a true place in metres separate
+  from the 2D layout (which spatial effects keep using): get_view3d; set_place3d {fixture: {at: [x, y, z], pose,
+  face, tilt}}, confirm; save_prop / delete_prop; set_room {ceiling, walls}. Seeded places (x from the layout,
+  y / z by kind) are flagged not confirmed until the band confirms them; a calibrated head uses its calibration.
+  Fixture types take size_m, beam_deg, lens (spot / wash / pixel), move_speed {pan_s, tilt_s} (save_fixture_type).
+  open_3d {camera: audience | front | top | side | drummer} opens / focuses the 3D window (desktop app only);
+  snapshot_3d {camera, width, height} returns a picture of the current look as an open 3D window draws it, so
+  you can check a look by eye (with none open it says so: call open_3d first). The view is a viewer: it never
+  changes a frame, and open_3d / snapshot_3d work under gig lock; the place / prop / room writes don't.
 V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entry moods:); the Autopilot only
   picks palettes for the current mood (none -> any, with a warning). Colour FX cycle their colour slots
   through the whole palette (save_fx palette_cycle: {cycle, lock_primary, random_pct, every, every_n}; the rig
@@ -219,7 +234,48 @@ NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td
 Every save keeps the previous file in .backups/ (list_backups, restore_backup); undo_last_change
 undoes your own last change (never one made at the laptop).
 Gig lock (set by the band at the laptop): read only, no preview, no haze changes.
+
+TOOLS (every tool you have; after an app update, restart the Claude app so new ones load):
+  read: get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx, get_quality_rules,
+    autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets, get_alerts, list_inputs,
+    list_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
+    list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
+  shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
+    preview_look, generate, save_preset, undo_last_change, restore_backup
+  palettes: save_palette_entry, set_palette_moods, delete_palette_entry, play_palette, exclude_palette
+  autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
+    save_fx, set_fx_priority, duplicate_fx, delete_fx
+  drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
+    set_tempo_params, save_input, rename_input, list_midi_seen, tag_midi_seen, clear_midi_seen,
+    save_midi_group, delete_midi_group
+  fixtures / rig: save_fixture_type, save_fixture, delete_fixture, set_layout, save_layout_position,
+    set_fixture_look, set_curve, set_min_on, fade_test, match_start, match_set, match_save, save_head_zone,
+    delete_head_zone, set_head_limits
+  heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
+    save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
+  haze: set_haze, save_haze_settings
+  outputs: set_output, set_device, assign_node, run_test_pattern, stop_test_pattern, fault_find, check_outputs,
+    test_output_methods
+  3D view: get_view3d, set_place3d, save_prop, delete_prop, set_room, open_3d, snapshot_3d
 """
+
+
+def tools_build() -> str:
+    """This build's tool set, as a short id: the MCP server and the engine each work it out when they start, so a
+    Claude app still running the tools from before an update can be told apart (v12.1)."""
+    import hashlib
+
+    from . import __version__
+
+    return f"{__version__}+{hashlib.sha1(GUIDE.encode()).hexdigest()[:8]}"
+
+
+def guide_tool_names() -> list[str]:
+    """The tool names in the guide's TOOLS section (a test checks them against the MCP server, both ways)."""
+    import re
+
+    part = GUIDE.split("\nTOOLS (", 1)[1].split("\n", 1)[1]
+    return re.findall(r"[a-z][a-z0-9_]*[a-z0-9]", re.sub(r"^\s*[A-Za-z0-9 /]+:", "", part, flags=re.M))
 
 
 def guide() -> str:
@@ -359,8 +415,25 @@ class DmxTools:
 
     # ------------------------------------------------------------------ read
 
+    def build_check(self) -> dict[str, Any]:
+        """This tool set's build against the running engine's (v12.1): a stale Claude app shows as a warning."""
+        mine = tools_build()
+        try:
+            engine = (self._call("GET", "/api/state").get("build") or {}).get("tools")
+        except Exception:  # noqa: BLE001 - the engine isn't running: nothing to compare
+            engine = None
+        out: dict[str, Any] = {"tools": mine, "engine": engine}
+        if engine and engine != mine:
+            out["warning"] = ("the app was updated since Claude started its tools (tools " + mine + ", app " + engine
+                              + "): quit and restart the Claude app so the new tools load")
+        return out
+
     def get_guide(self) -> str:
-        return guide()
+        b = self.build_check()
+        head = f"Build: tools {b['tools']}" + (f", app {b['engine']}" if b["engine"] else "")
+        if b.get("warning"):
+            head += f"\nWARNING: {b['warning']}"
+        return head + "\n\n" + guide()
 
     def list_fixtures(self) -> str:
         patch = load_patch(self.shows / "fixtures.yaml")
@@ -974,6 +1047,10 @@ class DmxTools:
         s = self._live("GET", "/api/state")
         keep = {k: s[k] for k in ("describe", "master", "drum", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s",
                                   "rig")}
+        b = self.build_check()
+        keep["build"] = {"tools": b["tools"], "app": b["engine"]}
+        if b.get("warning"):
+            keep["build"]["warning"] = b["warning"]
         return _dump(keep)
 
     def node_health(self) -> str:
@@ -1093,11 +1170,71 @@ class DmxTools:
     def delete_step(self, scene: str, step: str | int) -> str:
         return self._step_op("delete", scene, {"step_ref": self._ref(step)})
 
-    def set_haze(self, action: str) -> str:
-        if action not in ("off", "manual", "pulse"):
-            raise StoreError("haze action: off, manual or pulse (boost stays on the footswitch)")
-        self._live("POST", "/api/claude/haze", {"action": action})
-        return f"haze {action}"
+    # ------------------------------------------------------------------ v13: the 3D view
+
+    def get_view3d(self, rig: str = "") -> str:
+        """Stage, room, every light's 3D place (confirmed / seeded / calibrated / approximate), props, cameras, type
+        figures and whether a 3D window is open."""
+        try:
+            v = self._call("GET", "/api/view3d" + (f"?rig={urllib.parse.quote(rig)}" if rig else ""))
+            st = self._call("GET", "/api/state").get("view3d") or {}
+        except Offline:
+            from .place3d import counts, placements, stage_size, type_figures
+
+            r = load_rig(self.shows / "rigs" / f"{rig or self._rig_name()}.yaml", load_patch(self.shows / "fixtures.yaml"))
+            pl = placements(r)
+            v = {"rig": r.name, "stage": stage_size(r), "room": r.room, "props": r.props, "counts": counts(pl),
+                 "fixtures": [{"id": f.id, "place": pl[f.id]} for f in r.fixtures],
+                 "types": {f.type.key: type_figures(f.type) for f in r.fixtures}}
+            st = {}
+        out = {"rig": v["rig"], "stage": v["stage"], "room": v["room"], "props": v["props"], "counts": v["counts"],
+               "place3d": {f["id"]: {k: f["place"][k] for k in ("at", "pose", "face", "tilt", "confirmed", "seeded",
+                                                                  "calibrated", "approximate") if k in f["place"]}
+                           for f in v["fixtures"]},
+               "types": {k: {x: t.get(x) for x in ("size_m", "beam_deg", "lens", "move_speed", "defaults")}
+                         for k, t in v["types"].items()},
+               "window_open": bool(st.get("open")), "cameras": st.get("cameras", {})}
+        return _dump(out)
+
+    def set_place3d(self, positions: Any, confirm: bool = False, rig: str = "") -> str:
+        body = {"positions": _yaml(positions, "positions") if isinstance(positions, str) else positions,
+                "confirm": confirm, "rig": rig or None}
+        r = self._live("POST", "/api/view3d/place", body)
+        return f"saved {r['count']} 3D place(s) (backup {r['backup']})"
+
+    def save_prop(self, prop: Any, rig: str = "") -> str:
+        p = _yaml(prop, "prop") if isinstance(prop, str) else prop
+        r = self._live("POST", "/api/view3d/prop", {"prop": p, "rig": rig or None})
+        return f"saved prop {p.get('name')} (backup {r['backup']})"
+
+    def delete_prop(self, name: str, rig: str = "") -> str:
+        r = self._live("POST", "/api/view3d/prop", {"delete": name, "rig": rig or None})
+        return f"deleted prop {name} (backup {r['backup']})"
+
+    def set_room(self, changes: Any, rig: str = "") -> str:
+        c = _yaml(changes, "room") if isinstance(changes, str) else changes
+        r = self._live("POST", "/api/view3d/room", {"changes": c, "rig": rig or None})
+        return f"room {r['room']} (backup {r['backup']})"
+
+    def open_3d(self, camera: str = "") -> str:
+        return self._live("POST", "/api/view3d/open", {"camera": camera})["message"]
+
+    def snapshot_3d(self, camera: str = "", width: int = 1280, height: int = 720) -> bytes:
+        import base64
+
+        r = self._live("POST", "/api/view3d/snapshot", {"camera": camera, "width": width, "height": height})
+        return base64.b64decode(r["png"])
+
+    def set_haze(self, action: str, preset: str = "") -> str:
+        acts = {"off": "off", "manual": "manual", "pulse": "pulse", "auto": "pulse", "toggle": "toggle", "more": "more",
+                "less": "less", "next": "preset_next", "prev": "preset_prev", "preset": "preset"}
+        if action not in acts:
+            raise StoreError("haze action: off, manual, pulse (auto), toggle, more, less, next, prev or a preset "
+                             "(boost stays on the footswitch)")
+        self._live("POST", "/api/claude/haze", {"action": acts[action], "preset": preset})
+        h = self._live("GET", "/api/state")["haze"]
+        return f"haze {h['mode']}" + (f", preset {h['preset']}" + (" (modified)" if h.get("modified") else "")
+                                      if h.get("preset") else "")
 
     def assign_node(self, mac: str, name: str, universe: int = 0) -> str:
         self._live("POST", "/api/nodes/assign", {"mac": mac, "name": name, "universe": universe})

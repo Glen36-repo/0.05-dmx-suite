@@ -4,7 +4,7 @@
 // "Learn" makes any control MIDI/OSC-learnable: tap it, then hit a pad or press a pedal.
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
-import { LightGrid } from "../grid.js";
+import { StageView } from "../stageview.js";
 import { t } from "../i18n.js";
 import { infoButton } from "../info.js";
 import { go, onLeave, onShow } from "../nav.js";
@@ -395,31 +395,6 @@ function setExcluding(on) {
   if (on) toast(t("autopilot.exclude_help"));
 }
 
-// v8: a Hit plays through from the press (letting go changes nothing); a Hold runs while held
-function flashButton(item) {
-  const hit = item.flash_type === "hit";
-  const b = el("button", { class: "ride-fx flash " + (hit ? "hit" : "hold"), "data-flash": item.id,
-                           "data-mark": hit ? t("autopilot.flash_hit") : t("autopilot.flash_hold"),
-                           "aria-description": hit ? t("autopilot.flash_hit_tip") : t("autopilot.flash_hold_tip"),
-                           title: hit ? t("autopilot.flash_hit_tip") : t("autopilot.flash_hold_tip") }, item.label);
-  const down = (e) => {
-    e.preventDefault();
-    if (learning) return act("flash_fx", { fx: item.id });
-    b.classList.add("on");
-    api("POST", "/api/flashfx", { fx: item.id, down: true, colour: "show" }).catch((err) => toast(err.message, true));
-    if (hit) setTimeout(() => b.classList.remove("on"), 250);
-  };
-  const up = () => {
-    if (!b.classList.contains("on") || hit) return;
-    b.classList.remove("on");
-    api("POST", "/api/flashfx", { fx: item.id, down: false }).catch(() => {});
-  };
-  b.addEventListener("pointerdown", down);
-  b.addEventListener("pointerup", up);
-  b.addEventListener("pointerleave", up);
-  return b;
-}
-
 async function load() {
   fx = await get("/api/fx");
   render();
@@ -444,9 +419,6 @@ function render() {
     el("button", { class: "ride-fx" + (!pick.move ? " sel" : ""), "data-fx": "", onclick: () => act("autopilot_fx", { bank: "move", item: "" }) }, t("autopilot.no_move")),
     ...byBank("move").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "move", item: i.id }))));
   $("#ride-colour").replaceChildren(...byBank("colour").map((i) => fxButton(i, () => act("autopilot_fx", { bank: "colour", item: i.id }))));
-  const flashRow = (typ, label) => el("div", { class: "flash-row", "data-type": typ }, el("h3", { text: label }),
-    el("div", { class: "ride-col" }, ...byBank("flash").filter((i) => i.flash_type === typ).map(flashButton)));
-  $("#ride-flash").replaceChildren(flashRow("hit", t("autopilot.flash_hit")), flashRow("hold", t("autopilot.flash_hold")));
   $("#ride-palettes").replaceChildren(...Object.entries(fx.palettes).map(([k, p]) => palTile(k, p)));
   $("#ride-tabs").replaceChildren(...["", "move", "colour"].map((b) => el("button", {
     class: b === bank ? "on" : "", onclick: () => { bank = b; render(); } }, b ? t("autopilot.bank_" + b) : t("autopilot.all_banks"))));
@@ -667,7 +639,6 @@ function betweenSection() {
   ignore.id = "bt-ignore";
   return [
     el("h3", { text: t("between.title") }),
-    el("label", { class: "chip" }, el("input", { type: "checkbox", id: "bt-on", checked: b.on || undefined }), el("span", { text: t("between.on") })),
     el("div", { class: "row wrap" },
       fieldId(t("between.gap_s"), num(b.gap_s, 1, 120, 0.5, t("between.gap_s")), "bt-gap"),
       fieldId(t("between.min_song_s"), num(b.min_song_s, 0, 600, 1, t("between.min_song_s")), "bt-min-song")),
@@ -702,7 +673,7 @@ function readBetween() {
     return built[w]?.dirty || cur?.scene ? builtLook(w) : undefined;
   };
   const out = {
-    between: { on: $("#bt-on").checked, gap_s: +v("#bt-gap"), min_song_s: +v("#bt-min-song"), start: v("#bt-start"),
+    between: { gap_s: +v("#bt-gap"), min_song_s: +v("#bt-min-song"), start: v("#bt-start"),
       count_in: +v("#bt-count"), fade_in: opt("#bt-fade-in"), fade_out: opt("#bt-fade-out"), ignore: $("#bt-ignore").value },
   };
   const bl = look("#bt-look", apCfg.between.look);
@@ -819,6 +790,9 @@ function update(s) {
   $("#ap-energy").style.width = Math.round(ap.energy * 100) + "%";
   $("#ap-energy").parentElement.setAttribute("aria-valuenow", Math.round(ap.energy * 100));
   $("#ap-between").classList.toggle("hidden", !(ap.on && ap.between));
+  const sw = $("#ap-between-on"); // v12.1: Between songs on / off, right of the energy bar
+  sw.classList.toggle("on", !!ap.between_on);
+  sw.setAttribute("aria-checked", ap.between_on ? "true" : "false");
   $("#ap-between").textContent = t("between.badge", { s: Math.round(ap.since_hit_s ?? 0) });
   $("#ap-state").textContent = [t("autopilot.mood_now", { mood: t("autopilot.mood_" + ap.mood) }),
     ap.paused ? t("autopilot.paused") : ap.between ? t("autopilot.between", { s: Math.round(ap.since_hit_s ?? 0) })
@@ -834,7 +808,7 @@ function update(s) {
   document.querySelectorAll("#ride-colour [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === now.colour));
   document.querySelectorAll("#ride-palettes [data-palette]").forEach((b) => b.classList.toggle("sel", b.dataset.palette === now.palette));
   drawLayers(ap);
-  if (grid) grid.update(s.fixtures, s.haze);
+  if (grid) grid.update(s);
   const lastT = ap.last?.time;
   if (lastT && lastT !== lastDecision) { lastDecision = lastT; loadWhy(); }
 }
@@ -842,6 +816,7 @@ function update(s) {
 export function init() {
   $("#ap-toggle").onclick = () => act("autopilot", { state: "toggle" });
   $("#ap-hold").onclick = () => act("hold");
+  $("#ap-between-on").onclick = () => act("between_toggle"); // v12.1: a performance control (works under gig lock)
   $("#ap-next").onclick = () => act("look_next");
   $("#ap-prev").onclick = () => act("look_prev");
   $("#ride-walk-on").onclick = () => act("walk_on");
@@ -870,13 +845,9 @@ export function init() {
     $("#ride-learn").classList.toggle("sel", learning);
     if (learning) toast(t("autopilot.learn_help"));
   };
-  const boost = $("#ride-boost");
-  boost.addEventListener("pointerdown", (e) => { e.preventDefault(); boost.classList.add("on"); cmd("haze", { action: "boost" }); });
-  const up = () => { if (boost.classList.contains("on")) { boost.classList.remove("on"); cmd("haze", { action: "release" }); } };
-  boost.addEventListener("pointerup", up);
-  boost.addEventListener("pointerleave", up);
+  // v12.1: haze moved to Perform › Haze and the HAZE button
   onCatalogue((cat) => {
-    grid = grid || new LightGrid($("#ride-grid"));
+    grid = grid || new StageView($("#ride-grid")); // v12.1: the one stage view (Live uses it too)
     grid.build(cat);
   });
   onState(update);

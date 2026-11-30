@@ -4,6 +4,7 @@ Shared by the console, the browser UI and the Claude (MCP) API.
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import re
@@ -26,7 +27,7 @@ from .midi.router import MidiRouter
 from .node.health import HealthEvent
 from .output import NodeSerialDriver, OutputDriver
 from .profile import resolve_exempt
-from .rig import parse_placement
+from .rig import parse_placement, preset_out
 from .scenes import ScenePlayer, parse_scene
 from .showctl import ShowController
 from .showfiles import ShowFiles, load_show
@@ -66,6 +67,13 @@ def display_colour(t: Any, vals: dict[Any, int], pixel: int | None) -> tuple[str
     return "#" + "".join(f"{round(srgb_encode(c) * 255):02x}" for c in rgb), max(rgb)
 
 
+def load_rig_named(app: Any, name: str) -> Any:
+    """v13: another rig file of the show, parsed (the 3D data of a rig that isn't running)."""
+    from .rig import parse_rig
+
+    return parse_rig(app.store.read("rig", name), app.files.patch)
+
+
 class App:
     def __init__(self, files: ShowFiles, drivers: list[OutputDriver], state_path: Path | None = None,
                  log_dir: Path | None = None, rig: str = "full", look: str = "default", midi: str = "default",
@@ -81,6 +89,10 @@ class App:
         self.router.busk = self.busk  # MIDI / OSC action `busk`
         self.router.input_listeners.append(self._input_hit)  # step scenes waiting on an input (v3.2)
         self.router.flash_fx = self.flash_fx_input  # MIDI / OSC action flash_fx (v3.3)
+        self.router.open_3d = self.open_3d  # v13: MIDI open_3d
+        from .web.frames3d import Frames3D
+
+        self.frames3d = Frames3D(self.engine)  # v13: the 3D windows' frame feed (attached only while one is open)
         from .midi.seen import SeenList
 
         # v12: the MIDI Seen list - rows in app data next to the resume state, groups / tags in the show
@@ -110,10 +122,15 @@ class App:
             palettes=lambda: self.files.palettes.sets,
             quality=self.quality, bus=self.bus, cfg=files.rig.autopilot, log_dir=log_dir,
             master_off=lambda: self.engine.rig.profile.master_gate and not self.engine.master,
-            flash=lambda kind: self.flash_fx(kind, True, "show", length_ms=500),
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
             darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
         self.router.ride = self.ride_action
+        # v12.1 haze linking (all off by default; the haze controller only reads this, it never drives scenes)
+        self.engine.haze.context = lambda: {"mood": self.autopilot.st.mood, "between": bool(self.autopilot.st.between),
+                                            "blackout": bool(self.engine.blackout or not self.engine.master)}
+        self._haze_day_path = state_path.with_suffix(".haze_time.json") if state_path else None
+        self._haze_day: dict[str, float] = {}
+        self._haze_day_saved = (0.0, 0.0)  # (when, session seconds at that time)
         from .darkness import Darkness
 
         self.darkness = Darkness(self.engine.clock, lambda: self.autopilot.st.mood,  # v6
@@ -684,6 +701,8 @@ class App:
         data = self.store.read("rig", rig_name)
         block = {**(data.get("haze") or {}), **(changes or {})}
         cfg = parse_haze(block)  # checked before anything changes
+        if set(changes or {}) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
+            self.engine.haze.preset = None  # v12.1: Auto settings set by hand replace the preset in use
         if save:
             data["haze"] = block
             bid = self.store.put("rig", rig_name, data, f"haze settings for rig {rig_name}")
@@ -691,6 +710,56 @@ class App:
             return {"backup": bid, "settings": cfg.to_dict(), "rig": rig_name}
         self.engine.haze_settings(cfg)
         return {"applied": True, "settings": cfg.to_dict(), "rig": rig_name}
+
+    def _haze_today(self, session_s: float) -> float:
+        """v12.1: the machine's on-time today (earlier sessions kept in app data, plus this one), saved every 30 s."""
+        import datetime
+        import json as _json
+
+        day = datetime.date.today().isoformat()
+        p = self._haze_day_path
+        if not self._haze_day and p is not None and p.exists():
+            try:
+                self._haze_day = {k: float(v) for k, v in _json.loads(p.read_text(encoding="utf-8")).items()}
+            except (OSError, ValueError):
+                self._haze_day = {}
+            self._haze_day_base = self._haze_day.get(day, 0.0)
+        base = getattr(self, "_haze_day_base", self._haze_day.get(day, 0.0))
+        total = base + session_s
+        now = time.monotonic()
+        if p is not None and now - self._haze_day_saved[0] > 30 and session_s != self._haze_day_saved[1]:
+            self._haze_day = {day: total}  # only today is kept
+            try:
+                p.write_text(_json.dumps(self._haze_day), encoding="utf-8")
+            except OSError:
+                pass
+            self._haze_day_saved = (now, session_s)
+        return round(total, 1)
+
+    def haze_save_preset(self, name: str, update: bool = False) -> dict[str, Any]:
+        """v12.1: Save current as... (a new Auto preset from what's set now) or Update preset (the one in use, or
+        `name`). The rig's presets (the starters when it has none) with this one added / replaced; backed up."""
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("a preset needs a name")
+        h = self.engine.haze
+        c = h.cfg
+        new = {"name": name, "mode": "pulse", "pulse_level": round(h.pulse_level * 100, 1), "pulse_on_s": c.pulse_on_s,
+               "pulse_every_s": c.pulse_every_s, "variation_pct": c.variation_pct,
+               "boost_level": round(c.boost_level * 100, 1), "boost_s": c.boost_s}
+        presets = [preset_out(p) for p in h.presets]
+        names = [p["name"] for p in presets]
+        if name in names:
+            if not update:
+                raise ValueError(f"there's already a haze preset called {name!r}: use Update preset, or another name")
+            presets[names.index(name)] = new
+        elif update:
+            raise ValueError(f"no haze preset {name!r} to update")
+        else:
+            presets.append(new)
+        out = self.haze_settings({"presets": presets}, True)
+        self.engine.haze_preset(name)  # it's the one in use now (not modified)
+        return out
 
     def haze_revert(self) -> dict[str, Any]:
         """Back to the saved haze settings (undo the live tries)."""
@@ -749,6 +818,18 @@ class App:
         gid = self.seen.group_of(rid, row)
         g = self.seen.doc["groups"].get(gid)
         return g["colour"] if g else None
+
+    def input_colours(self) -> dict[str, str]:
+        """v12.1: each named input's Seen list group colour - the group of a row heard for it (kit page, MIDI map)."""
+        out: dict[str, str] = {}
+        groups = self.seen.doc["groups"]
+        for rid, r in sorted(self.seen.rows.items(), key=lambda x: x[1].get("last", 0)):
+            g = groups.get(self.seen.group_of(rid, r))
+            if g is None:
+                continue
+            for i in self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", "")):
+                out[i.id] = g["colour"]
+        return out
 
     def midi_send(self, port: str, kind: str, channel: int, number: int, value: int = 0) -> str:
         self.require_unlocked("a MIDI test send")
@@ -2172,7 +2253,7 @@ class App:
                                          "age_s": round(time.time() - r["last"], 1)}
         return {"active": active, "derived": derived, "kits": {k: v.to_dict() for k, v in kits.items()},
                 "live": live, "unmapped": sorted(unmapped.values(), key=lambda x: x["age_s"]),
-                "learning": self.kit_learning, "roles": list(KIT_ROLES)}
+                "learning": self.kit_learning, "roles": list(KIT_ROLES), "colours": self.input_colours()}
 
     def save_kit(self, kid: str, data: dict[str, Any], activate: bool = False, note: str = "") -> dict[str, Any]:
         """Write a kit. The first kit save of a show turns the drum-input view into a real kit (migration):
@@ -2513,6 +2594,15 @@ class App:
         self.reload()
         return {"backup": bid, "config": self.autopilot.cfg}
 
+    def set_between(self, on: bool | None = None) -> str:
+        """v12.1: Between songs on / off (None = toggle) - the rig's `autopilot: between: on`, saved as before
+        (backed up). A performance control like MASTER / DRUM, so it works under gig lock: only the gig lock is
+        lifted for this one change (a show file open elsewhere still refuses it)."""
+        want = (not bool(self.autopilot.cfg["between"]["on"])) if on is None else bool(on)
+        with self.store.recovery():
+            self.save_autopilot({"between": {"on": want}})
+        return f"between songs {'on' if want else 'off'}"
+
     def preview_between(self, which: str = "between", look: dict[str, Any] | None = None, seconds: float = 10) -> str:
         """v10: the Between songs builder's Preview: the gap look (or walk-on / walk-off), as the page has it
         (`look`, checked as it would be saved) or as saved, for a while; then back to what was running.
@@ -2584,6 +2674,8 @@ class App:
         if action in ("walk_on", "walk_off"):
             ap.walk(action, now)
             return action.replace("_", "-")
+        if action == "between_toggle":  # v12.1: the Between songs switch (a performance control)
+            return self.set_between(None if p.get("on") is None else bool(p["on"]))
         if action == "preset":
             self.play_preset(str(p.get("preset")))
             return f"preset {p.get('preset')}"
@@ -2793,7 +2885,7 @@ class App:
         for rid, r in list(self.seen.rows.items()):
             gid = self.seen.group_of(rid, r)
             tag = doc["tags"].get(rid) or {}
-            row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag,
+            row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag, "hand": rid in doc["rows"],
                    "note": note_name(r["number"]) if r["type"] == "note" else ""}
             if device and device.lower() not in r["port"].lower():
                 continue
@@ -2814,8 +2906,10 @@ class App:
             c = counts.setdefault(r["group"], {"rows": 0, "last": 0.0})
             c["rows"] += 1
             c["last"] = max(c["last"], r["last"])
+        from .midi.named import CONTINUOUS_ROLES, TAG_ROLES
+
         return {"rows": rows, "groups": groups, "group_counts": counts, "total": len(self.seen.rows),
-                "locked": bool(self.gig_lock)}
+                "locked": bool(self.gig_lock), "roles": list(TAG_ROLES), "cc_roles": list(CONTINUOUS_ROLES)}
 
     def _seen_doc_edit(self, change: Any, note: str) -> str:
         """Read midi_seen.yaml, change it, write it (backed up; refused under gig lock), then reload the list."""
@@ -2834,6 +2928,8 @@ class App:
         `action`, a MIDI-map entry for that input. A drum role puts it in its sub-group (kick -> Kick)."""
         import re as _re
 
+        from .midi.map import ACTIONS, Mapping
+        from .midi.named import CONTINUOUS_ROLES, TAG_ROLES
         from .midi.seen import ROLE_GROUPS
 
         self.require_unlocked("MIDI Seen list tags")
@@ -2841,18 +2937,36 @@ class App:
         if r is None:
             raise ValueError(f"no row {rid!r} in the Seen list")
         label = (name or "").strip()
+        role = (role or "").strip()
+        # v12.1: everything is checked before anything is written, so a refused Tag leaves nothing half-done
+        if role and role not in TAG_ROLES:
+            raise ValueError(f"role {role!r} isn't one of {', '.join(TAG_ROLES)}; a role is optional (leave it empty "
+                             "for a pedal, button or fader)")
+        if role in CONTINUOUS_ROLES and r["type"] not in ("control_change", "osc"):
+            raise ValueError(f"role {role!r} needs a CC (e.g. an expression pedal); this row is a {r['type']}")
+        if action and action not in ACTIONS:
+            raise ValueError(f"unknown action {action!r}")
+        if group and group not in self.seen.doc["groups"]:
+            raise ValueError(f"no group {group!r}")
         out: dict[str, Any] = {"id": rid}
         if label or role:
-            iid = _re.sub(r"[^a-z0-9_]+", "_", (label or f"{role}_{r['number']}").lower()).strip("_")[:40] or "input"
-            msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
-                   "address": r.get("address", "")}
-            self._write_input(iid, msg, device=None, roles=[role] if role else None, label=label or None)
+            # a message a named input already claims (e.g. an FCB1010 pedal the device file names) re-tags that
+            # input rather than adding a second one that would clash with it
+            have = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
+            devs = (self.store.read("inputs").get("devices") or {}).values()
+            own = {k for v in devs for k in ((v or {}).get("inputs") or {})}
+            iid = next((i.id for i in have if i.id in own), None)
+            kit = next((i.id for i in have if i.id not in own), None)
+            if iid is None and kit is not None and not action:
+                iid = kit  # a drum kit pad: the kit page owns it, the tag just names the row
+            else:
+                if iid is None:
+                    iid = _re.sub(r"[^a-z0-9_]+", "_", (label or f"{role}_{r['number']}").lower()).strip("_")[:40] or "input"
+                msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
+                       "address": r.get("address", "")}
+                self._write_input(iid, msg, device=None, roles=[role] if role else None, label=label or None)
             out["input"] = iid
             if action:  # and map it in one step: input -> action in the running MIDI map, saved
-                from .midi.map import ACTIONS, Mapping
-
-                if action not in ACTIONS:
-                    raise ValueError(f"unknown action {action!r}")
                 self.router.map.add(Mapping("input", 0, 0, action, {}, input=iid))
                 self.save_midi_map()
                 out["action"] = action
@@ -3190,6 +3304,9 @@ class App:
             else:
                 e.hold(Override(key, "colour", present, colour=w.colour))
             return f"{w.label} on"
+        if w.type == "flashfx":  # v12.1: a Flash FX by hand (Hit plays through; Hold while held), in the show's colour
+            assert w.action is not None
+            return self.flash_fx(w.action, down, "show")
         if w.type == "effect":
             if not down:
                 return "release"
@@ -3413,7 +3530,14 @@ class App:
                      "boosting": hz.boosting, "resting": hz.resting, "auto_off_s": hz.auto_off_in_s,
                      "next_pulse_s": hz.next_pulse_in_s, "boost_cooldown_s": hz.boost_cooldown_s,
                      "testing": hz.testing, "preset": hz.preset, "settings": e.haze.cfg.to_dict(),
-                     "rig": self.names[0]},
+                     "rig": self.names[0],
+                     # v12.1: the HAZE button's countdowns and the Haze tab's status
+                     "pulse_left_s": hz.pulse_left_s, "rest_left_s": hz.rest_left_s, "boost_left_s": hz.boost_left_s,
+                     "warm_left_s": hz.warm_left_s, "modified": hz.modified, "paused": hz.paused,
+                     "on_time_s": hz.on_time_s, "today_s": self._haze_today(hz.on_time_s),
+                     "since_output_s": hz.since_output_s,
+                     "presets": [preset_out(p) for p in e.haze.presets], "saved": e.rig.haze.to_dict(),
+                     "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE]},
             "now": n.__dict__,
             "describe": self.ctl.describe(),
             "preview_s": e.previewing,
@@ -3435,7 +3559,216 @@ class App:
             "rig": e.rig.name,
             "midi_inputs": self.midi_inputs.status() if self.midi_inputs is not None else [],
             "devices": self.devices(),
+            "build": self._build(),  # v12.1: the MCP server compares its tools with this
+            "view3d": self.view3d_state(),  # v13: 3D windows open, the shared selection, open requests
         }
+
+    @staticmethod
+    @functools.cache
+    def _build() -> dict[str, str]:
+        """Worked out once when the engine starts (a Claude app started before an update has another one)."""
+        from . import __version__
+        from .claude_tools import tools_build
+
+        return {"version": __version__, "tools": tools_build()}
+
+    # ------------------------------------------------------------------ v13: the 3D view's data (place3d.py)
+
+    def view3d_static(self, rig_name: str | None = None) -> dict[str, Any]:
+        """Everything the 3D window draws that doesn't change frame to frame: stage, room, every light's place
+        (with confirmed / seeded / calibrated / approximate flags), props, fixture figures and channel maps, calibration
+        marks, stage points, room zones, saved cameras. Refetched by the window when the show files change."""
+        from .place3d import counts, placements, stage_size, type_figures
+        from .stagecal import room_zone_dict
+
+        rig = self.engine.rig if rig_name in (None, "", self.names[0]) else load_rig_named(self, rig_name)
+        pl = placements(rig)
+        types: dict[str, Any] = {}
+        for fx in rig.fixtures:
+            t = fx.type
+            if t.key in types:
+                continue
+            types[t.key] = {"name": t.name, "kind": t.kind.value, "pixels": t.pixels, "colour_only": t.colour_only,
+                            "pan_range": t.pan_range, "tilt_range": t.tilt_range, "has_dimmer": t.has_dimmer,
+                            "light_curve": t.light_curve, "verified": t.verified,
+                            "channels": [{"o": c.offset, "role": c.role, "px": c.pixel, "inv": c.invert, "d": c.default}
+                                         for c in t.channels],
+                            **type_figures(t)}
+        cal = rig.calibration
+        lay = rig.layout_centre()
+        from .layout import full_layout
+
+        full = full_layout(rig)
+        return {"rig": rig.name, "files_rev": self.files_rev, "stage": stage_size(rig), "room": dict(rig.room),
+                "fixtures": [{"id": f.id, "type": f.type.key, "kind": f.kind.value, "universe": f.universe,
+                              "address": f.address, "place": pl[f.id],
+                              "reverse": bool(getattr(full.get(f.id), "reverse", False))} for f in rig.fixtures],
+                "types": types, "props": list(rig.props), "counts": counts(pl),
+                "marks": {k: list(v) for k, v in (cal.marks.items() if cal is not None and getattr(cal, "marks", None) else [])},
+                "points": {n: list(p.at) for n, p in rig.points.items() if p.at is not None},
+                "room_zones": [room_zone_dict(b) for b in rig.room_zones],
+                "centre": {"x": lay[0], "y": lay[1]}, "exempt": sorted(rig.exempt),
+                "head_limits": {k: {"pan": list(v.pan), "tilt": list(v.tilt)} for k, v in rig.head_limits.items()},
+                "profile": rig.profile.summary(), "simulator": self.simulated_output()}
+
+    def simulated_output(self) -> bool:
+        """v13: no real DMX output (only the log / null drivers): the 3D window says "Simulator - no DMX output"."""
+        return all(str(getattr(d, "name", "")).split(":")[0] in ("log", "null", "") for d in self.engine.drivers)
+
+    def view3d_live(self) -> dict[str, Any]:
+        """v13: the bits of state the 3D window shows beside the frames (cheap reads, no snapshot)."""
+        e = self.engine
+        h = e.haze
+        pick = self.ride_pick
+        return {"master": e.master, "drum": e.drum, "blackout": e.blackout, "grand": round(e.masters.grand.target, 3),
+                "haze": {"level": round(getattr(h, "_out", 0.0), 3), "mode": h.mode.value}, "describe": self.ctl.describe(),
+                "look": {"colour": pick.colour, "move": pick.move, "palette": pick.palette} if self.ctl.mode == "ride" else None,
+                "files_rev": self.files_rev, "selected": list(getattr(self, "view3d_selected", [])),
+                "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0),
+                "running": self.ctl.mode != "look",
+                "focus": getattr(self, "view3d_focus", None), "gig_lock": bool(self.gig_lock),
+                "follow": getattr(getattr(self.files.palettes, "stage", None), "follow", None)}
+
+    def view3d_select(self, ids: list[str], by: str = "", focus: bool = False) -> dict[str, Any]:
+        """v13: the lights selected in a 3D window or on the Layout page; the other side follows (through the state
+        feed and the 3D frame feed - one route for browser and desktop windows alike). focus = "show this light"."""
+        known = set(self.engine.rig.patch.fixtures)
+        self.view3d_selected = [i for i in ids if i in known]
+        self.view3d_focus = self.view3d_selected[0] if focus and self.view3d_selected else None
+        self.view3d_select_by = by
+        self.view3d_select_seq = getattr(self, "view3d_select_seq", 0) + 1
+        self.engine._wake.set()
+        return {"selected": self.view3d_selected, "seq": self.view3d_select_seq}
+
+    def view3d_state(self) -> dict[str, Any]:
+        hub = getattr(self, "frames3d", None)
+        return {"open": hub.clients if hub is not None else 0, "selected": list(getattr(self, "view3d_selected", [])),
+                "focus": getattr(self, "view3d_focus", None), "requests": getattr(self, "view3d_requests", 0),
+                "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0)}
+
+    def snapshot_3d(self, camera: str = "", width: int = 1280, height: int = 720, timeout: float = 10.0) -> bytes:
+        """v13 F: a PNG of the current look, drawn by an open 3D window (the server asks it over its frame feed and
+        waits for the picture). No window open -> an error saying to open one (open_3d first); no hidden renderer."""
+        import base64
+        import threading as _th
+
+        hub = self.frames3d
+        if not hub.clients:
+            raise ValueError("no 3D window is open: open it (the 3D button, Ctrl+3, or open_3d) and ask again")
+        w, h = max(160, min(3840, int(width))), max(120, min(2160, int(height)))
+        ev = _th.Event()
+        box: dict[str, Any] = {}
+        waiting = self.__dict__.setdefault("_snapshots", {})
+        sid = hub.command({"cmd": "snapshot", "camera": camera or "", "width": w, "height": h})
+        waiting[sid] = (ev, box)
+        try:
+            if not ev.wait(timeout):
+                raise ValueError("the 3D window didn't send a picture in time (is it minimised or hidden?)")
+        finally:
+            waiting.pop(sid, None)
+        return base64.b64decode(box["png"])
+
+    def snapshot_3d_result(self, sid: int, png: str) -> bool:
+        got = self.__dict__.get("_snapshots", {}).get(int(sid))
+        if got is None:
+            return False
+        got[1]["png"] = png.split(",", 1)[-1]
+        got[0].set()
+        return True
+
+    def open_3d(self, view: str = "1", camera: str = "") -> str:
+        """v13 (MIDI open_3d, Claude open_3d): the desktop app opens / focuses the 3D window itself; a browser
+        session can't be opened from here (pop-ups need a click), so the open pages are asked through the state feed."""
+        hook = getattr(self, "open_3d_hook", None)
+        if hook is not None:
+            hook(str(view))
+            if camera:
+                self.frames3d.command({"cmd": "camera", "camera": camera, "view": str(view)})
+            return "3D window opened"
+        self.view3d_requests = getattr(self, "view3d_requests", 0) + 1
+        return "not the desktop app: open it from the 3D button (Ctrl+3)"
+
+    def kick_logo_path(self) -> Path | None:
+        """v13 open item 5: the kick drum's logo - room kick_logo, else kick_logo.png / .jpg / .svg in the show folder."""
+        root = Path(self.files.root)
+        name = (self.engine.rig.room or {}).get("kick_logo")
+        for n in ([name] if name else ["kick_logo.png", "kick_logo.jpg", "kick_logo.svg"]):
+            f = root / n
+            if f.is_file() and f.resolve().is_relative_to(root.resolve()):
+                return f
+        return None
+
+    def set_place3d(self, positions: dict[str, Any], confirm: bool = False, rig_name: str | None = None) -> dict[str, Any]:
+        """Merge `positions` {fixture: {at, pose, face, tilt}} into the rig's place3d (backed up; refused under gig
+        lock). confirm=True marks every light confirmed (the seeded ones are written as seeded, confirmed)."""
+        from .place3d import parse_place3d, placements
+
+        if not isinstance(positions, dict):
+            raise ValueError("positions: {fixture: {at: [x, y, z], pose, face, tilt}}")
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            cur = dict(data.get("place3d") or {})
+            for fid, v in positions.items():
+                if v is None:
+                    cur.pop(str(fid), None)
+                    continue
+                old = dict(cur.get(str(fid)) or {})
+                old.update({k: x for k, x in dict(v).items() if k in ("at", "pose", "face", "tilt", "confirmed")})
+                old.setdefault("confirmed", bool(confirm))
+                cur[str(fid)] = old
+            if confirm:
+                rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
+                for fid, p in placements(rig).items():
+                    if p.get("calibrated") or p.get("haze"):
+                        continue
+                    e = dict(cur.get(fid) or {"at": p["at"], "pose": p["pose"], "face": p["face"], "tilt": p["tilt"]})
+                    e["confirmed"] = True
+                    cur[fid] = e
+            parse_place3d(cur, set(self.files.patch.fixtures))  # checked before it's written
+            rnd = lambda x: [round(float(a), 4) for a in x] if isinstance(x, list) else x  # noqa: E731
+            data["place3d"] = {k: {kk: rnd(x) for kk, x in v.items()} for k, v in cur.items()}
+            bid = self.store.put("rig", name, data, f"3D places on rig {name}")
+        self.reload()
+        return {"backup": bid, "count": len(cur)}
+
+    def save_prop(self, prop: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
+        from .place3d import parse_props
+
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            props = [p for p in (data.get("props") or []) if p.get("name") != prop.get("name")] + [dict(prop)]
+            parse_props(props)
+            data["props"] = props
+            bid = self.store.put("rig", name, data, f"3D prop {prop.get('name')} on rig {name}")
+        self.reload()
+        return {"backup": bid}
+
+    def delete_prop(self, prop_name: str, rig_name: str | None = None) -> dict[str, Any]:
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            props = data.get("props") or []
+            if not any(p.get("name") == prop_name for p in props):
+                raise ValueError(f"no prop {prop_name!r}")
+            data["props"] = [p for p in props if p.get("name") != prop_name]
+            bid = self.store.put("rig", name, data, f"delete 3D prop {prop_name} on rig {name}")
+        self.reload()
+        return {"backup": bid}
+
+    def set_room(self, changes: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
+        from .place3d import parse_room
+
+        name = rig_name or self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", name)
+            room = {**(data.get("room") or {}), **{k: v for k, v in changes.items() if v is not None}}
+            parse_room(room)
+            data["room"] = room
+            bid = self.store.put("rig", name, data, f"3D room on rig {name}")
+        self.reload()
+        return {"backup": bid, "room": room}
 
     def _stage_view(self) -> dict[str, Any] | None:
         from .stagepoints import view

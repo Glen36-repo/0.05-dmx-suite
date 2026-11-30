@@ -37,7 +37,8 @@ async function loadMap() {
     const named = input ? byId[input] : null;
     const what = input ? (named ? named.name : input) : type === "osc" ? `OSC ${address}` : type + (port ? ` [${port}]` : "");
     const msg = input ? (named ? named.describe : t("midi.no_input")) : "";
-    return el("tr", {}, el("td", { text: what }), el("td", { class: "muted", text: msg || (ch ?? "") }), el("td", { text: number ?? "" }),
+    const gc = input ? ins.colours?.[input] : null; // v12.1: the Seen list group colour of the input
+    return el("tr", { "data-input": input || "", style: gc ? `box-shadow: inset 4px 0 0 ${gc}` : "" }, el("td", { text: what }), el("td", { class: "muted", text: msg || (ch ?? "") }), el("td", { text: number ?? "" }),
       el("td", { text: `${action} ${extra}` }),
       el("td", {}, el("button", { onclick: async () => {
         if (!confirm(t("midi.confirm_remove"))) return;

@@ -1,0 +1,99 @@
+// 3D view extras (v13 Part F): more windows (/3d?view=2 ...; each keeps its own camera), Always on top (desktop app),
+// Reopen with the app, slow auto-orbit, Reduce flashing, feed rate, Screenshot (PNG of the view as shown, with an
+// optional rig / look caption), and the window's side of Claude's snapshot_3d / open_3d (requests on the feed).
+import { api, toast } from "../api.js";
+import { el } from "../dom.js";
+import { t } from "../i18n.js";
+import { PRESETS } from "./camera.js";
+
+const VIEW = new URLSearchParams(location.search).get("view") || "1";
+
+// the picture as it is now (optionally a camera preset and size), as a data URL; the view is put back afterwards
+export function capture(view, { camera = "", width = 0, height = 0, caption = false } = {}) {
+  const r = view.renderer;
+  const before = view.camera.state();
+  const size = { w: r.domElement.width, h: r.domElement.height, pr: r.getPixelRatio() };
+  if (camera && PRESETS.includes(camera)) view.camera.go(camera);
+  if (width && height) {
+    r.setPixelRatio(1);
+    r.setSize(width, height, false);
+    view.cam3.aspect = width / height;
+    view.cam3.updateProjectionMatrix();
+  }
+  for (const fn of view.hooks.tick) fn(view, 0, performance.now()); // the latest frame on every light
+  r.render(view.stageScene.scene, view.cam3);
+  let url = r.domElement.toDataURL("image/png");
+  if (caption) {
+    const c = document.createElement("canvas");
+    c.width = r.domElement.width;
+    c.height = r.domElement.height;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(r.domElement, 0, 0);
+    const text = [view.data.rig, view.live?.info?.describe].filter(Boolean).join(" · ");
+    ctx.font = `600 ${Math.round(c.height / 32)}px system-ui, sans-serif`;
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(0, c.height - c.height / 18, c.width, c.height / 18);
+    ctx.fillStyle = "#e8e8f0";
+    ctx.fillText(text, 12, c.height - c.height / 18 / 3);
+    url = c.toDataURL("image/png");
+  }
+  if (width && height) {
+    r.setPixelRatio(size.pr);
+    view.resize();
+  }
+  if (camera) view.camera.restore(before);
+  return url;
+}
+
+export function install(view) {
+  view.state.orbit ??= false;
+  view.hooks.frame.push(async (v, d) => {
+    for (const c of d.cmds || []) {
+      if (c.cmd === "snapshot" && !document.hidden) { // every open window answers; the server takes the first
+        try {
+          const png = capture(v, { camera: c.camera, width: c.width, height: c.height });
+          await api("POST", "/api/view3d/snapshot_result", { id: c.id, png });
+        } catch (e) { console.warn("snapshot failed", e); }
+      } else if (c.cmd === "camera" && (c.view || "1") === VIEW && PRESETS.includes(c.camera)) v.camera.go(c.camera);
+    }
+  });
+  view.hooks.state.push((v) => {
+    const box = document.getElementById("v3d-extra");
+    if (!box || document.getElementById("v3d-more")) return;
+    v.camera.autoOrbit = !!v.state.orbit;
+    const desk = !!window.pywebview?.api;
+    const check = (id, key, label, on) => el("label", { class: "check" }, el("input", { type: "checkbox", id, checked: v.state[key] || undefined,
+      onchange: (e) => { v.state[key] = e.target.checked; on?.(e.target.checked); v.saveSoon(); } }), el("span", { text: t(label) }));
+    const rate = el("select", { id: "v3d-rate", "aria-label": t("v3d.rate"), onchange: (e) => { v.state.rate = +e.target.value; v.saveSoon(); location.reload(); } },
+      ...[10, 20, 40].map((n) => el("option", { value: n, selected: (v.state.rate || 20) === n || undefined }, t("v3d.rate_n", { n }))));
+    const menu = el("div", { class: "v3d-menu" },
+      check("v3d-orbit", "orbit", "v3d.orbit", (on) => { v.camera.autoOrbit = on; }),
+      check("v3d-reduce", "reduce_flash", "v3d.reduce_flash"),
+      desk ? check("v3d-ontop", "on_top", "v3d.on_top", (on) => window.pywebview.api.on_top_3d(VIEW, on)) : null,
+      el("label", { class: "check" }, el("input", { type: "checkbox", id: "v3d-reopen", onchange: (e) => api("POST", "/api/view3d/window", { view: VIEW, state: {}, reopen: e.target.checked }).catch(() => {}) }),
+        el("span", { text: t("v3d.reopen") })),
+      check("v3d-caption", "caption", "v3d.caption"),
+      el("label", { class: "hz-field" }, el("span", { text: t("v3d.rate") }), rate),
+      el("button", { id: "v3d-new", onclick: () => newWindow() }, t("v3d.new_window")));
+    fetch(`/api/view3d/window?view=${VIEW}`).then((r) => r.json()).then((w) => { const c = document.getElementById("v3d-reopen"); if (c) c.checked = !!w.reopen; }).catch(() => {});
+    box.append(el("button", { id: "v3d-shot", title: t("v3d.screenshot_tip"), onclick: () => screenshot(v) }, t("v3d.screenshot")),
+      el("details", { class: "v3d-drop", id: "v3d-more" }, el("summary", { text: t("v3d.more") }), menu));
+  });
+}
+
+function newWindow() {
+  const n = String((Number(VIEW) || 1) + 1); // the next view id
+  if (window.pywebview?.api?.open_3d) return window.pywebview.api.open_3d(n);
+  const w = window.open(`/3d?view=${n}`, `dmx3d-${n}`, "popup,width=1000,height=640");
+  if (!w) toast(t("v3d.popup_blocked"), true);
+}
+
+function screenshot(v) {
+  const url = capture(v, { caption: !!v.state.caption });
+  const a = el("a", { href: url, download: `${v.data.rig || "rig"}-3d-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  v.lastShot = url;
+  toast(t("v3d.screenshot_saved"));
+}

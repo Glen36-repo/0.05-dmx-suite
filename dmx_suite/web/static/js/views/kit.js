@@ -41,7 +41,8 @@ function triggerText(tr) { return tr ? Object.entries(tr).map(([k, v]) => `${k}:
 function row(pid, piece, zid, z, first) {
   const inp = (attrs, on) => el("input", { ...attrs, onchange: (e) => on(e.target) });
   const roles = (view.roles || []).map((r) => el("option", { value: r, selected: r === z.role || undefined }, t("kit.role_" + r)));
-  return el("tr", { "data-input": z.input, class: z.notes.length ? "" : "unlearned" },
+  const gc = view.colours?.[z.input]; // v12.1: its Seen list group colour
+  return el("tr", { "data-input": z.input, class: z.notes.length ? "" : "unlearned", style: gc ? `box-shadow: inset 4px 0 0 ${gc}` : "" },
     el("td", { text: first ? piece.name : "" }), el("td", { text: zid.replace(/_/g, " ") }),
     el("td", { class: "notes-cell" }, inp({ class: "notes", value: z.notes.join(" ") },
       (e) => change(pid, zid, { notes: e.value.split(/[\s,]+/).filter(Boolean).map(Number) }))),

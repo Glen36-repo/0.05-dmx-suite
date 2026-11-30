@@ -90,7 +90,7 @@ def test_two_pars_get_a_reduced_set():
     ids = {i.id for i in available(ar)}
     assert not any(BY_ID[i].bank == "move" for i in ids)  # no heads
     assert not ids & {"bounce", "comet", "fill", "gradient", "radial", "plasma", "bars", "chase_in"}
-    assert {"static", "colour_fade", "pulse", "split", "blinder"} <= ids
+    assert {"static", "colour_fade", "pulse", "split"} <= ids and "blinder" not in ids  # v12.1: no Flash FX bank
     for i in ITEMS:
         if i.id not in ids:
             assert not can_run(i, ar)

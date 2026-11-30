@@ -76,7 +76,7 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def list_fx() -> str:
-        """The FX banks (Move, Colour, Flash; v11: no drum bank) for the running rig: each item's busy score, speed,
+        """The FX banks (Move, Colour; no drum or Flash FX bank) for the running rig: each item's busy score, speed,
         moods and whether this rig can run it (rig size scaling); how the lights are classified; the palettes."""
         return t.list_fx()
 
@@ -454,7 +454,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         strobe (default = shutter open value), zoom, focus, frost, prism, haze, fixed (default value); add
         `<role>_fine` after dimmer/pan/tilt/zoom/focus for 16-bit; `invert: true` on pan/tilt/zoom/focus/frost.
         Optional: colour_mix: auto (mix colours for the fixture's emitters; the default for new types),
-        wheel: {name: {value, colour: "#rrggbb"}}, gobos: {name: value}, sub: head|bar|wash|kick.
+        wheel: {name: {value, colour: "#rrggbb"}}, gobos: {name: value}, sub: head|bar|wash|kick. v13 (3D view):
+        size_m: [w, d, h], beam_deg, lens: spot|wash|pixel, move_speed: {pan_s, tilt_s}.
         Set verified: false until it's checked on the real fixture."""
         return t.save_entry("fixtures", "types", key, yaml_text)
 
@@ -659,15 +660,67 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.delete_head_zone(rig, head, name, scope)
 
     @tool
-    def set_haze(action: str, settings_yaml: str = "") -> str:
-        """Haze mode: off, manual or pulse (or '' to leave the mode). With settings_yaml, also tune the haze
-        controller and save it to the running rig: '{level: 41, pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61,
-        boost_level: 100, boost_s: 0, boost_cooldown_s: 20, max_on_s: 60, rest_s: 30, auto_off_min: 120,
-        default_mode: off, presets: [{name: Haze 4 Med, mode: manual, level: 41}]}' (levels %). Not during gig
-        lock. Scenes and shows never set haze (rule 5)."""
+    def get_view3d(rig: str = "") -> str:
+        """The 3D view's data (v13): stage size, room (ceiling, walls), every light's 3D place in metres (stage
+        frame: origin front-centre at floor level, x left -> right as the audience sees it, y downstage -> upstage,
+        z up) with confirmed / seeded / calibrated / approximate flags, props, fixture type figures (size_m,
+        beam_deg, lens, move_speed; `defaults` = guessed by kind) and whether a 3D window is open."""
+        return t.get_view3d(rig)
+
+    @tool
+    def set_place3d(positions: dict, confirm: bool = False, rig: str = "") -> str:
+        """Set lights' true 3D places: {fixture: {at: [x, y, z] m, pose: floor|stand|standing|flat|hung|upright|kick,
+        face: degrees (0 = to the audience, + = turned stage right), tilt: degrees up}}; null removes one (back to
+        seeded). confirm=True marks every light confirmed. A calibrated head keeps its calibration pose. Only the 3D
+        view uses this (spatial effects keep the 2D layout). Refused under gig lock."""
+        return t.set_place3d(positions, confirm, rig)
+
+    @tool
+    def save_prop(prop: dict, rig: str = "") -> str:
+        """A 3D prop that catches light (by name, replaced if it exists): {name, kind: box|cylinder|person|kit|amp|mic,
+        at: [x, y, z] m, size: [w, d, h] m, face}. Refused under gig lock."""
+        return t.save_prop(prop, rig)
+
+    @tool
+    def delete_prop(name: str, rig: str = "") -> str:
+        """Delete a 3D prop by name. Refused under gig lock."""
+        return t.delete_prop(name, rig)
+
+    @tool
+    def set_room(changes: dict, rig: str = "") -> str:
+        """The 3D room: {ceiling: m, walls: back|back+sides|none, width: m, depth: m, kick_logo: file in the show
+        folder}. Refused under gig lock."""
+        return t.set_room(changes, rig)
+
+    @tool
+    def open_3d(camera: str = "") -> str:
+        """Open (or focus) the 3D view window on the lighting laptop (desktop app only), optionally at a camera
+        preset: audience, front, top, side, drummer. Allowed under gig lock (it only shows)."""
+        return t.open_3d(camera)
+
+    @tool
+    def snapshot_3d(camera: str = "", width: int = 1280, height: int = 720):
+        """A PNG of the current look as the open 3D window draws it (camera preset audience / front / top / side /
+        drummer, or the window's own view), to check a look by eye. Needs a 3D window open (open_3d first)."""
+        from mcp.server.mcpserver import Image
+
+        return Image(data=t.snapshot_3d(camera, width, height), format="png")
+
+    @tool
+    def set_haze(action: str = "", settings_yaml: str = "", preset: str = "") -> str:
+        """Haze: action off, manual, pulse (Auto), toggle, more, less, next or prev ('' to leave it); preset = an
+        Auto preset's name (e.g. Small pub: its pulse level / on-time / interval / variation, Auto stays on).
+        With settings_yaml, also tune the haze controller and save it to the running rig: '{level: 41,
+        pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61, variation_pct: 15, start_delay_s: 0, boost_level: 100,
+        boost_s: 0, boost_cooldown_s: 20, max_on_s: 60, rest_s: 30, min_gap_s: 0, warm_up_s: 0, auto_off_min: 120,
+        mood_link: false, pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
+        default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240,
+        variation_pct: 20}]}' (levels %). Not during gig lock. Scenes and shows never set haze (rule 5)."""
         out = []
         if settings_yaml.strip():
             out.append(t.save_haze_settings(settings_yaml))
+        if preset:
+            out.append(t.set_haze("preset", preset))
         if action:
             out.append(t.set_haze(action))
         return "; ".join(out) or "nothing to do: give an action or settings"

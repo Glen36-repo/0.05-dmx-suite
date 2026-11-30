@@ -106,6 +106,7 @@ class FixtureType:
     output_curve: Any = "linear"
     min_on: float = 0.0
     look: dict[str, Any] = field(default_factory=dict)
+    figures: dict[str, Any] = field(default_factory=dict)  # v13: size_m, beam_deg, lens, move_speed (place3d.py)
 
     @property
     def fine_colour(self) -> bool:
@@ -372,6 +373,12 @@ def _intensity(key: str, d: dict) -> dict[str, Any]:
     }
 
 
+def _figures(key: str, d: dict) -> dict[str, Any]:
+    from .place3d import check_type_figures
+
+    return check_type_figures(key, d)
+
+
 def _type(key: str, d: dict) -> FixtureType:
     try:
         kind = Kind(d["kind"])
@@ -406,6 +413,7 @@ def _type(key: str, d: dict) -> FixtureType:
         gobos=gobos,
         sub=_sub(d.get("sub"), key),
         **_intensity(key, d),
+        figures=_figures(key, d),
     )
     if kind == Kind.HAZE and not t.has("haze"):
         raise ConfigError(f"{key}: haze fixture needs a haze channel")

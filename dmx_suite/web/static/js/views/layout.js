@@ -33,7 +33,15 @@ function showCentre(c = grid.centreNow()) {
   $("#centre-reset").disabled = !grid.centre;
 }
 
+let fromV3d = false; // v13: a selection the 3D window made (don't send it back)
+let v3dSent = "";
+
 function updateSelection() {
+  const picked = [...grid.selected].join(",");
+  if (!fromV3d && picked !== v3dSent && (live.state?.view3d?.open || 0) > 0) { // v13: the 3D window follows
+    v3dSent = picked;
+    api("POST", "/api/view3d/select", { ids: [...grid.selected], by: "main" }).catch(() => {});
+  }
   showProblems();
   showCentre();
   lpSelected = new Set();
@@ -120,7 +128,22 @@ function buildCatalogue(cat) {
   loadDoc();
 }
 
+// v13: the 3D window picked lights: the Layout selection follows (through the state feed)
+let v3dSeq = null;
+function followV3d(s) {
+  const v = s.view3d;
+  if (!v || !grid) return;
+  if (v3dSeq !== null && v.select_seq !== v3dSeq && v.by === "3d") {
+    fromV3d = true;
+    grid.select(v.selected || []);
+    v3dSent = (v.selected || []).join(",");
+    fromV3d = false;
+  }
+  v3dSeq = v.select_seq;
+}
+
 export function init() {
+  onState(followV3d);
   const syncView = () => {
     $("#zoom").value = Math.max(50, Math.min(400, grid.zoom));
     $("#layout-fit").classList.toggle("primary", !grid.fitted); // zoomed by hand: Fit brings it all back
