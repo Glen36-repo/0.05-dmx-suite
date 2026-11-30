@@ -471,8 +471,7 @@ button.big { min-height: var(--perform-h); padding: 0 18px; font-size: var(--fs-
 .energy-l { font-size: var(--fs-meta); }
 .energy i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--warn), var(--bad)); transition: width .3s; }
 .grid-host.strip { height: 230px; max-height: none; overflow: hidden; padding: 4px; }
-/* v12.1: no Flash FX bank; the page uses the window's width (more tiles per row when wider), and the palette bank is
-   three rows of tiles that run on sideways (scrolling beyond the width) */
+/* v12.1: no Flash FX bank; the page uses the window's width (more tiles per row when wider) */
 body:has(#page-autopilot.on) main { max-width: none; }
 .ride-banks { display: grid; grid-template-columns: 1fr 1.4fr 1.6fr; gap: 12px; } /* v7: + palette bank */
 .ride-banks > * { min-width: 0; }
@@ -483,9 +482,11 @@ body:has(#page-autopilot.on) main { max-width: none; }
 .switch.on { border-color: var(--accent); color: var(--text); }
 .switch.on .knob { background: var(--accent); }
 .switch.on .knob::after { left: 16px; }
-#ride-palettes { grid-template-columns: none; grid-template-rows: repeat(3, auto); grid-auto-flow: column;
-  grid-auto-columns: minmax(124px, 1fr); overflow-x: auto; padding-bottom: 4px; }
+/* v14: the palette bank wraps to the panel's width and grows down - never a sideways scroll bar (replaces v12.1's
+   three sideways rows). A tile is wide enough for its LOW · MID · HIGH line; long names wrap to two lines. */
+#ride-palettes { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); overflow-x: hidden; }
 @media (max-width: 1100px) { .ride-banks { grid-template-columns: 1fr 1fr; } .ride-pal-bank { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .ride-banks { grid-template-columns: minmax(0, 1fr); } }
 /* v7: FX and palette tiles at 75 % of their v6 size (98 x 44 px, 14 px text); text stays at the 12 px floor */
 /* v10: wide enough for two lines of a typical name beside the priority badge; the column reflows to fewer tiles */
 .ride-col { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 104px), 1fr)); gap: 4px; }
@@ -880,7 +881,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .ride-pal-tile { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; }
 .ride-pal-tile .pal-sw { display: flex; height: 8px; border-radius: 3px; overflow: hidden; }
 .ride-pal-tile .pal-sw i { flex: 1; }
-.ride-pal-tile .tags { font-size: var(--fs-meta); font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ride-pal-tile .tags { font-size: var(--fs-meta); font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.ride-pal-tile .pal-name { overflow-wrap: anywhere; } /* v14: wraps rather than being cut off */
 
 /* v7 layer timing strip and Autopilot settings */
 .ap-layers { gap: 6px; }
