@@ -49,7 +49,9 @@ The first time, places are **seeded**: left / right from the 2D layout through t
 - **Props** (boxes, a person, drum kit, amp, mic stand...) catch light pools, so "aimed at the drum kit" is visible.
 - **Undo / Redo**, **Save** (backed up like every rig save), **Revert to saved**, **Confirm all** (clears the not-confirmed flags), and **Tape list**: a printable load-in list (light, x from centre, y from the stage front, height).
 
-A calibrated moving head takes its place from the calibration (read only here). An uncalibrated head is badged **approximate**: its beam direction is a guess until it's calibrated (Heads › Calibrate heads).
+A calibrated moving head takes its place from the calibration. v14: its place can still be edited here, which marks it **approximate** until it's matched again. An uncalibrated head is badged **approximate**: its beam direction is a guess until it's calibrated (Heads › Calibrate heads) or matched.
+
+**Moving heads (v14)**: the head's panel starts with its **Mount** (Upright, Hung, Side left / right) and badge (**Matched**, **Calibrated** or **Approximate**). **Facing** is the way the front of the base points, shown by the amber arrow and blue display face on the model. **Match beam** / **Re-match** sets its direction from two marks: see [Beam match](beam-match.md). Outside Setup, clicking a moving head opens its **head trim** (Width / Throw for the Autopilot's Move FX: see the Autopilot manual).
 
 Fixture types can carry their real size, beam angle, lens and travel time (Fixtures › Types, or `size_m`, `beam_deg`, `lens`, `move_speed` in fixtures.yaml); until they do, kind defaults are used.
 

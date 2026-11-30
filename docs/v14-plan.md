@@ -146,6 +146,16 @@ Never trimmed: manual aim, click-to-aim, stage points, Follow drag, and Override
 5. "Limited by zone" = the rule layer moved the head from where the look asked (limits, exclusion or room zones) on the last frame, shown only for heads with a non-zero trim.
 6. The trimmed dot is drawn in the 3D window only (the Live view has no per-light menu: decision 3).
 
+**Part C (30/11/2026)**
+1. Two marks can occasionally fit two different orientations equally well (about 1 in 100 random mark pairs in the tests). The solver keeps the fit with tilt zero nearest the type's, then facing nearest the one given, and flags `ambiguous` when another good fit points the head elsewhere: the panel asks for a third mark, which settles it.
+2. Added a refusal: the head must turn (pan) and tilt by 5 degrees or more between marks; with marks at nearly the same tilt, tilt zero is guesswork (one test case missed by 12 cm at 6 m).
+3. The brief's accuracy test is measured as click-to-aim: the solved pose aims at random reachable stage-floor spots and the true beam lands within 10 cm at 6 m (worst seen 8.8 cm over 800 cases).
+4. The jog pad is a small pad in `js/view3d/match.js` sending the same `position` command as the calibrate page's pad, not a shared module: the calibrate pad is tied to that page's state.
+5. "Narrow" while matching is not set (the shipped types have no zoom channel); the head is lit white with its gobo open, as the wizard does.
+6. Side mounts use the existing `side_l` / `side_r` (decision 4); for them Facing turns the front about the yoke axis (0 = toward the audience, 90 = up).
+7. A head's place with only a `facing` (no saved place yet) starts from its seeded place.
+8. Fixed on the way: the Setup panel's Face / Tilt fields didn't enable Save until something else redrew the panel.
+
 ## Open items (brief), answers taken
 1. Match stored as a calibration pose with `source: match` — yes.
 2. Trim works under gig lock and is MIDI-mappable — yes (UI and MIDI; Claude stays read-only under gig lock).

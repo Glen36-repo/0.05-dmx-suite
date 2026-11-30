@@ -3806,13 +3806,47 @@ class App:
         if not isinstance(positions, dict):
             raise ValueError("positions: {fixture: {at: [x, y, z], pose, face, tilt}}")
         name = rig_name or self.names[0]
+        # v14: `facing` = face; `mount` goes to the rig's mount: (the beam match's); a calibrated / matched head's
+        # `at` moves its pose (badged approximate - `source: edited` - until it's matched again)
+        live_rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
+        mounts: dict[str, str] = {}
+        moved: dict[str, Any] = {}
+        fixed: dict[str, Any] = {}
+        for fid, v in positions.items():
+            if isinstance(v, dict):
+                v = dict(v)
+                if "facing" in v:
+                    v["face"] = v.pop("facing")
+                if "mount" in v:
+                    mounts[str(fid)] = str(v.pop("mount") or "")
+                if v.get("at") is not None and live_rig.pose(str(fid)) is not None:
+                    moved[str(fid)] = v.pop("at")
+            fixed[str(fid)] = v
+        positions = fixed
         with self.store.edit():
             data = self.store.read("rig", name)
             cur = dict(data.get("place3d") or {})
+            if moved:
+                cal = dict(data.get("calibration") or {})
+                heads = dict(cal.get("heads") or {})
+                for fid, at in moved.items():
+                    if fid in heads:
+                        if not isinstance(at, (list, tuple)) or len(at) != 3:
+                            raise ValueError(f"{fid} at: [x, y, z] in metres")
+                        heads[fid] = {**heads[fid], "pos": [round(float(x), 4) for x in at], "source": "edited"}
+                cal["heads"] = heads
+                data["calibration"] = cal
             for fid, v in positions.items():
                 if v is None:
                     cur.pop(str(fid), None)
                     continue
+                if not v and str(fid) not in cur:
+                    continue  # only a mount / a calibrated head's position
+                if str(fid) not in cur and "at" not in v:  # v14: e.g. only a facing: start from the seeded place
+                    seed = placements(live_rig).get(str(fid))
+                    if seed is None:
+                        raise ValueError(f"place3d: unknown fixture {fid!r}")
+                    cur[str(fid)] = {"at": list(seed["at"]), "pose": seed["pose"], "confirmed": bool(seed.get("confirmed"))}
                 old = dict(cur.get(str(fid)) or {})
                 old.update({k: x for k, x in dict(v).items() if k in ("at", "pose", "face", "tilt", "confirmed", "flip")})
                 old.setdefault("confirmed", bool(confirm))
@@ -3832,6 +3866,10 @@ class App:
             data["place3d"] = {k: {kk: rnd(x) for kk, x in v.items()} for k, v in cur.items()}
             bid = self.store.put("rig", name, data, f"3D places on rig {name}")
         self.reload()
+        for fid, m in mounts.items():  # v14: through the calibration session (clears a pose made for another mount)
+            if name != self.names[0]:
+                raise ValueError("mount: only on the running rig")
+            self.calibration.set_mount({"fixture": fid, "mount": m})
         return {"backup": bid, "count": len(cur)}
 
     def save_prop(self, prop: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:

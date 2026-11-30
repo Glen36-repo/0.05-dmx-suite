@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v14 Part C: two-mark beam match)
+
+### Added
+- **Beam match** (3D window › Setup › a moving head): set a head's direction from two marks in about a minute, without the calibration wizard. Set the **Mount** first (Upright / Hung / Side left / Side right, picture buttons; never guessed) and a rough **Facing** (shown by an arrow and a display face on the model's base). Then jog the real beam onto a spot, click it in the 3D room (it snaps to points, marks and the centreline), and do the same for mark 2. **Solve** shows the miss per mark (15 cm or under = good); a third mark settles a doubtful fit. **Test** sends the real head where you click. **Save** writes a calibration pose with `source: match`; the head is badged **Matched**. Pan and tilt inverts are found too. Refused without a mount, with a show / the Autopilot running, and under gig lock. Manual page `beam-match.md`.
+- A calibrated or matched head's place can now be edited in the 3D Setup (it's then **Approximate** until re-matched). Changing a calibrated head's mount clears its calibration (asked first, backed up).
+- Claude: `beam_match_start`, `beam_match_set`, `beam_match_solve`, `beam_match_test`, `beam_match_save`, `beam_match_cancel`; `save_fixture` and `set_place3d` take `mount` and `facing`.
+
+### Changed
+- Calibration poses may carry `source` (`match`, `quick`, `edited`; none = the wizard) and a negative `pan_range` (pan runs the other way).
+
 ## Unreleased (v14 Part B: Autopilot head trim)
 
 ### Added

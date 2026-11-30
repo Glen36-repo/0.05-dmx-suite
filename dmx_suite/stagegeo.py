@@ -816,3 +816,114 @@ def nearest_point(rays: Sequence[tuple[Vec3, Vec3]]) -> tuple[Vec3, float]:
         v = sub(p, o)
         dists.append(norm(sub(v, scale(d, dot(v, d)))))
     return p, math.sqrt(sum(e * e for e in dists) / len(dists))
+
+MATCH_MIN_APART = 1.5  # metres between marks
+MATCH_MIN_DEG = 10.0  # marks this close together as seen from the head are "in line with the head"
+MATCH_GOOD_CM = 15.0
+MATCH_MIN_MOVE_DEG = 5.0  # between marks the head must move this much both ways (pan and tilt), or the fit is loose
+MATCH_AXES: dict[str, Vec3] = {"upright": (0.0, 0.0, 1.0), "hung": (0.0, 0.0, -1.0), "side_l": (1.0, 0.0, 0.0),
+                               "side_r": (-1.0, 0.0, 0.0)}
+
+
+@dataclass
+class Match:
+    pose: HeadPose
+    miss_cm: list[float]  # per mark
+    error_cm: float  # rms
+    pan_invert: bool  # pan runs the other way (stored as a negative pan_range)
+    tilt_invert: bool  # the fit needs the head turned ~180 deg from the facing given: tilt runs the other way
+    facing: float  # degrees, the refined front of the base (place3d face convention)
+    ambiguous: bool = False  # another, different orientation fits these marks as well: add a third mark
+
+
+def mount_frame(mount: str, face_deg: float) -> Mat3:
+    """Head frame -> stage frame for a mount (the yoke axis, never guessed) and the front of the base `face_deg`
+    (0 = toward the audience, + = turned to stage right; for side mounts the front turns about the yoke axis,
+    0 = toward the audience, 90 = up)."""
+    if mount not in MATCH_AXES:
+        raise CalibrationError(f"mount: one of {', '.join(MATCH_AXES)}")
+    z = MATCH_AXES[mount]
+    f = math.radians(face_deg)
+    if mount in ("upright", "hung"):
+        x: Vec3 = (-math.sin(f), -math.cos(f), 0.0)
+    else:
+        x = (0.0, -math.cos(f), math.sin(f))
+    y = cross(z, x)
+    return ((x[0], y[0], z[0]), (x[1], y[1], z[1]), (x[2], y[2], z[2]))
+
+
+def match_pose_of(pos: Vec3, mount: str, face_deg: float, tilt_zero: float, pan_range: float,
+                  tilt_range: float) -> HeadPose:
+    return HeadPose(pos, rotvec(mount_frame(mount, face_deg)), tilt_zero, pan_range, tilt_range)
+
+
+def check_match_marks(pos: Vec3, marks: Sequence[Vec3]) -> None:
+    """Refuse marks a match can't use: under 1.5 m apart, or nearly in line with the head."""
+    for i, a in enumerate(marks):
+        for b in marks[i + 1:]:
+            if norm(sub(a, b)) < MATCH_MIN_APART:
+                raise CalibrationError(f"marks too close: put them at least {MATCH_MIN_APART:g} m apart "
+                                       f"(these are {norm(sub(a, b)):.2f} m)")
+            if math.degrees(angle(sub(a, pos), sub(b, pos))) < MATCH_MIN_DEG:
+                raise CalibrationError("marks in line with the head: pick a second spot off to one side")
+
+
+def check_match_aims(aims: Sequence[tuple[float, float]], pan_range: float, tilt_range: float) -> None:
+    """Refuse a pair of marks where the head hardly moved sideways (pan) or up / down (tilt) between them: the
+    facing or tilt zero would be guesswork."""
+    for i, a in enumerate(aims):
+        for b in aims[i + 1:]:
+            if abs(a[0] - b[0]) * abs(pan_range) < MATCH_MIN_MOVE_DEG:
+                raise CalibrationError("pick a spot further to the side: the head has to turn (pan) between marks")
+            if abs(a[1] - b[1]) * abs(tilt_range) < MATCH_MIN_MOVE_DEG:
+                raise CalibrationError("pick a spot nearer or further away: the head has to tilt between marks")
+
+
+def match_pose(pos: Vec3, mount: str, face_deg: float, marks: Sequence[Vec3], aims: Sequence[tuple[float, float]],
+               *, pan_range: float = 540.0, tilt_range: float = 270.0, tilt_zero: float = 0.5) -> Match:
+    """v14: a head's orientation from its measured position, its mount and 2 (or 3) marks it was aimed at. Solves the
+    turn about the yoke axis and tilt zero, with pan tried both ways round; a third mark refines the same (the
+    position stays as measured). Tilt invert gives the same beam as the head turned 180 deg with tilt zero mirrored,
+    so it's reported (the fit turned the head round from `face_deg`), not stored."""
+    if len(marks) != len(aims) or len(marks) < 2:
+        raise CalibrationError("a beam match needs 2 or 3 marks, each with where the head pointed")
+    check_match_marks(pos, marks)
+    check_match_aims(aims, pan_range, tilt_range)
+    pr = abs(pan_range)
+    cands: list[tuple[float, list[float], float]] = []  # (pan sign, [face rad, tilt zero], cost)
+    for sign in (1.0, -1.0):
+        def fn(x: list[float], s: float = sign) -> list[float]:
+            pose = match_pose_of(pos, mount, math.degrees(x[0]), x[1], s * pr, tilt_range)
+            out: list[float] = []
+            for mk, (p, t) in zip(marks, aims, strict=True):
+                out.extend(sub(beam(pose, p, t), unit(sub(mk, pos))))
+            out.append(5.0 * max(0.0, abs(x[1] - 0.5) - 0.45))  # tilt zero stays inside the channel
+            return out
+
+        for k in range(12):
+            x, c = levenberg_marquardt(fn, [math.radians(face_deg + 30.0 * k), tilt_zero], iters=120)
+            cands.append((sign, x, c))
+    # Several fits can match 2 marks equally well (e.g. both marks at the same tilt: the head turned round with tilt
+    # zero mirrored). Of the ones as good as the best, take tilt zero nearest the type's, then facing nearest given.
+    low = min(c for _, _, c in cands)
+    good = [cd for cd in cands if cd[2] <= max(4.0 * low, low + 1e-6)]
+
+    def off(cd: tuple[float, list[float], float]) -> tuple[float, float]:
+        d = abs((math.degrees(cd[1][0]) - face_deg + 180.0) % 360.0 - 180.0)
+        return (round(abs(cd[1][1] - tilt_zero) / 0.05), d)
+
+    best = min(good, key=off)
+    sign, x, _ = best
+    facing = (math.degrees(x[0]) + 180.0) % 360.0 - 180.0
+    pose = match_pose_of(pos, mount, facing, x[1], sign * pr, tilt_range)
+    samples = [(p / 4, t / 4) for p in range(5) for t in range(5)]
+    ambiguous = False
+    for s2, x2, _ in good:  # does another good fit point the head somewhere else? Then 2 marks can't tell them apart
+        other = match_pose_of(pos, mount, math.degrees(x2[0]), x2[1], s2 * pr, tilt_range)
+        if max(norm(sub(beam(pose, p, t), beam(other, p, t))) for p, t in samples) * 6.0 > 0.10:
+            ambiguous = True
+            break
+    miss = [_mark_error_cm(pose, mk, a) for mk, a in zip(marks, aims, strict=True)]
+    rms = math.sqrt(sum(m * m for m in miss) / len(miss))
+    turned = abs((facing - face_deg + 180.0) % 360.0 - 180.0) > 90.0
+    return Match(pose, miss, rms, sign < 0, turned, facing, ambiguous)

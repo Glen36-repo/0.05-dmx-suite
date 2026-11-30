@@ -231,7 +231,9 @@ def placements(rig: Any) -> dict[str, dict[str, Any]]:
                 p.update(at=[xs.get(fx.id, 0.0) + 0.5, 3.5, 0.0], pose="floor")
         if pose is not None:  # calibrated: the calibration pose wins (read-only in the view)
             d = pose.to_dict()
-            p.update(at=list(d["pos"]), calibrated=True, mount=pose.mount, confirmed=True, approximate=False,
+            src = rig.calibration.heads[fx.id].source  # v14: wizard | match | quick | edited
+            p.update(at=list(d["pos"]), calibrated=True, mount=pose.mount, confirmed=True, approximate=src == "edited",
+                     source=src,
                      calib={"pos": list(d["pos"]), "rot": list(d["rot"]), "tilt_zero": d["tilt_zero"],
                             "pan_range": d["pan_range"], "tilt_range": d["tilt_range"]})
         else:
@@ -239,6 +241,8 @@ def placements(rig: Any) -> dict[str, dict[str, Any]]:
             p["approximate"] = bool(fx.type.has("pan") and not fx.type.colour_only)
             if p["approximate"]:
                 p["mount"] = rig.head_mount(fx.id) or ("hung" if p["pose"] == "hung" else "upright")
+        if fx.type.has("pan") and not fx.type.colour_only:
+            p["mount_set"] = (getattr(rig, "mount", None) or {}).get(fx.id)  # v14: the mount the person confirmed
         p["haze"] = fx.kind == Kind.HAZE
         out[fx.id] = p
     return out
@@ -254,24 +258,14 @@ def approx_pose(place: dict[str, Any], mount: str | None, size_m: list[float] | 
     toward `face` (0 = the audience). Used for the head trim's Throw direction and the beam match's first guess."""
     from . import stagegeo as g
 
-    f = math.radians(float(place.get("face") or 0.0))
-    fx = (-math.sin(f), -math.cos(f), 0.0)  # where the light faces (0 = the audience, -y)
-    hung = mount == "hung" or place.get("pose") == "hung"
-    if mount == "side_l":
-        z: g.Vec3 = (1.0, 0.0, 0.0)
-    elif mount == "side_r":
-        z = (-1.0, 0.0, 0.0)
-    else:
-        z = (0.0, 0.0, -1.0) if hung else (0.0, 0.0, 1.0)
-    if abs(g.dot(fx, z)) > 0.99:  # facing along the yoke axis: front is then straight up
-        fx = (0.0, 0.0, 1.0)
-    x = g.unit(g.sub(fx, g.scale(z, g.dot(fx, z))))
-    y = g.cross(z, x)
-    m = ((x[0], y[0], z[0]), (x[1], y[1], z[1]), (x[2], y[2], z[2]))  # columns: head x, y, z in the stage frame
+    hung = mount == "hung" or (mount not in g.MATCH_AXES and place.get("pose") == "hung")
+    frame_mount = mount if mount in g.MATCH_AXES else ("hung" if hung else "upright")
+    m = g.mount_frame(frame_mount, float(place.get("face") or 0.0))  # the same frame the beam match solves in
+    z = (m[0][2], m[1][2], m[2][2])
     lens = (size_m or [0.3, 0.3, 0.45])[2] * LENS_H
     at = place["at"]
     pos = (float(at[0]) + z[0] * lens, float(at[1]) + z[1] * lens, float(at[2]) + z[2] * lens)
-    return g.HeadPose(pos, g.rotvec(m), 0.5, pan_range, tilt_range)
+    return g.HeadPose(pos, g.rotvec(m), 0.5, pan_range, tilt_range)  # pose.mount == the mount (yoke axis)
 
 
 def stage_size(rig: Any) -> dict[str, float]:

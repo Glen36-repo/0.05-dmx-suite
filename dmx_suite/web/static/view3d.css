@@ -37,3 +37,25 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 .v3d-lightmenu .trim-ends input { flex: 1; min-width: 0; }
 .v3d-lightmenu .hidden { display: none; }
 .v3d-lightmenu .warn-text { color: var(--warn, #e9a400); }
+/* v14 beam match: the mount picker (picture buttons) and the match panel */
+.mount-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.mount-btn { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.mount-btn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
+.mount-pic { width: 22px; height: 22px; flex: none; position: relative; }
+.mount-pic::before { content: ""; position: absolute; left: 3px; right: 3px; height: 6px; background: var(--muted); border-radius: 2px; }
+.mount-pic::after { content: ""; position: absolute; left: 7px; width: 8px; height: 10px; border: 2px solid var(--text); border-radius: 3px; }
+.mount-pic[data-pic=upright]::before { bottom: 0; } .mount-pic[data-pic=upright]::after { bottom: 6px; }
+.mount-pic[data-pic=hung]::before { top: 0; } .mount-pic[data-pic=hung]::after { top: 6px; }
+.mount-pic[data-pic=side_l], .mount-pic[data-pic=side_r] { transform: rotate(90deg); }
+.mount-pic[data-pic=side_l]::before, .mount-pic[data-pic=side_r]::before { bottom: 0; }
+.mount-pic[data-pic=side_l]::after, .mount-pic[data-pic=side_r]::after { bottom: 6px; }
+.mount-pic[data-pic=side_r] { transform: rotate(-90deg); }
+.v3d-match { width: min(330px, calc(100vw - 20px)); max-height: calc(100vh - 80px); overflow: auto; }
+.match-jog { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: start; }
+.match-pad { position: relative; width: 150px; height: 150px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; }
+.match-pad .cal-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent); }
+.match-xyz input { width: 5.5em; }
+.match-result { border-left: 3px solid var(--ok); padding-left: 6px; font-size: var(--fs-meta); }
+.match-result.warn { border-left-color: var(--warn, #e9a400); }
+.badge[data-badge=matched] { background: color-mix(in srgb, var(--ok) 30%, var(--panel)); }
+.badge[data-badge=approximate] { background: #3a2a00; color: #ffb020; }

@@ -197,7 +197,14 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   move a head onto a mark (Heads page pad, or pan / tilt here), then calibration_aim {fixture, mark}; 3+ marks per
   head (4+ to check the error, 5+ to catch a mis-aimed mark); calibration_solve shows each head's position, mount
   and error (cm); calibration_save keeps it. calibration_quick re-anchors a calibrated rig in a new room from aims
-  at 2 marks. Needs the app running, the show stopped and no gig lock. Stage points: a point's `at: [x, y, z]`
+  at 2 marks. Needs the app running, the show stopped and no gig lock.
+  BEAM MATCH (v14): one head in under a minute without the wizard, from its measured 3D place: set its mount first
+  (save_fixture {id: mh_a, mount: upright | hung | side_l | side_r, facing: deg} - never guessed); beam_match_start
+  {head} (lit, held); move it onto a spot (the Heads page pad / position), beam_match_set {head, mark: 1, at: [x, y,
+  z]}; the same for mark 2 (1.5 m+ apart, the head turned and tilted between them); beam_match_solve -> miss per mark
+  (15 cm or under = good; `ambiguous` or over 15 cm: add mark 3; still over with 3: check the measured position);
+  beam_match_test {head, at}; beam_match_save (calibration pose with source: match). Changing the mount clears it.
+  Stage points: a point's `at: [x, y, z]`
   (save_point) is hit by every calibrated head; convert_point / point_from_beam make one; aim {fixture | group,
   x, y, z} points calibrated heads at a spot now. Move FX (v9): params space auto | head | stage (auto = stage on
   calibrated heads: shapes and directions in metres, the same on every head), plane floor | wall | height,
@@ -258,6 +265,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     set_fixture_look, set_curve, set_min_on, fade_test, match_start, match_set, match_save, save_head_zone,
     delete_head_zone, set_head_limits
   heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
+  beam_match_start, beam_match_set, beam_match_solve, beam_match_test, beam_match_save, beam_match_cancel,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, run_test_pattern, stop_test_pattern, fault_find, check_outputs,
@@ -989,6 +997,15 @@ class DmxTools:
                            **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
         return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})
 
+    def beam_match(self, action: str, head: str, **kw: Any) -> str:
+        """v14 two-mark beam match, on the running app only (it lights and moves the head)."""
+        body = {"action": action, "fixture": head or None, **{k: v for k, v in kw.items() if v is not None}}
+        try:
+            r = self._call("POST", "/api/calibration", {k: v for k, v in body.items() if v is not None})
+        except Offline:
+            return "the app isn't running: a beam match needs the head (start the app, then try again)"
+        return _dump(r.get("beam_match") or {})
+
     def aim(self, fixture: str, x: float, y: float, z: float = 0.0) -> str:
         try:
             r = self._call("POST", "/api/aim", {"fixture": fixture, "x": x, "y": y, "z": z})
@@ -1105,7 +1122,13 @@ class DmxTools:
 
     def save_fixture(self, entry_yaml: str) -> str:
         entry = _yaml(entry_yaml, "fixture")
-        return self._write("POST", "/api/store/fixture", {"entry": entry}, lambda: self.local.put_fixture(entry))
+        place = {k: entry.pop(k) for k in ("mount", "facing") if k in entry}  # v14: a head's mount / facing (3D place)
+        if place and set(entry) <= {"id"}:  # only those: no patch change
+            return self.set_place3d({str(entry.get("id")): place})
+        out = self._write("POST", "/api/store/fixture", {"entry": entry}, lambda: self.local.put_fixture(entry))
+        if place:
+            out += "; " + self.set_place3d({str(entry.get("id")): place})
+        return out
 
     def restore_backup(self, backup: str, file: str) -> str:
         return self._write("POST", "/api/store/restore", {"backup": backup, "file": file},
