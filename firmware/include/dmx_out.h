@@ -6,7 +6,8 @@
 // (112 us low, then 25 us high as the mark after break). Proven on the bench with an AtomS3 Lite +
 // Unit DMX driving an LCB803 bar (30/11/2026); the esp_dmx driver used before produced a signal the
 // bar saw as DMX but could not read. The Unit DMX switches direction by itself: there is no enable
-// pin, and it needs its 120 ohm switch OFF when it is the sender.
+// pin. Its 120 ohm switch matters and is not settled: one unit lit the bar with it off, another only
+// with it on (see firmware/README.md).
 #pragma once
 
 #include <Arduino.h>
