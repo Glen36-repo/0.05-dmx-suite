@@ -29,3 +29,11 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 .v3d-side { position: fixed; top: 44px; right: 0; bottom: 24px; width: 320px; overflow: auto; background: var(--panel);
   border-left: 1px solid var(--line); padding: 10px; z-index: 6; }
 .v3d-labels { position: fixed; inset: 0; pointer-events: none; }
+/* v14: the light menu (head trim: Width / Throw) for a moving head, opened by clicking it outside Setup */
+.v3d-lightmenu { position: fixed; z-index: 7; width: min(290px, calc(100vw - 20px)); background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .6); }
+.v3d-lightmenu p { margin: 0; font-size: var(--fs-meta); }
+.v3d-lightmenu .trim-ends { gap: 6px; align-items: center; font-size: var(--fs-meta); }
+.v3d-lightmenu .trim-ends input { flex: 1; min-width: 0; }
+.v3d-lightmenu .hidden { display: none; }
+.v3d-lightmenu .warn-text { color: var(--warn, #e9a400); }

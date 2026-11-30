@@ -349,6 +349,7 @@ Brief 30/11/2026 (`docs/v14-brief.md`), plan `docs/v14-plan.md`. Show file forma
 |---|---|
 | 3D Names | The v13 `labels` overlay is `names` (key N; a saved `labels` value is read as `names`). Names holds only the light name sprites; not-confirmed (amber) / approximate (blue) outlines are always shown. Replaces v13's Labels. Decided 30/11/2026 |
 | Palette bank | Wraps to the panel's width and grows down (`#ride-palettes` auto-fill grid, min 150 px); replaces v12.1 item 7's three sideways rows. Decided 30/11/2026 |
+| Head trim (Part B) | `autopilot: head_trim: {head: {width, throw}, link}` (`headtrim.py`). Width x0.5 ... x2, Throw +-3 m (calibrated) / +-0.1 tilt (others, sign from the approximate pose). Only the Autopilot's Move layer (`compose` marks it `trim`) and only the shape patterns; applied before the rule layer (rule 8 wins; `rules.clamped` = "limited by zone"). Live via `/api/autopilot/trim`, saved a second later through `store.recovery()` (gig lock lifted for this change only). UI: 3D light menu + Autopilot settings table (no Live-view popover). MIDI `trim_width` / `trim_throw`. Decided 30/11/2026 |
 | Bar flip | `place3d.<bar>.flip`: the 3D picture only. Independent of the layout `reverse` flag (2D layout / effects / output), which the 3D view no longer reads; the 13 -> 14 step copies `reverse` into `flip` for placed standing bars. Decided 30/11/2026 |
 
 ## Decisions and open questions

@@ -513,6 +513,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
                 return self._json(200, {"status": app.autopilot.status(app.engine.clock()), "log": app.autopilot.log_since(n),
                                         "priority": app.priority(), "config": app.autopilot.cfg,
+                                        "head_trim": app.trim_status(),  # v14
                                         "defaults": {k: AP_DEFAULTS[k] for k in ("walk_on", "walk_off")}
                                         | {"look": AP_DEFAULTS["between"]["look"]},
                                         "darkness": app.darkness.status(),
@@ -1022,6 +1023,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"png": _b64.b64encode(png).decode()})
             if path == "/api/view3d/snapshot_result" and method == "POST":  # the 3D window's answer
                 return self._json(200, {"ok": app.snapshot_3d_result(int(body.get("id", 0)), str(body.get("png", "")))})
+            if path == "/api/ride/trim" and method == "POST":  # v14 /api/autopilot/trim: head trim (works under gig lock)
+                num = lambda k: None if body.get(k) is None else float(body[k])  # noqa: E731
+                link = body.get("link")
+                return self._json(200, app.set_head_trim(str(body.get("head") or "all"), num("width"), num("throw"),
+                                                         None if link is None else bool(link)))
             if path == "/api/view3d/select" and method == "POST":  # v13: the selection shared by the 3D and main windows
                 return self._json(200, app.view3d_select(list(body.get("ids") or []), str(body.get("by", "")),
                                                          bool(body.get("focus"))))

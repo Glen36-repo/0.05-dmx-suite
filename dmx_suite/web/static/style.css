@@ -1098,3 +1098,16 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 
 /* v13: the 3D button (top bar, after HAZE) */
 .top .v3d-open { min-height: var(--perform-h); padding: 0 14px; font-weight: 600; }
+/* v14 Head trim table (Autopilot settings) */
+.trim-table { border-collapse: collapse; margin: 6px 0; width: 100%; }
+.trim-table th, .trim-table td { text-align: left; padding: 3px 6px; font-size: var(--fs-meta); vertical-align: middle; }
+.trim-table .trim-cell { gap: 6px; align-items: center; flex-wrap: nowrap; }
+.trim-table .trim-cell input { flex: 1; min-width: 0; }
+@media (max-width: 700px) { /* phone: one head per block, the sliders full width */
+  .trim-table, .trim-table tbody, .trim-table tr, .trim-table td { display: block; width: 100%; }
+  .trim-table tr:first-child { display: none; }
+  .trim-table tr { border-top: 1px solid var(--line); padding: 4px 0; }
+  .trim-table td[data-label]::before { content: attr(data-label); color: var(--muted); }
+}
+.trim-table output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.warn-text { color: var(--warn, #e9a400); }

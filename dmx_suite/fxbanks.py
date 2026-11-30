@@ -489,7 +489,10 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
     heads = ar.classes.get("head", [])
     if mi is not None and mi.bank == "move" and can_run(mi, ar) and heads:
         ride = combine(pick.ride, pick.bank_ride.get("move"))
-        layers.append({"fixtures": list(heads), **_apply_ride(copy.deepcopy(mi.layer), mi, ride)})
+        mv = _apply_ride(copy.deepcopy(mi.layer), mi, ride)
+        if mv.get("effect") == "move":
+            mv["trim"] = True  # v14: only the Autopilot's own Move layer takes the head trim (headtrim.py)
+        layers.append({"fixtures": list(heads), **mv})
     if not layers:
         layers.append({"fixtures": ["all"], "colour": "off"})
     _darkness_shares(layers, ar, pick, ci, mi)

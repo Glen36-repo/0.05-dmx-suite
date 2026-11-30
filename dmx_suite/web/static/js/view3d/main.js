@@ -203,7 +203,7 @@ export class View {
 
 // parts C-F register their hooks on import (each module adds to View.prototype / the hooks list)
 export const view = new View();
-const parts = ["./live.js", "./beams.js", "./setup.js", "./extras.js"];
+const parts = ["./live.js", "./beams.js", "./setup.js", "./extras.js", "./lightmenu.js"]; // v14: head trim menu
 Promise.all(parts.map((p) => import(p).then((m) => m.install?.(view)).catch((e) => {
   if (!String(e).includes("Failed to fetch dynamically imported module") && !String(e).includes("404")) console.error(e);
 }))).then(() => view.boot()).catch((e) => { console.error(e); view.stopped?.(); });

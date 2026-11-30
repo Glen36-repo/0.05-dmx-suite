@@ -94,15 +94,17 @@ ACTIONS: dict[str, set[str]] = {
     "darkness": set(),  # v6: Autopilot darkness, a CC (expression pedal) or OSC fader
     "follow_x": set(),  # v9: the Follow Move FX's target across the stage, a CC or OSC fader
     "follow_y": set(),  # v9: ... and back (downstage -> upstage)
+    "trim_width": set(),  # v14: Autopilot head trim Width, every moving head (CC 0 = narrower, 127 = wider)
+    "trim_throw": set(),  # v14: ... Throw (CC 0 = toward the stage, 127 = out to the crowd)
     "preset": {"preset"},  # v3.5: play a preset
 }
 CONTINUOUS = {"grand_master", "sub_master", "flash_level", "speed", "step_speed", "step_fade",
               "feel_speed", "feel_fade", "feel_fan", "feel_size", "feel_shift", "darkness",
-              "follow_x", "follow_y"}  # need a CC or OSC
+              "follow_x", "follow_y", "trim_width", "trim_throw"}  # need a CC or OSC
 AUTOPILOT_ACTIONS = {"autopilot", "hold", "look_next", "look_prev", "mood", "walk_on", "walk_off", "autopilot_fx",
                      "autopilot_palette", "exclude_palette", "autopilot_lock", "palette_lock", "feel_speed", "feel_fade",
                      "feel_fan", "feel_size", "feel_shift", "darkness", "preset", "follow_x", "follow_y",
-                     "between_toggle"}  # v12.1
+                     "between_toggle", "trim_width", "trim_throw"}  # v12.1, v14
 RIDE_ACTIONS = AUTOPILOT_ACTIONS  # v3 name
 # v3 action names (Ride page, busking) still load; v4 writes the new ones (show file format 6)
 ACTION_ALIASES = {"busk": "override", "ride_fx": "autopilot_fx", "ride_palette": "autopilot_palette",

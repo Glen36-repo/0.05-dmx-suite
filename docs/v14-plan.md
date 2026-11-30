@@ -138,6 +138,14 @@ Never trimmed: manual aim, click-to-aim, stage points, Follow drag, and Override
 4. The "Reverse it in Layout" note is text only: the bar is already selected on the Layout page through the v13 selection link, and the 3D window can't drive the main window's page.
 5. The live spill meshes were parented through the old `labels` group's parent; now added to the scene directly (same place).
 
+**Part B (30/11/2026)**
+1. `TRIM` is a module-level instance (like `drums.BUS`): the effect reads it, the app loads it from the rig and resets it when an app starts.
+2. A clock that goes back (a new player) snaps the glide to the set value; the engine's clock never goes back.
+3. `/api/autopilot/trim` is routed as `/api/ride/trim` (the server maps `/api/autopilot/*` to the Ride routes). Not a Claude route: Claude trims through `save_autopilot_settings` (gig-locked).
+4. A save that fails (show file open read-only elsewhere) leaves the trim live and reports `unsaved` in the status.
+5. "Limited by zone" = the rule layer moved the head from where the look asked (limits, exclusion or room zones) on the last frame, shown only for heads with a non-zero trim.
+6. The trimmed dot is drawn in the 3D window only (the Live view has no per-light menu: decision 3).
+
 ## Open items (brief), answers taken
 1. Match stored as a calibration pose with `source: match` — yes.
 2. Trim works under gig lock and is MIDI-mappable — yes (UI and MIDI; Claude stays read-only under gig lock).
