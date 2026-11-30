@@ -3,7 +3,7 @@
 in the room), Throw moves a calibrated head's pool 3 m; trim 0 = exactly as written; only layers marked `trim`
 (the Autopilot's Move layer) and only the shape Move FX; glide, no jump; the rule layer still holds the heads in
 their limits and out of room zones (both profiles); settings checked; the app's live control, link, saving,
-gig lock, MIDI and status."""
+gig lock, MIDI and status. v14 after review: one Width / Throw for the whole rig (not per head)."""
 
 import math
 
@@ -38,8 +38,7 @@ def test_width_doubles_and_halves_pan_span_head_space():
     s0, c0 = _span(base, "mh_a", 0)
     for w, k in ((100, 2.0), (-100, 0.5)):
         TRIM.reset()
-        TRIM.set("mh_a", width=w)
-        TRIM.set("mh_b", width=w)
+        TRIM.set(width=w)
         got, _ = play({"pattern": "pan_sweep", "period_s": 4, "size": 0.1, "trim": True}, calibrated=False, seconds=4)
         s, c = _span(got, "mh_a", 0)
         assert s == pytest.approx(s0 * k, rel=0.02) and c == pytest.approx(c0, abs=1e-3)
@@ -48,7 +47,7 @@ def test_width_doubles_and_halves_pan_span_head_space():
 def test_width_and_throw_in_the_room():
     layer = {"pattern": "pan_sweep", "period_s": 4, "size_m": 1.0, "spread": 0, "trim": True}
     base, pal = play(layer, seconds=4)
-    TRIM.set("mh_a", width=100, throw=100)
+    TRIM.set(width=100, throw=100)
     got, _ = play(layer, seconds=4)
     c = pal.stage.centre
     xs0 = [floor_hit("mh_a", f["mh_a"])[0] - c[0] for f in base]
@@ -57,7 +56,9 @@ def test_width_and_throw_in_the_room():
     y0 = sum(floor_hit("mh_a", f["mh_a"])[1] for f in base) / len(base)
     y1 = sum(floor_hit("mh_a", f["mh_a"])[1] for f in got) / len(got)
     assert y0 - y1 == pytest.approx(headtrim.THROW_M, abs=0.05)  # 3 m toward the audience (-y)
-    assert got[0]["mh_b"] == base[0]["mh_b"]  # the other head untouched (link is the app's job)
+    yb0 = sum(floor_hit("mh_b", f["mh_b"])[1] for f in base) / len(base)
+    yb1 = sum(floor_hit("mh_b", f["mh_b"])[1] for f in got) / len(got)
+    assert yb0 - yb1 == pytest.approx(headtrim.THROW_M, abs=0.05)  # the whole rig: every head the same
 
 
 def test_zero_trim_and_unmarked_layers_are_exactly_as_written():
@@ -65,14 +66,13 @@ def test_zero_trim_and_unmarked_layers_are_exactly_as_written():
     plain, _ = play(layer, calibrated=False, seconds=2)
     marked, _ = play({**layer, "trim": True}, calibrated=False, seconds=2)
     assert plain == marked  # trim 0: identical
-    TRIM.set("mh_a", width=80, throw=-50)
+    TRIM.set(width=80, throw=-50)
     unmarked, _ = play(layer, calibrated=False, seconds=2)
     assert unmarked == plain  # not the Autopilot's layer (an Override / scene): never trimmed
 
 
 def test_point_move_fx_are_not_trimmed():
-    TRIM.set("mh_a", width=100, throw=100)
-    TRIM.set("mh_b", width=100, throw=100)
+    TRIM.set(width=100, throw=100)
     for pat in ("follow",):
         a, _ = play({"pattern": pat, "period_s": 4, "trim": True}, seconds=1)
         TRIM.reset()
@@ -84,9 +84,9 @@ def test_point_move_fx_are_not_trimmed():
 
 
 def test_glide_has_no_jump():
-    TRIM.value("mh_a", 0.0)  # starts at 0
-    TRIM.set("mh_a", width=100)
-    steps = [TRIM.value("mh_a", k / 40)[0] for k in range(1, 60)]
+    TRIM.value(0.0)  # starts at 0
+    TRIM.set(width=100)
+    steps = [TRIM.value(k / 40)[0] for k in range(1, 60)]
     jumps = [b - a for a, b in zip([0.0] + steps, steps, strict=False)]
     assert max(jumps) <= 2 * headtrim.RANGE / headtrim.GLIDE_S / 40 + 1e-9
     assert steps[-1] == 100.0  # there within GLIDE_S / 2 for a half-range change
@@ -114,7 +114,7 @@ def test_rule_8_wins_with_full_throw_both_profiles():
     for profile in PROFILES:
         TRIM.reset()
         e, _, clock = build(profile, look={"fixtures": {"mh_a": {"colour": [1, 1, 1]}}})
-        TRIM.set("mh_a", width=100, throw=100)
+        TRIM.set(width=100, throw=100)
         from dmx_suite.palettes import Palettes
         from dmx_suite.scenes import ScenePlayer, parse_scene
 
@@ -134,47 +134,45 @@ def test_rule_8_wins_with_full_throw_both_profiles():
 
 
 def test_settings_checked():
-    cfg = parse_config({"head_trim": {"mh_a": {"width": -40, "throw": 30}, "link": False}})
-    assert cfg["head_trim"] == {"mh_a": {"width": -40.0, "throw": 30.0}, "link": False}
+    cfg = parse_config({"head_trim": {"width": -40, "throw": 30}})
+    assert cfg["head_trim"] == {"width": -40.0, "throw": 30.0}
     assert parse_config(None)["head_trim"] == {}
-    for bad in ({"mh_a": {"width": 101}}, {"mh_a": {"wide": 1}}, {"link": "yes"}, ["mh_a"]):
+    for bad in ({"width": 101}, {"wide": 1}, {"mh_a": {"width": 10}}, ["width"], {"throw": True}):
         with pytest.raises(ConfigError, match="head_trim"):
             parse_config({"head_trim": bad})
-    assert merge_settings({}, {"head_trim": {"mh_a": {"width": 10}}})["head_trim"]["mh_a"]["width"] == 10
+    assert merge_settings({}, {"head_trim": {"width": 10}})["head_trim"] == {"width": 10}
+    both = merge_settings({"head_trim": {"width": 10, "throw": 20}}, {"head_trim": {"throw": -5}})["head_trim"]
+    assert both == {"width": 10, "throw": -5}  # one changed, the other kept
 
 
-def test_app_live_trim_link_save_gig_lock_and_midi(running):
+def test_app_live_trim_save_gig_lock_and_midi(running):
     app, url, root = running
     heads = app.trim_heads()
     assert heads and all(not app.engine.rig.patch.fixtures[h].type.colour_only for h in heads)
-    code, st = call(url + "/api/autopilot/trim", "POST", {"head": heads[0], "width": -50, "throw": 20})
-    assert code == 200 and st["link"] is True
-    assert all(st["heads"][h] == {"width": -50.0, "throw": 20.0} for h in heads)  # link on: every head
-    call(url + "/api/autopilot/trim", "POST", {"link": False})
-    code, st = call(url + "/api/autopilot/trim", "POST", {"head": heads[0], "width": 0})
-    assert st["heads"][heads[0]]["width"] == 0.0 and all(st["heads"][h]["width"] == -50.0 for h in heads[1:])
+    code, st = call(url + "/api/autopilot/trim", "POST", {"width": -50, "throw": 20})
+    assert code == 200 and st["width"] == -50.0 and st["throw"] == 20.0 and TRIM.target == (-50.0, 20.0)
+    code, st = call(url + "/api/autopilot/trim", "POST", {"width": 0})
+    assert st["width"] == 0.0 and st["throw"] == 20.0  # only what's sent changes
     app._trim_pending.cancel()
     app._trim_save()  # what the 1 s timer does
     saved = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["autopilot"]["head_trim"]
-    assert saved[heads[0]] == {"width": 0.0, "throw": 20.0} and saved["link"] is False
+    assert saved == {"width": 0.0, "throw": 20.0}
     # gig lock: the trim (and its save) still work, other edits don't
     app.set_gig_lock(True)
-    code, st = call(url + "/api/autopilot/trim", "POST", {"head": "all", "throw": 40})
-    assert code == 200 and all(v["throw"] == 40.0 for v in st["heads"].values())
+    code, st = call(url + "/api/autopilot/trim", "POST", {"throw": 40})
+    assert code == 200 and st["throw"] == 40.0
     app._trim_pending.cancel()
     app._trim_save()
     saved = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["autopilot"]["head_trim"]
-    assert saved[heads[0]]["throw"] == 40.0
+    assert saved["throw"] == 40.0
     with pytest.raises(Exception, match="gig lock"):
         app.save_autopilot({"darkness": 10})  # nothing else unlocks
-    msg = app.ride_action("trim_width", {}, level=1.0)  # MIDI CC 127: +100 on every head
-    assert "+100" in msg and all(TRIM.target[h][0] == 100.0 for h in heads)
+    msg = app.ride_action("trim_width", {}, level=1.0)  # MIDI CC 127: +100, the whole rig
+    assert "+100" in msg and TRIM.target[0] == 100.0
     app._trim_pending.cancel()
     app.set_gig_lock(False)
     code, r = call(url + "/api/autopilot")
-    assert r["head_trim"]["heads"][heads[0]]["width"] == 100.0 and "clamping" in r["head_trim"]
-    with pytest.raises(ValueError, match="moving head"):
-        app.set_head_trim("bar_1", width=10, save=False)
+    assert r["head_trim"]["width"] == 100.0 and "clamping" in r["head_trim"]
 
 
 def test_restart_keeps_the_trim(tmp_path):
@@ -187,15 +185,16 @@ def test_restart_keeps_the_trim(tmp_path):
     shutil.copytree(SHOWS, tmp_path / "s")
     rig = tmp_path / "s" / "rigs" / "full.yaml"
     d = yaml.safe_load(rig.read_text(encoding="utf-8"))
-    d.setdefault("autopilot", {})["head_trim"] = {"mh_a": {"width": 30, "throw": -20}}
+    d.setdefault("autopilot", {})["head_trim"] = {"width": 30, "throw": -20}
     rig.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     app = App(load_show(tmp_path / "s"), [LogDriver()], log_dir=tmp_path / "logs")
     try:
-        assert TRIM.target["mh_a"] == (30.0, -20.0)
-        assert app.trim_status()["heads"]["mh_a"] == {"width": 30.0, "throw": -20.0}
+        assert TRIM.target == (30.0, -20.0)
+        st = app.trim_status()
+        assert (st["width"], st["throw"]) == (30.0, -20.0)
     finally:
         app.engine.stop()
-    assert math.isfinite(TRIM.target["mh_a"][0])
+    assert math.isfinite(TRIM.target[0])
 
 
 def test_full_throw_never_puts_a_beam_in_the_audience_zone_both_profiles():
@@ -216,7 +215,7 @@ def test_full_throw_never_puts_a_beam_in_the_audience_zone_both_profiles():
                "room_zones": [zone]}
         e, _, clock = build(profile, rig=copy.deepcopy(rig), look={"fixtures": {"mh_a": {"colour": [1, 1, 1]}}})
         pal = with_stage_points(Palettes().with_points(e.rig.points), e.rig)
-        TRIM.set("mh_a", width=100, throw=100)
+        TRIM.set(width=100, throw=100)
         sc = parse_scene({"name": "t", "layers": [{"fixtures": ["mh_a"], "effect": "move", "pattern": "pan_sweep",
                                                    "period_s": 3, "size_m": 2.0, "plane": "height", "height": 1.6,
                                                    "trim": True}]}, e.rig.patch, pal)

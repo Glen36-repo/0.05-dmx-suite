@@ -242,13 +242,16 @@ Each item says what it needs (heads, colour lights, pixels). Only what the rig c
 
 ## Head trim (v14)
 
-Nudge what the Autopilot's Move FX do in this room without editing any FX: a small stage needs them narrower, a deep room needs them thrown further out to the crowd.
+Fit what the Autopilot's Move FX do to the room without editing any FX. A small stage needs them narrower; a deep room needs them thrown further out to the crowd. **Head trim** sits on the Autopilot page under Darkness, with one setting for the whole rig:
 
-- **Width** (Narrower ↔ Wider, −100 … +100): how far the head moves about its centre aim, from half to double. **Throw** (Stage ↔ Crowd, −100 … +100): moves the head's aim upstage or out to the audience (3 m at full on a calibrated or matched head; a tilt offset on the others). 0 = as the FX are written.
-- Per moving head, in the **3D window** (click a head; not in Setup) and in **Autopilot settings › Head trim** (every head in one table, **Reset all**). Same values in both. **Link heads** (on by default) moves every head together. Double-click a slider to put it back to 0. A trimmed head gets a small amber dot in the 3D window.
-- Only the Autopilot's shape Move FX are trimmed (sweeps, circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan, contrast). Things that go where they're told aren't: Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Follow, Position, Point tour, manual aim, stage points, and FX played from Override or scenes.
-- Head limits and room zones always win: a wide or crowd setting stops at the limit or the audience zone, and the slider says **Limited by zone**.
-- Changes glide in over about a second. Saved with the rig a second after the last change. Works under gig lock (a performance trim, like the energy controls). MIDI: `trim_width`, `trim_throw` on a CC (every head).
+- **Width** (Narrower ↔ Wider, −100 … +100): how far every moving head moves about its centre aim, from half to double.
+- **Throw** (Stage ↔ Crowd, −100 … +100): moves where the heads aim, upstage or out to the audience. At full it's 3 m on a calibrated or matched head, and a tilt offset on the others.
+- 0 = as the FX are written. Double-click a slider to put it back to 0; **Reset** puts both back.
+- Only the Autopilot's shape Move FX are trimmed: the sweeps, circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan and contrast. Moves that go where they're told aren't trimmed: Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Follow, Position and Point tour. Nor are manual aim, stage points, or FX played from Override or scenes.
+- Head limits and room zones always win. A wide or crowd setting stops at the limit or the audience zone, and the strip shows **Limited by zone**.
+- Changes glide in over about a second and are saved with the rig a second after the last change.
+- Works under gig lock (a performance trim, like the energy controls).
+- MIDI: `trim_width` and `trim_throw` on a CC.
 
 ## Darkness
 

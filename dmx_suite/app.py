@@ -2634,28 +2634,18 @@ class App:
         except Exception as e:  # a half-set place must never stop the show: Throw falls back to + tilt
             log.warning("head trim: no approximate poses (%s)", e)
         cfg = (rig.autopilot or {}).get("head_trim") or {}
-        heads = set(self.trim_heads())
-        cfg = {k: v for k, v in cfg.items() if k == "link" or k in heads}
         if getattr(self, "_trim_pending", None) is None:
             TRIM.load(cfg, poses)
         else:
             TRIM.poses = poses
 
-    def set_head_trim(self, head: str = "all", width: float | None = None, throw: float | None = None,
-                      link: bool | None = None, save: bool = True) -> dict[str, Any]:
-        """v14: Width / Throw (-100 ... 100) for one head, or `all`; with Link on, one head's change goes to every
-        head. Applied at once (gliding in); saved to the rig a second after the last change. A performance trim
-        like the Autopilot's energy controls, so it works under gig lock (only this change is let through)."""
+    def set_head_trim(self, width: float | None = None, throw: float | None = None, save: bool = True) -> dict[str, Any]:
+        """v14: the rig's Width / Throw (-100 ... 100, every moving head) for the Autopilot's Move FX. Applied at once
+        (gliding in); saved to the rig a second after the last change. A performance trim like the Autopilot's energy
+        controls, so it works under gig lock (only this change is let through)."""
         from .headtrim import TRIM
 
-        heads = self.trim_heads()
-        if link is not None:
-            TRIM.link = bool(link)
-        if head != "all" and head not in heads:
-            raise ValueError(f"head trim: {head!r} isn't a moving head (heads: {', '.join(heads) or 'none'})")
-        if width is not None or throw is not None:
-            for h in (heads if head == "all" or TRIM.link else [head]):
-                TRIM.set(h, width, throw)
+        TRIM.set(width, throw)
         if save:
             self._trim_save_soon()
         return self.trim_status()
@@ -2688,11 +2678,10 @@ class App:
     def trim_status(self) -> dict[str, Any]:
         from .headtrim import TRIM
 
-        heads = self.trim_heads()
         clamped: set[str] = getattr(self.engine.rules, "clamped", set())
-        vals = {h: {"width": TRIM.target.get(h, (0.0, 0.0))[0], "throw": TRIM.target.get(h, (0.0, 0.0))[1]} for h in heads}
-        return {"heads": vals, "link": TRIM.link, "unsaved": getattr(self, "_trim_unsaved", ""),
-                "clamping": sorted(h for h in heads if h in clamped and any(vals[h].values()))}
+        w, t = TRIM.target
+        return {"width": w, "throw": t, "unsaved": getattr(self, "_trim_unsaved", ""),
+                "clamping": sorted(h for h in self.trim_heads() if h in clamped) if (w or t) else []}
 
     def preview_between(self, which: str = "between", look: dict[str, Any] | None = None, seconds: float = 10) -> str:
         """v10: the Between songs builder's Preview: the gap look (or walk-on / walk-off), as the page has it
@@ -2774,9 +2763,9 @@ class App:
             v = level if level is not None else float(p.get("value", 50)) / 100
             val = round((min(1.0, max(0.0, v)) * 2 - 1) * 100, 1)
             if action == "trim_width":
-                self.set_head_trim("all", width=val)
+                self.set_head_trim(width=val)
             else:
-                self.set_head_trim("all", throw=val)
+                self.set_head_trim(throw=val)
             return f"head trim {action[5:]} {val:+g}"
         if action in ("follow_x", "follow_y"):  # v9: a CC / fader moves the Follow target across / back
             return self.follow_axis(action[-1], level if level is not None else float(p.get("value", 50)) / 100)

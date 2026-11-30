@@ -1,8 +1,8 @@
-"""Autopilot head trim (v14 Part B): Width and Throw per moving head, so the Autopilot's Move FX fit the room without
-editing any FX.
+"""Autopilot head trim (v14 Part B): one Width and one Throw for the whole rig, so the Autopilot's Move FX fit the room
+without editing any FX. Set on the Autopilot page.
 
     autopilot:
-      head_trim: {mh_a: {width: 0, throw: 0}, mh_b: {width: 0, throw: 0}, link: true}
+      head_trim: {width: 0, throw: 0}
 
 - Width -100 ... +100 (0 = as written): the head's movement about its centre aim, x0.5 ... x2 (2 ** (w / 100)).
 - Throw -100 ... +100 (0 = as written): - toward upstage, + out to the audience.
@@ -38,83 +38,70 @@ TRIMMED_PATTERNS = frozenset({
 
 
 def parse(d: Any) -> dict[str, Any]:
-    """The `head_trim` block, checked: {head: {width, throw}, link}. Head ids are checked against the rig by the app."""
+    """The `head_trim` block, checked: {width, throw} for the whole rig (each -100 to 100; missing = 0)."""
     if d is None or d == {}:
         return {}
-    if not isinstance(d, dict):
-        raise ConfigError("autopilot head_trim: {head: {width, throw}, link: true}")
+    if not isinstance(d, dict) or set(d) - {"width", "throw"}:
+        raise ConfigError("autopilot head_trim: {width, throw} each -100 to 100 (the whole rig)")
     out: dict[str, Any] = {}
-    for k, v in d.items():
-        if k == "link":
-            if not isinstance(v, bool):
-                raise ConfigError("autopilot head_trim link: true or false")
-            out["link"] = v
-            continue
-        if not isinstance(v, dict) or set(v) - {"width", "throw"}:
-            raise ConfigError(f"autopilot head_trim {k}: {{width, throw}} each -100 to 100")
-        e = {}
-        for x in ("width", "throw"):
-            n = v.get(x, 0)
-            if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) or not -RANGE <= n <= RANGE:
-                raise ConfigError(f"autopilot head_trim {k} {x}: -100 to 100")
-            e[x] = round(float(n), 1)
-        out[str(k)] = e
+    for x in ("width", "throw"):
+        n = d.get(x, 0)
+        if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) or not -RANGE <= n <= RANGE:
+            raise ConfigError(f"autopilot head_trim {x}: -100 to 100")
+        out[x] = round(float(n), 1)
     return out
 
 
 class HeadTrim:
+    """One Width / Throw for every moving head (v14, after review: rig-wide, not per head)."""
+
     def __init__(self) -> None:
-        self.target: dict[str, tuple[float, float]] = {}  # head -> (width, throw) set
-        self.cur: dict[str, tuple[float, float]] = {}  # head -> (width, throw) as glided so far
-        self.at: dict[str, float] = {}  # head -> clock of the last glide step
-        self.link = True
-        self.poses: dict[str, g.HeadPose] = {}  # approximate poses (uncalibrated heads), for the Throw sign
+        self.target: tuple[float, float] = (0.0, 0.0)  # (width, throw) as set
+        self.cur: tuple[float, float] | None = None  # as glided so far
+        self.at = 0.0  # clock of the last glide step
+        self.poses: dict[str, g.HeadPose] = {}  # approximate poses (uncalibrated heads), for each head's Throw sign
 
     def reset(self) -> None:
         self.__init__()  # type: ignore[misc]
 
     def load(self, cfg: Mapping[str, Any], poses: Mapping[str, g.HeadPose] | None = None) -> None:
         """From the Autopilot settings' `head_trim` (saved values; glides from where it is)."""
-        self.link = bool(cfg.get("link", True))
-        self.target = {k: (float(v.get("width", 0)), float(v.get("throw", 0))) for k, v in cfg.items() if k != "link"}
+        self.target = (float(cfg.get("width", 0)), float(cfg.get("throw", 0)))
         if poses is not None:
             self.poses = dict(poses)
 
-    def set(self, head: str, width: float | None = None, throw: float | None = None) -> None:
-        w0, t0 = self.target.get(head, (0.0, 0.0))
+    def set(self, width: float | None = None, throw: float | None = None) -> None:
+        w0, t0 = self.target
         w = w0 if width is None else max(-RANGE, min(RANGE, float(width)))
         t = t0 if throw is None else max(-RANGE, min(RANGE, float(throw)))
-        self.target[head] = (w, t)
+        self.target = (w, t)
 
     def to_config(self) -> dict[str, Any]:
-        out: dict[str, Any] = {k: {"width": round(w, 1), "throw": round(t, 1)} for k, (w, t) in sorted(self.target.items())}
-        out["link"] = self.link
-        return out
+        return {"width": round(self.target[0], 1), "throw": round(self.target[1], 1)}
 
     def active(self) -> bool:
-        return any(w or t for w, t in self.target.values()) or any(w or t for w, t in self.cur.values())
+        return any(self.target) or any(self.cur or (0.0, 0.0))
 
-    def value(self, head: str, now: float) -> tuple[float, float]:
-        """(width, throw) for this head now, gliding toward what's set."""
-        want = self.target.get(head, (0.0, 0.0))
-        have = self.cur.get(head)
-        if have is None or now < self.at.get(head, now):  # first frame (or a new clock): start where it's set
-            self.cur[head], self.at[head] = want, now
+    def value(self, now: float) -> tuple[float, float]:
+        """(width, throw) now, gliding toward what's set."""
+        want = self.target
+        have = self.cur
+        if have is None or now < self.at:  # first frame (or a new clock): start where it's set
+            self.cur, self.at = want, now
             return want
-        dt = max(0.0, now - self.at.get(head, now))
-        self.at[head] = now
+        dt = max(0.0, now - self.at)
+        self.at = now
         if have == want:
             return have
         step = dt * 2 * RANGE / GLIDE_S
-        out = tuple(h + max(-step, min(step, w - h)) for h, w in zip(have, want, strict=True))
-        self.cur[head] = (out[0], out[1])
-        return self.cur[head]
+        self.cur = (have[0] + max(-step, min(step, want[0] - have[0])), have[1] + max(-step, min(step, want[1] - have[1])))
+        return self.cur
 
     # --- applying --------------------------------------------------------------------------------------------
 
     def apply_stage(self, head: str, tgt: g.Vec3, centre: g.Vec3, now: float) -> g.Vec3:
         """A calibrated head's aim point (metres) with its Width and Throw."""
-        w, t = self.value(head, now)
+        w, t = self.value(now)
         if not w and not t:
             return tgt
         x = centre[0] + (tgt[0] - centre[0]) * 2 ** (w / RANGE) if w else tgt[0]
@@ -123,7 +110,7 @@ class HeadTrim:
 
     def apply_head(self, head: str, pan: float, tilt: float, cp: float, ct: float, now: float) -> tuple[float, float]:
         """A head without a pose in metres: pan movement scaled about the centre pan, tilt offset toward the audience."""
-        w, t = self.value(head, now)
+        w, t = self.value(now)
         if not w and not t:
             return pan, tilt
         if w:

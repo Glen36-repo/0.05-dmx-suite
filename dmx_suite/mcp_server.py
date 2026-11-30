@@ -104,7 +104,7 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """What the autopilot is doing and why: on/off, mood, energy, next change, control priority, and
         the last n decisions (time, energy, mood, look, trigger, reason), and Darkness: current %, its source
         (default / set / slider / cc / claude), each set's stored value and the CC mapped to it; v14 head_trim
-        (Width / Throw per head, link, clamping = heads held back by limits / room zones). Engine must be running."""
+        (the rig's Width / Throw; clamping = heads held back by limits / room zones). Engine must be running."""
         return t.autopilot_status(n)
 
     @tool
@@ -297,9 +297,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         locked: bool}} (a layer's schedule replaces its old one).
         between: {on, gap_s, start: first_hit|count_in, count_in, min_song_s, fade_in, fade_out, ignore: [input ids],
         look: {colour, move, palette, feel} | {scene: id}}.
-        v14 head trim: yaml_text '{head_trim: {mh_a: {width: -40, throw: 30}, mh_b: {width: -40, throw: 30}}}' -
+        v14 head trim: yaml_text '{head_trim: {width: -40, throw: 30}}' - one pair for every moving head:
         width -100 (narrower, x0.5) ... 100 (wider, x2) and throw -100 (toward the stage) ... 100 (out to the crowd,
-        3 m on a calibrated head) per moving head, on the Autopilot's shape Move FX only; head limits and room
+        3 m on a calibrated head), on the Autopilot's shape Move FX only; head limits and room
         zones still win. Refused under gig lock (the band can still trim from the app and MIDI)."""
         return t.save_autopilot_settings(rig, yaml_text, timing, layers, between)
 

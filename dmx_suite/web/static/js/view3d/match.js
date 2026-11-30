@@ -206,7 +206,7 @@ export function install(view) {
     }
     const at = box ? { left: box.style.left, top: box.style.top } : { left: "12px", top: "56px" };
     box?.remove();
-    box = el("div", { id: "v3d-match-panel", class: "v3d-lightmenu v3d-match", role: "dialog" }, ...body.filter(Boolean));
+    box = el("div", { id: "v3d-match-panel", class: "v3d-match", role: "dialog" }, ...body.filter(Boolean));
     box.style.left = at.left; box.style.top = at.top;
     document.body.append(box);
   }

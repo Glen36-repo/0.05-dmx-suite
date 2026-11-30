@@ -1025,9 +1025,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"ok": app.snapshot_3d_result(int(body.get("id", 0)), str(body.get("png", "")))})
             if path == "/api/ride/trim" and method == "POST":  # v14 /api/autopilot/trim: head trim (works under gig lock)
                 num = lambda k: None if body.get(k) is None else float(body[k])  # noqa: E731
-                link = body.get("link")
-                return self._json(200, app.set_head_trim(str(body.get("head") or "all"), num("width"), num("throw"),
-                                                         None if link is None else bool(link)))
+                return self._json(200, app.set_head_trim(num("width"), num("throw")))
             if path == "/api/view3d/select" and method == "POST":  # v13: the selection shared by the 3D and main windows
                 return self._json(200, app.view3d_select(list(body.get("ids") or []), str(body.get("by", "")),
                                                          bool(body.get("focus"))))

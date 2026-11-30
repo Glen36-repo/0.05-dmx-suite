@@ -29,15 +29,11 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 .v3d-side { position: fixed; top: 44px; right: 0; bottom: 24px; width: 320px; overflow: auto; background: var(--panel);
   border-left: 1px solid var(--line); padding: 10px; z-index: 6; }
 .v3d-labels { position: fixed; inset: 0; pointer-events: none; }
-/* v14: the light menu (head trim: Width / Throw) for a moving head, opened by clicking it outside Setup */
-.v3d-lightmenu { position: fixed; z-index: 7; width: min(290px, calc(100vw - 20px)); background: var(--panel); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .6); }
-.v3d-lightmenu p { margin: 0; font-size: var(--fs-meta); }
-.v3d-lightmenu .trim-ends { gap: 6px; align-items: center; font-size: var(--fs-meta); }
-.v3d-lightmenu .trim-ends input { flex: 1; min-width: 0; }
-.v3d-lightmenu .hidden { display: none; }
-.v3d-lightmenu .warn-text { color: var(--warn, #e9a400); }
-/* v14 beam match: the mount picker (picture buttons) and the match panel */
+/* v14 beam match: the floating match panel, the mount picker (picture buttons) */
+.v3d-match { position: fixed; z-index: 7; width: min(330px, calc(100vw - 20px)); max-height: calc(100vh - 80px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 6px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / .6); }
+.v3d-match p { margin: 0; font-size: var(--fs-meta); }
 .mount-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .mount-btn { display: flex; align-items: center; gap: 6px; min-height: 40px; }
 .mount-btn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
@@ -50,7 +46,6 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 .mount-pic[data-pic=side_l]::before, .mount-pic[data-pic=side_r]::before { bottom: 0; }
 .mount-pic[data-pic=side_l]::after, .mount-pic[data-pic=side_r]::after { bottom: 6px; }
 .mount-pic[data-pic=side_r] { transform: rotate(-90deg); }
-.v3d-match { width: min(330px, calc(100vw - 20px)); max-height: calc(100vh - 80px); overflow: auto; }
 .match-jog { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: start; }
 .match-pad { position: relative; width: 150px; height: 150px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; }
 .match-pad .cal-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent); }

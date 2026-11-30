@@ -285,6 +285,9 @@ def _check_look_pick(p: dict[str, Any], where: str) -> None:
             raise ConfigError(f"{where} feel {f}: {lo:g}-{hi:g}")
 
 
+MERGED = ("between", "set_darkness", "darkness_auto", "head_trim")  # blocks that merge one level down (v14: head_trim)
+
+
 def merge_settings(cur: dict[str, Any] | None, changes: dict[str, Any]) -> dict[str, Any]:
     """A rig's `autopilot:` block with some settings changed (page, Claude). Blocks merge one level down
     (between, set_darkness, darkness_auto; layers per layer, a layer's schedule replaced whole); the rest
@@ -299,7 +302,7 @@ def merge_settings(cur: dict[str, Any] | None, changes: dict[str, Any]) -> dict[
                     old = {a: b for a, b in old.items() if a not in SCHEDULE_KEYS}
                 lay[name] = {**old, **x} if isinstance(x, dict) else x
             out["layers"] = lay
-        elif k in ("between", "set_darkness", "darkness_auto") and isinstance(v, dict) and isinstance(out.get(k), dict):
+        elif k in MERGED and isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = {**out[k], **v}
         else:
             out[k] = v
