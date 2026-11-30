@@ -112,7 +112,7 @@ static uint8_t receivers_online() {
   uint8_t n = 0;
   uint32_t now = millis();
   for (int i = 0; i < n_receivers; i++)
-    if (now - receivers[i].last_seen_ms < RECEIVER_ONLINE_MS) n++;
+    if (elapsed(now, receivers[i].last_seen_ms) < RECEIVER_ONLINE_MS) n++;
   return n;
 }
 
@@ -146,7 +146,7 @@ static void send_own_beat(bool announce) {
   hb.uptime_s = (millis() - boot_ms) / 1000;
   hb.rssi = RSSI_NA;
   hb.loss_pct = LOSS_NA;
-  hb.last_data_age_ms = have_frame ? millis() - last_frame_ms : AGE_NEVER;
+  hb.last_data_age_ms = have_frame ? elapsed(millis(), last_frame_ms) : AGE_NEVER;
   hb.universe = my_universe;
   memcpy(hb.name, my_name, NAME_LEN);
   usb_send(announce ? MSG_ANNOUNCE : MSG_HEARTBEAT, &hb, sizeof(hb));
@@ -172,7 +172,7 @@ static void radio_frame(uint8_t universe, const uint8_t* ch) {
 
 // universes to keep alive: sent by the laptop lately, or with a fallback look of their own
 static bool universe_active(uint8_t u, uint32_t now) {
-  if (seen_ms[u] && now - seen_ms[u] < UNIVERSE_FORGET_MS) return true;
+  if (seen_ms[u] && elapsed(now, seen_ms[u]) < UNIVERSE_FORGET_MS) return true;
   for (uint8_t i = 0; i < n_fallbacks; i++)
     if (fb_universe[i] == u) return true;
   return false;
@@ -503,6 +503,7 @@ void loop() {
     parser.push(Serial.read());
     while (parser.next()) handle(parser.type, parser.payload, parser.len);
   }
+  now = millis();  // the handlers stamp their own, later, time: everything below must not be older than that
 
   // channel change: tell the receivers a few times on the old channel, then move
   if (move_to) {
@@ -520,17 +521,17 @@ void loop() {
   // live -> fallback when the laptop goes quiet (blackout stays black: it's the panic button)
   Fallback* own = fallback_for(my_universe);
   uint16_t hold = own ? own->hold_ms : 2000;
-  if (mode == LIVE && have_frame && now - last_frame_ms > hold) {
+  if (mode == LIVE && have_frame && elapsed(now, last_frame_ms) > hold) {
     mode = FALLBACK;
     fallback_start_ms = now;
     usb_log("no frames: fallback look running");
   }
-  if (mode == FALLBACK && now - radio_last_ms >= DMX_REFRESH_MS) {
+  if (mode == FALLBACK && elapsed(now, radio_last_ms) >= DMX_REFRESH_MS) {
     for (uint8_t u = 0; u < MAX_UNIVERSES; u++) {  // every universe: its own look, or black
       if (u != my_universe && !universe_active(u, now)) continue;
       Fallback* fb = fallback_for(u);
       static Fallback none;  // invalid = black
-      render_fallback(fb ? *fb : none, now - fallback_start_ms, out_frame);
+      render_fallback(fb ? *fb : none, elapsed(now, fallback_start_ms), out_frame);
       if (u == my_universe) dmx.set(out_frame);
       radio_frame(u, out_frame);
     }
@@ -538,7 +539,7 @@ void loop() {
   dmx.service();
 
   // keep receivers fed when the laptop's frames are unchanged / slow (blackout: sends the black)
-  if (mode != FALLBACK && now - radio_last_ms >= RADIO_KEEPALIVE_MS) {
+  if (mode != FALLBACK && elapsed(now, radio_last_ms) >= RADIO_KEEPALIVE_MS) {
     for (uint8_t u = 0; u < MAX_UNIVERSES; u++)
       if (u == my_universe || universe_active(u, now)) radio_frame(u, frames[u]);
   }

@@ -8,6 +8,9 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **`node_atom` firmware build.** An AtomS3 Lite + Unit DMX can do the node's job (USB from the laptop → wired DMX + radio to the receivers, fallback looks, channel moves), for testing before the CoreS3 arrives or as a spare at a gig. The LED stands in for the screen: green LIVE, amber FALLBACK, red BLACKOUT, fast red blink DMX output failed, white flashing identify, cyan blip development pairing key. Press the button to flash it for 3 s. Flash `receiver` to turn it back. See `firmware/README.md`.
 - The node says which board it is (STATUS flag bit 2; no protocol version change). The output badge shows "AtomS3 Lite", `list_outputs` / output status has `node_board`, and `dmx-node-test check` prints `board=`.
 
+### Fixed
+- **Firmware 0.2.1: the node dropped to its fallback look, and receivers went black or went looking for the node, while frames were arriving.** A time stamped by a message handler (or the radio task) could be a millisecond later than the loop's own clock reading, and the unsigned subtraction read that as a 49-day silence. Found on the first bench test with real boards: the node flipped LIVE → FALLBACK about 25 times a second at 40 fps, and receivers were flagged offline. Node and receivers both need re-flashing.
+
 ## Unreleased (UI polish: Perform pages)
 
 ### Changed

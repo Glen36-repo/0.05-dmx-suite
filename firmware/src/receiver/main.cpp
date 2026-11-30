@@ -143,7 +143,7 @@ static void send_beat(uint32_t now) {
   hb.uptime_s = (now - boot_ms) / 1000;
   hb.rssi = have_data ? last_rssi : RSSI_NA;
   hb.loss_pct = have_data ? loss_pct : LOSS_NA;
-  hb.last_data_age_ms = have_data ? now - last_data_ms : AGE_NEVER;
+  hb.last_data_age_ms = have_data ? elapsed(now, last_data_ms) : AGE_NEVER;
   hb.universe = my_universe;
   memcpy(hb.name, my_name, NAME_LEN);
   radio_link::send(&b, sizeof(b));
@@ -178,7 +178,8 @@ void loop() {
     dmx.set(local);
   }
 
-  bool receiving = have_data && now - last_data_ms < RECEIVER_SILENCE_MS;
+  // last_data_ms / last_valid_ms are stamped in the Wi-Fi task and can be later than `now`
+  bool receiving = have_data && elapsed(now, last_data_ms) < RECEIVER_SILENCE_MS;
   if (have_data && !receiving) {  // node gone: go dark rather than hold a look forever
     memset(local, 0, sizeof(local));
     portENTER_CRITICAL(&mux);
@@ -201,13 +202,13 @@ void loop() {
   }
 
   // nothing from the rig for a while (missed the move, or the node was re-set): look on every channel
-  uint32_t quiet = now - (last_valid_ms ? last_valid_ms : boot_ms);
+  uint32_t quiet = elapsed(now, last_valid_ms ? last_valid_ms : boot_ms);
   if (!scanning && quiet > SCAN_AFTER_MS) {
     scanning = true;
     scan_next_ms = now;
   }
   if (scanning) {
-    if (last_valid_ms && now - last_valid_ms < SCAN_DWELL_MS) {  // heard the node on this channel
+    if (last_valid_ms && elapsed(now, last_valid_ms) < SCAN_DWELL_MS) {  // heard the node on this channel
       scanning = false;
       prefs.begin("rx", false);
       prefs.putUChar("channel", channel);

@@ -6,7 +6,7 @@
 | `receiver` | M5Stack AtomS3 Lite + Unit DMX | ESP-NOW → wired DMX; heartbeat every second; LED status; follows the node's radio channel |
 | `node_atom` | M5Stack AtomS3 Lite + Unit DMX | The node's job on an AtomS3 Lite: same protocol, radio, fallback looks and wired DMX. A status LED and the button stand in for the screen and touch |
 
-Firmware 0.2 (v2 R8) speaks protocol v1.1:
+Firmware 0.2 (v2 R8; 0.2.1 fixes the false fallback / false silence found on the first bench test) speaks protocol v1.1:
 - radio sequence numbers per universe;
 - fallback looks for up to 4 universes, with fallback, blackout and keep-alive on every universe;
 - radio channel set from the laptop;

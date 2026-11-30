@@ -3,7 +3,7 @@
 
 #define FW_MAJOR 0
 #define FW_MINOR 2
-#define FW_PATCH 0
+#define FW_PATCH 1
 
 // Band pairing key: every board in the rig must be built with the same one.
 //   PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run
@@ -54,6 +54,14 @@
 #ifndef BUTTON_PIN
 #define BUTTON_PIN 41
 #endif
+
+// Milliseconds from `then` to `now`, never negative. A timestamp taken after `now` was read (in a
+// message handler, or in the Wi-Fi task) is "0 ms ago", not 49 days ago: a plain `now - then`
+// wraps round there and reads as a huge silence.
+static inline uint32_t elapsed(uint32_t now, uint32_t then) {
+  int32_t d = (int32_t)(now - then);
+  return d > 0 ? (uint32_t)d : 0;
+}
 
 // Timing (ms)
 #define DMX_REFRESH_MS 25          // resend the DMX packet at least this often (40 Hz)
