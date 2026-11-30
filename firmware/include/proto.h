@@ -26,6 +26,7 @@ constexpr uint8_t MAX_FALLBACKS = 4;   // universes that can have their own stor
 constexpr uint8_t MIN_CHANNEL = 1, MAX_CHANNEL = 13;
 constexpr uint8_t FLAG_DEV_KEY = 0x01;   // STATUS flags: built with the development pairing key
 constexpr uint8_t FLAG_DMX_FAIL = 0x02;  // the wired DMX driver didn't start
+constexpr uint8_t FLAG_NO_SCREEN = 0x04; // the node is an AtomS3 Lite (node_atom build): status LED, no screen
 
 enum MsgType : uint8_t {
   MSG_DMX_FRAME = 0x01,

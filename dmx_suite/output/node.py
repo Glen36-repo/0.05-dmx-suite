@@ -67,7 +67,8 @@ class NodeSerialDriver(OutputDriver):
         st, at = self.link.stats.last_status, self.link.stats.last_status_at
         if st is None or at is None or time.monotonic() - at > 3.0:
             return {"kind": "output", "name": label, "state": "warn", "detail": f"{self.port} · no reply from node"}
-        detail = f"{self.port} · {st.mode.name.lower()} · {st.frame_rate:.0f} fps · {st.receivers_online} receivers"
+        board = " · AtomS3 Lite" if st.no_screen else ""
+        detail = f"{self.port}{board} · {st.mode.name.lower()} · {st.frame_rate:.0f} fps · {st.receivers_online} receivers"
         return {"kind": "output", "name": label, "state": "ok" if st.mode.name == "LIVE" else "warn", "detail": detail}
 
     def status(self) -> dict[str, Any]:
@@ -78,5 +79,6 @@ class NodeSerialDriver(OutputDriver):
             "frames": self.link.stats.frames_sent,
             "errors": self.errors,
             "node_mode": s.mode.name.lower() if s else None,
+            "node_board": s.board if s and s.flags is not None else None,
             "node_rate": s.frame_rate if s else None,
         }

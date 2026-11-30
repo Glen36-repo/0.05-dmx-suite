@@ -72,6 +72,7 @@ def print_status(link: NodeLink) -> None:
             f"status: mode={s.mode.name.lower()} uptime={s.uptime_ms / 1000:.1f}s "
             f"frames_rx={s.frames_rx} rate={s.frame_rate:.1f}/s crc_err={s.crc_errors} "
             f"other_err={s.other_errors} receivers_online={s.receivers_online}"
+            + (f" board={s.board}" if s.flags is not None else "")
         )
 
 

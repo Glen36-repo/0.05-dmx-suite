@@ -64,6 +64,15 @@ def test_v1_firmware_is_still_read():
     assert len(old.pack()) == 18
     back = p.decode(p.Packet(p.MsgType.STATUS, old.pack()))
     assert back.flags is None and back.channel is None and not back.dev_key
+    assert not back.no_screen
+
+
+def test_status_says_which_board():
+    atom = p.Status(1, 2, 3.0, 4, 5, p.Mode.LIVE, 1, p.FLAG_NO_SCREEN | p.FLAG_DEV_KEY, 1)
+    back = p.decode(p.Packet(p.MsgType.STATUS, atom.pack()))
+    assert back.no_screen and back.dev_key and back.board == "AtomS3 Lite"
+    cores3 = p.decode(p.Packet(p.MsgType.STATUS, p.Status(1, 2, 3.0, 4, 5, p.Mode.LIVE, 1, 0, 1).pack()))
+    assert not cores3.no_screen and cores3.board == "CoreS3 SE"
     assert p.decode(p.Packet(p.MsgType.ACK, bytes([5, 0]))).req is None
     assert not p.supports_v11((0, 1, 0)) and p.supports_v11((0, 2, 0)) and not p.supports_v11(None)
 

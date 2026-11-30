@@ -27,6 +27,7 @@ MAX_FALLBACKS = 4  # universes with their own stored fallback look
 MIN_CHANNEL, MAX_CHANNEL = 1, 13
 FLAG_DEV_KEY = 0x01  # STATUS flags: built with the development pairing key
 FLAG_DMX_FAIL = 0x02  # the node's wired DMX driver didn't start
+FLAG_NO_SCREEN = 0x04  # the node is an AtomS3 Lite (node_atom build): status LED, no screen
 V11_FW = (0, 2, 0)  # first firmware with protocol v1.1
 
 
@@ -315,6 +316,15 @@ class Status:
     @property
     def dmx_failed(self) -> bool:
         return bool(self.flags and self.flags & FLAG_DMX_FAIL)
+
+    @property
+    def no_screen(self) -> bool:
+        return bool(self.flags and self.flags & FLAG_NO_SCREEN)
+
+    @property
+    def board(self) -> str:
+        """The node's board, as far as the status flags say."""
+        return "AtomS3 Lite" if self.no_screen else "CoreS3 SE"
 
     def pack(self) -> bytes:
         head = (self.uptime_ms, self.frames_rx, round(self.frame_rate * 10), self.crc_errors, self.other_errors,

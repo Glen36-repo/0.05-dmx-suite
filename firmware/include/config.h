@@ -23,11 +23,12 @@
 #endif
 
 // Unit DMX (U183) on the Grove port.
-// CoreS3 SE PORT.C: G17 = TX, G18 = RX. AtomS3 Lite Grove: G2 = TX, G1 = RX.
+// CoreS3 SE PORT.C: G17 = TX, G18 = RX. AtomS3 Lite Grove: G2 = TX, G1 = RX
+// (receiver, and the node_atom build: an AtomS3 Lite standing in as the node).
 // TODO(hardware): confirm against the U183 schematic before the first flash. The RX/TX labels
 // differ between M5Stack pages, and whether the transceiver needs a direction (DE/RE) pin is
 // not confirmed. If it does, set DMX_EN_PIN to that GPIO.
-#if defined(NODE_BUILD)
+#if defined(NODE_BUILD) && !defined(NODE_ATOM)
 #ifndef DMX_TX_PIN
 #define DMX_TX_PIN 17
 #endif
@@ -46,9 +47,12 @@
 #define DMX_EN_PIN -1
 #endif
 
-// AtomS3 Lite RGB LED
+// AtomS3 Lite RGB LED and button
 #ifndef STATUS_LED_PIN
 #define STATUS_LED_PIN 35
+#endif
+#ifndef BUTTON_PIN
+#define BUTTON_PIN 41
 #endif
 
 // Timing (ms)

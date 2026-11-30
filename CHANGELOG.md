@@ -2,6 +2,12 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (firmware: AtomS3 Lite as the node)
+
+### Added
+- **`node_atom` firmware build.** An AtomS3 Lite + Unit DMX can do the node's job (USB from the laptop → wired DMX + radio to the receivers, fallback looks, channel moves), for testing before the CoreS3 arrives or as a spare at a gig. The LED stands in for the screen: green LIVE, amber FALLBACK, red BLACKOUT, fast red blink DMX output failed, white flashing identify, cyan blip development pairing key. Press the button to flash it for 3 s. Flash `receiver` to turn it back. See `firmware/README.md`.
+- The node says which board it is (STATUS flag bit 2; no protocol version change). The output badge shows "AtomS3 Lite", `list_outputs` / output status has `node_board`, and `dmx-node-test check` prints `board=`.
+
 ## Unreleased (UI polish: Perform pages)
 
 ### Changed

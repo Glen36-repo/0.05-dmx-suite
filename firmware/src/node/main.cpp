@@ -1,4 +1,5 @@
-// 0.05 node: CoreS3 SE + Unit DMX.
+// 0.05 node: CoreS3 SE + Unit DMX (env node), or an AtomS3 Lite + Unit DMX standing in for it
+// (env node_atom: NODE_ATOM, status LED and button instead of the screen and touch).
 // USB serial frames from the laptop -> wired DMX + ESP-NOW to AtomS3 receivers.
 // Relays receiver heartbeats to the laptop. Runs the stored fallback looks when the laptop is away.
 // Protocol: docs/PROTOCOL.md (v1.1).
@@ -9,7 +10,9 @@
 // blackout cover every universe, not just the node's own.
 
 #include <Arduino.h>
+#if !defined(NODE_ATOM)
 #include <M5Unified.h>
+#endif
 #include <Preferences.h>
 
 #include "config.h"
@@ -114,7 +117,11 @@ static uint8_t receivers_online() {
 }
 
 static uint8_t status_flags() {
-  return (PAIRING_KEY_DEV ? FLAG_DEV_KEY : 0) | (dmx.ok() ? 0 : FLAG_DMX_FAIL);
+  uint8_t f = (PAIRING_KEY_DEV ? FLAG_DEV_KEY : 0) | (dmx.ok() ? 0 : FLAG_DMX_FAIL);
+#if defined(NODE_ATOM)
+  f |= FLAG_NO_SCREEN;
+#endif
+  return f;
 }
 
 static void send_status() {
@@ -335,7 +342,7 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
     case MSG_IDENTIFY: {
       if (!request_len(len, 7, p, has_req, req)) return send_ack(type, ACK_BAD_LENGTH);
       if (!memcmp(p, my_mac, 6)) {
-        identify_until_ms = now + p[6] * 1000UL;  // the screen flashes
+        identify_until_ms = now + p[6] * 1000UL;  // the screen (or LED) flashes
         return send_ack(type, ACK_OK, has_req, req);
       }
       if (!find_receiver(p)) return send_ack(type, ACK_UNKNOWN_TARGET, has_req, req);
@@ -351,7 +358,51 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
   }
 }
 
-// ------------------------------------------------------------------ screen
+// ------------------------------------------------------------------ screen (CoreS3) / status LED (AtomS3 Lite)
+
+#if defined(NODE_ATOM)
+
+static void led(uint8_t r, uint8_t g, uint8_t b) {
+  static uint32_t last = 0xFFFFFFFF;
+  uint32_t rgb = ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+  if (rgb == last) return;  // only write the LED when it changes
+  last = rgb;
+  neopixelWrite(STATUS_LED_PIN, r, g, b);
+}
+
+// green = LIVE, amber = FALLBACK, red = BLACKOUT, red fast blink = DMX output failed,
+// white flashing = identify, cyan blip every 2 s = development pairing key.
+static void show_status(uint32_t now) {
+  if ((int32_t)(identify_until_ms - now) > 0) {
+    bool on = (now / 150) % 2;
+    led(on * 60, on * 60, on * 60);
+  } else if (!dmx.ok()) {
+    bool on = (now / 100) % 2;
+    led(on * 60, 0, 0);
+  } else if (PAIRING_KEY_DEV && now % 2000 < 120) {
+    led(0, 40, 40);
+  } else if (mode == LIVE) {
+    led(0, 30, 0);
+  } else if (mode == FALLBACK) {
+    led(40, 18, 0);
+  } else {
+    led(40, 0, 0);
+  }
+}
+
+static void board_begin() {
+  neopixelWrite(STATUS_LED_PIN, 20, 20, 0);  // yellow: booting
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+}
+
+static void board_update(uint32_t now) {
+  static bool was_down = false;
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  if (down && !was_down) identify_until_ms = now + 3000;  // press: show it's alive
+  was_down = down;
+}
+
+#else
 
 static void draw_screen(uint32_t now) {
   static uint32_t next_ms = 0;
@@ -405,6 +456,18 @@ static void draw_screen(uint32_t now) {
   }
   d.endWrite();
 }
+
+static void show_status(uint32_t now) { draw_screen(now); }
+
+static void board_begin() {
+  board_begin();
+}
+
+static void board_update(uint32_t now) {
+  board_update(now);
+}
+
+#endif
 
 // ------------------------------------------------------------------ main
 
@@ -511,5 +574,5 @@ void loop() {
     send_own_beat(false);
     send_status();
   }
-  draw_screen(now);
+  show_status(now);
 }
