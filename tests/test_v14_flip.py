@@ -25,7 +25,7 @@ def test_parse_flip():
 
 
 def test_upgrade_13_to_14_copies_reverse_into_flip():
-    assert FORMAT == 14
+    assert FORMAT >= 14
     rig = {"version": 13, "name": "x",
            "layout": {"bar_1": {"x": 2, "y": 3, "reverse": True}, "bar_2": {"x": 6, "y": 3, "reverse": True},
                       "bar_3": {"x": 10, "y": 3}},
@@ -57,7 +57,7 @@ def test_api_and_claude_round_trip_and_gig_lock(running):
                    {"positions": {"bar_2": {"at": [-1.25, 1.5, 0], "pose": "standing", "flip": True}}})
     assert code == 200
     saved = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
-    assert saved["version"] == 14 and saved["place3d"]["bar_2"]["flip"] is True
+    assert saved["version"] == FORMAT and saved["place3d"]["bar_2"]["flip"] is True
     _, v = call(url + "/api/view3d")
     assert next(f for f in v["fixtures"] if f["id"] == "bar_2")["place"]["flip"] is True
     t = DmxTools(shows=root, url=url, token=CLAUDE)

@@ -353,6 +353,15 @@ Brief 30/11/2026 (`docs/v14-brief.md`), plan `docs/v14-plan.md`. Show file forma
 | Beam match (Part C) | `stagegeo.match_pose` (shares the LM solver with `quick_recal`, which stays): yaw about the yoke axis + tilt zero, pan sign tried both ways; the mount (rig `mount:`) fixes the yoke axis, never guessed; side mounts are `side_l` / `side_r` only. Tilt invert is reported, not stored (the same beam as the head turned round); pan invert = negative `pan_range`. 2 marks; a 3rd refines orientation only (position as measured; still over 15 cm -> "check the measured position"); a fit with another orientation as good is flagged `ambiguous` (add a mark). Marks 1.5 m+ apart, 10 deg+ apart from the head, the head turned and tilted 5 deg+ between them. Session on the calibration session (`beammatch.py`; guard, lighting, backups); saved as `calibration: heads` with `source: match`. MCP `beam_match_*` (the v10 light-curve `match_*` names are taken). No MIDI jog, no copy to pair. Decided 30/11/2026 |
 | Bar flip | `place3d.<bar>.flip`: the 3D picture only. Independent of the layout `reverse` flag (2D layout / effects / output), which the 3D view no longer reads; the 13 -> 14 step copies `reverse` into `flip` for placed standing bars. Decided 30/11/2026 |
 
+## v15 (layout pass from the screenshot review)
+
+Brief 01/12/2026 (`docs/v15-brief.md`, mock-ups `docs/v15-mockups/`), plan `docs/v15-plan.md`. Show file format 15. Four stacked parts: A fixes and small layout, B Looks, C Fixtures, D MIDI.
+
+| v15 Part A | |
+|---|---|
+| Format 15 | One bump, every step in Part A (as v8). Rig: a per-head `head_trim` (`{head: {width, throw}, link}`, the first v14 Part B build) -> `{width, throw}` (linked / equal = that pair, else the mean, logged). Folder move (`ShowStore._migrate_v15`): rig `curves: {type: {output}}` -> the type's `output_curve`, the running rig's when rigs disagree (others logged); `curves:` removed. MIDI map: a repeated input keeps only its last entry (it was the only one that played). Decided 01/12/2026 |
+| Curves on the type | Replaces v10's rig override (`rig: curves:`): the output curve is the fixture type's, every rig. A hand-written rig `curves:` is ignored with a log warning. `set_curve` scope `rig` writes the type (Rig tab until Part C, Claude). Decided 01/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

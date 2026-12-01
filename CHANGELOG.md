@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v15 Part A: fixes and layout)
+
+### Fixed
+- **A show saved by the first v14 Part B build wouldn't open** ("autopilot head_trim: {width, throw} each -100 to 100 (the whole rig)"). Its per-head trim is converted to the whole-rig trim when the file opens: linked or equal heads keep their value, different heads get the mean (noted in the log). The file is backed up first, as every upgrade.
+
+### Changed
+- **Show file format 15.** Older files are upgraded when opened (backed up first).
+- **Intensity curves belong to the fixture type**, the same in every rig. A rig's own output curve is moved onto the type when an older show opens; if two rigs disagreed, the running rig's is kept and the other noted in the log. The Rig tab's curve table still works and saves on the type (it moves to Fixture types in a later part). Claude's `set_curve` `scope: rig` does the same as `scope: type`.
+- A MIDI map entry repeated for the same input: only the last one ever played; older files keep just that one (logged), ready for inputs that drive several actions.
+
 ## Unreleased (firmware: AtomS3 Lite as the node)
 
 ### Added

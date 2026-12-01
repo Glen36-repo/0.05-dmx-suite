@@ -555,14 +555,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def list_curves() -> str:
         """Every fixture type's light curve (what the fixture does with DMX), output curve (what the software
-        sends; this rig's override if any), minimum on, 16-bit status and the 8-bit + curve warning."""
+        sends; on the type since v15), minimum on, 16-bit status and the 8-bit + curve warning."""
         return t.list_curves()
 
     @tool
     def set_curve(type: str, which: str, curve: str = "", points: list[float] | None = None, scope: str = "type") -> str:  # noqa: A002
         """Set a fixture type's curve. which: light | output. curve: linear | square | log | s_curve (log is output
-        only), or points = 2-11 values in % at evenly spaced levels (custom). scope rig (output only) = this rig's
-        override; curve 'default' clears it. Linear output sends exactly what v9 sent. Refused under gig lock."""
+        only), or points = 2-11 values in % at evenly spaced levels (custom). v15: always the type's (every rig);
+        scope rig is still accepted and does the same. Linear output sends exactly what v9 sent. Refused under gig lock."""
         return t.set_curve(type, which, points if points else curve, scope)
 
     @tool

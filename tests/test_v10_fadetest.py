@@ -21,10 +21,7 @@ def red(a, fid, px=0):
 
 def test_ramp_on_a_type_through_the_curve(app):
     a = app
-    data = a.store.read("rig", a.names[0])
-    data["curves"] = {"lcb803": {"output": "square"}}
-    a.store.put("rig", a.names[0], data, "test")
-    a.reload()
+    a.set_curve("lcb803", "output", "square")  # v15: on the type
     st = a.fade_test.action({"action": "start", "type": "lcb803", "mode": "ramp", "seconds": 8})
     assert st["running"] and st["fixtures"] == ["bar_1", "bar_2", "bar_3", "bar_4"]
     a.t.advance(2.0)

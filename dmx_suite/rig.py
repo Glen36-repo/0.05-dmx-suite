@@ -3,6 +3,7 @@ nodes, outputs."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -12,6 +13,8 @@ from .fixtures import EMITTERS, ConfigError, Kind, Patch
 from .profile import V1_DEFAULT, Profile, parse_profile, resolve_exempt
 from .tempo import SOURCES, TempoConfig
 from .versions import read_doc
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -265,7 +268,6 @@ class Rig:
     calibration: Any = None  # v9: stagecal.Calibration (where each head is in the room), or None
     room_zones: list[Any] = field(default_factory=list)  # v9: stagegeo.Box - no beam passes through (rule 8)
     mount: dict[str, str] = field(default_factory=dict)  # v9: manual mount per head (no calibration)
-    curves: dict[str, dict[str, Any]] = field(default_factory=dict)  # v10: per type {output: curve} for this rig
     drum: DrumConfig = field(default_factory=DrumConfig)  # v11 DRUM mode settings
     # v13 3D view (place3d.py): true positions in metres, props and the room (the 2D layout is unchanged)
     place3d: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -303,7 +305,7 @@ class Rig:
             if t.key in seen or t.kind == Kind.HAZE:
                 continue
             seen.add(t.key)
-            cv = self.curves.get(t.key, {}).get("output", t.output_curve)
+            cv = t.output_curve
             fine = t.fine_colour or (t.fine_dimmer and t.pixels <= 1)
             if not is_linear(cv) and not fine:
                 n = steps_near_black(cv, False)
@@ -312,9 +314,8 @@ class Rig:
         return out
 
     def output_curve(self, fid: str) -> Any:
-        """v10: the output curve for a fixture: this rig's override for its type, else the type's own."""
-        t = self.patch.fixtures[fid].type
-        return self.curves.get(t.key, {}).get("output", t.output_curve)
+        """v10: the output curve for a fixture (v15: its type's; rigs no longer override it)."""
+        return self.patch.fixtures[fid].type.output_curve
 
     def pose(self, fid: str) -> Any:
         """v9: the head's calibrated pose (stagegeo.HeadPose), or None when it isn't calibrated."""
@@ -437,6 +438,8 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
     if not isinstance(kick_data, dict) or set(kick_data) - set(EMITTERS):
         raise ConfigError(f"kick_colour: emitter levels in %, from {', '.join(EMITTERS)}")
     kick = {k: _pct(v, f"kick colour {k}") for k, v in kick_data.items()}
+    if data.get("curves"):  # v15: curves live on the fixture type; the upgrade moves them, a hand edit is ignored
+        log.warning("rig %s: curves: ignored (v15: set the output curve on the fixture type)", name)
     outputs, out_warn = parse_outputs(data.get("outputs"))
     midi_in, midi_alias = parse_midi_inputs(data.get("midi_inputs"))
     return Rig(
@@ -473,30 +476,9 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         head_zones=_zones(data.get("head_zones"), patch, present),
         zone_speed=_zone_speed(data.get("zone_speed", 100)),
         **_view3d(data, patch),
-        curves=_curves(data.get("curves"), patch),
         drum=parse_drum(data.get("drum"), patch),
         **_stage_space(data, patch, present),
     )
-
-
-def _curves(d: Any, patch: Patch) -> dict[str, dict[str, Any]]:
-    """v10: `curves: {<type>: {output: linear | square | log | s_curve | [points %]}}` - this rig's output curve
-    per fixture type, over the type's own."""
-    from .intensity import parse_curve
-
-    if d is None:
-        return {}
-    if not isinstance(d, dict):
-        raise ConfigError("curves: {<fixture type>: {output: curve}}")
-    out: dict[str, dict[str, Any]] = {}
-    for k, v in d.items():
-        if k not in patch.types:
-            raise ConfigError(f"curves: unknown fixture type {k!r}")
-        if not isinstance(v, dict) or set(v) - {"output"}:
-            raise ConfigError(f"curves {k}: {{output: curve}}")
-        if "output" in v:
-            out[str(k)] = {"output": parse_curve(v["output"], f"curves {k} output")}
-    return out
 
 
 def _view3d(data: dict, patch: Patch) -> dict[str, Any]:

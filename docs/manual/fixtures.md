@@ -61,7 +61,7 @@ Changes apply straight away, except outputs, MIDI inputs and OSC, which apply af
 
 ## Intensity curves (v10)
 
-The Rig tab's **Intensity curves** table sets, per fixture type, the output curve (what's sent), shows the light curve (what the fixture does), minimum on and 16-bit, and has **Match** and **Fade test**. The Types tab has the type's own Output curve, Light curve, Minimum on, its menu's curve setting and its layout look. See [Intensity curves and the simulator](intensity.md).
+The Rig tab's **Intensity curves** table sets, per fixture type, the output curve (what's sent; saved on the type, so every rig gets it), shows the light curve (what the fixture does), minimum on and 16-bit, and has **Match** and **Fade test**. The Types tab has the type's own Output curve, Light curve, Minimum on, its menu's curve setting and its layout look. See [Intensity curves and the simulator](intensity.md).
 
 ## Rule profiles
 

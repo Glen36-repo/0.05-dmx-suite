@@ -2068,7 +2068,7 @@
  "curves.fine": "16-bit",
  "curves.fine_yes": "yes",
  "curves.fine_no": "8-bit",
- "curves.type_default": "Type default: {c}",
+ "curves.on_type": "Saved on the fixture type (every rig).",
  "curves.warn_8bit": "8-bit with a curve: few steps near black, fades may step",
  "curves.fixture_mode": "Fixture's own curve setting",
  "curves.fixture_mode_ph": "e.g. menu dIM1 / curve 2",
