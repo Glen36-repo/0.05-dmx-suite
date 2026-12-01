@@ -72,7 +72,7 @@ STATUS payload (20 bytes; firmware 0.1 sends only the first 18):
 | other_errors | u16 | NAKs, wireless send failures |
 | mode | u8 | 0 = live, 1 = fallback, 2 = blackout |
 | receivers_online | u8 | receivers heard in the last 3.5 s |
-| flags | u8 | v1.1: bit 0 = built with the development pairing key, bit 1 = wired DMX driver didn't start |
+| flags | u8 | v1.1: bit 0 = built with the development pairing key, bit 1 = wired DMX driver didn't start, bit 2 = AtomS3 Lite standing in as the node (`node_atom` build: status LED, no screen) |
 | channel | u8 | v1.1: radio channel in use |
 
 ACK codes: 0 ok, 1 bad length, 2 bad value, 3 unknown target, 4 storage error, 5 unknown type.
@@ -84,7 +84,7 @@ Used by HEARTBEAT, ANNOUNCE and the ESP-NOW receiver heartbeat.
 | Field | Type | Notes |
 | --- | --- | --- |
 | mac | u8[6] | chip MAC, the node's unique ID |
-| node_type | u8 | 1 = DMX TX (CoreS3 node), 2 = DMX RX (AtomS3), 3 = MIDI |
+| node_type | u8 | 1 = DMX TX (the node: CoreS3, or an AtomS3 Lite on the `node_atom` build), 2 = DMX RX (AtomS3), 3 = MIDI |
 | fw | u8[3] | major, minor, patch |
 | uptime_s | u32 | |
 | rssi | i8 | dBm; `127` = not applicable (wired node) |

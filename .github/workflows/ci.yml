@@ -48,5 +48,5 @@ jobs:
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
       - name: Install PlatformIO
         run: python -m pip install platformio
-      - name: Build node and receiver
+      - name: Build node, receiver and node_atom
         run: pio run -d firmware

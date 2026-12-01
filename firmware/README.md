@@ -4,8 +4,9 @@
 | --- | --- | --- |
 | `node` | M5Stack CoreS3 SE + Unit DMX | USB serial from the laptop → wired DMX + ESP-NOW to receivers; relays heartbeats; fallback looks; status screen |
 | `receiver` | M5Stack AtomS3 Lite + Unit DMX | ESP-NOW → wired DMX; heartbeat every second; LED status; follows the node's radio channel |
+| `node_atom` | M5Stack AtomS3 Lite + Unit DMX | The node's job on an AtomS3 Lite: same protocol, radio, fallback looks and wired DMX. A status LED and the button stand in for the screen and touch |
 
-Firmware 0.2 (v2 R8) speaks protocol v1.1:
+Firmware 0.2 (v2 R8; 0.2.1 fixes the false fallback / false silence found on the first bench test) speaks protocol v1.1:
 - radio sequence numbers per universe;
 - fallback looks for up to 4 universes, with fallback, blackout and keep-alive on every universe;
 - radio channel set from the laptop;
@@ -19,7 +20,7 @@ Protocol: `../docs/PROTOCOL.md`. Shared code: `include/proto.h` (also compiled o
 
 ## Before the first flash
 
-1. Confirm the Unit DMX pins in `include/config.h` (`DMX_TX_PIN`, `DMX_RX_PIN`, `DMX_EN_PIN`) against the U183 schematic. Defaults: CoreS3 SE PORT.C G17 TX / G18 RX; AtomS3 Lite Grove G2 TX / G1 RX; no direction pin.
+1. Unit DMX pins are in `include/config.h` (`DMX_TX_PIN`, `DMX_RX_PIN`). AtomS3 Lite Grove G2 TX / G1 RX is confirmed on the bench; CoreS3 SE PORT.C G17 TX / G18 RX is not yet. There is no direction pin. The Unit DMX's **120 Ω switch** matters and the rule is not settled: on the bench one unit lit a bar with it off, another only with it on. If a light shows no DMX or stays dark, flip it.
 2. Pick the band pairing key. Every board must use the same one.
 
 ## Build and flash
@@ -32,6 +33,10 @@ PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run -e node -t uplo
 
 ```bash
 PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run -e receiver -t upload
+```
+
+```bash
+PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run -e node_atom -t upload
 ```
 
 On Windows PowerShell, set the variable first:
@@ -50,6 +55,22 @@ $env:PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"'
 | Green | Receiving, named |
 | White flashing | Identify |
 | Purple blinking | Lost the node: looking for it on every radio channel |
+
+## AtomS3 Lite as the node (`node_atom`)
+
+Any AtomS3 Lite + Unit DMX can be the node: flash it with `node_atom`. Use it to test before the CoreS3 arrives, or as a spare if the CoreS3 fails. Flash `receiver` to turn it back. The app treats it as the node and shows "AtomS3 Lite" on the output badge. Its name, universe, radio channel and fallback looks are stored on the board, like the CoreS3's.
+
+| LED | Meaning |
+| --- | --- |
+| Yellow | Booting |
+| Green | LIVE: frames arriving from the laptop |
+| Amber | FALLBACK: laptop quiet, fallback looks running |
+| Red | BLACKOUT |
+| Red, fast blink | DMX OUTPUT FAILED (check the Unit DMX wiring) |
+| White flashing | Identify (from the laptop, or press the button: 3 s) |
+| Cyan blip every 2 s | DEV PAIRING KEY (built without the band key) |
+
+Unit DMX on the Grove port: G2 TX / G1 RX, as the receiver.
 
 ## Node screen (CoreS3)
 
@@ -80,5 +101,6 @@ These need the real boards. Tick them off before the first gig on firmware 0.2:
 5. **Two universes:** a receiver on universe 1 and one on 0. Loss should read about 0 % on both (firmware 0.1 showed about 50 %).
 6. **Fallback on every universe:** unplug USB; both receivers show their universe's static look within 2 s. Blackout reaches both.
 7. **Channel move:** Move radio to 6 with every receiver on; then switch one receiver off, move to 11, and switch it back on. It should blink purple, then go green on 11 within about 15 s.
-8. **Spare swap:** switch a receiver off, switch a spare on, and use Replace with spare. The spare takes the name and universe; the rig file has the new MAC.
-9. **Naming:** name a receiver; the app says it was confirmed. Name one that's out of range; the app says it wasn't.
+8. **AtomS3 Lite node (`node_atom`):** `dmx-node-test check` answers and says `board=AtomS3 Lite`; the LED follows LIVE / FALLBACK / BLACKOUT; the button flashes it white for 3 s; the frame rate holds at the show rate (40 fps, 512 channels) over the Atom's USB with no stutter on the rig.
+9. **Spare swap:** switch a receiver off, switch a spare on, and use Replace with spare. The spare takes the name and universe; the rig file has the new MAC.
+10. **Naming:** name a receiver; the app says it was confirmed. Name one that's out of range; the app says it wasn't.

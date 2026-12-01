@@ -1,4 +1,5 @@
-// 0.05 node: CoreS3 SE + Unit DMX.
+// 0.05 node: CoreS3 SE + Unit DMX (env node), or an AtomS3 Lite + Unit DMX standing in for it
+// (env node_atom: NODE_ATOM, status LED and button instead of the screen and touch).
 // USB serial frames from the laptop -> wired DMX + ESP-NOW to AtomS3 receivers.
 // Relays receiver heartbeats to the laptop. Runs the stored fallback looks when the laptop is away.
 // Protocol: docs/PROTOCOL.md (v1.1).
@@ -9,7 +10,9 @@
 // blackout cover every universe, not just the node's own.
 
 #include <Arduino.h>
+#if !defined(NODE_ATOM)
 #include <M5Unified.h>
+#endif
 #include <Preferences.h>
 
 #include "config.h"
@@ -109,12 +112,16 @@ static uint8_t receivers_online() {
   uint8_t n = 0;
   uint32_t now = millis();
   for (int i = 0; i < n_receivers; i++)
-    if (now - receivers[i].last_seen_ms < RECEIVER_ONLINE_MS) n++;
+    if (elapsed(now, receivers[i].last_seen_ms) < RECEIVER_ONLINE_MS) n++;
   return n;
 }
 
 static uint8_t status_flags() {
-  return (PAIRING_KEY_DEV ? FLAG_DEV_KEY : 0) | (dmx.ok() ? 0 : FLAG_DMX_FAIL);
+  uint8_t f = (PAIRING_KEY_DEV ? FLAG_DEV_KEY : 0) | (dmx.ok() ? 0 : FLAG_DMX_FAIL);
+#if defined(NODE_ATOM)
+  f |= FLAG_NO_SCREEN;
+#endif
+  return f;
 }
 
 static void send_status() {
@@ -139,7 +146,7 @@ static void send_own_beat(bool announce) {
   hb.uptime_s = (millis() - boot_ms) / 1000;
   hb.rssi = RSSI_NA;
   hb.loss_pct = LOSS_NA;
-  hb.last_data_age_ms = have_frame ? millis() - last_frame_ms : AGE_NEVER;
+  hb.last_data_age_ms = have_frame ? elapsed(millis(), last_frame_ms) : AGE_NEVER;
   hb.universe = my_universe;
   memcpy(hb.name, my_name, NAME_LEN);
   usb_send(announce ? MSG_ANNOUNCE : MSG_HEARTBEAT, &hb, sizeof(hb));
@@ -165,7 +172,7 @@ static void radio_frame(uint8_t universe, const uint8_t* ch) {
 
 // universes to keep alive: sent by the laptop lately, or with a fallback look of their own
 static bool universe_active(uint8_t u, uint32_t now) {
-  if (seen_ms[u] && now - seen_ms[u] < UNIVERSE_FORGET_MS) return true;
+  if (seen_ms[u] && elapsed(now, seen_ms[u]) < UNIVERSE_FORGET_MS) return true;
   for (uint8_t i = 0; i < n_fallbacks; i++)
     if (fb_universe[i] == u) return true;
   return false;
@@ -335,7 +342,7 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
     case MSG_IDENTIFY: {
       if (!request_len(len, 7, p, has_req, req)) return send_ack(type, ACK_BAD_LENGTH);
       if (!memcmp(p, my_mac, 6)) {
-        identify_until_ms = now + p[6] * 1000UL;  // the screen flashes
+        identify_until_ms = now + p[6] * 1000UL;  // the screen (or LED) flashes
         return send_ack(type, ACK_OK, has_req, req);
       }
       if (!find_receiver(p)) return send_ack(type, ACK_UNKNOWN_TARGET, has_req, req);
@@ -351,7 +358,51 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
   }
 }
 
-// ------------------------------------------------------------------ screen
+// ------------------------------------------------------------------ screen (CoreS3) / status LED (AtomS3 Lite)
+
+#if defined(NODE_ATOM)
+
+static void led(uint8_t r, uint8_t g, uint8_t b) {
+  static uint32_t last = 0xFFFFFFFF;
+  uint32_t rgb = ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+  if (rgb == last) return;  // only write the LED when it changes
+  last = rgb;
+  neopixelWrite(STATUS_LED_PIN, r, g, b);
+}
+
+// green = LIVE, amber = FALLBACK, red = BLACKOUT, red fast blink = DMX output failed,
+// white flashing = identify, cyan blip every 2 s = development pairing key.
+static void show_status(uint32_t now) {
+  if ((int32_t)(identify_until_ms - now) > 0) {
+    bool on = (now / 150) % 2;
+    led(on * 60, on * 60, on * 60);
+  } else if (!dmx.ok()) {
+    bool on = (now / 100) % 2;
+    led(on * 60, 0, 0);
+  } else if (PAIRING_KEY_DEV && now % 2000 < 120) {
+    led(0, 40, 40);
+  } else if (mode == LIVE) {
+    led(0, 30, 0);
+  } else if (mode == FALLBACK) {
+    led(40, 18, 0);
+  } else {
+    led(40, 0, 0);
+  }
+}
+
+static void board_begin() {
+  neopixelWrite(STATUS_LED_PIN, 20, 20, 0);  // yellow: booting
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+}
+
+static void board_update(uint32_t now) {
+  static bool was_down = false;
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  if (down && !was_down) identify_until_ms = now + 3000;  // press: show it's alive
+  was_down = down;
+}
+
+#else
 
 static void draw_screen(uint32_t now) {
   static uint32_t next_ms = 0;
@@ -406,15 +457,28 @@ static void draw_screen(uint32_t now) {
   d.endWrite();
 }
 
-// ------------------------------------------------------------------ main
+static void show_status(uint32_t now) { draw_screen(now); }
 
-void setup() {
-  boot_ms = millis();
+static void board_begin() {
   auto cfg = M5.config();
   cfg.output_power = true;  // 5 V out on the Grove ports: the Unit DMX on PORT.C needs it
   cfg.serial_baudrate = 0;  // USB CDC below
   M5.begin(cfg);
   M5.Display.setRotation(1);
+}
+
+static void board_update(uint32_t now) {
+  M5.update();
+  if (M5.Touch.getCount() && M5.Touch.getDetail().wasPressed()) identify_until_ms = now + 3000;  // tap: show it's alive
+}
+
+#endif
+
+// ------------------------------------------------------------------ main
+
+void setup() {
+  boot_ms = millis();
+  board_begin();
   Serial.setTxTimeoutMs(0);
   Serial.setRxBufferSize(4096);
   Serial.begin(115200);
@@ -431,8 +495,7 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
-  M5.update();
-  if (M5.Touch.getCount() && M5.Touch.getDetail().wasPressed()) identify_until_ms = now + 3000;  // tap: show it's alive
+  board_update(now);
 
   // USB in: drain everything available, handle each complete message immediately
   int n = Serial.available();
@@ -440,6 +503,7 @@ void loop() {
     parser.push(Serial.read());
     while (parser.next()) handle(parser.type, parser.payload, parser.len);
   }
+  now = millis();  // the handlers stamp their own, later, time: everything below must not be older than that
 
   // channel change: tell the receivers a few times on the old channel, then move
   if (move_to) {
@@ -457,17 +521,17 @@ void loop() {
   // live -> fallback when the laptop goes quiet (blackout stays black: it's the panic button)
   Fallback* own = fallback_for(my_universe);
   uint16_t hold = own ? own->hold_ms : 2000;
-  if (mode == LIVE && have_frame && now - last_frame_ms > hold) {
+  if (mode == LIVE && have_frame && elapsed(now, last_frame_ms) > hold) {
     mode = FALLBACK;
     fallback_start_ms = now;
     usb_log("no frames: fallback look running");
   }
-  if (mode == FALLBACK && now - radio_last_ms >= DMX_REFRESH_MS) {
+  if (mode == FALLBACK && elapsed(now, radio_last_ms) >= DMX_REFRESH_MS) {
     for (uint8_t u = 0; u < MAX_UNIVERSES; u++) {  // every universe: its own look, or black
       if (u != my_universe && !universe_active(u, now)) continue;
       Fallback* fb = fallback_for(u);
       static Fallback none;  // invalid = black
-      render_fallback(fb ? *fb : none, now - fallback_start_ms, out_frame);
+      render_fallback(fb ? *fb : none, elapsed(now, fallback_start_ms), out_frame);
       if (u == my_universe) dmx.set(out_frame);
       radio_frame(u, out_frame);
     }
@@ -475,7 +539,7 @@ void loop() {
   dmx.service();
 
   // keep receivers fed when the laptop's frames are unchanged / slow (blackout: sends the black)
-  if (mode != FALLBACK && now - radio_last_ms >= RADIO_KEEPALIVE_MS) {
+  if (mode != FALLBACK && elapsed(now, radio_last_ms) >= RADIO_KEEPALIVE_MS) {
     for (uint8_t u = 0; u < MAX_UNIVERSES; u++)
       if (u == my_universe || universe_active(u, now)) radio_frame(u, frames[u]);
   }
@@ -511,5 +575,5 @@ void loop() {
     send_own_beat(false);
     send_status();
   }
-  draw_screen(now);
+  show_status(now);
 }
