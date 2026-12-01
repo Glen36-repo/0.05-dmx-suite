@@ -74,13 +74,13 @@ function inputRow(i, d) {
   if (!i) return null;
   const does = i.does || [];
   const flash = does.find((x) => x.id === "flash");
-  const menu = el("details", { class: "picker row-more" }, el("summary", { "aria-label": t("midi.more") }, "⋯"),
-    el("div", { class: "picker-panel" },
+  const menu = el("details", { class: "picker row-more" }, el("summary", { class: "picker-summary", "aria-label": t("midi.more") }, "⋯"),
+    el("div", { class: "picker-body" },
       el("button", { onclick: () => editInput(i) }, t("midi.edit")),
       ...(i.type === "note" ? [el("button", { onclick: () => calibrate(i) }, t("midi.calibrate")),
         el("button", { onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id, add: true }), (r) => r.message) }, t("midi.add_note"))] : [])));
   return el("tr", { "data-input": i.id },
-    el("td", {}, el("span", { class: `dot ${does.length ? "ok" : "sim"}`, "data-status": does.length ? "does" : "nothing",
+    el("td", {}, el("span", { class: `dot inline ${does.length ? "ok" : "sim"}`, "data-status": does.length ? "does" : "nothing",
       title: t(does.length ? "midi.legend_does" : "midi.legend_nothing") })),
     el("td", {}, el("b", { text: i.name })),
     el("td", { class: "muted", text: i.describe }),
@@ -106,13 +106,14 @@ const heardWhat = (r) => (r.type === "osc" ? `OSC ${r.address}` : `${t("seen.typ
 
 function heardRow(r, locked) {
   const name = el("input", { class: "narrow", placeholder: t("midi.col_name"), "aria-label": t("midi.col_name"), maxlength: 40 });
-  const dev = el("select", { "aria-label": t("midi.col_device") }, ...inputs.devices.map((d) => el("option", { value: d.name }, d.name)),
+  const near = inputs.devices.find((d) => d.channel === r.channel)?.id; // the device on its channel first
+  const dev = el("select", { "aria-label": t("midi.col_device") }, ...inputs.devices.map((d) => el("option", { value: d.name, selected: d.id === near || undefined }, d.name)),
     el("option", { value: "__new" }, t("midi.new_device")));
   dev.onchange = () => { if (dev.value !== "__new") return; const n = (prompt(t("midi.new_device_name")) || "").trim(); if (n) dev.prepend(el("option", { value: n, selected: true }, n)); else dev.selectedIndex = 0; };
   let does = [];
   const pick = doesPicker({ items: inputs.does_items || [], value: [], cc: r.type === "control_change" || r.type === "osc", onDone: (v) => { does = v; } });
   const tr = el("tr", { "data-heard": r.id },
-    el("td", {}, el("span", { class: "dot warn" })), el("td", { text: heardWhat(r) }),
+    el("td", {}, el("span", { class: "dot inline warn" })), el("td", { text: heardWhat(r) }),
     el("td", { class: "muted heard-n" }), el("td", {}, name), el("td", {}, dev), el("td", {}, pick),
     el("td", { class: "tools" },
       el("button", { class: "mini primary", "data-act": "add", disabled: locked || undefined, onclick: async () => {

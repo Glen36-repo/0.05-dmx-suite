@@ -38,8 +38,8 @@ export function summary(value) {
 export function doesPicker({ items, value = [], cc = false, onDone = () => {} }) {
   let cur = value.filter((x) => !x.from_kit || x.id).map((x) => ({ id: x.id, params: { ...(x.params || {}) } }));
   const start = JSON.stringify(cur);
-  const sum = el("span", { class: "sum", text: summary(cur) });
-  const d = el("details", { class: "picker does-picker" }, el("summary", {}, sum));
+  const sum = el("span", { class: "picker-text", text: summary(cur) });
+  const d = el("details", { class: "picker does-picker" }, el("summary", { class: "picker-summary" }, sum));
   const search = el("input", { type: "search", class: "does-search", placeholder: t("does.search"), "aria-label": t("does.search") });
   const list = el("div", { class: "does-list" });
   const has = (id) => cur.find((x) => x.id === id);
@@ -89,7 +89,7 @@ export function doesPicker({ items, value = [], cc = false, onDone = () => {} })
   };
   search.addEventListener("input", draw);
   search.addEventListener("keydown", (e) => { if (e.key === "Escape") { d.open = false; } });
-  d.append(el("div", { class: "picker-panel does-panel" }, search, list, el("div", { class: "muted", text: t("does.tick_more") })));
+  d.append(el("div", { class: "picker-body does-panel" }, search, list, el("div", { class: "muted", text: t("does.tick_more") })));
   d.addEventListener("toggle", () => {
     if (d.open) { draw(); search.focus(); return; }
     sum.textContent = summary(cur);

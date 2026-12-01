@@ -1227,7 +1227,7 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .legend { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); font-size: var(--fs-meta); }
 .heard { border-color: var(--warn); margin: 10px 0; }
 .heard.empty .heard-table { display: none; }
-.heard-table, .device .map { width: 100%; }
+table.map.heard-table, .device table.map { width: 100%; display: table; overflow: visible; } /* the Does drop-down hangs out of the row */
 .device { margin: 10px 0; }
 .device .map td, .heard-table td { vertical-align: middle; }
 .does-picker > summary { min-width: 10em; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1235,6 +1235,8 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .does-search { width: 100%; margin-bottom: 6px; }
 .does-group { font-size: var(--fs-meta); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
 .does-item .does-target { margin: 2px 0 6px 26px; }
-.row-more > summary { list-style: none; padding: 2px 8px; }
-.row-more .picker-panel { display: grid; gap: 4px; right: 0; left: auto; }
+.row-more { min-width: 0; }
+.row-more > summary::after { content: none; }
+.row-more .picker-body { display: grid; gap: 4px; right: 0; left: auto; min-width: 10em; }
+.does-picker { min-width: 12em; }
 @media (max-width: 760px) { .device .map th:nth-child(3), .device .map td:nth-child(3), .device .map td.detail, .device .map th:nth-child(6) { display: none; } }
