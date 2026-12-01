@@ -78,7 +78,8 @@ def test_fold_fits(ui, width):
     go(page, "palettes")
     page.evaluate("document.querySelector('#named-fold').open = true")
     page.wait_for_selector("#named-colours .colour-chip")
-    rows = page.eval_on_selector_all("#named-colours .colour-chip", "bs => new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size")
+    rows = page.eval_on_selector_all("#named-colours .colour-chip",
+                                     "bs => new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size")
     assert rows <= (2 if width >= 1200 else 6)  # a wrapping row, not a 10-row list
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors

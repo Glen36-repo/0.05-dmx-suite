@@ -15,8 +15,10 @@ def test_headings_and_tile_widths(ui, width):
     page.wait_for_selector("#ride-palettes [data-palette]")
     page.wait_for_timeout(200)
     if width >= 1200:  # side by side: the three headings share one line
-        tops = page.eval_on_selector_all(".ride-banks > div > h2", "hs => hs.map(h => Math.round(h.getBoundingClientRect().top))")
-        hts = page.eval_on_selector_all(".ride-banks > div > h2", "hs => hs.map(h => Math.round(h.getBoundingClientRect().height))")
+        tops = page.eval_on_selector_all(".ride-banks > div > h2",
+                                         "hs => hs.map(h => Math.round(h.getBoundingClientRect().top))")
+        hts = page.eval_on_selector_all(".ride-banks > div > h2",
+                                        "hs => hs.map(h => Math.round(h.getBoundingClientRect().height))")
         if width >= 1600:
             assert len(set(tops)) == 1, tops
         assert len(set(hts)) == 1, hts
@@ -35,7 +37,8 @@ def test_palette_tile_contents(ui):
     tiles = page.eval_on_selector_all("#ride-palettes [data-palette]", """bs => bs.map(b => ({
       key: b.dataset.palette, title: b.title, name: b.querySelector('.pal-name').textContent,
       oneLine: getComputedStyle(b.querySelector('.pal-name')).whiteSpace === 'nowrap',
-      sw: b.querySelector('.pal-sw') !== null && b.querySelector('.pal-sw').getBoundingClientRect().top < b.querySelector('.pal-name').getBoundingClientRect().top,
+      sw: b.querySelector('.pal-sw') !== null
+        && b.querySelector('.pal-sw').getBoundingClientRect().top < b.querySelector('.pal-name').getBoundingClientRect().top,
       letters: [...b.querySelectorAll('.tags [data-mood]')].map(s => s.textContent).join(''),
       lit: [...b.querySelectorAll('.tags .lit')].map(s => s.dataset.mood) }))""")
     sets = app.files.palettes.sets
@@ -102,7 +105,8 @@ def test_settings_cards_same_values_and_save(ui, width):
     if width >= 1200:  # side by side
         a, b = (page.locator(s).bounding_box() for s in ("#ap-layers-card", "#ap-between-card"))
         assert round(a["y"]) == round(b["y"]) and a["x"] < b["x"]
-        cols = page.eval_on_selector_all("#ap-between-card .bt-grid > .ap-field", "fs => new Set(fs.map(f => Math.round(f.getBoundingClientRect().left))).size")
+        cols = page.eval_on_selector_all("#ap-between-card .bt-grid > .ap-field",
+                                         "fs => new Set(fs.map(f => Math.round(f.getBoundingClientRect().left))).size")
         assert cols == 2  # two-column grid
     page.click("#ap-timing [data-timing=staggered]")
     page.fill("[data-val=palette]", "2")
