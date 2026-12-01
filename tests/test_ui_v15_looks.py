@@ -129,7 +129,10 @@ def test_save_and_menu(ui):
     page.click(menu)
     page.once("dialog", lambda d: d.accept())
     page.click("#look-menu [data-act=delete]")
-    page.wait_for_selector("#toast.err")  # used by the setlist now: refused with the reason (wait for the error itself)
+    # used by the setlist now: refused (the server says 400). Check the refusal itself, not the toast, which a slow
+    # runner can miss between redraws
+    assert _wait(page, lambda: any("400" in e for e in errors))
+    page.wait_for_timeout(300)
     assert "late_set" in _presets(root)
     errors.clear()  # the refused delete logs a 400
     assert not errors
