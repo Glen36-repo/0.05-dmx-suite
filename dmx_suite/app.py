@@ -2963,6 +2963,144 @@ class App:
 
     # ------------------------------------------------------------------ named inputs (v3)
 
+    # ------------------------------------------------------------------ v15: the MIDI page's Does column
+
+    def input_does(self, input_id: str) -> list[dict[str, Any]]:
+        """What an input does, as Does items: its MIDI-map entries (kit flashes included) and its role items."""
+        from .midi.does import DRUM_ROLES, item_for
+
+        inp = self.router.inputs.inputs.get(input_id)
+        if inp is None:
+            raise ValueError(f"no input {input_id!r}")
+        out: list[dict[str, Any]] = [{"id": item_for(m.action, m.params), "params": dict(m.params), "from_kit": m.from_kit}
+                                     for m in self.router.map.inputs_for(input_id)]
+        kit = self.router.inputs.kits.get(self.router.inputs.active_kit or "")
+        zone = kit.zone_for_input(input_id) if kit is not None else None
+        drum = next((r for r in inp.roles if r in DRUM_ROLES), None)
+        if drum and (zone is None or zone[1].tempo):
+            out.append({"id": "tempo", "params": {"drum": drum}})
+        out += [{"id": r, "params": {}} for r in ("count_in", "tap") if r in inp.roles]
+        return out
+
+    def set_input_does(self, input_id: str, does: list[dict[str, Any]]) -> str:
+        """Set everything an input does (the Does column): its MIDI-map entries and its Tempo / Song start / Tap roles,
+        as one checked, backed-up change to the MIDI map and inputs.yaml. Other roles (activity, darkness, labels)
+        are left alone. Refused under gig lock."""
+        from .midi.does import DOES_ROLES, DRUM_ROLES, items
+        from .midi.map import Mapping, validate
+        from .versions import stamped
+
+        self.require_unlocked("changing what an input does")
+        inp = self.router.inputs.inputs.get(input_id)
+        if inp is None:
+            raise ValueError(f"no input {input_id!r}")
+        table = {d["id"]: d for d in items()}
+        maps: list[Mapping] = []
+        roles: list[str] = []
+        tempo = False
+        for x in does or []:
+            it = table.get(str(x.get("id")))
+            if it is None:
+                raise ValueError(f"unknown Does item {x.get('id')!r}")
+            params = dict(x.get("params") or {})
+            if "role" in it:
+                if it["id"] == "tempo":
+                    drum = params.get("drum") or next((r for r in inp.roles if r in DRUM_ROLES), None) or "tom"
+                    if drum not in DRUM_ROLES:
+                        raise ValueError(f"Tempo: which drum is it ({', '.join(DRUM_ROLES)})?")
+                    roles.append(drum)
+                    tempo = True
+                else:
+                    roles.append(it["id"])
+                continue
+            if it["continuous"] and inp.type not in ("control_change", "osc"):
+                raise ValueError(f"{it['id']} needs a CC (a fader or pedal) or OSC; {inp.name} is a {inp.type}")
+            m = Mapping("input", 0, 0, it["action"], {**it["params"], **params}, input=input_id)
+            validate(m, inp.type)
+            maps.append(m)
+        with self.store.edit():
+            path = self.files.midimap_path
+            mapdoc = self.router.map.to_dict()
+            mapdoc["mappings"] = [m for m in mapdoc["mappings"] if m.get("input") != input_id] + [m.to_dict() for m in maps]
+            data = self.store.read("inputs")
+            dev = next((v for v in (data.get("devices") or {}).values() if input_id in ((v or {}).get("inputs") or {})), None)
+            if dev is not None:
+                entry = dev["inputs"][input_id] = dict(dev["inputs"][input_id] or {})
+                keep = [r for r in entry.get("roles") or [] if r not in DOES_ROLES]
+                if any(r in DRUM_ROLES for r in roles) and "activity" not in keep:
+                    keep.append("activity")  # a drum counts for energy and songs, as a kit drum does
+                new = keep + [r for r in roles if r not in keep]
+                if new:
+                    entry["roles"] = new
+                else:
+                    entry.pop("roles", None)
+            else:  # a drum kit pad: Tempo is the zone's tempo flag; Song start / Tap its role
+                for kit in (data.get("kits") or {}).values():
+                    for piece in ((kit or {}).get("pieces") or {}).values():
+                        for zid, z in ((piece or {}).get("zones") or {}).items():
+                            if (z or {}).get("input", zid) != input_id and zid != input_id:
+                                continue
+                            z["tempo"] = tempo
+                            other = next((r for r in roles if r in ("count_in", "tap")), None)
+                            if other:
+                                z["role"] = other
+                            elif z.get("role") in ("count_in", "tap"):
+                                z["role"] = next((r for r in roles if r in DRUM_ROLES), "trigger_only")
+            ip = self.store.path("inputs", "")
+            bid = self.store.apply({path: self.store.text_for(path, mapdoc), ip: self.store.text_for(ip, stamped(data))},
+                                   f"input {input_id}: does {', '.join(str(x.get('id')) for x in does or []) or 'nothing'}")
+        self.reload()
+        return bid
+
+    def seen_add(self, rid: str, name: str, device: str, does: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """v15 "Heard, not named yet" › Add: name a heard message, put it in a device (an existing one, or a new one by
+        name) and set what it does, so it joins that device's list."""
+        import re as _re
+
+        self.require_unlocked("adding an input")
+        r = self.seen.rows.get(rid)
+        if r is None:
+            raise ValueError(f"no row {rid!r} in the Seen list")
+        label = (name or "").strip()
+        if not label:
+            raise ValueError("give it a name")
+        have = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
+        if have:
+            raise ValueError(f"{have[0].name} ({have[0].id}) is already this message: change it in its device")
+        slug = lambda x: _re.sub(r"[^a-z0-9_]+", "_", x.lower()).strip("_")[:40]  # noqa: E731
+        iid = slug(label) or "input"
+        taken = set(self.router.inputs.inputs)
+        base, n = iid, 2
+        while iid in taken:  # a new input never takes over another one's id
+            iid, n = f"{base[:37]}_{n}", n + 1
+        devs = self.router.inputs.devices
+        want = (device or "").strip()
+        did = next((d.id for d in devs.values() if want in (d.id, d.name) or want.lower() == d.name.lower()), None) \
+            or slug(want) or "learned"  # an existing device by id or name, else a new one
+        msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
+               "address": r.get("address", "")}
+        self._write_input(iid, msg, device=did, label=label)
+        if does:
+            self.set_input_does(iid, does)
+
+        def tag(doc: dict[str, Any]) -> None:
+            doc["tags"][rid] = {"name": label, "input": iid}
+
+        self._seen_doc_edit(tag, f"MIDI Seen list: {label} added to {did}")
+        return {"id": rid, "input": iid, "device": did}
+
+    def seen_ignore(self, rid: str) -> dict[str, Any]:
+        """v15: "Ignore" a heard message: it leaves the Heard, not named yet box (kept in the Seen list)."""
+        self.require_unlocked("MIDI Seen list tags")
+        if rid not in self.seen.rows:
+            raise ValueError(f"no row {rid!r} in the Seen list")
+
+        def ignore(doc: dict[str, Any]) -> None:
+            doc["tags"][rid] = {**(doc["tags"].get(rid) or {}), "ignore": True}
+
+        self._seen_doc_edit(ignore, f"MIDI Seen list: ignore {rid}")
+        return {"id": rid, "ignored": True}
+
     def save_midi_map(self) -> str:
         """Save the running MIDI map, with any inputs MIDI learn made, as one checked change."""
         self.require_unlocked("saving the MIDI map")
@@ -3062,8 +3200,10 @@ class App:
         for rid, r in list(self.seen.rows.items()):
             gid = self.seen.group_of(rid, r)
             tag = doc["tags"].get(rid) or {}
+            named = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
             row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag, "hand": rid in doc["rows"],
-                   "note": note_name(r["number"]) if r["type"] == "note" else ""}
+                   "note": note_name(r["number"]) if r["type"] == "note" else "",
+                   "named": named[0].id if named else None, "muted": bool(groups[gid].get("mute"))}  # v15: Heard box
             if device and device.lower() not in r["port"].lower():
                 continue
             if channel is not None and r["channel"] != channel:

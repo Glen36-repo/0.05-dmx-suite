@@ -2,6 +2,17 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v15 Part D: MIDI, one list)
+
+### Added
+- **MIDI page: one list.** A legend (green = does something, blue = does nothing, yellow = heard, not named yet), a device filter, and **Heard, not named yet** at the top: name a message, give it a device and what it **Does**, and **Add** it (or **Ignore** it); it works at once.
+- **Does**: a drop-down of everything an input can drive, with a search box, more than one tickable (a pad can flash lights and count for the tempo). Items that need a target show a picker under them. Faders only for CC / OSC inputs.
+- An input can drive several actions (one MIDI map entry each).
+- Claude: `set_input_does`; `list_inputs` shows each input's `does` when the app is running.
+
+### Changed
+- The MIDI page's **MIDI learn** row and **Mapping** table are replaced by the Does column. The v12 Seen list (groups, colours, rules) folds away under **Groups and every message heard**.
+
 ## Unreleased (v15 Part C: Fixtures)
 
 ### Added

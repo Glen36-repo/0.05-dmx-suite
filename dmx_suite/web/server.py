@@ -68,6 +68,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
                  "/api/palettes/moods",  # v12: palette moods (a store edit)
                  "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
+                 "/api/midi/does",  # v15: what an input does (a store edit, refused under gig lock)
                  "/api/view3d/place", "/api/view3d/prop", "/api/view3d/room",  # v13: 3D places (store edits)
                  "/api/view3d/open", "/api/view3d/snapshot",  # v13 F: open_3d / snapshot_3d (camera only)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
@@ -466,12 +467,16 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 ins = app.router.inputs
                 input_rows = ins.summary()
                 for row in input_rows:
-                    m = app.router.map.get_input(row["id"])
-                    row["mapped"] = m.label() if m else None
+                    ms = app.router.map.inputs_for(row["id"])
+                    row["mapped"] = "; ".join(m.label() for m in ms) or None
+                    row["does"] = app.input_does(row["id"])  # v15: the Does column
                 devices = [{"id": d.id, "name": d.name, "port": d.port, "channel": d.channel, "inputs": d.inputs}
                            for d in ins.devices.values()]
+                from ..midi.does import items as does_items
+
                 return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root),
-                                        "colours": app.input_colours()})  # v12.1: Seen list group colours
+                                        "colours": app.input_colours(),  # v12.1: Seen list group colours
+                                        "does_items": does_items()})  # v15: everything an input can do
             if path == "/api/calibration":  # v9: the calibration wizard's state
                 return self._json(200, app.calibration.status())
             if path == "/api/curves/match":  # v10: the match wizard's state
@@ -1103,7 +1108,18 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return self._json(200, app.delete_midi_group(str(body.get("group", ""))))
                 if act == "clear":
                     return self._json(200, app.seen_clear(str(body.get("what", "row")), body.get("id"), body.get("group")))
-                raise ApiError(400, "Seen list action: tag, group, save_group, delete_group, clear")
+                if act == "add":  # v15: Heard, not named yet › Add (name, device, does)
+                    return self._json(200, app.seen_add(str(body.get("id", "")), str(body.get("name", "")),
+                                                        str(body.get("device", "")), body.get("does") or []))
+                if act == "ignore":
+                    return self._json(200, app.seen_ignore(str(body.get("id", ""))))
+                raise ApiError(400, "Seen list action: tag, group, save_group, delete_group, clear, add, ignore")
+            if path == "/api/midi/does" and method == "POST":  # v15: the Does column (refused under gig lock)
+                try:
+                    bid = app.set_input_does(str(body.get("input", "")), body.get("does") or [])
+                    return self._json(200, {"ok": True, "backup": bid})
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
             if path == "/api/drum" and method == "POST":  # v11: DRUM on / off, settings, test hits
                 act = str(body.get("action", ""))
                 try:

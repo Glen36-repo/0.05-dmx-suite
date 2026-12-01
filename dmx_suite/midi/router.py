@@ -189,6 +189,7 @@ class MidiRouter:
                     return "learn: needs a CC or OSC fader (move a pedal, knob or fader)", names
                 bind = port if want_port == "this" else want_port
                 mapping = self._learned_mapping(m, action, params, named, bind or None)
+                self.map.remove(("input", 0, 0, mapping.input))  # learn sets what the input does, as before v15
                 self.map.add(mapping)
                 if m.type == "osc":  # the raw mapping for this message (if any) gives way to the input's
                     self.map.remove(("osc", 0, 0, m.address))
@@ -215,15 +216,14 @@ class MidiRouter:
                     pass
         results = []
         for i in named:
-            mp = self.map.get_input(i.id)
-            if mp is not None:
+            for mp in self.map.inputs_for(i.id):  # v15: every action the input drives
                 results.append(self._act(mp, m, i))
         if results:
             return "; ".join(results), names
-        mp = self.map.get_osc(m.address) if m.type == "osc" else self.map.get(m.type, m.channel, m.number, port)
-        if mp is None:
+        raw = self.map.get_osc(m.address) if m.type == "osc" else self.map.get(m.type, m.channel, m.number, port)
+        if raw is None:
             return "unmapped", names
-        return self._act(mp, m), names
+        return self._act(raw, m), names
 
     def _learned_mapping(self, m: Incoming, action: str, params: dict[str, Any], named: list[InputDef],
                          port: str | None) -> Mapping:

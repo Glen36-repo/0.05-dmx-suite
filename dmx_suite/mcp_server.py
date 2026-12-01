@@ -334,8 +334,17 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def list_inputs() -> str:
-        """Named MIDI/OSC inputs (inputs.yaml): devices, each input's notes / numbers / OSC address, roles."""
+        """Named MIDI/OSC inputs (inputs.yaml): devices, each input's notes / numbers / OSC address, roles. With the
+        engine running (v15): each input's `does` (the MIDI page's Does column) and the Does item ids."""
         return t.list_inputs()
+
+    @tool
+    def set_input_does(input: str, does: list) -> str:  # noqa: A002
+        """v15: set everything an input does (the MIDI page's Does column), replacing what it did: Does item ids from
+        list_inputs, or {id, params} for those that need a target, e.g. ['next_song', {id: flash, params: {fixtures:
+        [bars]}}, {id: tempo, params: {drum: snare}}]. Tempo / count_in / tap set the input's roles; the rest are MIDI
+        map entries (an input may drive several). Refused under gig lock."""
+        return t.set_input_does(input, does)
 
     @tool
     def save_input(device: str, name: str, value_yaml: str, device_info_yaml: str = "") -> str:

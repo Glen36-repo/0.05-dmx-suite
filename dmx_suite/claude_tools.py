@@ -260,7 +260,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
     save_fx, set_fx_priority, duplicate_fx, delete_fx
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
-    set_tempo_params, save_input, rename_input, list_midi_seen, tag_midi_seen, clear_midi_seen,
+    set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group
   fixtures / rig: save_fixture_type, save_fixture, delete_fixture, set_layout, save_layout_position,
     set_fixture_look, set_curve, set_min_on, fade_test, match_start, match_set, match_save, save_head_zone,
@@ -928,7 +928,17 @@ class DmxTools:
         return _dump(self._live("GET", "/api/alerts"))
 
     def list_inputs(self) -> str:
-        return self.local.read_text("inputs") if (self.shows / "inputs.yaml").exists() else "no inputs.yaml yet"
+        try:  # v15: with the engine running, each input with its Does (what it drives) and the Does item ids
+            r = self._call("GET", "/api/inputs")
+            rows = [{k: i.get(k) for k in ("id", "name", "device", "describe", "roles", "does")} for i in r["inputs"]]
+            return _dump({"inputs": rows, "does_items": [d["id"] for d in r.get("does_items") or []]})
+        except Offline:
+            return self.local.read_text("inputs") if (self.shows / "inputs.yaml").exists() else "no inputs.yaml yet"
+
+    def set_input_does(self, input: str, does: Any) -> str:  # noqa: A002 - the API's word (a list of items)
+        items = [{"id": x} if isinstance(x, str) else dict(x) for x in does]
+        r = self._live("POST", "/api/midi/does", {"input": input, "does": items})
+        return f"saved (backup {r['backup']}): {input} does {', '.join(x['id'] for x in items) or 'nothing'}"
 
     def list_points(self) -> str:
         out = {}

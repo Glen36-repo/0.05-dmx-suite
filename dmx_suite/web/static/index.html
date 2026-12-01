@@ -650,17 +650,31 @@
 
     <!-- MIDI -->
     <section id="page-midi" class="page">
-      <h2><span data-i18n="midi.inputs"></span> <button type="button" class="info" data-info="midi.inputs" aria-expanded="false">ⓘ</button></h2>
-      <div class="row wrap">
-        <input id="device-new-id" maxlength="40" data-i18n-placeholder="midi.device_placeholder">
+      <!-- v15: one list - every input heard, named by device, with what it Does; the Seen list's groups fold below -->
+      <div class="row wrap midi-head">
+        <h2><span data-i18n="midi.inputs"></span> <button type="button" class="info" data-info="midi.inputs" aria-expanded="false">ⓘ</button></h2>
+        <span class="legend"><span class="dot ok"></span><span data-i18n="midi.legend_does"></span></span>
+        <span class="legend"><span class="dot sim"></span><span data-i18n="midi.legend_nothing"></span></span>
+        <span class="legend"><span class="dot warn"></span><span data-i18n="midi.legend_heard"></span></span>
+        <span id="learn-state" class="muted"></span>
+        <span class="grow"></span>
+        <select id="inp-filter" data-i18n-title="midi.filter_device"></select>
         <button id="device-new" data-i18n="midi.add_device"></button>
         <select id="profile-pick" data-i18n-title="a11y.profile_pick"></select>
       </div>
+      <p class="muted hidden" id="heard-locked" data-i18n="seen.locked"></p>
+      <section class="ap-card heard" id="heard">
+        <div class="row"><span class="dot warn"></span><b data-i18n="midi.heard_title"></b> <span class="muted" id="heard-count"></span>
+          <span class="grow"></span><button id="heard-clear" data-i18n="midi.heard_clear"></button></div>
+        <table class="map heard-table"><thead><tr><th></th><th data-i18n="midi.col_message"></th><th data-i18n="midi.col_heard"></th>
+          <th data-i18n="midi.col_name"></th><th data-i18n="midi.col_device"></th><th data-i18n="midi.col_does"></th><th></th></tr></thead>
+          <tbody id="heard-rows"></tbody></table>
+      </section>
       <div id="input-edit"></div>
       <div id="inputs"></div>
       <p class="muted" data-i18n="midi.kit_moved"></p>
-      <!-- v12: the Seen list -->
-      <h2><span data-i18n="seen.title"></span> <button type="button" class="info" data-info="seen" aria-expanded="false">ⓘ</button></h2>
+      <details class="section" id="seen-more">
+        <summary><span data-i18n="midi.seen_more"></span> <button type="button" class="info" data-info="seen" aria-expanded="false">ⓘ</button></summary>
       <p class="muted hidden" id="seen-locked" data-i18n="seen.locked"></p>
       <div class="row wrap seen-filters">
         <input id="seen-device" data-i18n-placeholder="seen.device_ph" data-i18n-title="seen.device_tip" class="narrow">
@@ -676,6 +690,7 @@
         <button id="seen-new-group" data-i18n="seen.new_group"></button>
       </div>
       <div id="seen-list" class="seen-list"></div>
+      </details>
       <h2><span data-i18n="midi.monitor"></span> <button type="button" class="info" data-info="midi.monitor" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap">
         <button id="midi-pause" data-i18n="midi.pause"></button>
@@ -686,22 +701,6 @@
         <th data-i18n="midi.col_time"></th><th data-i18n="midi.col_port"></th><th data-i18n="midi.col_ch"></th>
         <th data-i18n="midi.col_type"></th><th>#</th><th data-i18n="midi.col_value"></th><th data-i18n="midi.col_named"></th><th data-i18n="midi.col_triggered"></th>
       </tr></thead><tbody id="monitor"></tbody></table>
-      <h2><span data-i18n="midi.learn"></span> <button type="button" class="info" data-info="midi.learn" aria-expanded="false">ⓘ</button></h2>
-      <div class="row wrap">
-        <select id="learn-action" data-i18n-title="a11y.learn_action"></select>
-        <span id="learn-fixtures" class="hidden"></span>
-        <input id="learn-params" data-i18n-placeholder="midi.params_placeholder">
-        <button id="learn-go" data-i18n="midi.learn_go"></button>
-        <button id="learn-cancel" data-i18n="midi.learn_cancel"></button>
-        <span id="learn-state" class="muted"></span>
-      </div>
-      <details class="section" id="map-section" data-remember="midi.map">
-        <summary><span data-i18n="midi.mapping"></span> <button type="button" class="info" data-info="midi.mapping" aria-expanded="false">ⓘ</button><span class="sum muted" data-i18n="midi.mapping_sum"></span></summary>
-        <table class="map"><thead><tr>
-          <th data-i18n="midi.col_input"></th><th data-i18n="midi.col_message"></th><th>#</th><th data-i18n="midi.col_action"></th><th></th>
-        </tr></thead><tbody id="map"></tbody></table>
-        <button id="map-save" data-i18n="midi.save"></button>
-      </details>
     </section>
 
     <!-- MASTERS (v12): every master fader in one place -->

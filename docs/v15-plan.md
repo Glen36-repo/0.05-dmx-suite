@@ -183,6 +183,13 @@ Continuous items only offered for CC / OSC inputs (CONTINUOUS). Role items write
 3. The output state dot shows only for the running rig (outputs of other rigs aren't open).
 4. The Rig tab's "curves" help paragraph went with the table; the type card carries the curves.
 
+**Part D (01/12/2026)**
+1. The page code stays in `views/midi.js` (rewritten) with a new `js/doespicker.js`, rather than a separate `inputs.js`; `seen.js` is unchanged and its list (groups, rules, colours, clear) folds under **Groups and every message heard** instead of a Groups… dialog.
+2. MIDI learn (Autopilot page, an input row's Learn) still sets what the input does, replacing its other entries, as before; only the Does column adds several.
+3. "Add" refuses a message an input already claims (it isn't "not named"), and the Heard box doesn't list those.
+4. Adding to a device picked by name resolves to the existing device (id or name), so "TD-25 kit" goes into `td25`.
+5. A picker can now open inside another (the Does list's light picker); the "one picker open at a time" rule skips the picker it sits in.
+
 ## Open items (assumed answer first)
 1. Tap on the top-bar AUTOPILOT key exits a held look; otherwise on / off — yes.
 2. Hold modes Until I exit / This song / 1 look included — yes.

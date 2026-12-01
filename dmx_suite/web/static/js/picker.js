@@ -102,7 +102,7 @@ export function picker({ items, groups = [], value = [], onChange = () => {}, la
   if (extra) body.append(el("button", { type: "button", class: "mini picker-extra", onclick: extra.onClick }, extra.label));
 
   root.addEventListener("toggle", () => {
-    if (root.open) for (const p of opened()) if (p !== root) p.open = false;
+    if (root.open) for (const p of opened()) if (p !== root && !p.contains(root)) p.open = false; // v15: not the picker it sits in
   });
   refresh();
   Object.defineProperty(root, "value", { get: () => [...ticked] });

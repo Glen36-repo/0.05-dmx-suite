@@ -131,7 +131,7 @@ def add_kit_flashes(mp: MidiMap, inputs: Inputs) -> None:
     if kit is None:
         return
     for _, z in kit.zones():
-        if z.flash and z.input in inputs.inputs and mp.get_input(z.input) is None:
+        if z.flash and z.input in inputs.inputs and not mp.inputs_for(z.input):
             params = {"min_level": FLASH_MIN_LEVEL, **z.flash}  # v11: no length_ms = the rig's DRUM flash time
             mp.add(Mapping("input", 0, 0, "flash", params=params, input=z.input, from_kit=True))
 

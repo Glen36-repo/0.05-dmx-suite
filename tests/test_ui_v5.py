@@ -293,9 +293,10 @@ def test_dmx_grid_cells_readable(ui):
 def test_midi_mappings_read_like_words(ui):
     page, *_ = ui
     go(page, "midi")
-    page.wait_for_selector("#inputs td.mapped")
-    text = " ".join(page.locator("#inputs td.mapped").all_inner_texts())
-    assert "['" not in text and "=" not in text and "Flash · bars" in text and " ms" not in text  # v11: no per-pad time
+    page.wait_for_selector("#inputs [data-input=snare] .picker-text")  # v15: the Does column, in words
+    row = "#inputs [data-input=snare]"
+    text = page.inner_text(f"{row} .picker-text") + " " + page.inner_text(f"{row} td.detail")
+    assert "['" not in text and "=" not in text and "Drum flash" in text and "bars" in text and " ms" not in text
 
 
 def test_danger_text_contrast_and_checkbox_size(ui):
