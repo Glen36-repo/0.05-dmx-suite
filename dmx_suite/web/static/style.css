@@ -915,8 +915,12 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .bt-grid .ap-field { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(0, 1.2fr); }
 .bt-grid .ap-field > span:first-child { color: var(--muted); }
 @media (max-width: 600px) { .bt-grid { grid-template-columns: minmax(0, 1fr); }
-  .ap-layers-table select { max-width: 8.5em; } .ap-layers-table input.num { width: 4em; min-width: 0; }
-  .ap-layers-table td, .ap-layers-table th { padding: 4px 3px; } }
+  /* fixed columns that shrink with the card, so it fits whatever the screen's font widths */
+  .ap-layers-table { table-layout: fixed; }
+  .ap-layers-table th:nth-child(1), .ap-layers-table th[scope=row] { width: 26%; }
+  .ap-layers-table th:nth-child(2) { width: 34%; }
+  .ap-layers-table select, .ap-layers-table input.num { width: 100%; min-width: 0; max-width: none; box-sizing: border-box; }
+  .ap-layers-table td, .ap-layers-table th { padding: 4px 3px; overflow: hidden; text-overflow: ellipsis; } }
 .bt-build { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; margin: 4px 0 10px; background: var(--panel-2, var(--panel)); }
 .bt-build > summary { cursor: pointer; padding: 2px 0; }
 .bt-build[open] > summary { margin-bottom: 6px; }
