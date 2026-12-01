@@ -75,35 +75,6 @@ const fineType = (ty) => {
   return colour || (ch.some((c) => c.role === "dimmer_fine") && px <= 1);
 };
 
-// v10: the rig's fixture types with their curves (Rig tab): output curve (v15: the type's, every rig), graph,
-// light curve, minimum on, 16-bit, the 8-bit warning, Match (item 6) and Fade test (item 8)
-function curveRows() {
-  if (!doc) return [];
-  const ids = rig.fixtures && !rig.fixtures.includes("all") ? rig.fixtures : doc.fixtures.map((f) => f.id);
-  const keys = [...new Set(doc.fixtures.filter((f) => ids.includes(f.id)).map((f) => f.type))].filter((k) => doc.types[k] && doc.types[k].kind !== "haze");
-  return keys.map((k) => {
-    const ty = doc.types[k];
-    const cur = ty.output_curve || "linear";
-    const fine = fineType(ty);
-    const linear = !Array.isArray(cur) && cur === "linear";
-    return el("tr", { "data-type": k },
-      el("td", { text: ty.name || k }),
-      el("td", {}, el("div", { class: "row" },
-        curveSelect(OUTPUT_CURVES, cur, async (v) => {
-          // v15: the curve is the fixture type's (every rig); saved at once, as v12 7.1
-          if (await attempt(() => api("POST", "/api/curves", { type: k, which: "output", curve: v, scope: "type" }),
-            t("curves.saved", { type: ty.name || k }))) ty.output_curve = v;
-          renderRig();
-        }),
-        curveGraph(cur, ty.light_curve || "linear", null, 40))),
-      el("td", { text: curveName(ty.light_curve || "linear", t) + (ty.fixture_curve_mode ? ` (${ty.fixture_curve_mode})` : "") }),
-      el("td", { text: String(ty.min_on || 0) }),
-      el("td", { text: fine ? t("curves.fine_yes") : t("curves.fine_no") }),
-      el("td", { class: "warn-text", text: !linear && !fine ? t("curves.warn_8bit") : "" }),
-      el("td", { class: "tools" }, ...curveTools(k, ty, load)));
-  });
-}
-
 let curveTools = () => []; // Match / Fade test buttons (set by the v10 Match wizard and Fade test page)
 export function setCurveTools(fn) { curveTools = fn; }
 
@@ -268,28 +239,47 @@ function renderTypes() {
   const field = (label, control) => el("label", { class: "field" }, el("span", { text: label }), control);
   const usedBy = doc.fixtures.filter((f) => f.type === typeKey);
   testFixture = usedBy.some((f) => f.id === testFixture) ? testFixture : usedBy[0]?.id || null;
+  // v15: three compact cards above the Channels table (Type / Movement and layout / Intensity curve, moved from Rig)
+  const card = (id, title, ...rows) => el("section", { class: "ap-card fx-card", id }, el("h3", { text: title }), ...rows);
+  const lookSet = (k, v, dflt) => { ty.look = { ...(ty.look || {}) }; setOr(ty.look, k, v, dflt); if (!Object.keys(ty.look).length) delete ty.look; dirty(); };
+  const out = ty.output_curve || "linear", fine = fineType(ty);
+  const size3d = el("input", { class: "fx-size3d", value: (ty.size_m || []).join(" × "), placeholder: t("fixtures.size_m_ph"),
+    onchange: (e) => {
+      const v = e.target.value.split(/[x×,\s]+/).filter(Boolean).map(Number);
+      if (!e.target.value.trim()) delete ty.size_m;
+      else if (v.length === 3 && v.every((n) => n > 0)) ty.size_m = v;
+      else return toast(t("fixtures.size_m_bad"), true);
+      dirty();
+    } });
   box.replaceChildren(
-    el("div", { class: "form" },
-      field(t("fixtures.type_name"), el("input", { value: ty.name || "", oninput: (e) => { ty.name = e.target.value; dirty(); } })),
-      field(t("fixtures.kind"), select(KINDS, ty.kind, (v) => { ty.kind = v; renderTypes(); })),
-      field(t("fixtures.colour_mix"), select([["auto", t("fixtures.mix_auto")], ["off", t("fixtures.mix_off")]], ty.colour_mix || "auto", (v) => { ty.colour_mix = v; renderTypes(); })),
-      field(t("fixtures.sub"), select(SUBS.map((s) => [s, s || t("fixtures.sub_kind")]), ty.sub || "", (v) => { if (v) ty.sub = v; else delete ty.sub; dirty(); })),
-      field(t("fixtures.colour_only"), el("input", { type: "checkbox", checked: !!ty.colour_only, onchange: (e) => { if (e.target.checked) ty.colour_only = true; else delete ty.colour_only; dirty(); } })),
-      field(t("fixtures.verified"), el("input", { type: "checkbox", checked: !!ty.verified, onchange: (e) => { ty.verified = e.target.checked; dirty(); } })),
-      field(t("fixtures.pan_range"), num(ty.pan_range, (v) => { if (v === undefined) delete ty.pan_range; else ty.pan_range = v; dirty(); }, { step: 1 })),
-      field(t("fixtures.tilt_range"), num(ty.tilt_range, (v) => { if (v === undefined) delete ty.tilt_range; else ty.tilt_range = v; dirty(); }, { step: 1 })),
-      // v10 intensity curves (custom curves come from the Match wizard; shown as Custom)
-      // v12 7.1: curves and minimum on save at once (not with Save type), so leaving the page keeps them
-      field(t("curves.output"), curveSelect(OUTPUT_CURVES, ty.output_curve, (v) => saveTypeCurve(typeKey, "output_curve", v))),
-      field(t("curves.light"), curveSelect(LIGHT_CURVES, ty.light_curve, (v) => saveTypeCurve(typeKey, "light_curve", v))),
-      field(t("curves.min_on"), el("input", { type: "number", value: ty.min_on ?? "", class: "num", min: 0, max: 50, step: 0.5,
-        onchange: (e) => saveTypeCurve(typeKey, "min_on", e.target.value === "" ? 0 : +e.target.value) })),
-      field(t("curves.fixture_mode"), el("input", { value: ty.fixture_curve_mode || "", placeholder: t("curves.fixture_mode_ph"),
-        oninput: (e) => { setOr(ty, "fixture_curve_mode", e.target.value.trim(), ""); dirty(); } })),
-      // v10: how lights of this type are drawn on the layout (each light can override it on the Layout page)
-      field(t("fixtures.look_size"), num(ty.look?.size, (v) => { ty.look = { ...(ty.look || {}) }; setOr(ty.look, "size", v, 1); if (!Object.keys(ty.look).length) delete ty.look; dirty(); }, { min: 0.5, max: 3, step: 0.05 })),
-      field(t("fixtures.look_cell"), select([["square", t("layout.cell_square")], ["circle", t("layout.cell_circle")]], ty.look?.cell || "square",
-        (v) => { ty.look = { ...(ty.look || {}) }; setOr(ty.look, "cell", v, "square"); if (!Object.keys(ty.look).length) delete ty.look; dirty(); }))),
+    el("div", { class: "fx-cards" },
+      card("fx-type-card", t("fixtures.card_type"),
+        field(t("fixtures.type_name"), el("input", { value: ty.name || "", oninput: (e) => { ty.name = e.target.value; dirty(); } })),
+        field(t("fixtures.kind"), select(KINDS, ty.kind, (v) => { ty.kind = v; renderTypes(); })),
+        field(t("fixtures.sub"), select(SUBS.map((s) => [s, s || t("fixtures.sub_kind")]), ty.sub || "", (v) => { if (v) ty.sub = v; else delete ty.sub; dirty(); })),
+        field(t("fixtures.colour_mix"), select([["auto", t("fixtures.mix_auto")], ["off", t("fixtures.mix_off")]], ty.colour_mix || "auto", (v) => { ty.colour_mix = v; renderTypes(); })),
+        field(t("fixtures.colour_only"), el("input", { type: "checkbox", checked: !!ty.colour_only, onchange: (e) => { if (e.target.checked) ty.colour_only = true; else delete ty.colour_only; dirty(); } })),
+        field(t("fixtures.verified"), el("input", { type: "checkbox", checked: !!ty.verified, onchange: (e) => { ty.verified = e.target.checked; dirty(); } }))),
+      card("fx-move-card", t("fixtures.card_move"),
+        field(t("fixtures.pan_range"), num(ty.pan_range, (v) => { if (v === undefined) delete ty.pan_range; else ty.pan_range = v; dirty(); }, { step: 1 })),
+        field(t("fixtures.tilt_range"), num(ty.tilt_range, (v) => { if (v === undefined) delete ty.tilt_range; else ty.tilt_range = v; dirty(); }, { step: 1 })),
+        // v10: how lights of this type are drawn on the layout (each light can override it on the Layout page)
+        field(t("fixtures.look_cell"), select([["square", t("layout.cell_square")], ["circle", t("layout.cell_circle")]], ty.look?.cell || "square", (v) => lookSet("cell", v, "square"))),
+        field(t("fixtures.look_size"), num(ty.look?.size, (v) => lookSet("size", v, 1), { min: 0.5, max: 3, step: 0.05 })),
+        field(t("fixtures.size_m"), size3d), // v13 3D keys
+        field(t("fixtures.beam_deg"), num(ty.beam_deg, (v) => { if (v === undefined) delete ty.beam_deg; else ty.beam_deg = v; dirty(); }, { min: 0, max: 180, step: 1 }))),
+      // v10 intensity curves; v12 7.1: curves and minimum on save at once (not with Save type); v15: moved here from Rig
+      card("fx-curve-card", t("curves.card"),
+        field(t("curves.output"), el("div", { class: "row" },
+          curveSelect(OUTPUT_CURVES, ty.output_curve, (v) => saveTypeCurve(typeKey, "output_curve", v)), curveGraph(out, ty.light_curve || "linear", null, 32))),
+        field(t("curves.light"), curveSelect(LIGHT_CURVES, ty.light_curve, (v) => saveTypeCurve(typeKey, "light_curve", v))),
+        field(t("curves.min_on"), el("input", { type: "number", value: ty.min_on ?? "", class: "num", min: 0, max: 50, step: 0.5,
+          onchange: (e) => saveTypeCurve(typeKey, "min_on", e.target.value === "" ? 0 : +e.target.value) })),
+        field(t("curves.resolution"), el("span", { "data-fine": fine ? "16" : "8", text: fine ? t("curves.bits_16") : t("curves.bits_8") })),
+        field(t("curves.fixture_mode"), el("input", { value: ty.fixture_curve_mode || "", placeholder: t("curves.fixture_mode_ph"),
+          oninput: (e) => { setOr(ty, "fixture_curve_mode", e.target.value.trim(), ""); dirty(); } })),
+        el("div", { class: "row wrap tools" }, ...curveTools(typeKey, ty, load)),
+        el("p", { class: "warn-text", "data-warn8": "1", text: !fine && !(typeof out === "string" && out === "linear") ? t("curves.warn_8bit") : "" }))),
     el("h3", { text: t("fixtures.channels", { n: ty.channels.length }) }),
     el("div", { class: "row wrap" }, el("span", { class: "muted", text: t("fixtures.test_on") }),
       select([["", "-"], ...usedBy.map((f) => [f.id, f.id])], testFixture || "", (v) => { testFixture = v || null; renderTypes(); })),
@@ -430,87 +420,178 @@ async function importOfl(file) {
 
 // ---------------------------------------------------------------- rig settings
 
+let rigInfo = {}; // v15: every rig's file, for the tiles
+
 async function loadRig(name) {
-  rigName = name || live.cat.rig_name;
-  rig = await get(`/api/store/rig/${encodeURIComponent(rigName)}`);
+  rigName = name || rigName || live.cat.rig_name;
+  const names = live.cat.rigs || [rigName];
+  if (!names.includes(rigName)) rigName = live.cat.rig_name;
+  const all = await Promise.all(names.map((n) => get(`/api/store/rig/${encodeURIComponent(n)}`).catch(() => ({}))));
+  rigInfo = Object.fromEntries(names.map((n, i) => [n, all[i]]));
+  rig = structuredClone(rigInfo[rigName]);
   renderRig();
   rigSaved = JSON.stringify(rig); // after renderRig fills in its empty blocks (haze, tempo, osc), so it isn't "unsaved"
   rigDirty();
 }
 
+const PROFILE_TEXT = { "0.05_band": () => t("fixtures.profile_short_band"), generic: () => t("fixtures.profile_short_generic") };
+function rigSummary(r) {
+  const ids = doc ? doc.fixtures.map((f) => f.id) : [];
+  const n = r.fixtures && !r.fixtures.includes("all") ? r.fixtures.filter((x) => ids.includes(x)).length : ids.length;
+  const o = (r.outputs || [])[0];
+  const out = o ? [o.driver, o.port || o.host || ""].filter(Boolean).join(" ") : t("fixtures.no_output");
+  const prof = typeof r.profile === "string" && PROFILE_TEXT[r.profile] ? PROFILE_TEXT[r.profile]() : t("fixtures.profile_custom");
+  return t("fixtures.rig_summary", { n, out, profile: prof });
+}
+
+function renderTiles() {
+  const running = live.cat.rig_name;
+  $("#fx-rig-tiles").replaceChildren(...Object.entries(rigInfo).map(([n, r]) => el("div", {
+    class: "rig-tile" + (n === running ? " running" : "") + (n === rigName ? " editing" : ""), "data-rig": n },
+    el("div", { class: "row" }, el("b", { text: r.name || n }), ...(n === running ? [el("span", { class: "badge run", text: t("fixtures.running_badge") })] : [])),
+    el("span", { class: "muted", text: rigSummary(r) }),
+    el("div", { class: "row" },
+      ...(n !== running ? [el("button", { class: "mini primary", "data-run": n, onclick: () => runRig(n) }, t("fixtures.use_rig"))] : []),
+      ...(n !== rigName ? [el("button", { class: "mini", "data-edit": n, onclick: () => editRig(n) }, t("fixtures.edit_rig"))] : [])))),
+  el("button", { class: "rig-tile rig-new", id: "fx-rig-new", onclick: newRig }, t("fixtures.new_rig")));
+  $("#fx-rig-editing").textContent = rigInfo[rigName]?.name || rigName;
+  $("#fx-rig-del").disabled = rigName === running;
+}
+
+async function editRig(n) {
+  if (rig && JSON.stringify(rig) !== rigSaved && !confirm(t("fixtures.rig_discard"))) return;
+  await loadRig(n);
+}
+
+async function runRig(n) {
+  const r = await attempt(() => api("POST", "/api/control", { cmd: "rig", name: n }), t("fixtures.rig_running", { name: n }));
+  if (r) { await refreshCatalogue(); await loadRig(rigName); }
+}
+
+const rigId = (s) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+
+async function copyRig(from, name) {
+  const id = rigId(name);
+  if (!id) return;
+  if (rigInfo[id]) return toast(t("fixtures.rig_exists", { name: id }), true);
+  const data = from ? structuredClone(rigInfo[from]) : { fixtures: ["all"], profile: "generic", outputs: [{ driver: "log", universe: 0 }] };
+  data.name = name.trim();
+  if (await attempt(() => api("PUT", `/api/store/rig/${encodeURIComponent(id)}`, { data }), t("fixtures.rig_saved", { name: id }))) {
+    await refreshCatalogue();
+    await loadRig(id);
+  }
+}
+
+function newRig() {
+  const name = prompt(t("fixtures.new_rig_name"));
+  if (!name) return;
+  copyRig(confirm(t("fixtures.new_rig_dup", { name: rigInfo[rigName]?.name || rigName })) ? rigName : null, name);
+}
+
+async function renameRig() {
+  const name = prompt(t("fixtures.rename_rig_to"), rigInfo[rigName]?.name || rigName);
+  const id = name && rigId(name);
+  if (!id) return;
+  if (id !== rigName && !(await attempt(() => api("POST", "/api/store/rig_rename", { old: rigName, new: id })))) return;
+  rig.name = name.trim();
+  rigName = id;
+  await saveRig();
+}
+
+async function deleteRig() {
+  if (!confirm(t("fixtures.delete_rig_confirm", { name: rigName }))) return;
+  if (await attempt(() => api("DELETE", `/api/store/rig/${encodeURIComponent(rigName)}`), t("fixtures.rig_deleted", { name: rigName }))) {
+    rigName = live.cat.rig_name;
+    await refreshCatalogue();
+    await loadRig(rigName);
+  }
+}
+
+const KIND_GROUPS = [["head", () => t("fixtures.kind_heads")], ["bar", () => t("fixtures.kind_bars")], ["wash", () => t("fixtures.kind_washes")]];
 function renderRig() {
   if (!rig) return;
-  $("#fx-rig-pick").replaceChildren(...(live.cat.rigs || [rigName]).map((r) => el("option", { value: r, selected: r === rigName }, r + (r === live.cat.rig_name ? ` (${t("fixtures.running")})` : ""))));
-  $("#fx-rig-use").disabled = rigName === live.cat.rig_name;
+  renderTiles();
   const pct = (obj, k, dflt = 100) => num(obj[k] ?? dflt, (v) => { if (v === undefined) delete obj[k]; else obj[k] = v; rigDirty(); }, { min: 0, max: 100 });
   const secs = (obj, k, dflt) => num(obj[k] ?? dflt, (v) => { if (v === undefined) delete obj[k]; else obj[k] = v; rigDirty(); }, { min: 0, step: 0.1 });
   const field = (label, control) => el("label", { class: "field" }, el("span", { text: label }), control);
-  const ids = doc ? doc.fixtures.map((f) => f.id) : [];
+  const card = (id, title, ...rows) => el("section", { class: "ap-card fx-card", id }, el("h3", { text: title }), ...rows);
+  const fx = doc ? doc.fixtures : [];
+  const ids = fx.map((f) => f.id);
   const inRig = new Set(rig.fixtures && !rig.fixtures.includes("all") ? rig.fixtures : ids);
   rig.haze ||= {};
   rig.tempo ||= {};
   rig.osc ||= {};
   rig.sub_masters ||= {};
   const profile = typeof rig.profile === "string" ? rig.profile : "custom";
+  const kindOf = (f) => doc.types[f.type]?.kind;
+  const setLights = (next) => {
+    rig.fixtures = ids.filter((x) => next.has(x));
+    if (rig.fixtures.length === ids.length) rig.fixtures = ["all"];
+    rigDirty();
+    renderRig();
+  };
+  const chip = (f) => el("button", { type: "button", class: "opt-chip" + (inRig.has(f.id) ? " on" : ""), "data-light": f.id,
+    "aria-pressed": String(inRig.has(f.id)), onclick: () => { const n = new Set(inRig); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); setLights(n); } }, f.id);
+  const groups = [...KIND_GROUPS.map(([k, label]) => [label(), fx.filter((f) => kindOf(f) === k)]),
+    [t("fixtures.kind_other"), fx.filter((f) => !KIND_GROUPS.some(([k]) => k === kindOf(f)))]].filter(([, l]) => l.length);
+  // the haze machine: the same setting as Perform › Haze › Machine (one value, two places); its address is in Patch
+  const hazers = fx.filter((f) => kindOf(f) === "haze");
+  const outs = (live.state?.devices || []).filter((d) => d.kind === "output");
   $("#fx-rig").replaceChildren(
-    el("div", { class: "form" },
-      field(t("fixtures.profile"), profile === "custom" ? el("span", { class: "muted", text: t("fixtures.profile_custom") })
-        : select([["0.05_band", t("fixtures.profile_band")], ["generic", t("fixtures.profile_generic")]], profile, (v) => { rig.profile = v; rigDirty(); })),
-      field(t("fixtures.grand"), pct(rig, "grand_master")),
-      field(t("fixtures.flash_level"), pct(rig, "flash_level")),
-      ...["head", "bar", "wash", "kick"].map((k) => field(t("live.sub_" + k), pct(rig.sub_masters, k))),
-      field(t("fixtures.fade_s"), secs(rig, "fade_s", 0.3)),
-      field(t("fixtures.change_fade_s"), secs(rig, "change_fade_s", 0))),
-    el("h3", { text: t("fixtures.in_rig") }),
-    el("div", { class: "row wrap" }, ...ids.map((id) => el("label", { class: "check" },
-      el("input", { type: "checkbox", checked: inRig.has(id), onchange: (e) => {
-        if (e.target.checked) inRig.add(id); else inRig.delete(id);
-        rig.fixtures = ids.filter((x) => inRig.has(x));
-        if (rig.fixtures.length === ids.length) rig.fixtures = ["all"];
-        rigDirty();
-      } }), el("span", { text: id })))),
-    el("h3", { text: t("curves.title") }),
-    el("p", { class: "muted", text: t("curves.help") }),
-    el("p", { class: "muted", id: "fx-curves-note", text: t("curves.on_type") }),
-    el("table", { class: "grid-table", id: "fx-curves" },
-      el("thead", {}, el("tr", {}, ...[t("curves.type"), t("curves.output"), t("curves.light"), t("curves.min_on"), t("curves.fine"), "", ""].map((h) => el("th", { text: h })))),
-      el("tbody", {}, ...curveRows())),
-    el("h3", { text: t("fixtures.head_limits") }),
-    el("p", { class: "muted", text: t("fixtures.head_limits_moved") }), // v8: one place for limits, the Heads page
-    el("h3", { text: t("fixtures.haze") }),
-    el("div", { class: "form" },
-      field(t("fixtures.haze_enabled"), el("input", { type: "checkbox", checked: rig.haze.enabled !== false, onchange: (e) => { rig.haze.enabled = e.target.checked; rigDirty(); } })),
-      field(t("fixtures.haze_mode"), select(["off", "manual", "pulse"], rig.haze.default_mode === false ? "off" : rig.haze.default_mode || "off", (v) => { rig.haze.default_mode = v; rigDirty(); })),
-      field(t("fixtures.haze_level"), pct(rig.haze, "level", 60)),
-      field(t("fixtures.haze_boost"), pct(rig.haze, "boost_level", 100))),
-    el("h3", { text: t("fixtures.tempo") }),
-    el("div", { class: "form" },
-      field(t("fixtures.tempo_source"), select(["drums", "tap", "midi_clock", "off"].map((s) => [s, t("tempo." + s)]), rig.tempo.source === "kick" ? "drums" : rig.tempo.source || "tap", (v) => { rig.tempo.source = v; rigDirty(); })),
-      field(t("fixtures.kick_note"), num(rig.tempo.kick_note ?? 36, (v) => { rig.tempo.kick_note = v ?? 36; rigDirty(); }, { min: 0, max: 127 })),
-      field(t("fixtures.tempo_timeout"), secs(rig.tempo, "timeout_s", 30))),
-    el("h3", { text: t("fixtures.outputs") }),
-    el("p", { class: "muted", text: t("fixtures.outputs_help") }),
-    el("table", { class: "grid-table" }, el("tbody", {}, ...(rig.outputs || []).map((o, i) => el("tr", {},
-      el("td", {}, select(DRIVERS, o.driver, (v) => { o.driver = v; rigDirty(); })),
-      el("td", {}, el("input", { value: Object.entries(o).filter(([k]) => k !== "driver").map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" "),
-        placeholder: t("fixtures.output_settings"), class: "wide",
-        onchange: (e) => {
-          const next = { driver: o.driver };
-          for (const part of e.target.value.split(/\s+/).filter(Boolean)) {
-            const [k, ...rest] = part.split("=");
-            const v = rest.join("=");
-            try { next[k] = JSON.parse(v); } catch { next[k] = v; }
-          }
-          rig.outputs[i] = next;
-          rigDirty();
-        } })),
-      el("td", {}, el("button", { class: "danger-text", onclick: () => { rig.outputs.splice(i, 1); renderRig(); rigDirty(); } }, "✕")))))),
-    el("button", { onclick: () => { (rig.outputs ||= []).push({ driver: "log" }); renderRig(); rigDirty(); } }, t("fixtures.add_output")),
-    el("h3", { text: t("fixtures.inputs") }),
-    el("div", { class: "form" },
-      field(t("fixtures.midi_inputs"), el("input", { value: (rig.midi_inputs || []).join(", "), placeholder: t("fixtures.midi_inputs_placeholder"),
-        onchange: (e) => { const v = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.length) rig.midi_inputs = v; else delete rig.midi_inputs; rigDirty(); } })),
-      field(t("fixtures.osc_port"), num(rig.osc.port, (v) => { if (v === undefined) delete rig.osc.port; else rig.osc.port = v; rigDirty(); }, { min: 1, max: 65535 }))));
+    el("section", { class: "ap-card fx-card", id: "fx-rig-lights" },
+      el("div", { class: "row" }, el("h3", { class: "grow", text: t("fixtures.in_rig") }),
+        el("span", { class: "muted", text: t("fixtures.in_rig_count", { n: inRig.size, of: ids.length }) }),
+        el("button", { class: "mini", "data-all": "1", onclick: () => setLights(new Set(ids)) }, t("picker.all")),
+        el("button", { class: "mini", "data-none": "1", onclick: () => setLights(new Set()) }, t("picker.none"))),
+      ...groups.map(([label, list]) => el("div", { class: "as-row" }, el("span", { class: "as-label", text: label }),
+        el("div", { class: "chips" }, ...list.map(chip))))),
+    el("div", { class: "fx-cards" },
+      card("fx-rig-general", t("fixtures.card_general"),
+        field(t("fixtures.profile"), profile === "custom" ? el("span", { class: "muted", text: t("fixtures.profile_custom") })
+          : select([["0.05_band", t("fixtures.profile_band")], ["generic", t("fixtures.profile_generic")]], profile, (v) => { rig.profile = v; rigDirty(); })),
+        field(t("fixtures.grand"), pct(rig, "grand_master")),
+        field(t("fixtures.fade_s"), secs(rig, "fade_s", 0.3)),
+        field(t("fixtures.change_fade_s"), secs(rig, "change_fade_s", 0))),
+      card("fx-rig-levels", t("fixtures.card_levels"),
+        ...["head", "bar", "wash", "kick"].map((k) => field(t("live.sub_" + k), pct(rig.sub_masters, k))),
+        field(t("fixtures.flash_level"), pct(rig, "flash_level"))),
+      card("fx-rig-haze", t("fixtures.haze"),
+        field(t("fixtures.haze_machine"), select([["", t("fixtures.haze_machine_any")],
+          ...hazers.map((f) => [f.id, t("fixtures.haze_machine_at", { id: f.id, u: f.universe ?? 0, ch: f.address ?? "-" })])],
+        rig.haze.machine || "", (v) => { if (v) rig.haze.machine = v; else delete rig.haze.machine; rigDirty(); })),
+        field(t("fixtures.haze_enabled"), el("input", { type: "checkbox", checked: rig.haze.enabled !== false, onchange: (e) => { rig.haze.enabled = e.target.checked; rigDirty(); } })),
+        field(t("fixtures.haze_mode"), select(["off", "manual", "pulse"], rig.haze.default_mode === false ? "off" : rig.haze.default_mode || "off", (v) => { rig.haze.default_mode = v; rigDirty(); })),
+        field(t("fixtures.haze_level"), pct(rig.haze, "level", 60)),
+        field(t("fixtures.haze_boost"), pct(rig.haze, "boost_level", 100)),
+        el("p", { class: "muted", text: t("fixtures.haze_machine_note") })),
+      card("fx-rig-outputs", t("fixtures.outputs"),
+        el("p", { class: "muted", text: t("fixtures.outputs_help") }),
+        el("table", { class: "grid-table" }, el("tbody", {}, ...(rig.outputs || []).map((o, i) => el("tr", {},
+          el("td", {}, select(DRIVERS, o.driver, (v) => { o.driver = v; rigDirty(); })),
+          el("td", {}, el("input", { value: Object.entries(o).filter(([k]) => k !== "driver").map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" "),
+            placeholder: t("fixtures.output_settings"), class: "wide",
+            onchange: (e) => {
+              const next = { driver: o.driver };
+              for (const part of e.target.value.split(/\s+/).filter(Boolean)) {
+                const [k, ...rest] = part.split("=");
+                const v = rest.join("=");
+                try { next[k] = JSON.parse(v); } catch { next[k] = v; }
+              }
+              rig.outputs[i] = next;
+              rigDirty();
+            } })),
+          el("td", {}, rigName === live.cat.rig_name && outs[i] ? el("span", { class: `dot ${outs[i].state}`, title: `${outs[i].name}: ${outs[i].detail}` }) : ""),
+          el("td", {}, el("button", { class: "danger-text", onclick: () => { rig.outputs.splice(i, 1); renderRig(); rigDirty(); } }, "✕")))))),
+        el("button", { onclick: () => { (rig.outputs ||= []).push({ driver: "log" }); renderRig(); rigDirty(); } }, t("fixtures.add_output"))),
+      card("fx-rig-inputs", t("fixtures.inputs"),
+        field(t("fixtures.midi_inputs"), el("input", { value: (rig.midi_inputs || []).join(", "), placeholder: t("fixtures.midi_inputs_placeholder"),
+          onchange: (e) => { const v = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.length) rig.midi_inputs = v; else delete rig.midi_inputs; rigDirty(); } })),
+        field(t("fixtures.osc_port"), num(rig.osc.port, (v) => { if (v === undefined) delete rig.osc.port; else rig.osc.port = v; rigDirty(); }, { min: 1, max: 65535 }))),
+      card("fx-rig-tempo", t("fixtures.tempo"),
+        field(t("fixtures.tempo_source"), select(["drums", "tap", "midi_clock", "off"].map((s) => [s, t("tempo." + s)]), rig.tempo.source === "kick" ? "drums" : rig.tempo.source || "tap", (v) => { rig.tempo.source = v; rigDirty(); })),
+        field(t("fixtures.kick_note"), num(rig.tempo.kick_note ?? 36, (v) => { rig.tempo.kick_note = v ?? 36; rigDirty(); }, { min: 0, max: 127 })),
+        field(t("fixtures.tempo_timeout"), secs(rig.tempo, "timeout_s", 30)))),
+    el("p", { class: "muted", id: "fx-rig-moved", text: t("fixtures.rig_moved") })); // curves → Fixture types; limits → Heads
   rigDirty();
 }
 
@@ -520,7 +601,7 @@ function rigDirty() {
 }
 
 function clean(obj) {
-  for (const k of ["haze", "tempo", "osc", "sub_masters", "curves"]) if (obj[k] && !Object.keys(obj[k]).length) delete obj[k];
+  for (const k of ["haze", "tempo", "osc", "sub_masters"]) if (obj[k] && !Object.keys(obj[k]).length) delete obj[k];
   return obj;
 }
 
@@ -564,12 +645,10 @@ export function init() {
   $("#fx-type-del").onclick = deleteType;
   $("#fx-ofl").onchange = (e) => { importOfl(e.target.files[0]); e.target.value = ""; };
   $("#fx-ofl-export").onclick = () => typeKey && (location.href = `/api/ofl/export/${encodeURIComponent(typeKey)}`);
-  $("#fx-rig-pick").onchange = (e) => loadRig(e.target.value);
   $("#fx-rig-save").onclick = saveRig;
-  $("#fx-rig-use").onclick = async () => {
-    const r = await attempt(() => api("POST", "/api/control", { cmd: "rig", name: rigName }), t("fixtures.rig_running", { name: rigName }));
-    if (r) { await refreshCatalogue(); renderRig(); }
-  };
+  $("#fx-rig-dup").onclick = () => { const n = prompt(t("fixtures.new_rig_name"), `${rigInfo[rigName]?.name || rigName} copy`); if (n) copyRig(rigName, n); };
+  $("#fx-rig-rename").onclick = renameRig;
+  $("#fx-rig-del").onclick = deleteRig;
   onCatalogue(() => { if (doc && tab === "rig") renderRig(); });
   onShow("fixtures", () => { document.body.dataset.fixturesReady = ""; load(); showTab(tab); });
   // v7: the address map and routing (moved here from Layout), live while open

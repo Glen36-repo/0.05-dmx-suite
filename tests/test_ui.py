@@ -631,7 +631,7 @@ def test_edit_a_type_and_import_from_ofl(ui, tmp_path):
     page, app, root, _ = ui
     fixtures_page(page, "types")
     page.select_option("#fx-type-pick", "starcolor72")
-    page.locator("#fx-type .form select").nth(1).select_option("auto")  # colour mixing (after kind)
+    page.locator("#fx-type-card select").nth(2).select_option("auto")  # colour mixing (after kind, sub-master; v15 card)
     page.click("#fx-type-save")
     page.wait_for_selector("#toast:not(.hidden)")
     data = yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))
@@ -647,15 +647,13 @@ def test_edit_a_type_and_import_from_ofl(ui, tmp_path):
 def test_rig_settings_and_switch(ui):
     page, app, root, _ = ui
     fixtures_page(page, "rig")
-    page.wait_for_selector("#fx-rig .form select")
-    page.locator("#fx-rig .form select").first.select_option("generic")
+    page.wait_for_selector("#fx-rig-general select")
+    page.locator("#fx-rig-general select").first.select_option("generic")
     page.click("#fx-rig-save")
     page.wait_for_selector("#toast:not(.hidden)")
     assert yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["profile"] == "generic"
     assert not app.engine.rig.profile.master_gate  # live
-    page.select_option("#fx-rig-pick", "small")
-    page.wait_for_function("!document.querySelector('#fx-rig-use').disabled")
-    page.click("#fx-rig-use")
+    page.click("#fx-rig-tiles [data-run=small]")  # v15: rig tiles
     page.wait_for_function("document.querySelector('#toast').textContent.includes('small')")
     assert app.names[0] == "small"
 

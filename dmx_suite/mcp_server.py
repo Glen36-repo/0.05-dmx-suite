@@ -561,11 +561,11 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.list_curves()
 
     @tool
-    def set_curve(type: str, which: str, curve: str = "", points: list[float] | None = None, scope: str = "type") -> str:  # noqa: A002
+    def set_curve(type: str, which: str, curve: str = "", points: list[float] | None = None) -> str:  # noqa: A002
         """Set a fixture type's curve. which: light | output. curve: linear | square | log | s_curve (log is output
-        only), or points = 2-11 values in % at evenly spaced levels (custom). v15: always the type's (every rig);
-        scope rig is still accepted and does the same. Linear output sends exactly what v9 sent. Refused under gig lock."""
-        return t.set_curve(type, which, points if points else curve, scope)
+        only), or points = 2-11 values in % at evenly spaced levels (custom). v15: on the type, the same in every
+        rig. Linear output sends exactly what v9 sent. Refused under gig lock."""
+        return t.set_curve(type, which, points if points else curve)
 
     @tool
     def set_min_on(type: str, value: float) -> str:  # noqa: A002

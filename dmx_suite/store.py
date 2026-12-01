@@ -907,6 +907,17 @@ class ShowStore:
             raise StoreError("can't delete the only rig")
         return self.apply({p: None}, f"delete {kind} {name}")  # references are caught by validation
 
+    def rename(self, kind: str, old: str, new: str) -> str:
+        """v15: rename a file kind (e.g. a rig) in one checked, backed-up change: the new file and the old gone."""
+        if not NAME.match(new):
+            raise StoreError("names use lower case letters, digits, _ or -")
+        src, dst = self.path(kind, old), self.path(kind, new)
+        if not src.exists():
+            raise StoreError(f"no {kind} {old!r}")
+        if dst.exists():
+            raise StoreError(f"{kind} {new!r} already exists")
+        return self.apply({dst: src.read_text(encoding="utf-8"), src: None}, f"rename {kind} {old} -> {new}")
+
     def duplicate(self, kind: str, src: str, dst: str) -> str:
         if self.path(kind, dst).exists():
             raise StoreError(f"{kind} {dst!r} already exists")
