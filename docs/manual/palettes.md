@@ -16,6 +16,8 @@ Wherever you pick a colour (scene builder, Override colour buttons, the Palettes
 
 Named colours (e.g. `band_red`, `incandescent`) are kept in `palettes.yaml`. Scenes use them by name, so changing a named colour changes every scene that uses it; renaming one renames it everywhere. A colour that's still used can't be deleted: you're told where.
 
+On the Palettes page (v15) they're in **Named colours** at the bottom, folded shut until you open it (each screen remembers); the header shows how many there are and has **+ New colour**. Each colour is a chip; tap it for a small editor with the colour (tap the swatch for the colour wheel), its value, **Rename**, **Delete** and how many palettes use it.
+
 ## Palettes
 
 A palette is a set of colours with tags. Seven come built in (Warm, Cool, Fire, Ice, Neon, White, Band colours); one of yours with the same name replaces it. Tags like `warm`, `cool`, `low`, `mid`, `high` let the Autopilot page and auto show (from v3.3) pick a palette that suits the mood.

@@ -367,6 +367,7 @@ Brief 01/12/2026 (`docs/v15-brief.md`, mock-ups `docs/v15-mockups/`), plan `docs
 | Feel / Darkness / Head trim cards (3) | `.ap-cards` grid of three `.ap-card`s (Feel, Darkness, Head trim), one column under 1100 px; same element ids and handlers, so layout only (no frame change). Live sliders keep `--perform-h`. Decided 01/12/2026 |
 | Autopilot settings cards (4) | Layers card (timing in the header, a table row per layer, one-line note) and Between songs card (two-column grid, the between-songs look inside); walk-on / walk-off builders follow below until Part B's Moments. Same `/api/autopilot/settings` save; layout only. Decided 01/12/2026 |
 | Auto style card (6) | Shows › a set's Auto style: one card, label column, `.opt-chip` per option (lit = allowed), Energy / Flash segmented, colour swatches + All / None. Writes the same `auto:` keys; layout only. Decided 01/12/2026 |
+| Named colours fold (7) | `<details>` at the bottom of Palettes (shut by default, `remember` per screen, count in the header, + New colour there); chips; a popover editor (wheel, value, Rename, Delete, "Used by n palettes" counted from the palettes on the page). Same store calls; an in-use delete is still refused by the server with the reason. Decided 01/12/2026 |
 | Curves on the type | Replaces v10's rig override (`rig: curves:`): the output curve is the fixture type's, every rig. A hand-written rig `curves:` is ignored with a log warning. `set_curve` scope `rig` writes the type (Rig tab until Part C, Claude). Decided 01/12/2026 |
 
 ## Decisions and open questions

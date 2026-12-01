@@ -644,12 +644,15 @@
         <button id="pal-bulk-go" disabled></button>
       </div>
       <div id="palette-list"></div>
-      <h2><span data-i18n="palettes.named"></span> <button type="button" class="info" data-info="palettes.named" aria-expanded="false">ⓘ</button></h2>
-      <div class="row wrap">
-        <input id="colour-new-name" maxlength="40" data-i18n-placeholder="palettes.colour_placeholder">
-        <button id="colour-new" data-i18n="palettes.new_colour"></button>
-      </div>
-      <ul class="named-colours" id="named-colours"></ul>
+      <!-- v15: named colours fold away at the bottom (shut by default, remembered per screen), one wrapping row of chips -->
+      <details class="ap-card named-fold" id="named-fold">
+        <summary><span class="named-title" data-i18n="palettes.named"></span> <span class="muted" id="named-count"></span>
+          <span class="muted named-sub" data-i18n="palettes.named_sub"></span>
+          <button type="button" class="info" data-info="palettes.named" aria-expanded="false">ⓘ</button>
+          <span class="grow"></span><button type="button" id="colour-new" data-i18n="palettes.new_colour_plus"></button></summary>
+        <div class="named-chips" id="named-colours"></div>
+        <div class="colour-pop hidden" id="colour-pop" role="dialog"></div>
+      </details>
     </section>
 
     <!-- MIDI -->

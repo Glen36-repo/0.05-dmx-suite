@@ -2,7 +2,7 @@
 // colours, so changing one changes every scene that uses it; in-use deletes are refused.
 import { openWheel, toHex } from "../colourwheel.js";
 import { api, attempt, get, toast } from "../api.js";
-import { $, el } from "../dom.js";
+import { $, el, remember } from "../dom.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { picker } from "../picker.js";
@@ -122,18 +122,47 @@ function download(name, text) {
   a.remove();
 }
 
-function colourRow([n, hx]) {
-  return el("li", { "data-colour": n },
-    el("button", { class: "sw", style: `background:${hx}`, title: t("palettes.change_colour"),
-      onclick: () => openWheel({ value: hx, names: {}, onPick: (c) => attempt(() => api("PUT", `/api/store/palettes/colours/${encodeURIComponent(n)}`, { value: c }), t("palettes.saved")).then(saved) }) }),
-    el("span", { text: n }),
-    el("button", { class: "mini", onclick: async () => {
-      const to = prompt(t("palettes.rename_to"), n);
-      if (to && to !== n && NAME.test(to)) await attempt(() => api("POST", "/api/store/colour", { action: "rename", name: n, new_name: to }), t("palettes.saved")).then(saved);
-    } }, t("palettes.rename")),
-    el("button", { class: "mini danger-text", onclick: async () => {
-      if (confirm(t("palettes.confirm_delete", { name: n }))) await attempt(() => api("DELETE", `/api/store/palettes/colours/${encodeURIComponent(n)}`), t("palettes.deleted")).then(saved);
-    } }, "✕"));
+// v15: a named colour is a chip; tap it for a small editor (colour, value, Rename, Delete, how many palettes use it)
+function colourChip([n, hx]) {
+  return el("button", { type: "button", class: "colour-chip", "data-colour": n, onclick: (e) => openColour(n, hx, e.currentTarget) },
+    el("i", { class: "sw", style: `background:${hx}` }), el("span", { text: n.replaceAll("_", " ") }));
+}
+
+function usedBy(n) {
+  return Object.values(fx.palettes).filter((p) => (p.colours || []).includes(n)).length;
+}
+
+function closeColour() {
+  $("#colour-pop").classList.add("hidden");
+  document.querySelectorAll(".colour-chip.sel").forEach((b) => b.classList.remove("sel"));
+}
+
+function openColour(n, hx, chip) {
+  const pop = $("#colour-pop");
+  const put = (c) => attempt(() => api("PUT", `/api/store/palettes/colours/${encodeURIComponent(n)}`, { value: c }), t("palettes.saved")).then(saved);
+  const value = el("input", { class: "narrow", value: hx, "aria-label": t("palettes.colour_value"), onchange: (e) => put(e.target.value.trim()) });
+  pop.replaceChildren(
+    el("b", { text: n.replaceAll("_", " ") }),
+    el("div", { class: "row" },
+      el("button", { class: "sw", style: `background:${hx}`, title: t("palettes.change_colour"),
+        onclick: () => openWheel({ value: hx, names: {}, onPick: put }) }), value),
+    el("p", { class: "muted", "data-used": "1", text: t("palettes.used_by", { n: usedBy(n) }) }),
+    el("div", { class: "row" },
+      el("button", { class: "mini", "data-act": "rename", onclick: async () => {
+        const to = prompt(t("palettes.rename_to"), n);
+        if (to && to !== n && NAME.test(to)) { closeColour(); await attempt(() => api("POST", "/api/store/colour", { action: "rename", name: n, new_name: to }), t("palettes.saved")).then(saved); }
+      } }, t("palettes.rename")),
+      el("button", { class: "mini danger-text", "data-act": "delete", onclick: async () => {
+        if (!confirm(t("palettes.confirm_delete", { name: n }))) return;
+        closeColour(); // refused while still used (the server says where), as before
+        await attempt(() => api("DELETE", `/api/store/palettes/colours/${encodeURIComponent(n)}`), t("palettes.deleted")).then(saved);
+      } }, t("palettes.delete"))));
+  document.querySelectorAll(".colour-chip.sel").forEach((b) => b.classList.remove("sel"));
+  chip.classList.add("sel");
+  const host = $("#named-fold").getBoundingClientRect(), r = chip.getBoundingClientRect();
+  pop.style.top = `${r.bottom - host.top + 6}px`;
+  pop.style.left = `${Math.max(0, Math.min(host.width - 300, r.left - host.left))}px`;
+  pop.classList.remove("hidden");
 }
 
 // saved when the drop-down closes (one save for several ticks, so the page doesn't redraw while ticking)
@@ -156,7 +185,10 @@ function render() {
   for (const k of [...chosen]) if (!fx.palettes[k]) chosen.delete(k);
   bulkLabel();
   const own = Object.keys(data.colours || {});
-  $("#named-colours").replaceChildren(...Object.entries(fx.colours).filter(([n]) => own.includes(n)).map(colourRow));
+  const named = Object.entries(fx.colours).filter(([n]) => own.includes(n));
+  $("#named-colours").replaceChildren(...named.map(colourChip));
+  $("#named-count").textContent = String(named.length);
+  closeColour();
 }
 
 export function init() {
@@ -174,9 +206,17 @@ export function init() {
     editing = key;
     putPalette(key, { name: key.replace(/_/g, " "), tags: [], colours: ["white"] });
   };
-  $("#colour-new").onclick = () => {
-    const n = $("#colour-new-name").value.trim();
+  const fold = $("#named-fold"); // shut by default, remembered per screen
+  fold.open = remember.get("palettes.named_open", false) === true;
+  fold.addEventListener("toggle", () => { remember.set("palettes.named_open", fold.open); if (!fold.open) closeColour(); });
+  document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#colour-pop, .colour-chip, .wheel-dialog, dialog")) closeColour(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeColour(); });
+  $("#colour-new").onclick = (e) => {
+    e.preventDefault(); // in the fold's header: don't open / shut it
+    const n = (prompt(t("palettes.colour_placeholder")) || "").trim();
+    if (!n) return;
     if (!NAME.test(n)) return toast(t("palettes.bad_name"), true);
+    fold.open = true;
     openWheel({ value: "#ffffff", names: {}, onPick: (c) => attempt(() => api("PUT", `/api/store/palettes/colours/${encodeURIComponent(n)}`, { value: c }), t("palettes.saved")).then(saved) });
   };
   $("#palette-import").onchange = async (e) => {
