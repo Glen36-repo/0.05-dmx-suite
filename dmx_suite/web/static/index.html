@@ -557,25 +557,18 @@
           <span class="muted" data-i18n="trim.throw_hi"></span><output id="trim-throw-v">0</output></label>
       </div>
       </div>
-      <h2><span data-i18n="autopilot.presets"></span> <button type="button" class="info" data-info="autopilot.presets" aria-expanded="false">ⓘ</button></h2>
-      <div class="row wrap ride-presets" id="ride-presets"></div>
-      <div class="row wrap">
-        <button id="ride-save-preset" data-i18n="autopilot.save_preset"></button>
-        <button id="ride-capture" data-i18n="autopilot.capture"></button>
-        <button id="ride-more" data-i18n="autopilot.more"></button>
-        <span class="sep-v"></span>
-        <button id="ride-reroll" data-i18n="autopilot.reroll"></button>
-        <span class="muted" data-i18n="autopilot.keep"></span>
-        <label class="chip"><input type="checkbox" data-lock="move"><span data-i18n="autopilot.bank_move"></span></label>
-        <label class="chip"><input type="checkbox" data-lock="colour"><span data-i18n="autopilot.bank_colour"></span></label>
-        <label class="chip"><input type="checkbox" data-lock="palette"><span data-i18n="autopilot.palette"></span></label>
-        <label class="chip"><input type="checkbox" data-lock="feel"><span data-i18n="autopilot.controls"></span></label>
-      </div>
-      <div class="row wrap" id="ride-variations"></div>
-      <div class="row wrap">
-        <button id="ride-walk-on" data-i18n="autopilot.walk_on"></button>
-        <button id="ride-walk-off" data-i18n="autopilot.walk_off"></button>
-      </div>
+      <!-- v15 Looks (replaces Presets): what's playing (lock / re-roll), saved looks to hold, and the moments -->
+      <section class="ap-card looks" id="looks">
+        <h2><span data-i18n="looks.title"></span> <button type="button" class="info" data-info="autopilot.presets" aria-expanded="false">ⓘ</button></h2>
+        <div class="look-banner" id="look-banner" role="status"></div>
+        <div class="looks-label" data-i18n="looks.playing_now"></div>
+        <div class="row wrap" id="look-chips"></div>
+        <div class="row wrap" id="ride-variations"></div>
+        <div class="looks-label" data-i18n="looks.saved"></div>
+        <div class="look-tiles" id="look-tiles"></div>
+        <div class="looks-label" data-i18n="looks.moments"></div>
+        <div class="look-tiles" id="look-moments"></div>
+      </section>
       <details class="scene-more" id="ap-settings">
         <summary><span data-i18n="apset.title"></span> <button type="button" class="info" data-info="autopilot.settings" aria-expanded="false">ⓘ</button></summary>
         <div id="ap-settings-body" class="ap-settings"></div>

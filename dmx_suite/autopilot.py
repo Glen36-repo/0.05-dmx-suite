@@ -285,6 +285,7 @@ def _check_look_pick(p: dict[str, Any], where: str) -> None:
             raise ConfigError(f"{where} feel {f}: {lo:g}-{hi:g}")
 
 
+HOLD_MODES = ("exit", "song", "look")  # v15: a held look ends when exited / at the next between-songs gap / after a look
 MERGED = ("between", "set_darkness", "darkness_auto", "head_trim")  # blocks that merge one level down (v14: head_trim)
 
 
@@ -474,6 +475,13 @@ class State:
     layer_next: dict[str, float] = field(default_factory=dict)  # v7 staggered: when each clocked layer changes
     locks: dict[str, bool] = field(default_factory=dict)  # v7: live lock per layer (over the rig's `locked`)
     song_start: float | None = None  # v7: when this song started (min_song_s)
+    # v15: a saved look held (Looks): its preset id and name, since when, until what (exit / song / look), and what was
+    # playing before when the Autopilot was off (the app puts that back on exit). `hold` is on while a look is held.
+    held_look: str | None = None
+    held_name: str = ""
+    held_since: float = 0.0
+    hold_mode: str = "exit"
+    held_from: Any = None
 
 
 class Autopilot:
@@ -509,11 +517,14 @@ class Autopilot:
         self._last_tick = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self.on_held_end: Callable[[float, str], Any] | None = None  # v15: the app ends a held look (time, hold mode)
 
     # ------------------------------------------------------------------ controls (pedals, buttons, Claude)
 
     def set_on(self, on: bool, now: float) -> None:
         with self._lock:
+            if self.st.held_look is not None and on != self.st.on:  # v15: switching the Autopilot ends a held look
+                self.release()
             if on and not self.st.on:
                 self.st.on = True
                 self.st.last_activity = None
@@ -543,6 +554,49 @@ class Autopilot:
     def set_hold(self, on: bool) -> None:
         with self._lock:
             self.st.hold = on
+
+    # ------------------------------------------------------------------ v15: a saved look held (Looks)
+
+    def hold_look(self, key: str, name: str, mode: str | None, now: float, held_from: Any = None) -> None:
+        """Hold a saved look: the Autopilot stops changing the look until it's exited. Swapping to another look keeps
+        what was playing before the first one and the hold mode (unless one is given)."""
+        with self._lock:
+            mode = mode or (self.st.hold_mode if self.st.held_look is not None else "exit")
+            if mode not in HOLD_MODES:
+                raise ValueError("hold is exit, song or look")
+            if self.st.held_look is None:
+                self.st.held_from = held_from
+            self.st.held_look, self.st.held_name, self.st.held_since, self.st.hold_mode = key, name, now, mode
+            self.st.hold = True
+
+    def set_hold_mode(self, mode: str) -> None:
+        if mode not in HOLD_MODES:
+            raise ValueError("hold is exit, song or look")
+        with self._lock:
+            self.st.hold_mode = mode
+
+    def release(self) -> Any:
+        """End a held look (no new look here: the app decides what plays). Returns what was playing before it."""
+        with self._lock:
+            frm = self.st.held_from
+            self.st.held_look, self.st.held_name, self.st.held_from = None, "", None
+            self.st.hold = False
+            return frm
+
+    def _held_due(self, now: float) -> str | None:
+        """A held look whose hold has run out: "look" after the set's look time, "song" at the next between-songs gap
+        (activity since it was held, then none for the gap time). Returns the hold mode, or None."""
+        with self._lock:
+            st = self.st
+            if st.held_look is None:
+                return None
+            if st.hold_mode == "look":
+                return "look" if now - st.held_since >= float(self.cfg["moods"][st.mood]) else None
+            if st.hold_mode == "song":
+                last = self.energy.last("activity", now)
+                if last is not None and last.time > st.held_since and now - last.time >= float(self.cfg["between"]["gap_s"]):
+                    return "song"
+            return None
 
     def next(self, now: float) -> None:
         with self._lock:
@@ -607,6 +661,9 @@ class Autopilot:
     # ------------------------------------------------------------------ the loop
 
     def tick(self, now: float) -> Decision | None:
+        due = self._held_due(now)
+        if due is not None and self.on_held_end is not None:  # outside the lock: the app may play a show or scene
+            self.on_held_end(now, due)
         with self._lock:
             e = self.energy.sample(now)
             st = self.st
@@ -986,6 +1043,8 @@ class Autopilot:
                 "timing": self.cfg.get("timing", "together"), "layers": self._layer_status(now),
                 "since_hit_s": round(now - st.last_activity, 1) if st.last_activity is not None else None,
                 "between_on": bool(self.cfg["between"]["on"]),
+                "held_look": st.held_look, "held_name": st.held_name, "hold_mode": st.hold_mode,  # v15 Looks
+                "held_for_s": round(now - st.held_since, 1) if st.held_look is not None else None,
                 "warnings": [w for w in (getattr(self, "palette_warning", ""),) if w]}  # v12: e.g. no palette in a mood
 
     def _layer_status(self, now: float) -> dict[str, Any]:

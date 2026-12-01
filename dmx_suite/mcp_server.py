@@ -216,12 +216,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_tempo_params(params_yaml, save)
 
     @tool
-    def set_autopilot(darkness: float) -> str:
+    def set_autopilot(darkness: float | None = None, look: str = "", hold: str = "") -> str:
         """Autopilot Darkness 0-100 %: black put into the Autopilot's effects (narrower bands, black palette
         slots, gaps), never a dimmer; the kick light is exempt; hand-made scenes and Override aren't touched.
         Eases in over the look's fade; holds until the next LOW / MID / HIGH set change. Allowed under gig lock
-        (a live control)."""
-        return t.set_autopilot(darkness)
+        (a live control). v15 Looks: look = a saved look's id (list_presets) to play and hold (the Autopilot stops
+        changing the look), or 'exit' to go back; hold = exit (until exited, default) | song (until the next
+        between-songs gap) | look (one look's time). Looks are refused under gig lock for Claude."""
+        return t.set_autopilot(darkness, look, hold)
 
     @tool
     def set_darkness(mode: str | None = None, min: float | None = None, max: float | None = None,

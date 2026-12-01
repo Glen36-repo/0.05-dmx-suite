@@ -97,6 +97,8 @@ ACTIONS: dict[str, set[str]] = {
     "trim_width": set(),  # v14: Autopilot head trim Width, every moving head (CC 0 = narrower, 127 = wider)
     "trim_throw": set(),  # v14: ... Throw (CC 0 = toward the stage, 127 = out to the crowd)
     "preset": {"preset"},  # v3.5: play a preset
+    "look_hold": {"preset", "mode"},  # v15 Looks: hold a saved look (mode exit / song / look)
+    "look_exit": set(),  # v15: back to the Autopilot (or what was playing) from a held look
 }
 CONTINUOUS = {"grand_master", "sub_master", "flash_level", "speed", "step_speed", "step_fade",
               "feel_speed", "feel_fade", "feel_fan", "feel_size", "feel_shift", "darkness",
@@ -104,7 +106,7 @@ CONTINUOUS = {"grand_master", "sub_master", "flash_level", "speed", "step_speed"
 AUTOPILOT_ACTIONS = {"autopilot", "hold", "look_next", "look_prev", "mood", "walk_on", "walk_off", "autopilot_fx",
                      "autopilot_palette", "exclude_palette", "autopilot_lock", "palette_lock", "feel_speed", "feel_fade",
                      "feel_fan", "feel_size", "feel_shift", "darkness", "preset", "follow_x", "follow_y",
-                     "between_toggle", "trim_width", "trim_throw"}  # v12.1, v14
+                     "between_toggle", "trim_width", "trim_throw", "look_hold", "look_exit"}  # v12.1, v14, v15
 RIDE_ACTIONS = AUTOPILOT_ACTIONS  # v3 name
 # v3 action names (Ride page, busking) still load; v4 writes the new ones (show file format 6)
 ACTION_ALIASES = {"busk": "override", "ride_fx": "autopilot_fx", "ride_palette": "autopilot_palette",

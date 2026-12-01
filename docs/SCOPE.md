@@ -370,6 +370,11 @@ Brief 01/12/2026 (`docs/v15-brief.md`, mock-ups `docs/v15-mockups/`), plan `docs
 | Named colours fold (7) | `<details>` at the bottom of Palettes (shut by default, `remember` per screen, count in the header, + New colour there); chips; a popover editor (wheel, value, Rename, Delete, "Used by n palettes" counted from the palettes on the page). Same store calls; an in-use delete is still refused by the server with the reason. Decided 01/12/2026 |
 | Curves on the type | Replaces v10's rig override (`rig: curves:`): the output curve is the fixture type's, every rig. A hand-written rig `curves:` is ignored with a log warning. `set_curve` scope `rig` writes the type (Rig tab until Part C, Claude). Decided 01/12/2026 |
 
+| v15 Part B | |
+|---|---|
+| Held looks (5) | `autopilot.State` `held_look` / `held_name` / `held_since` / `hold_mode` / `held_from` on top of the existing `hold`. `App.hold_look` plays the preset (`ride_play` by `look`, so the Autopilot's own pick and clock are left alone) and holds; `App.exit_look` releases and asks for a new Autopilot look, or with the Autopilot off puts back the show / scene / look / static look that was playing (review 01/12 item 2). Exit points: banner, tile, key, `look_next`, a LOW / MID / HIGH pick, Hold off (review item 1), `look_exit`, Autopilot off, a hand-picked show / scene. Hold modes `exit` / `song` (activity since the hold, then none for `between.gap_s`; the between-songs look follows when it's on) / `look` (`moods[mood]` seconds), checked at the top of `Autopilot.tick` and ended outside its lock. MIDI `look_hold {preset, mode}`, `look_exit`; API `/api/autopilot/action` acts `look_hold` / `look_exit` / `look_mode` (gig lock fine); Claude `/api/autopilot/look` via `set_autopilot {look, hold}` (refused under gig lock). Presets keep their store and ids. Decided 01/12/2026 |
+| Looks card (5) | Replaces Presets, Re-roll keeping ticks, Save as preset, Capture and the walk buttons. Playing-now padlocks are the Re-roll keeps (this screen), not the v7 layer locks. Save as a scene takes a saved look's pick (`capture_look(pick)`). Decided 01/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

@@ -143,6 +143,7 @@ class App:
         self.darkness.configure(files.rig.autopilot)
         self.ctl.on_manual = self._manual_pick
         self.ctl.on_replay_ride = self._replay_ride
+        self.autopilot.on_held_end = self._held_end  # v15: a held look's "This song" / "1 look" ran out
         from .effects import soundbars
 
         soundbars.tempo_known = lambda: self.ctl.tempo.bpm is not None  # v10 Sound bars: beat-synced without drums
@@ -1768,9 +1769,72 @@ class App:
         self._ride_scene = (key, player)  # v10: rebuilt after a rig edit
 
     def _manual_pick(self) -> None:
-        """The band picked a look, scene or show by hand: the autopilot steps aside."""
+        """The band picked a look, scene or show by hand: the autopilot steps aside (and a held look ends, v15)."""
         if self.autopilot.st.on:
             self.autopilot.set_on(False, self.engine.clock())
+        elif self.autopilot.st.held_look is not None:
+            self.autopilot.release()
+
+    # ------------------------------------------------------------------ v15: Looks (saved looks held)
+
+    def hold_look(self, key: str, mode: str | None = None) -> str:
+        """Play a saved look (preset) and hold it: the Autopilot won't change the look until it's exited. With the
+        Autopilot off, what was playing (show, scene, a look or the static look) comes back on exit. MASTER, DRUM, haze
+        and the rules are untouched. A performance control: works under gig lock."""
+        pre = (self.files.presets or {}).get(key)
+        if pre is None:
+            raise ValueError(f"no saved look {key!r}")
+        ap = self.autopilot
+        frm = self._playing_ref() if ap.st.held_look is None and not ap.st.on else None
+        self.ride_play(pre["pick"], by="look")
+        ap.hold_look(key, str(pre.get("name") or key), mode, self.engine.clock(), frm)
+        return f"holding {pre.get('name') or key}"
+
+    def exit_look(self, play: bool = True) -> str:
+        """End a held look: back to the Autopilot (a new look now unless play=False), or, with the Autopilot off, to
+        what was playing before."""
+        ap = self.autopilot
+        if ap.st.held_look is None:
+            return "no saved look held"
+        frm = ap.release()
+        if ap.st.on:
+            if play:
+                ap.change(self.engine.clock(), "look_exit")
+            return "back to the Autopilot"
+        self._restore_playing(frm)
+        return "back to what was playing"
+
+    def _held_end(self, now: float, mode: str) -> None:
+        """The Autopilot's tick: "This song" ended at a between-songs gap (the between-songs look follows when it's
+        on), or "1 look" ran its time."""
+        try:
+            self.exit_look(play=not (mode == "song" and self.autopilot.st.on and self.autopilot.cfg["between"]["on"]))
+        except Exception:  # the Autopilot thread must keep running
+            log.exception("ending a held look failed")
+
+    def _playing_ref(self) -> tuple[Any, ...]:
+        c = self.ctl
+        if c.mode == "show" and c.show is not None:
+            return ("show", c.show.key, c.set_name)
+        if c.mode == "scene" and c.scene_key:
+            return ("scene", c.scene_key)
+        if c.mode == "ride":
+            return ("ride", self.ride_pick.to_dict())
+        return ("look",)
+
+    def _restore_playing(self, frm: Any) -> None:
+        kind = frm[0] if isinstance(frm, tuple) and frm else "look"
+        try:
+            if kind == "show" and frm[1] in self.files.shows:
+                return self.ctl.select_show(frm[1], frm[2])
+            if kind == "scene" and frm[1] in self.files.scenes:
+                return self.ctl.select_scene(frm[1])
+            if kind == "ride":
+                self.ride_play(frm[1], by="look")
+                return None
+        except Exception:  # gone or broken since: the static look rather than the held one
+            log.exception("putting back %s after a held look failed", frm)
+        self.ctl.select_look()
 
     def _setlist_walk(self, which: str) -> None:
         if self.autopilot.st.on:
@@ -1891,15 +1955,22 @@ class App:
         rows = [{**lk, "key": look_key(lk), "rating": ratings.get(look_key(lk), 0)} for lk in looks]
         return {"total": len(rows), "offset": offset, "looks": rows[offset:offset + limit]}
 
-    def capture_look(self, key: str, name: str | None = None) -> str:
+    def capture_look(self, key: str, name: str | None = None, pick_data: dict[str, Any] | None = None) -> str:
         """"Save this look": what's showing now as a scene (a Ride / autopilot look as its layers,
-        anything else as a still of every light), ready to edit in the scene builder."""
+        anything else as a still of every light), ready to edit in the scene builder. v15: or a saved look's pick
+        (Looks › ⋯ › Save as a scene)."""
+        from .fxbanks import Pick
         from .store import NAME
 
         if not NAME.match(key):
             raise ValueError("scene names use lower case letters, digits, _ or -")
-        if self.ctl.mode == "ride":
-            pick = self.autopilot.st.pick if self.autopilot.st.on and self.autopilot.st.pick else self.ride_pick
+        if pick_data is not None or self.ctl.mode == "ride":
+            if pick_data is not None:
+                pick = Pick.from_dict(pick_data)
+            elif self.autopilot.st.on and self.autopilot.st.pick and self.autopilot.st.held_look is None:
+                pick = self.autopilot.st.pick
+            else:
+                pick = self.ride_pick
             gen = self.generator("capture")
             data = gen.scene(pick, name or key.replace("_", " ").capitalize(), self.autopilot.st.mood, None)
             data["generated"]["seed"] = "capture"
@@ -2722,9 +2793,20 @@ class App:
             return f"autopilot {'on' if on else 'off'}"
         if action == "hold":
             on = not ap.st.hold if p.get("on") is None else bool(p["on"])
+            if not on and ap.st.held_look is not None:  # v15: Hold off while a look is held = exit it
+                return self.exit_look()
             ap.set_hold(on)
             return f"hold {'on' if on else 'off'}"
+        if action == "look_hold":  # v15 Looks: hold a saved look (swap if another is held)
+            return self.hold_look(str(p.get("preset", "")), p.get("mode") or None)
+        if action == "look_exit":
+            return self.exit_look()
+        if action == "look_mode":
+            ap.set_hold_mode(str(p.get("mode", "exit")))
+            return f"hold until {p.get('mode')}"
         if action == "look_next":
+            if ap.st.held_look is not None:  # v15: Next look ends a held look (the Autopilot's next look plays)
+                return self.exit_look()
             if ap.st.on:
                 ap.next(now)
                 return "next look"
@@ -2737,6 +2819,8 @@ class App:
             if m in ("up", "down"):
                 return f"mood {ap.mood_step(1 if m == 'up' else -1, now)}"
             ap.set_mood(None if m == "auto" else m, now)
+            if m in ("low", "mid", "high") and ap.st.held_look is not None:  # v15: a set pick ends a held look
+                self.exit_look()
             return f"mood {m}"
         if action in ("walk_on", "walk_off"):
             ap.walk(action, now)

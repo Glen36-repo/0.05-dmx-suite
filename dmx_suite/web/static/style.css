@@ -1090,6 +1090,7 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .top #ap-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 104px; }
 .top #ap-btn .hz-state { font-size: var(--fs-meta); font-variant-numeric: tabular-nums; font-weight: 600; }
 .top #ap-btn.on { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.top #ap-btn.held { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
 #ap-menu .sel { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (max-width: 760px) { .top #ap-btn, .top #haze-btn { min-width: 0; padding-inline: 8px; } .top #ap-btn .hz-name, .top #haze-btn .hz-name { font-size: 14px; } }
 .haze-menu { position: fixed; z-index: 30; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius);
@@ -1170,3 +1171,35 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .named-fold:has(.colour-pop:not(.hidden)) { padding-bottom: 190px; } /* room for the editor inside the card */
 .colour-pop .sw { width: 32px; height: 32px; border-radius: 6px; }
 .colour-pop p { margin: 0; }
+
+/* v15 Looks: banner (green choosing / amber held), playing-now chips, saved look tiles, moments */
+.looks h2 { margin-top: 0; }
+.looks-label { font-size: var(--fs-meta); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 6px; }
+.look-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 12px; border-radius: var(--radius);
+  border: 1px solid var(--line); }
+.look-banner.choosing { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.look-banner.held { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.look-key { display: inline-flex; flex-direction: column; align-items: center; min-width: 120px; padding: 4px 12px; border-radius: var(--radius);
+  border: 1px solid currentColor; line-height: 1.1; }
+.look-banner.choosing .look-key { color: var(--ok); } .look-banner.held .look-key { color: var(--warn); }
+.look-key span { font-size: var(--fs-meta); }
+.look-back { background: var(--warn); color: #000; border-color: var(--warn); font-weight: 700; }
+#look-hold-mode { align-items: center; gap: 4px; }
+#look-hold-mode button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+.look-chip { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 4px 12px; }
+.look-chip.locked { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.look-chip:disabled, #look-reroll:disabled, #look-more:disabled { opacity: .45; }
+.look-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; }
+.look-tile { position: relative; display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel-2); min-width: 0; }
+.look-tile .look-hit { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left;
+  border: 0; background: none; padding: 8px 10px; }
+.look-tile .pal-sw { display: flex; height: 6px; border-radius: 3px; overflow: hidden; } .look-tile .pal-sw i { flex: 1; }
+.look-name { font-weight: 700; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.look-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-tile .look-more { border: 0; background: none; align-self: flex-start; padding: 4px 8px; }
+.look-tile.playing { border: 2px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--panel-2)); }
+.badge.playing { background: var(--warn); color: #000; padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); }
+.look-add { border-style: dashed; justify-content: center; align-items: center; color: var(--muted); min-height: 60px; }
+.look-tile.moment { align-items: center; } .look-tile.moment .mini { margin-right: 8px; }
+.look-chip .padlock { font-size: 0.9em; line-height: 1; }
