@@ -360,6 +360,9 @@ Brief 01/12/2026 (`docs/v15-brief.md`, mock-ups `docs/v15-mockups/`), plan `docs
 | v15 Part A | |
 |---|---|
 | Format 15 | One bump, every step in Part A (as v8). Rig: a per-head `head_trim` (`{head: {width, throw}, link}`, the first v14 Part B build) -> `{width, throw}` (linked / equal = that pair, else the mean, logged). Folder move (`ShowStore._migrate_v15`): rig `curves: {type: {output}}` -> the type's `output_curve`, the running rig's when rigs disagree (others logged); `curves:` removed. MIDI map: a repeated input keeps only its last entry (it was the only one that played). Decided 01/12/2026 |
+| AUTOPILOT key (1) | Top bar beside HAZE, the HAZE key's shape and quick-menu code (`js/keymenu.js`, shared). State: set + time to the next look / HOLD / BETWEEN / OFF; tap = `autopilot {state: toggle}` (the existing action; no `autopilot_toggle`); menu LOW / MID / HIGH, Auto mood, Hold, Next look, Open page. Same `/api/autopilot/action` as the page: works under gig lock. Decided 01/12/2026 |
+| Status strip (1) | Dot + name; Engine keeps fps; warn / bad keep the short reason; the detail in the tooltip and the opened (phone) strip. Replaces the v4 detail text on every tile. Decided 01/12/2026 |
+| Live stage bar (1) | Dark room, Stage (metres) and Follow removed from Live (open items 4, 5). Stage views render as Dark room off (replaces v10's per-screen Dark room). The stage layer stays on Layout (editing points / zones) and the 3D window; Follow drag is the 3D window's (v13). Decided 01/12/2026 |
 | Curves on the type | Replaces v10's rig override (`rig: curves:`): the output curve is the fixture type's, every rig. A hand-written rig `curves:` is ignored with a log warning. `set_curve` scope `rig` writes the type (Rig tab until Part C, Claude). Decided 01/12/2026 |
 
 ## Decisions and open questions

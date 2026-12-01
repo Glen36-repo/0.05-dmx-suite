@@ -2,6 +2,10 @@
 
 The auto show builds looks from **FX banks** for whatever rig you have, with no programming: open the **Autopilot** page, turn the **autopilot** on, and ride it with a few big controls. Claude can try looks with `preview_look` and explain what the autopilot is doing.
 
+## The AUTOPILOT key (v15)
+
+In the top bar beside HAZE: the name, and under it the set and the time to the next look (`LOW · 0:33`), `HOLD`, `BETWEEN` or `OFF`; a green outline while it's on. **Tap** turns the Autopilot on or off. **Long-press** or **right-click** opens a quick menu: LOW / MID / HIGH, Auto mood, Hold, Next look, and Open Autopilot page. It works under gig lock, like the page's own controls.
+
 ## The Autopilot page
 
 - along the top: **Autopilot** on/off, mood **LOW / MID / HIGH** (or **Auto mood**: it follows the energy), **Hold**, **◀ Previous**, **Next look ▶**, and the energy bar

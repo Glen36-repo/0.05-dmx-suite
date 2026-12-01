@@ -19,6 +19,8 @@
   <button id="master" class="toggle master perform" data-i18n="top.master"></button>
   <button id="drum" class="toggle drum perform" data-i18n="top.drum" data-i18n-title="top.drum_tip"></button>
   <button id="blackout" class="toggle danger perform" data-i18n="top.blackout"></button>
+  <button id="ap-btn" class="toggle autopilot perform" aria-haspopup="menu" data-i18n-title="apkey.tip"><span class="hz-name" data-i18n="apkey.name"></span><span class="hz-state" id="ap-btn-state" data-i18n="apkey.off"></span></button>
+  <div class="haze-menu hidden" id="ap-menu" role="menu"></div>
   <button id="haze-btn" class="toggle haze perform" aria-haspopup="menu" data-i18n-title="hazetab.button_tip"><span class="hz-name" data-i18n="hazetab.button"></span><span class="hz-state" id="haze-btn-state" data-i18n="hazetab.state_off"></span></button>
   <div class="haze-menu hidden" id="haze-menu" role="menu"></div>
   <button id="view3d-btn" class="v3d-open" data-i18n="v3d.button" data-i18n-title="v3d.button_tip"></button>
@@ -67,13 +69,11 @@
     <section id="page-live" class="page on">
       <div class="live-stage-bar"><button type="button" class="mini" id="stage-fold" aria-controls="live-grid"></button>
         <label class="check mini"><input type="checkbox" id="live-centre"><span data-i18n="live.centrelines"></span></label>
-        <label class="check mini" data-i18n-title="sim.dark_tip"><input type="checkbox" id="sim-dark"><span data-i18n="sim.dark"></span></label>
         <label class="mini sim-slider" data-i18n-title="sim.gain_tip"><span data-i18n="sim.gain"></span>
           <input type="range" id="sim-gain" min="-1" max="1" step="0.1" aria-label="Display gain"><output id="sim-gain-v"></output></label>
         <label class="mini sim-slider" data-i18n-title="sim.glow_tip"><span data-i18n="sim.glow"></span>
           <input type="range" id="sim-glow" min="0" max="1" step="0.05" aria-label="Glow"></label>
-        <label class="check mini stage-only hidden" data-i18n-title="live.stage_metres_tip"><input type="checkbox" id="live-stage"><span data-i18n="live.stage_metres"></span></label>
-        <label class="check mini stage-only hidden" data-i18n-title="live.follow_tip"><input type="checkbox" id="live-follow"><span data-i18n="live.follow"></span></label></div>
+</div>
       <div class="grid-host strip stageview" id="live-grid"></div>
       <h2><span data-i18n="live.shows"></span> <button type="button" class="info" data-info="live.shows" aria-expanded="false">ⓘ</button></h2>
       <div class="btn-grid" id="shows" data-order="shows"></div>

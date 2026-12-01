@@ -169,20 +169,16 @@ def test_layout_stage_layer_and_drags(ui):
     assert poll(page, lambda: rig_file(app, root)["room_zones"][0]["y"][0] > 1.05), rig_file(app, root)["room_zones"]
 
 
-def test_live_follow_drag(ui):
+def test_live_has_no_stage_or_follow_v15(ui):
+    """v15: the stage in metres and Follow drag left Live (the 3D window has both; Layout keeps the stage layer)."""
     page, app, root, _errors = ui
     calibrated(page, app, root)
     go(page, "live")
-    page.wait_for_selector("#live-follow", state="visible")
-    page.check("#live-follow")
-    box = page.locator("#live-grid svg.lightgrid").bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(box["x"] + box["width"] / 2 + 30, box["y"] + box["height"] / 2, steps=4)
-    page.mouse.up()
-    assert poll(page, lambda: app.files.palettes.stage.follow is not None)
-    page.uncheck("#live-follow")
-    assert poll(page, lambda: app.files.palettes.stage.follow is None)
+    page.wait_for_selector("#live-grid .lightgrid .cell")
+    assert page.locator("#live-follow, #live-stage").count() == 0
+    assert page.locator("#live-grid .stage-layer").count() == 0
+    go(page, "layout")
+    page.wait_for_selector("#layout-grid .stage-layer", state="attached")
 
 
 def test_heads_pad_follows_the_mount(ui):

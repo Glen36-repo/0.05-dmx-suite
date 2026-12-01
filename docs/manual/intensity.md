@@ -39,7 +39,6 @@ Rig tab > a fixture type > **Fade test**: a 0 → 100 → 0 % **Ramp** (default 
 
 The stage view shows **light**, not raw DMX values (v9 painted 50 % DMX as about 22 % on screen). On the Live page:
 
-- **Dark room** (on by default): a near-black stage, so a dim light reads as it does in a dark room.
 - **Display gain**: brighten or darken the simulator up to one stop for your screen and room light.
 - **Glow**: the soft glow round lit lights (stronger the brighter they are).
 

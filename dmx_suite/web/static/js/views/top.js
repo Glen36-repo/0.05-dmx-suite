@@ -99,11 +99,14 @@ function render(s) {
         } : undefined },
         el("span", { class: `dot ${d.state}${d.active ? " active" : ""}`, "aria-label": d.state }),
         el("span", { text: d.name }),
-        el("span", { class: "muted", text: d.state === "ok" && d.kind !== "claude" ? short(d) : d.detail }))),
+        // v15: dot + name; Engine keeps its fps; a warn / bad tile keeps its short reason; the rest only in the
+        // tooltip and the opened strip (phone)
+        el("span", { class: d.kind === "engine" || !["ok", "sim", "off", "idle"].includes(d.state) ? "muted" : "muted detail",
+          text: d.state === "ok" && d.kind !== "claude" ? short(d) : d.detail }))),
     ...nodes.map((n, i) =>
       el("div", { class: "tile" + (i === 0 ? " sep" : ""), title: n.mac, "data-key": `node:${n.name || n.mac}` },
         el("span", { class: "dot " + n.state, "aria-label": n.state }), el("span", { text: n.name || n.mac }),
-        el("span", { class: "muted", text: n.rssi != null ? `${n.rssi} dBm` : n.state }))));
+        el("span", { class: ["online", "ok"].includes(n.state) ? "muted detail" : "muted", text: n.rssi != null ? `${n.rssi} dBm` : n.state }))));
 
   renderAlerts(s.alert_center);
 }

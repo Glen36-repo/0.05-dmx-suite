@@ -9,6 +9,7 @@
 // touched: scenes, shows and the Autopilot never set haze (rule 5).
 import { api, attempt, cmd } from "../api.js";
 import { $, el } from "../dom.js";
+import { keyMenu } from "../keymenu.js";
 import { t } from "../i18n.js";
 import { go, onShow } from "../nav.js";
 import { live, onState } from "../state.js";
@@ -28,7 +29,6 @@ const BLOCKS = {
 const UNIT = { pct: "haze.u_pct", s: "haze.u_s", min: "haze.u_min", x: "hazetab.u_x" };
 const timers = {};
 let built = false;
-let pressTimer = null;
 
 const mmss = (s) => {
   s = Math.max(0, Math.ceil(s));
@@ -73,42 +73,12 @@ function renderMenu(h) {
     el("button", { role: "menuitem", class: "link", "data-hz-menu": "open", onclick: () => { closeMenu(); go("haze"); } }, t("hazetab.open")));
 }
 
-function openMenu() {
-  renderMenu(live.state?.haze);
-  const m = $("#haze-menu");
-  const r = $("#haze-btn").getBoundingClientRect();
-  m.style.top = `${r.bottom + 4}px`;
-  m.style.left = `${Math.max(8, Math.min(window.innerWidth - 280, r.left))}px`;
-  m.classList.remove("hidden");
-  $("#haze-btn").setAttribute("aria-expanded", "true");
-}
-
-function closeMenu() {
-  $("#haze-menu").classList.add("hidden");
-  $("#haze-btn").setAttribute("aria-expanded", "false");
-}
+let menu = null;
+function closeMenu() { menu?.close(); }
 
 function initButton() {
-  const b = $("#haze-btn");
-  let long = false;
-  b.addEventListener("pointerdown", () => {
-    long = false;
-    clearTimeout(pressTimer);
-    pressTimer = setTimeout(() => { long = true; openMenu(); }, 500); // long-press = the quick menu
-  });
-  const cancel = () => clearTimeout(pressTimer);
-  b.addEventListener("pointerup", cancel);
-  b.addEventListener("pointerleave", cancel);
-  b.addEventListener("click", () => {
-    if (long) { long = false; return; }
-    if (!$("#haze-menu").classList.contains("hidden")) return closeMenu();
-    cmd("haze", { action: "toggle" }); // tap = on in the default mode / off
-  });
-  b.addEventListener("contextmenu", (e) => { e.preventDefault(); clearTimeout(pressTimer); openMenu(); });
-  document.addEventListener("pointerdown", (e) => {
-    if (!$("#haze-menu").contains(e.target) && e.target.closest("#haze-btn") !== b) closeMenu();
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+  menu = keyMenu("#haze-btn", "#haze-menu", () => cmd("haze", { action: "toggle" }), // tap = on in the default mode / off
+    () => renderMenu(live.state?.haze));
 }
 
 // ---------------------------------------------------------------- the Haze tab

@@ -1,5 +1,5 @@
 // Live page: the rig's lights, shows and sets, setlist (v12.1: haze moved to Perform › Haze).
-import { api, cmd, toast } from "../api.js";
+import { cmd } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
 import { sceneTile } from "../scenetile.js";
@@ -24,30 +24,16 @@ function stageFold(folded) {
 function buildCatalogue(cat) {
   if (!grid) {
     view = new StageView($("#live-grid"), { centre: remember.get("live.centrelines", false),
-      stage: { show: remember.get("live.stage", true) }, // v9: the stage in metres (calibrated rigs)
       marks: (s) => Object.keys(s.override?.lights || {}) }); // lights held by Override buttons
     grid = view.grid;
   }
   view.build(cat);
-  for (const x of document.querySelectorAll("#page-live .stage-only")) x.classList.toggle("hidden", !cat.stage); // v9
-  const sv = $("#live-stage");
-  sv.checked = grid.stageLayer.show;
-  sv.onchange = () => { grid.stageLayer.setShow(sv.checked); remember.set("live.stage", sv.checked); };
-  const fo = $("#live-follow"); // v9: drag on the stage to move the Follow target; off = back to its path
-  fo.checked = grid.stageFollow;
-  fo.onchange = () => {
-    grid.stageFollow = fo.checked;
-    $("#live-grid").classList.toggle("following", fo.checked);
-    if (!fo.checked) api("POST", "/api/follow", { clear: true }).catch((e) => toast(e.message, true));
-  };
-  // v10 simulator display (this screen only): dark room, display gain (stops), glow strength
-  const dk = $("#sim-dark"), gn = $("#sim-gain"), gl = $("#sim-glow"), gv = $("#sim-gain-v");
+  // v10 simulator display (this screen only): display gain (stops), glow strength (v15: Dark room gone)
+  const gn = $("#sim-gain"), gl = $("#sim-glow"), gv = $("#sim-gain-v");
   const showGain = () => { gv.textContent = (sim.gain > 0 ? "+" : "") + sim.gain.toFixed(1); };
-  dk.checked = sim.dark;
   gn.value = String(sim.gain);
   gl.value = String(sim.glow);
   showGain();
-  dk.onchange = () => { remember.set("sim.dark", dk.checked); grid.refreshSim(); };
   gn.oninput = () => { remember.set("sim.gain", Number(gn.value)); showGain(); grid.refreshSim(); };
   gl.oninput = () => { remember.set("sim.glow", Number(gl.value)); grid.refreshSim(); };
   const cl = $("#live-centre"); // v8: the stage centrelines on the live view (off by default)

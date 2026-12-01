@@ -52,7 +52,7 @@ On the Layout page:
 - **Drag a stage point** to move it; the calibrated heads follow while you drag (unless a show is running), and it's saved when you let go.
 - **Drag a room zone by its edge** to move it (its size is set in the wizard's Room zones step). The inside of a zone stays free for picking lights.
 
-The Live and Autopilot pages draw the lights with the same stage view (v12.1), so they always look alike; the Live page adds its extras on top. On the Live page, **Stage** shows or hides this, and **Follow** turns a drag on the stage into the target for the Follow Move FX (untick it to send the heads back along their path).
+The Live and Autopilot pages draw the lights with the same stage view (v12.1), so they always look alike; the Live page adds centrelines and held-light marks on top. The stage in metres is shown here on the Layout page and in the 3D window (v15: no longer on Live); the Follow drag is in the 3D window (**Follow** in its toolbar: drag on the floor; untick to send the heads back along their path).
 
 ### Size and shape (v10)
 
@@ -79,4 +79,4 @@ Setup page, **Appearance**: the theme (Neutral or 0.05) and **Button size**: Com
 
 **Motion** (Setup, Appearance, per screen): *Follow this device* uses the computer's or phone's "reduce motion" setting; *Reduce* stops beat pulses, activity glows and fades on this screen; *Full* keeps them. The stage view still shows every light's state either way.
 
-On a phone the status strip is one chip (**All OK**, or how many need attention); tap it for every device. What's playing shows on its own line under MASTER. On the Live page **Hide stage / Show stage** folds the stage view away so shows, scenes and the setlist start at the top; each screen remembers it, and it starts folded on a phone.
+The status strip shows a dot and a name for each device (v15); Engine also shows its frames a second, and a device in trouble keeps its short reason. Hover a tile for the detail. On a phone the status strip is one chip (**All OK**, or how many need attention); tap it for every device. What's playing shows on its own line under MASTER. On the Live page **Hide stage / Show stage** folds the stage view away so shows, scenes and the setlist start at the top; each screen remembers it, and it starts folded on a phone.
