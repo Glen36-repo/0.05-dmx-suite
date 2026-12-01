@@ -71,7 +71,8 @@ def test_rig_tiles_duplicate_edit_run(ui):
     assert _wait(page, lambda: "mh_a" not in (_rig(root, "small_pub").get("fixtures") or ["all"]))
     assert (root / "rigs" / "full.yaml").read_text(encoding="utf-8") == full_before  # the first rig untouched
     page.click("#fx-rig-tiles [data-run=small_pub]")
-    assert _wait(page, lambda: app.names[0] == "small_pub")
+    # the name changes before the rig is swapped in: wait for the lights too (a slow runner)
+    assert _wait(page, lambda: app.names[0] == "small_pub" and "mh_a" not in [f.id for f in app.engine.rig.fixtures])
     page.wait_for_selector("#fx-rig-tiles .rig-tile.running[data-rig=small_pub]")
     assert "mh_a" not in [f.id for f in app.engine.rig.fixtures]
     assert (root / "rigs" / "full.yaml").read_text(encoding="utf-8") == full_before
