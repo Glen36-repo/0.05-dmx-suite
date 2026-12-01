@@ -36,6 +36,13 @@ Reuse first: the HAZE key and its menu (`index.html` `#haze-btn` / `#haze-menu`,
 4. `look_exit` is a new MIDI action (no params); "Back to Autopilot" in the Does list.
 5. MIDI list replaces `seen.js` and the Mapping / MIDI learn sections; the Monitor stays.
 
+## Review (01/12/2026, Glen)
+1. Hold pedal off while a look is held = `exit_look()` (banner and state can't disagree); test.
+2. Holding a look with the Autopilot off remembers what was playing (show / scene / nothing); exit returns to that, not the Autopilot; test.
+3. Part A: the Rig tab curve table keeps working and writes to the type until Part C removes it.
+4. No user show file in the repo: the head_trim fixture is built from the old per-head shape.
+5. Part D: the Does picker has a search box.
+
 ## Show file format change (14 → 15)
 ```yaml
 # rig: per-head trim (first v14 Part B build) -> the whole rig
@@ -55,7 +62,9 @@ mappings:
 
 ## Part A: fixes and small layout (items 0, 1, 2, 3, 4, 6, 7)
 **0. `head_trim` upgrade** — `versions.py` (FORMAT 15, the three steps above), `store.py` (`_migrate_v15`), `headtrim.parse` unchanged (it only ever sees the converted shape).
-- Tests: per-head linked / equal / different (mean + log) / already-whole / missing; the old shape loads, converts, saves and round-trips through `.dms`; Glen's file (`tests/data/glen-0.05-shows.dms`, open item 8) opens on the new build and its trim reads back; curve fold-in: one rig, two rigs agreeing, two rigs differing (running rig wins, note reported), frames identical; midi duplicates keep the last.
+- Tests: per-head linked / equal / different (mean + log) / already-whole / missing; the old shape loads, converts, saves and round-trips through `.dms`; a `.dms` fixture built in the test from the old per-head shape (open item 8; nothing of Glen's in `tests/data/`) opens on the new build and its trim reads back; curve fold-in: one rig, two rigs agreeing, two rigs differing (running rig wins, note reported), frames identical; midi duplicates keep the last.
+
+**Rig tab curve table until Part C** (review 3): stays on the Rig tab and keeps working, but writes to the type: `App.set_curve` treats `scope: rig` as `scope: type` (old clients and Claude's `set_curve` keep working), the row shows the type's curve (no "Type default" option) and one line says "Saved on the fixture type (every rig)". The rig parser reads a leftover `curves:` with a load warning and ignores it. Test: picking a curve on the Rig tab changes the type's `output_curve` in `fixtures.yaml`, the rig file gets no `curves:`, and frames follow.
 
 **1. Top bar, status strip, Live stage bar**
 1. AUTOPILOT key: `index.html` button `#ap-btn` built like `#haze-btn` (name + `.ap-state`), new `js/views/apkey.js` (state from the live feed's `autopilot` status: `LOW · 0:33` = mood + `next_change_s`; `OFF`; `BETWEEN`; held look → amber, `LOOK` / name, Part B). Tap = `autopilot {state: toggle}` (Part B: exits a held look instead). Long-press / right-click = menu (`#ap-menu`, the haze menu's code path): LOW / MID / HIGH, Auto mood, Hold, Next look, Open Autopilot page. Same `/api/autopilot` acts as the page; allowed under gig lock like the page's live controls.
@@ -90,10 +99,10 @@ mappings:
 ## Part B: Looks (item 5)
 **Engine / app** — `autopilot.py`, `app.py`
 1. `State` adds `held_look: str | None`, `held_since`, `hold_mode` (`exit` | `song` | `look`).
-2. `App.hold_look(preset, mode="exit")`: plays the preset (`play_preset`), `set_hold(True)`, records the three fields. Tapping another look swaps (same call). `App.exit_look()`: clears them, `set_hold(False)`, `autopilot.change(now, "look_exit")`. If the Autopilot was off, holding turns it on first (so exit returns to it).
-3. Exit points call `exit_look()`: banner button, tile re-tap, top-bar key tap, `next()`, `set_mood()` (a LOW / MID / HIGH pick), MIDI `look_exit`, `set_on(False)` (clears without a change).
+2. `App.hold_look(preset, mode="exit")`: plays the preset (`play_preset`), `set_hold(True)`, records the three fields. Tapping another look swaps (same call). `App.exit_look()`: clears them, `set_hold(False)`, `autopilot.change(now, "look_exit")`. Holding with the Autopilot **off** (review 2): `held_from` remembers what was playing (show + set / scene / nothing, from `showctl`); the Autopilot stays off and exit puts that back (`nothing` = the static look), not the Autopilot.
+3. Exit points call `exit_look()`: banner button, tile re-tap, top-bar key tap, `next()`, `set_mood()` (a LOW / MID / HIGH pick), MIDI `look_exit`, `set_on(False)` (clears without a change), and the **Hold pedal / button off** (`hold` toggle or `set_hold(False)` while a look is held = `exit_look()`, review 1), so the banner and the state never disagree.
 4. `song`: the between-songs gap check runs while held in this mode (`not st.hold` → `not (st.hold and st.hold_mode != "song")`) and exits there; `look`: exits at `held_since` + the set's look time (tick).
-5. `status()` adds `held_look`, `held_for_s`, `hold_mode`; the plain `hold` toggle (pedal) unchanged.
+5. `status()` adds `held_look`, `held_for_s`, `hold_mode`; the plain `hold` toggle with no look held is unchanged.
 6. MIDI `look_exit` (ACTIONS, AUTOPILOT_ACTIONS). API `/api/autopilot` acts `look_hold {preset, mode}`, `look_exit`, `look_mode {mode}`. Allowed under gig lock (performance control). MCP `set_autopilot` `look` / `hold` (gig-locked for Claude).
 7. Preset menu: Update with now (`save_preset` same id, current pick), Rename (name only, same id), Save as a scene (the v3.5 capture), Add to setlist… (appends `{preset: id}` to a picked setlist), Delete (`delete_preset`, refused while used, as now). Same store, same ids.
 
@@ -103,12 +112,12 @@ mappings:
 3. Saved looks tiles: swatch, name, "Move · Colour", ⋯ menu; playing tile amber with ▶, PLAYING badge + timer, "tap again to exit"; **+ Save this look**.
 4. Moments: Walk-on, Walk-off, Between songs with what they play and Edit (opens the existing between-songs / walk builders).
 5. Top-bar key (Part A) goes amber with `LOOK` / name on every page.
-- Tests: hold → Autopilot makes no change for 10 min of fake clock and drum activity; each exit point (banner, tile, key, Next, mood pick, MIDI `look_exit`, Autopilot off) returns to choosing; swap between looks; `song` exits at the next gap, `look` after the set time; MASTER off / DRUM / haze / blackout behave as without a hold (rule matrix, both profiles); gig lock: hold / exit work from UI and MIDI, Claude refused; setlist naming a preset still plays; presets file unchanged after hold / exit; `autopilot_status` fields; Playwright: banner states, amber tile, key amber on Live and Fixtures pages, chips greyed, ⋯ menu actions, 3 widths.
+- Tests: hold → Autopilot makes no change for 10 min of fake clock and drum activity; each exit point (banner, tile, key, Next, mood pick, MIDI `look_exit`, Autopilot off, Hold off) returns to choosing; Hold off while held → `held_look` cleared and the banner gone (state and banner agree); held with the Autopilot off → exit plays the show / scene / nothing that was playing and the Autopilot stays off; swap between looks; `song` exits at the next gap, `look` after the set time; MASTER off / DRUM / haze / blackout behave as without a hold (rule matrix, both profiles); gig lock: hold / exit work from UI and MIDI, Claude refused; setlist naming a preset still plays; presets file unchanged after hold / exit; `autopilot_status` fields; Playwright: banner states, amber tile, key amber on Live and Fixtures pages, chips greyed, ⋯ menu actions, 3 widths.
 
 ## Part C: Fixtures (items 8, 9)
 **8. Fixture types** — `views/fixtures.js`, `views/curvetools.js`, `style.css`
 1. Three cards above Channels: Type (name, kind, sub-master, colour mixing, colour only, checked on the light), Movement and layout (pan / tilt range, layout shape / size, `size_m`, `beam_deg`), Intensity curve (output curve + thumbnail, light curve, minimum on, Resolution read-only, the fixture's own curve, Match…, Fade test, 8-bit-with-a-curve warning). Match / Fade test buttons move from the Rig tab, same calls.
-2. Output curve saves on the type (`set_curve` scope type; the rig scope and its UI gone). Dropdowns `width: auto; max-width: 100%`.
+2. Output curve saves on the type (`set_curve` scope type). The Rig tab's curve table and `scope: rig` are removed here (Part A kept them working, writing to the type). Dropdowns `width: auto; max-width: 100%`.
 - Tests: curve picked on the type saves at once and survives reload; Match / Fade test start from the type card; warning shows for 8-bit + curve; 3 widths; whole form above Channels at 1600 without scrolling.
 
 **9. Rig settings** — `views/fixtures.js`, `app.py`, `web/server.py`, `store.py`
@@ -133,7 +142,7 @@ Continuous items only offered for CC / OSC inputs (CONTINUOUS). Role items write
 **UI** — `js/views/inputs.js` (replaces `seen.js` and the learn / mapping parts of `midi.js`), `index.html`, `style.css`
 1. Header: legend (green known + does something, blue known + nothing, yellow heard + not named), device filter, Add device, Load a device profile…, Groups….
 2. Heard, not named yet: Seen rows without a tag: message, times, ago; Name, Device (existing or new), Does; Add (= Tag + the Does writes, one store change) / Ignore; Clear. Gig lock: list fills, Add disabled.
-3. Device cards: rows dot, name, message, device tag, Does (multi-select picker), detail (e.g. flash lights), Learn, ✕, ⋯ (kit calibration, + note). Save as profile per device.
+3. Device cards: rows dot, name, message, device tag, Does (multi-select picker with a **search box** at the top filtering the items as you type; review 5), detail (e.g. flash lights), Learn, ✕, ⋯ (kit calibration, + note). Save as profile per device.
 4. Monitor stays underneath.
 - Tests: a new pad note shows yellow → named, device Band kit, Does Drum flash + Tempo (snare) → Add → it flashes lights and feeds the tempo without leaving the page; two map actions on one input both fire; existing maps / inputs / roles / groups / kits load and behave the same (MIDI replay identical); gig lock refuses Add; profile save; `set_input_does` / `list_inputs` round trip; Playwright 3 widths.
 
@@ -156,7 +165,7 @@ Continuous items only offered for CC / OSC inputs (CONTINUOUS). Role items write
 5. Stage (metres) and Follow drag leave Live; the 3D window has both (Layout keeps the stage layer for editing) — yes.
 6. MIDI learn and Mapping sections removed once Does covers every action — yes (Part D table covers every ACTIONS entry).
 7. Haze machine on both the Haze tab and Rig settings, one value — yes.
-8. Glen's `0.05 shows.dms`: not in this environment. Assumed: Glen puts a copy in `tests/data/` (or OneDrive › Music › Claude outputs for me to fetch) before Part A merges; until then the test uses a file built from the per-head shape in the brief.
+8. Glen's `0.05 shows.dms` is not used (review 4): the test builds its own `.dms` from the old per-head `head_trim` shape; nothing of Glen's goes in `tests/data/`. Glen checks his file on the build.
 9. Several Does actions on one input: assumed allowed (format 15 MIDI step); the alternative is one action + role items only (no MIDI format change).
 10. Claude can play / exit a look but not under gig lock — assumed (same as the v14 trim).
 11. Moments' Edit opens the existing between-songs / walk builders — assumed; no new editor.
