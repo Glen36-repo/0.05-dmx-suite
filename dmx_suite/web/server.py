@@ -58,6 +58,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/kits",  # v5 / v6
                  "/api/drum",  # v11 DRUM mode: settings (a store edit, gig-locked), test hits
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
+                 "/api/autopilot/look",  # v15 Looks: hold / exit a saved look (Claude: refused under gig lock)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
                  "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
@@ -1023,6 +1024,21 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"png": _b64.b64encode(png).decode()})
             if path == "/api/view3d/snapshot_result" and method == "POST":  # the 3D window's answer
                 return self._json(200, {"ok": app.snapshot_3d_result(int(body.get("id", 0)), str(body.get("png", "")))})
+            if path == "/api/ride/look" and method == "POST":  # v15 Looks for Claude (the page uses /api/autopilot/action)
+                if self._is_claude():
+                    app.require_unlocked("Claude holding or exiting a look")
+                try:
+                    key, hold = str(body.get("look") or ""), str(body.get("hold") or "")
+                    if key == "exit":
+                        res = app.exit_look()
+                    elif key:
+                        res = app.hold_look(key, hold or None)
+                    else:
+                        app.autopilot.set_hold_mode(hold)
+                        res = f"hold until {hold}"
+                    return self._json(200, {"ok": True, "result": res})
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
             if path == "/api/ride/trim" and method == "POST":  # v14 /api/autopilot/trim: head trim (works under gig lock)
                 num = lambda k: None if body.get(k) is None else float(body[k])  # noqa: E731
                 return self._json(200, app.set_head_trim(num("width"), num("throw")))

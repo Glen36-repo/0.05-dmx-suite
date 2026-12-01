@@ -126,7 +126,8 @@ DARKNESS AND LIT (v6): darkness puts BLACK INTO THE AUTOPILOT'S EFFECTS, it is n
   and chases, black slots in palettes and colour cycles (50 % = colour, black ...), gaps between gradient /
   rainbow segments, a regular black pattern on still colours (moves with shift). Autopilot looks render
   lit x (1 - darkness); hand-made scenes and shows play as authored; Override ignores it; the kick light is
-  exempt; heads keep moving dark; drum flash (MASTER off) leaves black slots black. set_autopilot {darkness}
+  exempt; heads keep moving dark; drum flash (MASTER off) leaves black slots black. set_autopilot {darkness; v15: look
+  = a saved look id to play and hold, or exit; hold = exit | song | look; autopilot_status shows held_look, held_for_s, hold_mode}
   sets it live (eased over the look's fade; holds until the next LOW / MID / HIGH change), set_set_darkness
   stores a set's value, autopilot_status shows it with its source and CC, preview_look takes darkness.
 DMX DIAGNOSTICS (v5): "rig dark, lights in auto / sound mode, frames counting" = no valid DMX reaches
@@ -639,10 +640,17 @@ class DmxTools:
         return (f"saved (backup {r.get('backup')}): left out of DRUM mode: {', '.join(r['excluded']) or 'none'}; "
                 f"{len(r['drum_lights'])} drum lights")
 
-    def set_autopilot(self, darkness: float) -> str:
-        r = self._live("POST", "/api/darkness", {"value": darkness})
-        back = " (Auto darkness is off: back to Manual)" if r.get("dropped") else ""
-        return f"darkness {r['darkness']:g} % (eases in over the look's fade; holds until the next set change){back}"
+    def set_autopilot(self, darkness: float | None = None, look: str = "", hold: str = "") -> str:
+        out = []
+        if look or hold:  # v15 Looks: hold a saved look / exit / change the hold mode
+            out.append(self._live("POST", "/api/autopilot/look", {"look": look, "hold": hold})["result"])
+        if darkness is not None:
+            r = self._live("POST", "/api/darkness", {"value": darkness})
+            back = " (Auto darkness is off: back to Manual)" if r.get("dropped") else ""
+            out.append(f"darkness {r['darkness']:g} % (eases in over the look's fade; holds until the next set change){back}")
+        if not out:
+            raise StoreError("give darkness, look or hold")
+        return "; ".join(out)
 
     def set_darkness(self, mode: str | None = None, mn: float | None = None, mx: float | None = None,
                      time_at_max: float | None = None, hold_s: float | None = None, value: float | None = None,
