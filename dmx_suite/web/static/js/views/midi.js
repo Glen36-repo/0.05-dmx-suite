@@ -1,11 +1,13 @@
-// MIDI page: named inputs and devices (v3.1), live monitor, MIDI learn, the mapping table.
+// MIDI page (v15: one list): every input by device with a status dot and what it Does (a multi-select of every
+// action), the "Heard, not named yet" box (name it, give it a device and Does, Add / Ignore), the Seen list's groups
+// folded below, and the live monitor. The Does column replaces v3's MIDI learn row and Mapping table.
 import { api, attempt, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
+import { doesPicker, setPresets } from "../doespicker.js";
 import { t } from "../i18n.js";
 import { init as initKit } from "./kit.js";
-import { onCatalogue, onMidi, onState } from "../state.js";
-import { onShow } from "../nav.js";
-import { lightItems, picker } from "../picker.js";
+import { onMidi, onState } from "../state.js";
+import { onLeave, onShow } from "../nav.js";
 import { live } from "../state.js";
 
 let channel = "";
@@ -28,25 +30,11 @@ function addRows(rows) {
 }
 
 async function loadMap() {
-  const [m, ins] = await Promise.all([get("/api/midi/map"), get("/api/inputs")]);
+  const [ins, pres] = await Promise.all([get("/api/inputs"), get("/api/presets").catch(() => ({}))]);
   inputs = ins;
-  const byId = Object.fromEntries(ins.inputs.map((i) => [i.id, i]));
-  $("#map").replaceChildren(...m.mappings.map((x) => {
-    const { type, channel: ch, number, action, port, address, input, ...p } = x;
-    const extra = Object.entries(p).map(([k, v]) => `${k}=${v}`).join(" ");
-    const named = input ? byId[input] : null;
-    const what = input ? (named ? named.name : input) : type === "osc" ? `OSC ${address}` : type + (port ? ` [${port}]` : "");
-    const msg = input ? (named ? named.describe : t("midi.no_input")) : "";
-    const gc = input ? ins.colours?.[input] : null; // v12.1: the Seen list group colour of the input
-    return el("tr", { "data-input": input || "", style: gc ? `box-shadow: inset 4px 0 0 ${gc}` : "" }, el("td", { text: what }), el("td", { class: "muted", text: msg || (ch ?? "") }), el("td", { text: number ?? "" }),
-      el("td", { text: `${action} ${extra}` }),
-      el("td", {}, el("button", { onclick: async () => {
-        if (!confirm(t("midi.confirm_remove"))) return;
-        const body = input ? { type: "input", input } : { type, channel: ch, number, port, address };
-        if (await attempt(() => api("POST", "/api/midi/remove", body))) loadMap();
-      } }, t("midi.remove"))));
-  }));
+  setPresets(pres);
   renderInputs();
+  pollHeard();
 }
 
 // ---------------------------------------------------------------- named inputs and devices (v3.1)
@@ -55,41 +43,106 @@ let inputs = { devices: [], inputs: [], profiles: [] };
 const ROLES = ["kick", "snare", "tom", "cymbal", "count_in", "activity", "darkness"]; // darkness: a CC pedal (v6)
 const NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
+let deviceFilter = "";
+const isCC = (i) => i.type === "control_change" || i.type === "osc";
+const saveDoes = (id, does) => attempt(() => api("POST", "/api/midi/does", { input: id, does }), t("midi.does_saved")).then(reload);
+
 function renderInputs() {
   const byId = Object.fromEntries(inputs.inputs.map((i) => [i.id, i]));
-  $("#inputs").replaceChildren(...inputs.devices.map((d) => el("div", { class: "device", "data-device": d.id },
-    el("div", { class: "row wrap" }, el("b", { text: d.name }), el("span", { class: "muted", text: d.id }),
-      ...(d.port ? [el("span", { class: "chip", text: d.port })] : []),
+  $("#inp-filter").replaceChildren(el("option", { value: "" }, t("midi.all_devices")),
+    ...inputs.devices.map((d) => el("option", { value: d.id, selected: d.id === deviceFilter || undefined }, d.name)));
+  $("#inputs").replaceChildren(...inputs.devices.filter((d) => !deviceFilter || d.id === deviceFilter).map((d) => el("section", {
+    class: "ap-card device", "data-device": d.id },
+    el("div", { class: "row wrap" }, el("b", { text: d.name }),
       ...(d.channel ? [el("span", { class: "chip", text: t("midi.channel", { n: d.channel }) })] : []),
+      ...(d.port ? [el("span", { class: "chip", text: d.port })] : []),
+      el("span", { class: "muted", text: t("midi.n_inputs", { n: d.inputs.length }) }),
       el("span", { class: "grow" }),
-      el("button", { onclick: () => newInput(d.id) }, t("midi.add_input")),
-      el("button", { onclick: () => attempt(() => api("POST", "/api/store/device", { action: "export", device: d.id }), t("midi.device_exported")) }, t("midi.export_device")),
-      el("button", { class: "danger-text", onclick: async () => {
+      el("button", { class: "mini", onclick: () => newInput(d.id) }, t("midi.add_input")),
+      el("button", { class: "mini", onclick: () => attempt(() => api("POST", "/api/store/device", { action: "export", device: d.id }), t("midi.device_exported")) }, t("midi.save_profile")),
+      el("button", { class: "mini danger-text", title: t("midi.delete_device"), onclick: async () => {
         if (confirm(t("midi.confirm_delete_device", { name: d.name }))) await attempt(() => api("POST", "/api/store/device", { action: "delete", device: d.id }), t("midi.deleted")).then(reload);
       } }, "✕")),
-    el("table", { class: "map inputs" }, el("tbody", {}, ...d.inputs.map((iid) => inputRow(byId[iid])))))));
+    el("table", { class: "map inputs" },
+      el("thead", {}, el("tr", {}, ...["", t("midi.col_name"), t("midi.col_message"), t("midi.col_device"), t("midi.col_does"), "", ""].map((h) => el("th", { text: h })))),
+      el("tbody", {}, ...d.inputs.map((iid) => inputRow(byId[iid], d)))))));
   $("#profile-pick").replaceChildren(el("option", { value: "" }, t("midi.load_profile")),
     ...inputs.profiles.map((p) => el("option", { value: p.id }, `${p.name} (${p.inputs})`)));
 }
 
-function inputRow(i) {
+function inputRow(i, d) {
   if (!i) return null;
-  return el("tr", { "data-input": i.id },
-    el("td", {}, el("span", { class: "dot inline", style: i.colour ? `background:${i.colour}` : "" }), el("b", { text: i.name })),
-    el("td", { class: "muted", text: i.id }),
-    el("td", { text: i.describe }),
-    el("td", {}, ...i.roles.map((r) => el("span", { class: "chip", text: t("midi.role_" + r) }))),
-    el("td", { class: "muted mapped", text: i.mapped || "", title: i.mapped || "" }),
-    el("td", { class: "tools" },
-      el("button", { onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id }), (r) => r.message) }, t("midi.learn_input")),
-      ...(i.type === "note" ? [el("button", { onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id, add: true }), (r) => r.message) }, t("midi.add_note"))] : []),
+  const does = i.does || [];
+  const flash = does.find((x) => x.id === "flash");
+  const menu = el("details", { class: "picker row-more" }, el("summary", { "aria-label": t("midi.more") }, "⋯"),
+    el("div", { class: "picker-panel" },
       el("button", { onclick: () => editInput(i) }, t("midi.edit")),
-      ...(i.type === "note" ? [el("button", { onclick: () => calibrate(i) }, t("midi.calibrate"))] : []),
-      el("button", { class: "danger-text", onclick: async () => {
+      ...(i.type === "note" ? [el("button", { onclick: () => calibrate(i) }, t("midi.calibrate")),
+        el("button", { onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id, add: true }), (r) => r.message) }, t("midi.add_note"))] : [])));
+  return el("tr", { "data-input": i.id },
+    el("td", {}, el("span", { class: `dot ${does.length ? "ok" : "sim"}`, "data-status": does.length ? "does" : "nothing",
+      title: t(does.length ? "midi.legend_does" : "midi.legend_nothing") })),
+    el("td", {}, el("b", { text: i.name })),
+    el("td", { class: "muted", text: i.describe }),
+    el("td", {}, el("span", { class: "chip", text: d.name })),
+    el("td", {}, doesPicker({ items: inputs.does_items || [], value: does, cc: isCC(i), onDone: (v) => saveDoes(i.id, v) })),
+    el("td", { class: "muted detail", text: flash ? (flash.params?.fixtures || []).join(", ") : "" }),
+    el("td", { class: "tools" },
+      el("button", { class: "mini", onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id }), (r) => r.message) }, t("midi.learn_input")),
+      menu,
+      el("button", { class: "mini danger-text", title: t("midi.delete_input"), onclick: async () => {
         const used = (await get(`/api/inputs/used/${encodeURIComponent(i.id)}`)).used;
         if (used.length) return toast(t("midi.input_used", { name: i.name, where: used.join(", ") }), true);
         if (confirm(t("midi.confirm_delete_input", { name: i.name }))) await attempt(() => api("POST", "/api/store/input", { action: "delete", name: i.id }), t("midi.deleted")).then(reload);
       } }, "✕")));
+}
+
+// ---------------------------------------------------------------- Heard, not named yet (the Seen list's unnamed rows)
+
+let heardTimer = null;
+const heardRows = new Map(); // row id -> its <tr> (kept so typing isn't redrawn away)
+const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - ts); return s < 5 ? t("midi.now") : s < 60 ? t("midi.secs_ago", { n: Math.round(s) }) : t("midi.mins_ago", { n: Math.round(s / 60) }); };
+const heardWhat = (r) => (r.type === "osc" ? `OSC ${r.address}` : `${t("seen.type_" + r.type)} ${r.number} ${t("midi.ch_short", { n: r.channel })}`);
+
+function heardRow(r, locked) {
+  const name = el("input", { class: "narrow", placeholder: t("midi.col_name"), "aria-label": t("midi.col_name"), maxlength: 40 });
+  const dev = el("select", { "aria-label": t("midi.col_device") }, ...inputs.devices.map((d) => el("option", { value: d.name }, d.name)),
+    el("option", { value: "__new" }, t("midi.new_device")));
+  dev.onchange = () => { if (dev.value !== "__new") return; const n = (prompt(t("midi.new_device_name")) || "").trim(); if (n) dev.prepend(el("option", { value: n, selected: true }, n)); else dev.selectedIndex = 0; };
+  let does = [];
+  const pick = doesPicker({ items: inputs.does_items || [], value: [], cc: r.type === "control_change" || r.type === "osc", onDone: (v) => { does = v; } });
+  const tr = el("tr", { "data-heard": r.id },
+    el("td", {}, el("span", { class: "dot warn" })), el("td", { text: heardWhat(r) }),
+    el("td", { class: "muted heard-n" }), el("td", {}, name), el("td", {}, dev), el("td", {}, pick),
+    el("td", { class: "tools" },
+      el("button", { class: "mini primary", "data-act": "add", disabled: locked || undefined, onclick: async () => {
+        if (!name.value.trim()) return toast(t("midi.name_it"), true);
+        if (await attempt(() => api("POST", "/api/midi/seen", { action: "add", id: r.id, name: name.value.trim(), device: dev.value, does }), t("midi.added", { name: name.value.trim() }))) {
+          heardRows.delete(r.id);
+          loadMap();
+        }
+      } }, t("midi.add")),
+      el("button", { class: "mini", "data-act": "ignore", disabled: locked || undefined, onclick: async () => {
+        if (await attempt(() => api("POST", "/api/midi/seen", { action: "ignore", id: r.id }))) { heardRows.get(r.id)?.remove(); heardRows.delete(r.id); }
+      } }, t("midi.ignore"))));
+  return tr;
+}
+
+async function pollHeard() {
+  const v = await get("/api/midi/seen?sort=last").catch(() => null);
+  if (!v) return;
+  const rows = v.rows.filter((r) => !r.named && !r.tag?.name && !r.tag?.input && !r.tag?.ignore && !r.muted);
+  $("#heard-locked").classList.toggle("hidden", !v.locked);
+  const body = $("#heard-rows");
+  for (const [id, tr] of heardRows) if (!rows.some((r) => r.id === id)) { tr.remove(); heardRows.delete(id); }
+  for (const r of rows) {
+    let tr = heardRows.get(r.id);
+    if (!tr) { tr = heardRow(r, v.locked); heardRows.set(r.id, tr); body.append(tr); }
+    tr.querySelector(".heard-n").textContent = t("midi.heard_n", { n: r.count, ago: ago(r.last) });
+    tr.querySelectorAll("[data-act]").forEach((b) => { b.disabled = !!v.locked; });
+  }
+  $("#heard-count").textContent = t("midi.heard_count", { n: rows.length });
+  $("#heard").classList.toggle("empty", !rows.length);
 }
 
 async function reload(r) {
@@ -156,17 +209,6 @@ async function calibrate(i) {
     el("div", { class: "row" }, step("quiet"), step("normal"), step("loud"), el("button", { onclick: () => box.replaceChildren() }, t("wheel.cancel")))));
 }
 
-function parseParams(text) {
-  const params = {};
-  for (const kv of text.split(/\s+/).filter(Boolean)) {
-    const i = kv.indexOf("=");
-    if (i < 1) throw new Error(t("midi.params_bad", { part: kv }));
-    const k = kv.slice(0, i), v = kv.slice(i + 1);
-    params[k] = k === "fixtures" ? v.split(",") : /^\d+(\.\d+)?$/.test(v) ? +v : v;
-  }
-  return params;
-}
-
 export function init() {
   initKit(); // v6: Drum Kit section
   const filter = $("#midi-filter");
@@ -179,32 +221,9 @@ export function init() {
     $("#midi-pause").textContent = t(paused ? "midi.resume" : "midi.pause");
   };
   $("#midi-clear").onclick = () => { attempt(() => api("POST", "/api/midi/clear", {})); $("#monitor").replaceChildren(); };
-  // v7: the lights a flash opens come from a tick-box picker (fixtures= in the text still works)
-  let targets = [];
-  const buildTargets = () => {
-    const { items, groups } = lightItems(live.cat?.fixtures, live.cat?.groups || {});
-    const p = picker({ items, groups, value: targets, label: t("midi.flash_targets"), all: t("picker.all_lights"),
-      onChange: (ids) => { targets = ids; } });
-    p.id = "learn-fixtures";
-    $("#learn-fixtures").replaceWith(p);
-    p.classList.toggle("hidden", $("#learn-action").value !== "flash");
-  };
-  onCatalogue(buildTargets);
-  $("#learn-action").addEventListener("change", () => $("#learn-fixtures").classList.toggle("hidden", $("#learn-action").value !== "flash"));
-  $("#learn-go").onclick = () => {
-    let params;
-    try {
-      params = parseParams($("#learn-params").value);
-    } catch (e) {
-      return toast(e.message, true);
-    }
-    if ($("#learn-action").value === "flash" && targets.length) params.fixtures = targets;
-    attempt(() => api("POST", "/api/midi/learn", { action: $("#learn-action").value, params }));
-  };
-  $("#learn-cancel").onclick = () => attempt(() => api("POST", "/api/midi/cancel", {}));
-  $("#map-save").onclick = () => attempt(() => api("POST", "/api/midi/save", {}), (r) => t("midi.saved", { name: r.saved })).then((r) => r && loadMap());
   $("#device-new").onclick = async () => {
-    const id = $("#device-new-id").value.trim();
+    const id = (prompt(t("midi.new_device_id")) || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    if (!id) return;
     if (!NAME.test(id)) return toast(t("midi.bad_id"), true);
     await attempt(() => api("POST", "/api/store/device", { action: "put", device: id, value: { name: id.replace(/_/g, " "), inputs: {} } }), t("midi.device_added")).then(reload);
   };
@@ -215,13 +234,14 @@ export function init() {
     if (as && NAME.test(as)) await attempt(() => api("POST", "/api/store/device", { action: "load", profile: id, as }), t("midi.device_added")).then(reload);
     e.target.value = "";
   };
-  onCatalogue((cat) => $("#learn-action").replaceChildren(...cat.actions.map((a) => el("option", { value: a }, a))));
+  $("#inp-filter").onchange = (e) => { deviceFilter = e.target.value; renderInputs(); };
+  $("#heard-clear").onclick = () => attempt(() => api("POST", "/api/midi/seen", { action: "clear", what: "unmapped" })).then(pollHeard);
   onMidi(addRows);
   let wasLearning = null;
   onState((s) => {
-    $("#learn-state").textContent = s.learning ? t("midi.learning", { action: s.learning }) : "";
     if (wasLearning && wasLearning.startsWith("input ") && !s.learning) setTimeout(loadMap, 300); // the input changed
     wasLearning = s.learning;
   });
-  onShow("midi", loadMap);
+  onShow("midi", () => { loadMap(); clearInterval(heardTimer); heardTimer = setInterval(pollHeard, 2000); });
+  onLeave("midi", () => clearInterval(heardTimer));
 }
