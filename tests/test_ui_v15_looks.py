@@ -135,6 +135,21 @@ def test_save_and_menu(ui):
     assert not errors
 
 
+def test_menu_stays_on_screen_near_the_bottom(ui):
+    page, app, root, errors = ui
+    page.set_viewport_size({"width": 1280, "height": 900})
+    _page(page, app)
+    tile = page.locator("#look-tiles [data-look=band_groove]")
+    tile.scroll_into_view_if_needed()
+    page.evaluate("""() => { const t = document.querySelector('#look-tiles [data-look=band_groove]');
+      window.scrollBy(0, t.getBoundingClientRect().bottom - innerHeight + 4); }""")  # the tile at the very bottom
+    page.click("#look-tiles [data-look=band_groove] .look-more")
+    box = page.locator("#look-menu").bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= 900  # flipped up: every item reachable
+    page.click("#look-menu [data-act=update]")
+    assert not errors
+
+
 def test_moments(ui):
     page, app, root, errors = ui
     _page(page, app)
