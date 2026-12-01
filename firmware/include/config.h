@@ -2,8 +2,8 @@
 #pragma once
 
 #define FW_MAJOR 0
-#define FW_MINOR 2
-#define FW_PATCH 2
+#define FW_MINOR 3
+#define FW_PATCH 0
 
 // Band pairing key: every board in the rig must be built with the same one.
 //   PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run
@@ -44,6 +44,26 @@
 #endif
 #ifndef DMX_EN_PIN
 #define DMX_EN_PIN -1
+#endif
+
+// Unit MIDI (U187) on the AtomS3 Lite Grove port (env midi). M5Stack's pin map: yellow = the unit's
+// receive, white = the unit's transmit, so G1 hears the DIN IN socket and G2 feeds DIN OUT (and the
+// unit's synth chip). Not yet confirmed on the bench. The unit's BYPASS / SEPARATE switch decides
+// whether DIN IN reaches G1 and whether G2 reaches DIN OUT; M5Stack's own pages disagree on which
+// way round, so try both positions (see firmware/README.md).
+#ifndef MIDI_RX_PIN
+#define MIDI_RX_PIN 1
+#endif
+#ifndef MIDI_TX_PIN
+#define MIDI_TX_PIN 2
+#endif
+// 1 = MIDI heard from the other MIDI nodes goes out of this one's DIN OUT (pedal board -> HX Stomp)
+#ifndef MIDI_OUT
+#define MIDI_OUT 1
+#endif
+// 1 = pass MIDI clock (F8) on. Off: a drum module's clock is 24 messages a beat on the air for nothing.
+#ifndef MIDI_SEND_CLOCK
+#define MIDI_SEND_CLOCK 0
 #endif
 
 // AtomS3 Lite RGB LED and button

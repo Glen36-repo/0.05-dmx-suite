@@ -73,9 +73,38 @@ static Heartbeat beat_queue[BEAT_QUEUE];
 static volatile int beat_head = 0, beat_tail = 0;
 static portMUX_TYPE beat_mux = portMUX_INITIALIZER_UNLOCKED;
 
+// MIDI heard by the MIDI nodes, on its way to the laptop (firmware 0.3)
+struct MidiIn {
+  uint8_t mac[6];
+  uint8_t len;
+  uint8_t data[MIDI_MAX];
+};
+static constexpr int MIDI_QUEUE = 16;
+static MidiIn midi_queue[MIDI_QUEUE];
+static volatile int midi_head = 0, midi_tail = 0;
+static radio::MidiDedupe midi_dedupe;  // Wi-Fi task only
+
 static void on_radio(const uint8_t* mac, const uint8_t* data, int len) {
   if (!radio::valid(data, len, net_id)) return;
   const radio::Header* h = (const radio::Header*)data;
+  if (h->kind == radio::MIDI_MSG) {
+    const int head = (int)offsetof(radio::MidiMsg, data);
+    if (len < head) return;
+    const radio::MidiMsg* m = (const radio::MidiMsg*)data;
+    if (!m->len || m->len > MIDI_MAX || len < head + m->len) return;
+    if (!midi_dedupe.fresh(mac, m->seq)) return;  // each packet is sent a few times
+    portENTER_CRITICAL(&beat_mux);
+    int next = (midi_head + 1) % MIDI_QUEUE;
+    if (next != midi_tail) {  // drop if full
+      MidiIn& q = midi_queue[midi_head];
+      memcpy(q.mac, mac, 6);
+      q.len = m->len;
+      memcpy(q.data, m->data, m->len);
+      midi_head = next;
+    }
+    portEXIT_CRITICAL(&beat_mux);
+    return;
+  }
   if (h->kind != radio::HEARTBEAT || len != (int)sizeof(radio::Beat)) return;
   portENTER_CRITICAL(&beat_mux);
   int next = (beat_head + 1) % BEAT_QUEUE;
@@ -542,6 +571,20 @@ void loop() {
   if (mode != FALLBACK && elapsed(now, radio_last_ms) >= RADIO_KEEPALIVE_MS) {
     for (uint8_t u = 0; u < MAX_UNIVERSES; u++)
       if (u == my_universe || universe_active(u, now)) radio_frame(u, frames[u]);
+  }
+
+  // MIDI from the MIDI nodes -> USB, before anything slower: a drum hit shouldn't wait
+  while (midi_tail != midi_head) {
+    uint8_t p[6 + MIDI_MAX];
+    uint8_t n;
+    portENTER_CRITICAL(&beat_mux);
+    const MidiIn& q = midi_queue[midi_tail];
+    memcpy(p, q.mac, 6);
+    n = q.len;
+    memcpy(p + 6, q.data, n);
+    midi_tail = (midi_tail + 1) % MIDI_QUEUE;
+    portEXIT_CRITICAL(&beat_mux);
+    usb_send(MSG_MIDI, p, 6 + n);
   }
 
   // receiver heartbeats -> USB

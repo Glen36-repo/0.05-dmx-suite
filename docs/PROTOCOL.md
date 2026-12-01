@@ -60,6 +60,7 @@ v1.1 request ids: SET_FALLBACK, SET_FALLBACK_U, SET_CHANNEL, ASSIGN and IDENTIFY
 | `0x84` | PONG | `token u32` (echo) |
 | `0x85` | ACK | `acked_type u8`, `code u8`, and `req u8` if the request carried one (v1.1) |
 | `0x86` | LOG | UTF-8 text |
+| `0x87` | MIDI | `mac[6]` of the MIDI node, then 1 to 32 bytes of whole MIDI messages, status byte included (firmware 0.3). An older app ignores it |
 
 STATUS payload (20 bytes; firmware 0.1 sends only the first 18):
 
@@ -143,6 +144,17 @@ Packets with the wrong magic, version or net_id are ignored. This keeps other ba
 | `0x03` IDENTIFY | node → broadcast | `mac[6]`, `seconds u8` |
 | `0x04` SET_CHANNEL | node → broadcast | `channel u8` (v1.1) |
 | `0x10` HEARTBEAT | receiver → broadcast | heartbeat record (§2) |
+
+MIDI nodes (firmware 0.3: AtomS3 Lite + Unit MIDI, env `midi`) add one kind, sent by the MIDI node as a broadcast:
+
+| Kind | Body |
+| --- | --- |
+| `0x11` MIDI_MSG | `seq u8`, `len u8`, `data[len]` (1 to 32 bytes of whole MIDI messages) |
+
+- Every MIDI_MSG goes out 3 times with the same `seq`, because broadcasts are not acknowledged. Listeners keep the last `seq` per sender and drop the repeats.
+- The node passes each one to the laptop as MIDI (`0x87`). Every other MIDI node writes it to its DIN OUT, so a pedal board reaches another MIDI device with no laptop in between.
+- Running status is expanded before sending. SysEx, system common, active sensing and (unless built with `MIDI_SEND_CLOCK=1`) clock are not sent.
+- A MIDI node sends the heartbeat record with `node_type` 3 and `last_data_age_ms` = time since its last MIDI message. It takes ASSIGN (name only), IDENTIFY and SET_CHANNEL, and looks for the rig on every channel like a receiver.
 
 - A 512-channel frame goes as 3 chunks (offsets 0, 171, 342) with the same `seq`. Receivers write each chunk straight into their output buffer, so there is no reassembly delay.
 - `seq` counts per universe (v1.1). With one shared counter (firmware 0.1), a receiver saw every packet for another universe as a gap and reported about 50 % loss on a two-universe rig.

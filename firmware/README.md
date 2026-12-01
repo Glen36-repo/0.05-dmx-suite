@@ -5,6 +5,7 @@
 | `node` | M5Stack CoreS3 SE + Unit DMX | USB serial from the laptop → wired DMX + ESP-NOW to receivers; relays heartbeats; fallback looks; status screen |
 | `receiver` | M5Stack AtomS3 Lite + Unit DMX | ESP-NOW → wired DMX; heartbeat every second; LED status; follows the node's radio channel |
 | `node_atom` | M5Stack AtomS3 Lite + Unit DMX | The node's job on an AtomS3 Lite: same protocol, radio, fallback looks and wired DMX. A status LED and the button stand in for the screen and touch |
+| `midi` | M5Stack AtomS3 Lite + Unit MIDI (U187) | DIN MIDI in to the radio: on to the laptop through the node, and out of every other MIDI node's DIN OUT; heartbeat; LED status |
 
 Firmware 0.2 (v2 R8; 0.2.1 fixes the false fallback / false silence found on the first bench test) speaks protocol v1.1:
 - radio sequence numbers per universe;
@@ -71,6 +72,45 @@ Any AtomS3 Lite + Unit DMX can be the node: flash it with `node_atom`. Use it to
 | Cyan blip every 2 s | DEV PAIRING KEY (built without the band key) |
 
 Unit DMX on the Grove port: G2 TX / G1 RX, as the receiver.
+
+## MIDI node (`midi`, firmware 0.3)
+
+An AtomS3 Lite + Unit MIDI (U187) on the Grove port. Whatever arrives on the unit's DIN IN is sent over the radio:
+- the node passes it to the laptop over USB, where it shows up as a MIDI input port called `0.05 MIDI <name>` (the end of its MAC until it is named), for the monitor, MIDI learn, named inputs and the drum kit;
+- every other MIDI node plays it out of its DIN OUT, so a pedal board can drive another MIDI device with no laptop in between (`-DMIDI_OUT=0` turns that off).
+
+```powershell
+$env:PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"'
+pio run -e midi -t upload
+```
+
+The node (CoreS3 or `node_atom`) needs firmware 0.3 too, and the app a build that reads MIDI from the node.
+
+| LED | Meaning |
+| --- | --- |
+| Yellow | Booting |
+| Green | Linked to the rig, named |
+| Blue | Linked, not named yet |
+| Red | Nothing heard from the rig |
+| Cyan flash | MIDI in or out |
+| White flashing | Identify |
+| Purple blinking | Looking for the rig on every radio channel |
+
+- **Button:** sends a test note (channel 16, note 127: on when pressed, off when released). Use it to check the link with no MIDI gear plugged in.
+- **USB serial (115200):** one line per message (`in  9F 7F 64`, `out ...`), for the bench.
+- **Pins:** G1 receive (DIN IN), G2 transmit (DIN OUT and the unit's synth chip), from M5Stack's pin map. Not yet confirmed on the bench.
+- **BYPASS / SEPARATE switch on the unit:** it decides whether DIN IN reaches the Atom and whether the Atom reaches DIN OUT. M5Stack's pages disagree on which position does which. If the LED doesn't flash cyan when MIDI goes in, or nothing comes out of DIN OUT, move the switch.
+- Each message goes over the air 3 times; the repeats are dropped at the other end. Running status is expanded. SysEx, active sensing and MIDI clock are not sent (`-DMIDI_SEND_CLOCK=1` sends clock).
+- Name it like a receiver (`dmx-node-test assign`, or the Setup page). It has no universe.
+
+## Flashing the CoreS3 SE a second time
+
+Once the node firmware has run on a CoreS3 SE, `pio run -t upload` fails with "No serial data received" (esptool's loader stub loses the USB link; seen 01/12/2026, cause not found). Build, then write the app with the ROM loader:
+
+```powershell
+pio run -e node
+python "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32s3 --port COMx --no-stub write_flash 0x10000 .pio\build\node\firmware.bin
+```
 
 ## Node screen (CoreS3)
 
