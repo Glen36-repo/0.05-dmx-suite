@@ -52,7 +52,7 @@ On the Layout page:
 - **Drag a stage point** to move it; the calibrated heads follow while you drag (unless a show is running), and it's saved when you let go.
 - **Drag a room zone by its edge** to move it (its size is set in the wizard's Room zones step). The inside of a zone stays free for picking lights.
 
-On the Live page, **Stage** shows or hides this, and **Follow** turns a drag on the stage into the target for the Follow Move FX (untick it to send the heads back along their path).
+The Live and Autopilot pages draw the lights with the same stage view (v12.1), so they always look alike; the Live page adds its extras on top. On the Live page, **Stage** shows or hides this, and **Follow** turns a drag on the stage into the target for the Follow Move FX (untick it to send the heads back along their path).
 
 ### Size and shape (v10)
 

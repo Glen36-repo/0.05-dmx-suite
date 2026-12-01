@@ -1,0 +1,2 @@
+# v13: vendored third-party files are kept byte for byte (a checksum test checks three.js), never line-ending converted
+dmx_suite/web/static/js/vendor/** -text

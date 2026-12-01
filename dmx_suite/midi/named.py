@@ -40,7 +40,10 @@ from typing import Any
 from ..fixtures import ConfigError
 
 TYPES = ("note", "program_change", "control_change", "osc")
-ROLES = ("kick", "snare", "hat", "tom", "cymbal", "tap", "count_in", "activity", "darkness")  # v6: hat, tap
+ROLES = ("kick", "snare", "hat", "tom", "cymbal", "tap", "count_in", "activity", "darkness",  # v6: hat, tap
+         "pedal", "button", "fader")  # v12.1: labels for the Seen list's Tag (no behaviour of their own)
+# v12.1: the roles the Seen list's Tag dialog offers - the one list the dialog and the check share (role is optional)
+TAG_ROLES = ("kick", "snare", "hat", "tom", "cymbal", "tap", "count_in", "activity", "darkness", "pedal", "button", "fader")
 CONTINUOUS_ROLES = ("darkness",)  # v6: a CC (expression pedal) that rides a live control
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 CURVE_POINTS = (("quiet", 0.25), ("normal", 0.6), ("loud", 1.0))  # calibrated velocity -> strength
@@ -331,8 +334,12 @@ def parse_input(iid: str, d: Any, device: Device) -> InputDef:
     roles = d.get("roles") or []
     if isinstance(roles, str):
         roles = [roles]
-    if not isinstance(roles, list) or any(r not in ROLES for r in roles):
-        raise ConfigError(f"{where}: roles are {', '.join(ROLES)}")
+    if not isinstance(roles, list):
+        raise ConfigError(f"{where}: roles are a list, from {', '.join(ROLES)}")
+    for r in roles:
+        if r not in ROLES:
+            raise ConfigError(f"{where}: role {r!r} isn't one of {', '.join(ROLES)}; a role is optional (leave it "
+                              "empty for a pedal, button or fader)")
     i.roles = list(dict.fromkeys(roles))
     cont = [r for r in i.roles if r in CONTINUOUS_ROLES]
     if cont and t not in ("control_change", "osc"):

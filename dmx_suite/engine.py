@@ -620,6 +620,14 @@ class Engine:
             self.haze.apply_preset(name, self.clock())
         self._changed()
 
+    def haze_call(self, fn: str, *args: Any) -> Any:
+        """v12.1: one of the Haze controller's live controls (toggle, step_preset, nudge, pulse_now, set_level),
+        under the engine lock, now."""
+        with self.lock:
+            out = getattr(self.haze, fn)(*args) if fn == "set_level" else getattr(self.haze, fn)(*args, self.clock())
+        self._changed()
+        return out
+
     def haze_test(self, mode: str) -> float:
         with self.lock:
             span = self.haze.test(mode, self.clock())

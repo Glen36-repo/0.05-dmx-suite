@@ -1,0 +1,56 @@
+/* v13 3D view window: the picture fills the window; a slim toolbar on top (auto-hides in full screen), a thin
+   status strip at the bottom, badges top right, the Setup panel on the right (Part E). */
+html, body.v3d { margin: 0; height: 100%; overflow: hidden; background: #050507; }
+.v3d-stage { position: fixed; inset: 0; }
+.v3d-stage canvas { display: block; touch-action: none; }
+.v3d-toolbar { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  padding: 6px 8px; background: color-mix(in srgb, var(--panel) 85%, transparent); border-bottom: 1px solid var(--line);
+  transition: opacity .3s; z-index: 5; }
+.v3d-toolbar button, .v3d-toolbar select, .v3d-toolbar summary { min-height: 30px; padding: 2px 8px; font-size: var(--fs-meta); }
+.v3d-group { display: inline-flex; gap: 2px; flex-wrap: wrap; }
+.v3d-drop { position: relative; }
+.v3d-drop summary { list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: var(--radius); display: inline-flex; align-items: center; }
+.v3d-menu { position: absolute; top: 34px; left: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 8px; display: grid; gap: 4px; min-width: 200px; z-index: 6; }
+body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-events: none; }
+.v3d-status { position: fixed; left: 0; right: 0; bottom: 0; padding: 3px 10px; font-size: var(--fs-meta); color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); display: flex; gap: 14px; flex-wrap: wrap; z-index: 5; transition: opacity .3s; }
+.v3d-status b { color: var(--text); font-weight: 600; }
+.v3d-status .off { color: var(--bad); }
+.v3d-banner { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); background: #3a2a00; color: #ffd23a;
+  border: 1px solid #ffd23a; border-radius: var(--radius); padding: 3px 12px; font-size: var(--fs-meta); z-index: 5; }
+.v3d-badges { position: fixed; top: 48px; right: 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; z-index: 5; }
+.v3d-badges .badge.warn { background: #3a2a00; color: #ffb020; }
+.v3d-fallback { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  background: #08080b; color: var(--text); z-index: 20; text-align: center; padding: 24px; }
+.v3d-fallback.hidden, .v3d-banner.hidden, .v3d-side.hidden, .v3d-tip.hidden { display: none; }
+.v3d-tip { position: fixed; pointer-events: none; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 4px 8px; font-size: var(--fs-meta); z-index: 8; white-space: pre; }
+.v3d-side { position: fixed; top: 44px; right: 0; bottom: 24px; width: 320px; overflow: auto; background: var(--panel);
+  border-left: 1px solid var(--line); padding: 10px; z-index: 6; }
+.v3d-labels { position: fixed; inset: 0; pointer-events: none; }
+/* v14 beam match: the floating match panel, the mount picker (picture buttons) */
+.v3d-match { position: fixed; z-index: 7; width: min(330px, calc(100vw - 20px)); max-height: calc(100vh - 80px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 6px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / .6); }
+.v3d-match p { margin: 0; font-size: var(--fs-meta); }
+.mount-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.mount-btn { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.mount-btn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
+.mount-pic { width: 22px; height: 22px; flex: none; position: relative; }
+.mount-pic::before { content: ""; position: absolute; left: 3px; right: 3px; height: 6px; background: var(--muted); border-radius: 2px; }
+.mount-pic::after { content: ""; position: absolute; left: 7px; width: 8px; height: 10px; border: 2px solid var(--text); border-radius: 3px; }
+.mount-pic[data-pic=upright]::before { bottom: 0; } .mount-pic[data-pic=upright]::after { bottom: 6px; }
+.mount-pic[data-pic=hung]::before { top: 0; } .mount-pic[data-pic=hung]::after { top: 6px; }
+.mount-pic[data-pic=side_l], .mount-pic[data-pic=side_r] { transform: rotate(90deg); }
+.mount-pic[data-pic=side_l]::before, .mount-pic[data-pic=side_r]::before { bottom: 0; }
+.mount-pic[data-pic=side_l]::after, .mount-pic[data-pic=side_r]::after { bottom: 6px; }
+.mount-pic[data-pic=side_r] { transform: rotate(-90deg); }
+.match-jog { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: start; }
+.match-pad { position: relative; width: 150px; height: 150px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; }
+.match-pad .cal-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent); }
+.match-xyz input { width: 5.5em; }
+.match-result { border-left: 3px solid var(--ok); padding-left: 6px; font-size: var(--fs-meta); }
+.match-result.warn { border-left-color: var(--warn, #e9a400); }
+.badge[data-badge=matched] { background: color-mix(in srgb, var(--ok) 30%, var(--panel)); }
+.badge[data-badge=approximate] { background: #3a2a00; color: #ffb020; }

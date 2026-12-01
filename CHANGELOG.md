@@ -12,6 +12,67 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Firmware 0.2.1: the node dropped to its fallback look, and receivers went black or went looking for the node, while frames were arriving.** A time stamped by a message handler (or the radio task) could be a millisecond later than the loop's own clock reading, and the unsigned subtraction read that as a 49-day silence. Found on the first bench test with real boards: the node flipped LIVE → FALLBACK about 25 times a second at 40 fps, and receivers were flagged offline. Node and receivers both need re-flashing.
 
 - **Firmware 0.2.2: no DMX out of the Unit DMX.** The DMX library's signal made a bar leave its no-signal mode but it could not read the data. The output is now a plain UART sender (250 kbaud 8N2, break sent as one 0x00 at 80 kbaud), proven on an AtomS3 Lite + Unit DMX with an LCB803 bar. Pins confirmed: G2 transmit, G1 receive. The Unit DMX's 120 Ω switch matters (one unit worked with it off, another only with it on): if a light shows no DMX, flip it.
+## Unreleased (v14 Part C: two-mark beam match)
+
+### Added
+- **Beam match** (3D window › Setup › a moving head): set a head's direction from two marks in about a minute, without the calibration wizard. Set the **Mount** first (Upright / Hung / Side left / Side right, picture buttons; never guessed) and a rough **Facing** (shown by an arrow and a display face on the model's base). Then jog the real beam onto a spot, click it in the 3D room (it snaps to points, marks and the centreline), and do the same for mark 2. **Solve** shows the miss per mark (15 cm or under = good); a third mark settles a doubtful fit. **Test** sends the real head where you click. **Save** writes a calibration pose with `source: match`; the head is badged **Matched**. Pan and tilt inverts are found too. Refused without a mount, with a show / the Autopilot running, and under gig lock. Manual page `beam-match.md`.
+- A calibrated or matched head's place can now be edited in the 3D Setup (it's then **Approximate** until re-matched). Changing a calibrated head's mount clears its calibration (asked first, backed up).
+- Claude: `beam_match_start`, `beam_match_set`, `beam_match_solve`, `beam_match_test`, `beam_match_save`, `beam_match_cancel`; `save_fixture` and `set_place3d` take `mount` and `facing`.
+
+### Changed
+- Calibration poses may carry `source` (`match`, `quick`, `edited`; none = the wizard) and a negative `pan_range` (pan runs the other way).
+
+## Unreleased (v14 Part B: Autopilot head trim)
+
+### Added
+- **Head trim** on the Autopilot page (under Darkness): one **Width** (Narrower ↔ Wider) and one **Throw** (Stage ↔ Crowd) for the whole rig. They fit the Autopilot's Move FX to the room without editing any FX.
+  - Double-click a slider or press **Reset** to go back to 0. Changes glide in and are saved with the rig.
+  - Head limits and room zones still win ("Limited by zone").
+  - Works under gig lock. MIDI: `trim_width` / `trim_throw`.
+  - Only the shape Move FX are trimmed, not points, Follow, Position, manual aim or Override / scene FX.
+  - Claude: `save_autopilot_settings` takes `head_trim: {width, throw}`; `autopilot_status` shows it and which heads are held back.
+
+## Unreleased (v14 Part A: 3D names, bar flip, palette wrap)
+
+### Added
+- **3D: Upside down / Reversed per pixel bar** (Setup, also on several bars and as **Flip selected**): the bar is drawn the other way up or round, pixel 1 marked with a dot in Setup. 3D picture only: the 2D layout, effects and output don't change (that's the Layout page's Reverse). Claude: `set_place3d` takes `flip`, `get_view3d` returns it.
+
+### Fixed
+- **3D: light names can be turned off.** The v13 Labels switch was hidden in a dropdown called "Show" with no key, and also hid the not-confirmed outlines. Now **Names** (key **N**) is first in **Overlays**, hides every light name (hover still shows it), and the not-confirmed (amber) / approximate (blue) outlines stay. Saved per window; full screen doesn't change it.
+- **Autopilot page: the palette bank wraps down** to the panel's width instead of three rows scrolling sideways; names and the LOW · MID · HIGH line are no longer cut off. The banks stack on a phone.
+
+### Changed
+- Show file format 14: a bar's `place3d` may carry `flip`. The 3D view no longer reads the Layout Reverse flag; upgrading copies it into `flip` for placed standing bars, so the picture is unchanged. An older app refuses a format 14 file.
+
+## Unreleased (v13: 3D view)
+
+### Added
+- **3D view**: a real-time 3D picture of the rig in the room, in its own window (the **3D** button, the menu, **Ctrl+3** or the MIDI action `open_3d`). Every light where it really is, lenses glowing in the colour leaving the outputs (the same frame the outputs get, through the Live page's display chain), moving heads turning to their pan / tilt and taking the time real ones do, soft beams as visible as the haze, light pools where beams meet the floor, back wall, ceiling or a prop, wash spill on the floor, strobe, and a status strip that explains a dark picture. Camera presets (Audience, Front, Top, Side, Drummer, Free) and saved views; overlays (centrelines, calibration marks, stage points, room zones, head limits, labels, grid, axes); Low / Medium / High / Auto quality; haze Auto (follows the machine, picture only) or Fixed; full screen with an auto-hiding toolbar; more windows; Always on top and Reopen with the app (desktop app); slow auto-orbit; Screenshot. The desktop app opens it as a second window that comes back where it was (or on the main screen if that screen has gone). A viewer only: it never changes a frame or sends DMX and works under gig lock. Simulator banner when there's no real output.
+- **True 3D places**: each light has a place in metres, separate from the 2D layout (which spatial effects keep using). Seeded from the layout (left / right) and kind defaults, flagged not confirmed until checked. **Setup** in the 3D window: stage and room, x / y / height, pose, face and tilt per light (drag on the floor, nudge, several at once), Row / Mirror / Copy height / All bars standing, props, Undo / Redo / Save / Revert, Confirm, and a printable tape-measure list for load-in. Calibrated heads use their calibration; others are badged approximate.
+- **Interaction**: click to select (the Layout page's selection follows, and the other way round), hover for a light's details, click the floor / a wall / a prop to aim calibrated heads there (Shift-click saves a stage point), drag stage points and the Follow target. A beam through a room zone is drawn red with a warning.
+- Fixture types take `size_m`, `beam_deg`, `lens` and `move_speed` (kind defaults until set).
+- Claude: `get_view3d`, `set_place3d`, `save_prop`, `delete_prop`, `set_room`, `open_3d`, `snapshot_3d` (a picture of the current look from an open 3D window); `save_fixture_type` takes the new type keys.
+- three.js r170 (MIT) ships with the app for the 3D window only (`installer/THIRD-PARTY-NOTICES.txt`).
+
+### Changed
+- Show file format 13: rigs may carry `place3d`, `props` and `room`; fixture types the new keys. Older files load as before; an older app refuses a format 13 file.
+
+## Unreleased (v12.1 fixes)
+
+### Fixed
+- **Claude's tools after an update.** `get_guide` and `now_playing` now say which build of the tools Claude is running and which build the app is, and warn when they differ: an app updated while the Claude app kept running its old tools (so v12's MIDI Seen list, `set_palette_moods` and `set_drum_exclude` looked missing). Restart the Claude app after updating. Every tool the guide names is checked against the tools Claude has, both ways, so the two can't drift apart again.
+- **Tag from the Seen list no longer rejected.** The Tag dialog offered roles (Pedal, Trigger only) the input check didn't accept, so tagging an FCB1010 pedal failed with "roles are kick, snare…". The dialog and the check now use one list (adds Pedal, Button, Fader; Trigger only is a Drum Kit pad setting, not a role), the role is optional, and the message names the role sent. Tagging a message a named input already covers renames that input instead of failing with a clash, and a refused Tag writes nothing.
+- **Seen list groups.** Deleting a group left the list frozen until the page was reopened; a new group with the same name as an existing one overwrote it; tagging a row as Kick (or another drum) kept it in its old group instead of the Kick sub-group; a note-range rule lost to a broader device rule. Fixed: the most specific rule wins, the editor stays open with the reason when a save is refused, group headers fold, and the group colour now also shows in the MIDI page's monitor, the MIDI map list and the Drum Kit rows.
+- **Live page stage view now looks the same as the Autopilot's.** Both pages draw the lights with one shared stage view (same sizing, glow, pixels, names and haze badge). The Live page keeps its own extras on top: centrelines, the stage in metres (points, zones, beams), Follow drag, lights held by Override marked, and Hide stage.
+
+### Added
+- **HAZE button** in the top bar beside MASTER, DRUM and BLACKOUT: yellow while haze is active, and it shows what the machine is doing - the Auto countdown to the next pulse (`0:42`), the pulse's on-time left (`ON 0:03`), the manual level, boost, rest or warm-up time, or `OFF`. Tap turns haze on in the default mode or off; long-press (or right-click) opens a quick menu with the Auto presets, **Less** / **More** and **Open Haze tab**. Works under gig lock. MIDI: `haze_toggle`.
+- **Perform › Haze**: every haze control in one place (they've left the Live and Autopilot pages and Setup). **Auto presets** along the top - Light, Medium, Heavy and room ones (Small pub, Big room, Outdoor, Aircon on) to start with - switch at once without turning Auto off; **Less** / **More** nudge the interval and level within the safety limits, with a *modified* mark; **Save current as…**, **Update preset**, rename / delete / reorder. Live controls (mode, level fader, Pulse now, Boost, status with the machine's on-time this session and today) and every setting with a one-line ⓘ, saved as soon as it changes: pulse variation (± %), start delay, minimum gap between outputs, warm-up after power-on, auto-off, linking to the Autopilot mood / pausing between songs or under MASTER off / BLACKOUT (all off by default), which light is the haze machine, the lowest level that makes haze, and a Test burst. MIDI: `haze_preset_next`, `haze_preset_prev`, `haze_more`, `haze_less` (and `haze_preset`), all under gig lock. Claude: `set_haze {preset}`, `set_haze` more / less / next / prev / toggle, `save_haze_settings` with the new settings; `now_playing` shows `pulse_left_s`, `rest_left_s`, the preset and *modified*.
+
+### Changed
+- **Autopilot page: Flash FX bank removed, palettes in three rows, uses the window's width.** Colour hit, Flash and decay, Blinder hit, Blinder, Strobe, Blackout and Freeze are no longer on the Autopilot page, never picked or fired by the Autopilot (it used to fire Colour hit on a drum fill), and not in Claude's `list_fx`. Rig settings saved for them load and are dropped. They are still played by hand: a new **Flash FX** button type on Override pages, the MIDI action `flash_fx` (pads, pedals) and drum-kit triggers. The freed space holds the palette bank in three rows (scrolling sideways when there are more), and the page now fills the window: a wider window shows more Move FX, Colour FX and palette tiles per row. The stage view at the top is unchanged.
+- **Between songs on / off is a switch beside the energy bar** at the top of the Autopilot page (lit when on), instead of a tick box inside Autopilot settings. It works under gig lock (a performance control) and from a pedal: new MIDI action `between_toggle`. The other between-songs settings stay in Autopilot settings.
+- **Masters page is a mixing desk.** One upright fader per master across the page (Grand master first, wider and highlighted, then Drum flash, the subs and Speed), filling the page height with a finger-sized handle; level above, name and reset below, **All to 100 %** top right. Mouse wheel and arrow keys nudge 1 % (Shift 10 %), double-click = 100 %. On a narrow window or phone the row scrolls sideways. Values and MIDI mappings are unchanged.
 
 ## Unreleased (UI polish: Perform pages)
 

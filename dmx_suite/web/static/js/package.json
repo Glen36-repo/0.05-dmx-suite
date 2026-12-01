@@ -1,0 +1,4 @@
+{
+  "//": "v13: tells Node (tests only) these browser files are ES modules; the browser ignores it",
+  "type": "module"
+}

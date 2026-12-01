@@ -312,19 +312,19 @@ def test_between_songs_settings_save(ui):
     page.check(f"#bt-ignore [data-item='{first}']")
     page.keyboard.press("Escape")
     page.select_option("#bt-look", "blue_chase")
-    page.uncheck("#bt-on")
-    page.click("#ap-settings-save")
+    page.click("#ap-settings-save")  # v12.1: on / off is the switch by the energy bar, not in this panel
     for _ in range(80):
         if app.autopilot.cfg["between"]["gap_s"] == 6:
             break
         page.wait_for_timeout(25)
     b = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text())["autopilot"]["between"]
-    assert b == {"on": False, "gap_s": 6, "min_song_s": 30, "start": "count_in", "count_in": 3, "fade_in": 5,
+    assert b.pop("on", True) is True  # v12.1: untouched by the settings panel
+    assert b == {"gap_s": 6, "min_song_s": 30, "start": "count_in", "count_in": 3, "fade_in": 5,
                  "fade_out": None, "ignore": [first], "look": {"scene": "blue_chase"}}
     page.wait_for_selector("#bt-look")
     page.select_option("#bt-look", "")  # back to a generated look
     page.click("#ap-settings-save")
-    for _ in range(80):
+    for _ in range(400):  # generous: a loaded machine takes longer to save and reload
         if "scene" not in app.autopilot.cfg["between"]["look"]:
             break
         page.wait_for_timeout(25)
@@ -509,7 +509,7 @@ def test_kit_flash_picker_and_min_level(ui):
     assert page.input_value(lvl) == "60"  # default: the softest hit at 60 %
     page.fill(lvl, "35")
     page.dispatch_event(lvl, "change")
-    for _ in range(80):
+    for _ in range(400):  # generous: flaked under a loaded parallel run (baseline too)
         if app.files.midimap.get_input("snare").params.get("min_level") == 0.35:
             break
         page.wait_for_timeout(25)

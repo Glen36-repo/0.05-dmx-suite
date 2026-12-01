@@ -11,6 +11,7 @@ import math
 import random
 from typing import Any
 
+from ..headtrim import TRIM, TRIMMED_PATTERNS
 from ..look import Colour
 from . import stagemove
 from .base import (
@@ -166,6 +167,8 @@ class Move(Effect):
         Param("floor_speed", "number", 0.0, lo=0, hi=20, label="floor speed (m/s)",
               help="stage space: circle / figure 8 / shape at this speed on the plane (0 = by the period)"),
         Param("points", "points", [], help="follow: the stage points it travels between (default: all of them)"),
+        # v14: set by the Autopilot on its own Move layer only: the per-head Width / Throw trim applies (headtrim.py)
+        Param("trim", "bool", None, help="Autopilot only: apply the head trim (Width / Throw)"),
         *SPREAD_PARAMS,
     ]
 
@@ -196,6 +199,7 @@ class Move(Effect):
         units = run.units(False)
         n = max(1, len(units))
         right = _right_side(units)
+        trim = TRIM if p.get("trim") and pat in TRIMMED_PATTERNS else None  # v14: Autopilot head trim
         for un in units:
             ph = run.t / period + p["spread"] * un.u
             a = 2 * math.pi * ph
@@ -204,6 +208,8 @@ class Move(Effect):
             if stagemove.in_stage(p, un.fid):  # v9: in metres in the room
                 tgt = stagemove.target(p, un, ph, a, n, un.fid in right, run)
                 if tgt is not None:
+                    if trim is not None:
+                        tgt = trim.apply_stage(un.fid, tgt, stagemove.centre(p, p["_geo"]), run.now)
                     run.aim(un, *stagemove.aim_head(p, un, tgt))
                     continue
             if pat == "follow":
@@ -237,9 +243,14 @@ class Move(Effect):
             elif pat in V8_MOVES:
                 aim = self._v8(p, run, un, ph, a, n, un.fid in right)
                 if aim is not None:
+                    if trim is not None:
+                        aim = trim.apply_head(un.fid, aim[0], aim[1], cp, ct, run.now)
                     run.aim(un, *aim)
                 continue
-            run.aim(un, cp + side * r * dp, ct + r * dt)
+            pan, tilt = cp + side * r * dp, ct + r * dt
+            if trim is not None:
+                pan, tilt = trim.apply_head(un.fid, pan, tilt, cp, ct, run.now)
+            run.aim(un, pan, tilt)
 
     def _beat_s(self, p: dict[str, Any]) -> float:
         from ..tempo import BEAT_S

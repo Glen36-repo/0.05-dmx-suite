@@ -14,6 +14,7 @@ datas = [
     (str(ROOT / "dmx_suite" / "midi" / "devices"), "dmx_suite/midi/devices"),
     (str(ROOT / "shows"), "shows"),
     (str(ROOT / "docs" / "manual"), "docs/manual"),  # the in-app manual (v4.1)
+    (str(ROOT / "installer" / "THIRD-PARTY-NOTICES.txt"), "."),  # v13: three.js (MIT) and its licence
 ]
 binaries = []
 hiddenimports = collect_submodules("dmx_suite") + collect_submodules("mido.backends") + collect_submodules("ruamel.yaml")

@@ -13,12 +13,15 @@ top of whatever show is running. Saved in shows/panels.yaml:
           - {id: chorus, type: go, label: Chorus, show: band, set: high}
           - {id: spd, type: fader, label: Speed, target: speed}
           - {id: hz, type: haze, label: Haze boost, action: boost}
+          - {id: bl, type: flashfx, label: Blinder, action: blinder}   # v12.1: a Flash FX (hit or hold)
           - {id: intro, type: midi, label: Intro, midi: [{type: pc, port: Mixer, channel: 1, number: 5}]}
 
 Widget types: colour (latch on/off, or `mode: flash` while held), flash (while held), solo
 (while held: everything else dark), effect (latch a scene's layers over the show), go (pick a
 scene, or a show and set), fader (grand, sub:<kind>, flash_level or speed), haze (off, manual,
-pulse, boost), midi (sends MIDI only; `mode: held` or `latch`). Any widget may also carry a `midi:`
+pulse, boost), flashfx (v12.1: a Flash FX - Colour hit, Blinder, Strobe...; a Hit plays through,
+a Hold runs while held - they left the Autopilot page for here), midi (sends MIDI only; `mode: held` or
+`latch`). Any widget may also carry a `midi:`
 block (v10, `busk_midi.py`): one press can do its lighting and send MIDI.
 Every widget can be mapped to MIDI or OSC (action `busk`, panel + widget).
 
@@ -40,7 +43,7 @@ from .fixtures import ConfigError, Kind, Patch
 from .look import Colour, FixtureLook, Look
 from .palettes import Palettes
 
-TYPES = ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi")
+TYPES = ("colour", "flash", "solo", "effect", "go", "fader", "haze", "midi", "flashfx")
 HAZE = ("off", "manual", "pulse", "boost")
 ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
@@ -58,7 +61,7 @@ class Widget:
     show: str | None = None
     set: str | None = None
     target: str | None = None  # fader
-    action: str | None = None  # haze
+    action: str | None = None  # haze; flashfx: the Flash FX kind
     midi: list[MidiPart] = field(default_factory=list)  # v10: MIDI sent on press / let go / fader move
 
     @property
@@ -165,6 +168,12 @@ def _widget(d: Any, patch: Patch, pal: Palettes, scenes: dict[str, Any], shows: 
         if t not in {"grand", "flash_level", "speed", "step_speed", "step_fade"} | kinds:
             raise ConfigError(f"{what}: target must be grand, flash_level, speed, step_speed, step_fade or sub:<kind>")
         w.target = t
+    elif typ == "flashfx":
+        from .flashfx import KINDS
+
+        if d.get("action") not in KINDS:
+            raise ConfigError(f"{what}: action must be a Flash FX: {', '.join(KINDS)}")
+        w.action = d["action"]
     elif typ == "haze":
         if d.get("action") not in HAZE:
             raise ConfigError(f"{what}: action must be one of {', '.join(HAZE)}")

@@ -189,7 +189,8 @@ class SeenList:
     # ------------------------------------------------------------------ groups
 
     def group_of(self, rid: str, row: dict[str, Any]) -> str:
-        """By hand (rows), else a tagged drum role's group, else the first matching rule, else unknown."""
+        """By hand (rows), else a tagged drum role's group, else the most specific matching rule (v12.1: most
+        conditions, a note range counting as one; ties go to the group first in the file), else unknown."""
         doc = self.doc
         gid = doc["rows"].get(rid)
         if gid in doc["groups"]:
@@ -197,10 +198,13 @@ class SeenList:
         role = (doc["tags"].get(rid) or {}).get("role")
         if role in ROLE_GROUPS and role in doc["groups"]:
             return str(role)
+        best, score = "unknown", 0
         for gid, g in doc["groups"].items():
-            if any(matches(r, row) for r in g["rules"]):
-                return str(gid)
-        return "unknown"
+            for r in g["rules"]:
+                n = len({k for k in r if k not in ("low", "high")}) + (1 if "low" in r or "high" in r else 0)
+                if n > score and matches(r, row):
+                    best, score = str(gid), n
+        return best
 
     def clear(self, what: str, rid: str | None = None, group: str | None = None,
               mapped: set[str] | None = None) -> int:

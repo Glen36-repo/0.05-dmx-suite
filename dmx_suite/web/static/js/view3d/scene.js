@@ -1,0 +1,157 @@
+// 3D view scene (v13): the room (stage floor, audience floor, walls, ceiling - dark matt so light pools read),
+// the lights at their true places (models.js), props, and the overlays (centrelines, calibration marks, stage
+// points, room zones, head limit fans, light names, 1 m grid, axes). Static: rebuilt when the show files change.
+// v14: Names (key N) holds only the light name sprites; the not-confirmed / approximate outlines are their own
+// always-on group, so with Names off a light's state still shows as its outline colour.
+import * as THREE from "../vendor/three.module.min.js";
+import { buildLight, buildProp } from "./models.js";
+
+export const OVERLAYS = ["names", "centrelines", "marks", "points", "zones", "limits", "grid", "axes"];
+const OUTLINE = { unconfirmed: 0xffb020, approximate: 0x4aa3ff }; // v14: amber = not confirmed, blue = approximate
+const FLOOR = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 1 });
+const AUDIENCE = new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 1 });
+const WALL = new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 1, side: THREE.DoubleSide });
+
+function textSprite(text, colour = "#d8d8e0") {
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d");
+  const px = 40;
+  ctx.font = `600 ${px}px system-ui, sans-serif`;
+  c.width = Math.ceil(ctx.measureText(text).width) + 16;
+  c.height = px + 16;
+  ctx.font = `600 ${px}px system-ui, sans-serif`;
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = colour;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 8, c.height / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  const h = 0.18;
+  s.scale.set((h * c.width) / c.height, h, 1);
+  s.renderOrder = 10;
+  return s;
+}
+
+export class StageScene {
+  constructor() {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x050507);
+    this.lights = new Map(); // id -> group (models.js userData)
+    this.overlays = Object.fromEntries(OVERLAYS.map((k) => [k, new THREE.Group()]));
+    this.room = new THREE.Group();
+    this.props = new THREE.Group();
+    this.rigGroup = new THREE.Group();
+    this.outlines = new THREE.Group(); // v14: always shown (not an overlay)
+    this.scene.add(this.room, this.props, this.rigGroup, this.outlines, ...Object.values(this.overlays));
+    this.scene.add(new THREE.HemisphereLight(0x9098b0, 0x16161c, 0.7)); // enough to see the rig in the dark
+    const key = new THREE.DirectionalLight(0xffffff, 0.25);
+    key.position.set(-3, -8, 6);
+    this.scene.add(key);
+  }
+
+  build(data, shown) {
+    this.data = data;
+    for (const g of [this.room, this.props, this.rigGroup, this.outlines, ...Object.values(this.overlays)]) g.clear();
+    this.lights.clear();
+    const st = data.stage, room = data.room || {};
+    const W = st.width, D = st.depth;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), FLOOR);
+    floor.position.set(0, D / 2, 0);
+    floor.userData.surface = "floor";
+    const aud = new THREE.Mesh(new THREE.PlaneGeometry(W * 3, 12), AUDIENCE);
+    aud.position.set(0, -6, -0.001);
+    aud.userData.surface = "floor";
+    this.room.add(floor, aud);
+    const ceil = room.ceiling || 3;
+    const walls = room.walls || "back";
+    if (walls !== "none") {
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.6, ceil), WALL);
+      back.rotation.x = Math.PI / 2;
+      back.position.set(0, D, ceil / 2);
+      back.userData.surface = "wall";
+      this.room.add(back);
+    }
+    if (walls === "back+sides") {
+      for (const s of [-1, 1]) {
+        const side = new THREE.Mesh(new THREE.PlaneGeometry(D + 6, ceil), WALL);
+        side.rotation.set(Math.PI / 2, s * Math.PI / 2, 0);
+        side.position.set(s * W * 0.8, D / 2 - 3, ceil / 2);
+        side.userData.surface = "wall";
+        this.room.add(side);
+      }
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.6, D + 6), WALL);
+      top.position.set(0, D / 2 - 3, ceil);
+      top.rotation.x = Math.PI;
+      top.userData.surface = "ceiling";
+      this.room.add(top);
+    }
+    for (const f of data.fixtures) {
+      const g = buildLight(f, data.types[f.type]);
+      this.lights.set(f.id, g);
+      this.rigGroup.add(g);
+      const lab = textSprite(f.id + (f.place.approximate ? " ≈" : ""), f.place.confirmed ? "#d8d8e0" : "#ffb020");
+      lab.position.set(f.place.at[0], f.place.at[1], f.place.at[2] + ((data.types[f.type].size_m || [0, 0, 0.3])[2] || 0.3) + 0.25);
+      lab.userData.name = f.id;
+      this.overlays.names.add(lab);
+      const state = !f.place.confirmed && !f.place.haze ? "unconfirmed" : f.place.approximate ? "approximate" : null;
+      if (state) { // v14: the light's state as an outline colour, whatever Names is set to
+        const box = new THREE.BoxHelper(g, OUTLINE[state]);
+        box.userData[state] = f.id;
+        this.outlines.add(box);
+      }
+    }
+    for (const p of data.props || []) this.props.add(buildProp(p));
+    this._overlays(data);
+    for (const k of OVERLAYS) this.overlays[k].visible = !!shown[k];
+  }
+
+  _overlays(data) {
+    const st = data.stage;
+    const line = (pts, colour, dashed = false) => {
+      const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(...p)));
+      const mat = dashed ? new THREE.LineDashedMaterial({ color: colour, dashSize: 0.25, gapSize: 0.15 }) : new THREE.LineBasicMaterial({ color: colour });
+      const l = new THREE.Line(geo, mat);
+      if (dashed) l.computeLineDistances();
+      return l;
+    };
+    this.overlays.centrelines.add(line([[0, -1, 0.005], [0, st.depth, 0.005]], 0x2f7bff, true),
+      line([[-st.width / 2, st.depth / 2, 0.005], [st.width / 2, st.depth / 2, 0.005]], 0x2f7bff, true));
+    const grid = new THREE.GridHelper(Math.ceil(Math.max(st.width, st.depth) / 2) * 2 + 4, Math.ceil(Math.max(st.width, st.depth) / 2) * 2 + 4, 0x2a2a34, 0x202028);
+    grid.rotation.x = Math.PI / 2;
+    grid.position.set(0, st.depth / 2, 0.002);
+    this.overlays.grid.add(grid);
+    this.overlays.axes.add(new THREE.AxesHelper(1));
+    for (const [name, at] of Object.entries(data.marks || {})) {
+      this.overlays.marks.add(line([[at[0] - 0.15, at[1], 0.01], [at[0] + 0.15, at[1], 0.01]], 0xffffff),
+        line([[at[0], at[1] - 0.15, 0.01], [at[0], at[1] + 0.15, 0.01]], 0xffffff));
+      const lab = textSprite(name);
+      lab.position.set(at[0], at[1], 0.25);
+      this.overlays.marks.add(lab);
+    }
+    for (const [name, at] of Object.entries(data.points || {})) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0x33d17a }));
+      s.position.set(...at);
+      s.userData.point = name;
+      const lab = textSprite(name, "#33d17a");
+      lab.position.set(at[0], at[1], at[2] + 0.25);
+      this.overlays.points.add(s, lab);
+    }
+    for (const z of data.room_zones || []) {
+      const [x0, x1] = z.x, [y0, y1] = z.y, [z0, z1] = z.z;
+      const audience = /audience/i.test(z.name || "") || y1 <= 0;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
+        new THREE.MeshBasicMaterial({ color: audience ? 0xff4040 : 0xffa040, transparent: true, opacity: 0.12, depthWrite: false }));
+      box.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      box.userData.zone = z.name;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: audience ? 0xff3030 : 0xffa040 }));
+      edges.position.copy(box.position);
+      this.overlays.zones.add(box, edges);
+    }
+  }
+
+  setOverlay(k, on) {
+    this.overlays[k].visible = on;
+  }
+}

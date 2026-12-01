@@ -25,7 +25,7 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 12
+FORMAT = 14
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
@@ -422,9 +422,25 @@ def _palettes_11_to_12(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _rig_13_to_14(d: dict[str, Any]) -> dict[str, Any]:
+    """v14: the 3D view reads a bar's `place3d` `flip` instead of the layout `reverse` flag. v13 drew a placed
+    `standing` bar with `reverse` set with pixel 1 at the top, so such a bar gets `flip: true` (same picture).
+    A bar with no place3d entry is still seeded (it isn't written here): it now draws pixel 1 at the bottom."""
+    places, layout = d.get("place3d"), d.get("layout")
+    if not isinstance(places, dict) or not isinstance(layout, dict):
+        return d
+    for fid, p in places.items():
+        lay = layout.get(fid)
+        if (isinstance(p, dict) and p.get("pose") == "standing" and "flip" not in p
+                and isinstance(lay, dict) and lay.get("reverse") is True):
+            p["flip"] = True
+            log.info("3D: %s keeps pixel 1 at the top (v14: layout reverse -> place3d flip)", fid)
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
-            10: _rig_10_to_11},
+            10: _rig_10_to_11, 13: _rig_13_to_14},
     "fixtures": {3: _fixtures_3_to_4},
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},

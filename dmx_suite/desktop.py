@@ -101,6 +101,16 @@ class Bridge:
             return False
         return bool(webbrowser.open(url))
 
+    def open_3d(self, view: str = "1") -> bool:
+        """v13: the 3D button / Ctrl+3 in the desktop app opens (or focuses) the 3D window."""
+        return self._desktop.open_3d(str(view))
+
+    def full_3d(self, view: str = "1") -> bool:
+        return self._desktop.full_3d(str(view))
+
+    def on_top_3d(self, view: str = "1", on: bool = True) -> bool:
+        return self._desktop.on_top_3d(str(view), bool(on))
+
     def set_title(self, title: str) -> bool:
         """v7: the window title follows the page's ("● " in front while there are unsaved changes)."""
         w = self._desktop.window
@@ -163,6 +173,8 @@ class Desktop:
         self.tray: Any = None
         self.quitting = False
         self.told_tray = False
+        self.windows3d: dict[str, Any] = {}  # v13: view id -> its 3D window
+        self.port: int | None = None
 
     # ------------------------------------------------------------------ actions
 
@@ -180,7 +192,90 @@ class Desktop:
         if not self.unsaved_ok():
             return
         self.quitting = True
+        self.close_3d()  # v13: closing the main app closes the 3D windows too
         self.window.destroy()
+
+    # ------------------------------------------------------------------ v13: the 3D view window(s)
+
+    def screens(self) -> list[dict[str, int]]:
+        try:
+            return [{"x": int(s.x), "y": int(s.y), "width": int(s.width), "height": int(s.height)}
+                    for s in getattr(self.webview, "screens", [])]
+        except Exception:  # noqa: BLE001 - an older pywebview: no screen list (open on the main screen)
+            return []
+
+    def open_3d(self, view: str = "1") -> bool:
+        """Open the 3D window for `view`, or bring it to the front if it's open. A second native window on the same
+        server (same WebView2 profile, so the same sign-in); where it was last time if that screen is still there."""
+        from . import settings
+
+        view = str(view or "1")
+        w = self.windows3d.get(view)
+        if w is not None:
+            try:
+                w.show()
+                w.restore()
+                return True
+            except Exception:  # noqa: BLE001 - it was closed under us: open a new one
+                self.windows3d.pop(view, None)
+        saved = settings.view3d_window(view)
+        place = settings.place_on_screen(saved.get("window"), self.screens())
+        url = ui_url(self.port or self.args.port).rstrip("/") + "/3d" + (f"?view={view}" if view != "1" else "")
+        title = f"{TITLE} — 3D" + (f" {view}" if view != "1" else "")
+        w = self.webview.create_window(title, url, js_api=Bridge(self), x=place["x"], y=place["y"], width=place["width"],
+                                       height=place["height"], on_top=bool(saved.get("on_top")), min_size=(480, 320),
+                                       background_color="#050507")
+        self.windows3d[view] = w
+        events = getattr(w, "events", None)
+        if events is not None:
+            events.closed += lambda: self.windows3d.pop(view, None)
+            events.moved += lambda x, y: self._save_place(view, w, x=x, y=y)
+            events.resized += lambda width, height: self._save_place(view, w, width=width, height=height)
+        if saved.get("fullscreen"):
+            try:
+                w.toggle_fullscreen()
+            except Exception:  # noqa: BLE001
+                pass
+        return True
+
+    def _save_place(self, view: str, w: Any, **kw: int) -> None:
+        from . import settings
+
+        cur = dict(settings.view3d_window(view).get("window") or {})
+        cur.update({k: int(v) for k, v in kw.items()})
+        try:
+            settings.save_view3d_window(view, {"window": cur})
+        except (OSError, ValueError):
+            pass
+
+    def full_3d(self, view: str = "1") -> bool:
+        from . import settings
+
+        w = self.windows3d.get(str(view))
+        if w is None:
+            return False
+        w.toggle_fullscreen()
+        st = settings.view3d_window(str(view))
+        settings.save_view3d_window(str(view), {"fullscreen": not st.get("fullscreen")})
+        return True
+
+    def on_top_3d(self, view: str, on: bool) -> bool:
+        from . import settings
+
+        w = self.windows3d.get(str(view))
+        if w is None:
+            return False
+        w.on_top = bool(on)
+        settings.save_view3d_window(str(view), {"on_top": bool(on)})
+        return True
+
+    def close_3d(self) -> None:
+        for w in list(getattr(self, "windows3d", {}).values()):
+            try:
+                w.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+        getattr(self, "windows3d", {}).clear()
 
     def unsaved_ok(self) -> bool:
         """v7 Manual save: unsaved changes on Quit. Save them, quit without (they come back next time as a
@@ -235,8 +330,12 @@ class Desktop:
             log.exception("start-up failed")
             self.window = self.webview.create_window(TITLE, html=error_page("Couldn't start", str(e)), **WINDOW)
             return 1
+        self.port = self.session.web.port
         self.window = self.webview.create_window(TITLE, ui_url(self.session.web.port), js_api=Bridge(self), **WINDOW)
         self.window.events.closing += self.on_closing
+        app = getattr(self.session, "app", None)
+        if app is not None:  # v13: MIDI open_3d / Claude open_3d ask the shell
+            app.open_3d_hook = lambda view="1": self.open_3d(view)
         self.tray = make_tray(self.open, self.blackout, self.is_blackout, self.quit)
         return 0
 
@@ -266,6 +365,16 @@ class Desktop:
         self.smoke_ok = app == "dmx-suite ready"
         self.quit()
 
+    def started(self) -> None:
+        """v13: reopen the 3D window(s) with the app (a setting, default off), where they were."""
+        from . import settings
+
+        if self.session is None or not settings.view3d_reopen():
+            return
+        for view in (settings.load().get("view3d") or {}).get("windows") or {"1": {}}:
+            if (settings.view3d_window(view) or {}).get("open", True):
+                self.open_3d(view)
+
     def run(self) -> int:
         code = self.create()
         if self.tray is not None:
@@ -278,7 +387,7 @@ class Desktop:
             if smoke is not None:
                 self.webview.start(lambda: self.smoke(smoke), **kw)
             else:
-                self.webview.start(**kw)
+                self.webview.start(self.started, **kw)
         finally:
             if self.tray is not None:
                 self.tray.stop()

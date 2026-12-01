@@ -108,6 +108,7 @@ class RuleLayer:
         self.room = followers(rig)  # v9: room zones on calibrated heads (rule 8, after the pad zones)
         self.blackout = False
         self.zone_black: set[str] = set()
+        self.clamped: set[str] = set()  # v14: heads held back from where the look asked (limits / zones, rule 8)
         self.out_position: dict[str, tuple[float, float]] = dict(self.position)  # where heads really point (zones)
         self._curves: dict[str, Any] = {}  # v10: fixture id -> (output curve, min on) or None (linear 8-bit)
         self.now = 0.0
@@ -118,6 +119,7 @@ class RuleLayer:
         self.now = state.now
         self.blackout = state.blackout
         self.zone_black = set()
+        self.clamped = set()
         for fx in self.rig.fixtures:
             fl = look.fixtures.get(fx.id)
             if look.solo and fl is None:  # v10: a solo look (match wizard, fade test): nothing else lights
@@ -137,9 +139,10 @@ class RuleLayer:
                 frame[fx.slot(ch)] = ch.default
 
         if t.kind == Kind.HAZE:  # rule 5: only the haze controller
+            machine = getattr(getattr(self.rig, "haze", None), "machine", None)  # v12.1: only the chosen machine
             for ch in t.channels:
                 if ch.role == "haze":
-                    frame[fx.slot(ch)] = _byte(st.haze_level)
+                    frame[fx.slot(ch)] = _byte(st.haze_level) if machine in (None, fx.id) else 0
             return
 
         self._position(fx, fl, frame)
@@ -336,6 +339,9 @@ class RuleLayer:
                 pan, tilt = rf.step((pan, tilt), self.now)
                 if rf.black((pan, tilt)):
                     self.zone_black.add(fx.id)
+            if fl is not None and fl.pan is not None and fl.tilt is not None and park is None and (
+                    abs(pan - fl.pan) > 1e-3 or abs(tilt - fl.tilt) > 1e-3):
+                self.clamped.add(fx.id)  # v14: "limited by zone" next to the head trim sliders
         self.out_position[fx.id] = (pan, tilt)
         speed = fl.speed if (fl is not None and fl.speed is not None and not t.colour_only) else 1.0
         _write(fx, frame, "pan", pan)

@@ -42,7 +42,8 @@ from .feed import HEARTBEAT_S, LiveFeed
 log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).parent / "static"
-TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".jpg": "image/jpeg",
+         ".jpeg": "image/jpeg",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
          ".json": "application/json; charset=utf-8"}
 DEFAULT_PORT = 8505
@@ -66,6 +67,8 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
                  "/api/palettes/moods",  # v12: palette moods (a store edit)
                  "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
+                 "/api/view3d/place", "/api/view3d/prop", "/api/view3d/room",  # v13: 3D places (store edits)
+                 "/api/view3d/open", "/api/view3d/snapshot",  # v13 F: open_3d / snapshot_3d (camera only)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
 SESSION_COOKIE = "dmx_session"
 FRAMES_S = 0.1  # live frame feed (Monitor, address map): 10 a second
@@ -128,8 +131,23 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
                 e.haze_preset(str(a.get("preset", "")))
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
+        elif act in ("toggle", "preset_next", "preset_prev", "more", "less", "pulse_now", "level"):  # v12.1 Haze tab
+            try:
+                if act == "toggle":
+                    e.haze_call("toggle")
+                elif act in ("preset_next", "preset_prev"):
+                    e.haze_call("step_preset", 1 if act == "preset_next" else -1)
+                elif act in ("more", "less"):
+                    e.haze_call("nudge", 1 if act == "more" else -1)
+                elif act == "pulse_now":
+                    e.haze_call("pulse_now")
+                else:
+                    e.haze_call("set_level", _f(a, "level"))
+            except ValueError as err:
+                raise ApiError(400, str(err)) from err
         else:
-            raise ApiError(400, "haze action: off, manual, pulse, toggle_manual, boost, release, preset")
+            raise ApiError(400, "haze action: off, manual, pulse, toggle, toggle_manual, boost, release, preset, "
+                                "preset_next, preset_prev, more, less, pulse_now, level")
     elif cmd == "show":
         c.select_show(a["show"], a.get("set"))
     elif cmd == "set":
@@ -352,6 +370,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path in ("/", "/index.html", "/login"):
                 page = "index.html" if who == "ui" and path != "/login" else "login.html"
                 return self._page(page)
+            if path == "/3d":  # v13: the 3D view's own page (pop-out window); behind the same sign-in
+                return self._page("view3d.html" if who == "ui" else "login.html")
             if who is None:
                 return self._error(401, "sign in with the PIN")
             if path == "/manual" or path.startswith("/manual/"):  # read-only: fine under gig lock
@@ -409,6 +429,16 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.monitor_midi(q.get("dir", "in"), int(q.get("n", 200)), int(q.get("since", 0)),
                                                         q.get("port") or None, int(ch) if ch else None, q.get("type") or None,
                                                         q.get("unmapped") == "1"))
+            if path == "/api/view3d/window":  # v13: a 3D window's saved state (this machine)
+                return self._json(200, {"view": q.get("view", "1"), "state": settings.view3d_window(q.get("view", "1")),
+                                        "reopen": settings.view3d_reopen()})
+            if path == "/api/view3d/logo":  # v13: the kick drum's logo image (a file in the show folder)
+                logo = app.kick_logo_path()
+                if logo is None:
+                    return self._error(404, "no kick logo")
+                return self._send(200, logo.read_bytes(), TYPES.get(logo.suffix.lower(), "application/octet-stream"))
+            if path == "/api/view3d":  # v13: the 3D window's static data (stage, room, places, types, props ...)
+                return self._json(200, app.view3d_static(q.get("rig") or None))
             if path == "/api/midi/seen":  # v12: the MIDI Seen list (read-only, also under gig lock)
                 ch = q.get("channel")
                 return self._json(200, app.seen_view(q.get("device", ""), int(ch) if ch else None, q.get("type", ""),
@@ -417,6 +447,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.channel_names(int(q.get("u", 0))))
             if path == "/api/frame":  # one look at what an interface sent (Monitor, Claude)
                 return self._json(200, app.frame_view(int(q.get("u", 0)), q.get("out")))
+            if path == "/api/frames3d":  # v13: every universe after the rule layer, for the 3D windows
+                rate = int(q.get("rate", 20))
+                return self._frames3d(rate if rate in (10, 20, 40) else 20)
             if path == "/api/events/frames":  # live frames, only while a page shows them
                 return self._frames(int(q.get("u", 0)), q.get("out"))
             if path == "/api/catalogue":
@@ -436,7 +469,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     row["mapped"] = m.label() if m else None
                 devices = [{"id": d.id, "name": d.name, "port": d.port, "channel": d.channel, "inputs": d.inputs}
                            for d in ins.devices.values()]
-                return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root)})
+                return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root),
+                                        "colours": app.input_colours()})  # v12.1: Seen list group colours
             if path == "/api/calibration":  # v9: the calibration wizard's state
                 return self._json(200, app.calibration.status())
             if path == "/api/curves/match":  # v10: the match wizard's state
@@ -479,6 +513,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
                 return self._json(200, {"status": app.autopilot.status(app.engine.clock()), "log": app.autopilot.log_since(n),
                                         "priority": app.priority(), "config": app.autopilot.cfg,
+                                        "head_trim": app.trim_status(),  # v14
                                         "defaults": {k: AP_DEFAULTS[k] for k in ("walk_on", "walk_off")}
                                         | {"look": AP_DEFAULTS["between"]["look"]},
                                         "darkness": app.darkness.status(),
@@ -762,6 +797,52 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     last, quiet = body, time.monotonic()
                 time.sleep(FRAMES_S)
 
+        def _frames3d(self, rate: int) -> None:
+            """v13 Part C: server-sent events for a 3D window - {t, seq, u: {universe: base64}, + live state} on
+            change at `rate` a second at most, at once on a drum hit; requests for the window (snapshot) ride along."""
+            import base64
+
+            hub = app.frames3d
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            self.connection.settimeout(5.0)
+            local, sid = self._local(), self._sid()
+            period = 1.0 / rate
+            hub.attach()
+            try:
+                seen = urgent_sent = -1
+                cmd_seen = hub.cmd_seq
+                last_send = quiet = 0.0
+                while not app_stopping.is_set() and not live.stopped:
+                    if not local and (not access.lan or access.session(sid, touch=False) is None):
+                        return
+                    seq, urgent, frames, at = hub.wait(seen, 0.5)
+                    cmds = hub.commands_after(cmd_seen)
+                    now = time.monotonic()
+                    fresh = seq != seen
+                    if fresh and urgent <= urgent_sent and now - last_send < period and not cmds:
+                        time.sleep(max(0.0, period - (now - last_send)))  # capped: the latest frame after the gap
+                        continue
+                    if fresh or cmds:
+                        body = {"t": at, "seq": seq, "u": {str(u): base64.b64encode(f).decode() for u, f in frames.items()},
+                                **app.view3d_live()}
+                        if cmds:
+                            body["cmds"] = cmds
+                            cmd_seen = cmds[-1]["id"]
+                        self.wfile.write(f"data: {json.dumps(body, default=str)}\n\n".encode())
+                        self.wfile.flush()
+                        seen, urgent_sent, last_send, quiet = seq, max(urgent, urgent_sent), now, now
+                    elif now - quiet > 0.5:  # a comment now and then: a closed window is noticed within a second
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+                        quiet = now
+            finally:
+                hub.detach()
+
         def _stream(self, seq: int) -> None:
             """Send the shared state when it changes, new MIDI monitor lines, else a heartbeat."""
             local, sid = self._local(), self._sid()
@@ -771,6 +852,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return
                 version, state = live.wait(seen, live.tick_s * 2)
                 midi = [asdict(e) for e in app.monitor.since(seq)]
+                for m in midi:  # v12.1: the Seen list group colour on the MIDI page's monitor too
+                    m["colour"] = app.seen_colour(m["port"], m["type"], m["channel"], m["number"])
                 parts = []
                 if version != seen:
                     parts.append(f'"state": {state}')
@@ -923,6 +1006,40 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/haze/settings" and method == "POST":  # Haze settings panel (and Claude, saving)
                 r = app.haze_settings(body.get("changes") or {}, bool(body.get("save")))
                 return self._json(200, {"ok": True, **r})
+            if path == "/api/view3d/window" and method == "POST":  # v13: camera / overlays / place (camera only: any time)
+                if body.get("reopen") is not None:
+                    settings.view3d_reopen(bool(body["reopen"]))
+                st = settings.save_view3d_window(str(body.get("view", "1")), body.get("state") or {})
+                return self._json(200, {"state": st})
+            if path == "/api/view3d/open" and method == "POST":  # v13 F: MCP open_3d (allowed under gig lock)
+                return self._json(200, {"message": app.open_3d(str(body.get("view", "1")), str(body.get("camera", "")))})
+            if path == "/api/view3d/snapshot" and method == "POST":  # v13 F: MCP snapshot_3d (an open window draws it)
+                import base64 as _b64
+
+                try:
+                    png = app.snapshot_3d(str(body.get("camera", "")), int(body.get("width", 1280)), int(body.get("height", 720)))
+                except ValueError as e:
+                    raise ApiError(409, str(e)) from e
+                return self._json(200, {"png": _b64.b64encode(png).decode()})
+            if path == "/api/view3d/snapshot_result" and method == "POST":  # the 3D window's answer
+                return self._json(200, {"ok": app.snapshot_3d_result(int(body.get("id", 0)), str(body.get("png", "")))})
+            if path == "/api/ride/trim" and method == "POST":  # v14 /api/autopilot/trim: head trim (works under gig lock)
+                num = lambda k: None if body.get(k) is None else float(body[k])  # noqa: E731
+                return self._json(200, app.set_head_trim(num("width"), num("throw")))
+            if path == "/api/view3d/select" and method == "POST":  # v13: the selection shared by the 3D and main windows
+                return self._json(200, app.view3d_select(list(body.get("ids") or []), str(body.get("by", "")),
+                                                         bool(body.get("focus"))))
+            if path == "/api/view3d/place" and method == "POST":  # v13: 3D places (refused under gig lock)
+                return self._json(200, app.set_place3d(body.get("positions") or {}, bool(body.get("confirm")),
+                                                       body.get("rig") or None))
+            if path == "/api/view3d/prop" and method == "POST":
+                if body.get("delete"):
+                    return self._json(200, app.delete_prop(str(body["delete"]), body.get("rig") or None))
+                return self._json(200, app.save_prop(body.get("prop") or {}, body.get("rig") or None))
+            if path == "/api/view3d/room" and method == "POST":
+                return self._json(200, app.set_room(body.get("changes") or {}, body.get("rig") or None))
+            if path == "/api/haze/preset" and method == "POST":  # v12.1: Save current as / Update preset (a store edit)
+                return self._json(200, app.haze_save_preset(str(body.get("name", "")), bool(body.get("update"))))
             if path == "/api/haze/revert" and method == "POST":
                 return self._json(200, {"ok": True, **app.haze_revert()})
             if path == "/api/haze/test" and method == "POST":

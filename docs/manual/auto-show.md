@@ -6,10 +6,10 @@ The auto show builds looks from **FX banks** for whatever rig you have, with no 
 
 - along the top: **Autopilot** on/off, mood **LOW / MID / HIGH** (or **Auto mood**: it follows the energy), **Hold**, **◀ Previous**, **Next look ▶**, and the energy bar
 - the layout strip shows what the lights are doing
-- **Move FX**, **Flash FX** (held while your finger is on them), **Colour FX** and the **Palette** bank across; tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
+- **Move FX**, **Colour FX** and the **Palette** bank across (v12.1: the Flash FX moved to Override buttons and MIDI; the page uses the whole width of the window, so a wider window shows more tiles per row, and the palettes wrap to the panel's width and run down the page, never sideways (v14); long palette names wrap to two lines); tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
 - **Palette bank** (v7): a tile per palette (the seven built-ins and your own) with its colours and moods (LOW / MID / HIGH). Tap to play it now; it's excluded and kept just like FX types (below)
 - **Layers** (v7) under the energy bar: Move FX, Colour FX, Palette and Darkness, each with when it next changes. Tap one to **lock** it: it holds while the others keep changing (replaces Lock palette)
-- **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**, priority 0), then **Done excluding**. Tap a red type again in Exclude mode to put it back at the priority it had. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock. Flash FX are only played by hand, so they can't be excluded
+- **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**, priority 0), then **Done excluding**. Tap a red type again in Exclude mode to put it back at the priority it had. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock.
 - **Hold a type down** (about half a second) **or right-click it** for its **settings** (v8, below). The small number on the right of each tile is its **priority**: tap the number to step it 1 → 2 → 3 → 4 → 5 → 1 (it doesn't play the tile). A dot top left means the tile has settings changed from the defaults
 - **Feel controls**: speed, fade, fan, size, shift, for everything or per bank
 - the **Haze** controls are here too, but they're separate: the auto show never touches haze
@@ -78,9 +78,10 @@ A change that keeps the Colour FX (a new palette, Move FX, Darkness or Feel) doe
 
 No `activity` hits for the **no activity time** (4 s) = the song has ended: the lights fade to the **between-songs look**. A count-in (evenly spaced hits on an input with the `count_in` role, e.g. sticks or the hi-hat pedal) or the first hit = the song is starting: straight back into the show. **Walk-on** and **walk-off** looks play from their buttons, or when a setlist starts and after its last song. A badge shows **Between songs** and the time since the last hit.
 
-In **Autopilot settings › Between songs** (v7, saved with the rig):
+**Between songs** on / off is the switch at the top of the Autopilot page, right of the energy bar (v12.1; lit when on). Off is for continuous, DJ-style sets. It's saved with the rig, works under gig lock like MASTER and DRUM, and can be put on a pedal (MIDI action `between_toggle`).
 
-- **Spot the gaps** on or off (off for continuous, DJ-style sets)
+The rest is in **Autopilot settings › Between songs** (v7, saved with the rig):
+
 - **No activity time**: how much silence ends a song (default 4 s)
 - **Min song length**: a gap in the first part of a song doesn't end it (default 20 s), so a quiet intro or a stop doesn't count
 - **Song start**: the **first hit**, or a **count-in only** (then a stray hit while talking does nothing), and how many **count-in hits** (default 4)
@@ -208,7 +209,7 @@ v8 adds these Colour FX, all on the palette and all darkening with black that mo
 
 **Drum-reactive effects** (kick pump, snare hit, tom roll, cymbal shimmer, fill build, velocity colour) are no longer picked by the Autopilot (v11). They are still effects for scenes you build by hand (Scenes page); for drum hits lighting the rig use **DRUM** mode.
 
-**Flash FX** (momentary), in two rows from v8:
+**Flash FX** (momentary; v12.1: not on the Autopilot page and never played by the Autopilot - put them on an **Override** page as **Flash FX** buttons, or on a pad / pedal):
 - **Hit** (one-shot: a press plays it through; holding or letting go changes nothing): colour hit, flash and decay, **blinder hit** (full white, one short burst).
 - **Hold** (runs while the button or pedal is held, stops when you let go): blinder, strobe, blackout, freeze.
 
@@ -238,6 +239,19 @@ Each item says what it needs (heads, colour lights, pixels). Only what the rig c
 - **Speed** (¼× to 4×), **fade** (how soft colour changes are), **fan** (spread across the lights), **size** (how big the movement, how wide the pixels, how dense the sparkle), **shift** (phase offset)
 - each can be set for everything and per bank (move, colour) on top
 - a **palette** (Warm, Cool, Fire, Ice, Neon, White, Band colours or your own) is picked from the palette bank; lock the Palette layer to keep it
+
+## Head trim (v14)
+
+Fit what the Autopilot's Move FX do to the room without editing any FX. A small stage needs them narrower; a deep room needs them thrown further out to the crowd. **Head trim** sits on the Autopilot page under Darkness, with one setting for the whole rig:
+
+- **Width** (Narrower ↔ Wider, −100 … +100): how far every moving head moves about its centre aim, from half to double.
+- **Throw** (Stage ↔ Crowd, −100 … +100): moves where the heads aim, upstage or out to the audience. At full it's 3 m on a calibrated or matched head, and a tilt offset on the others.
+- 0 = as the FX are written. Double-click a slider to put it back to 0; **Reset** puts both back.
+- Only the Autopilot's shape Move FX are trimmed: the sweeps, circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan and contrast. Moves that go where they're told aren't trimmed: Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Follow, Position and Point tour. Nor are manual aim, stage points, or FX played from Override or scenes.
+- Head limits and room zones always win. A wide or crowd setting stops at the limit or the audience zone, and the strip shows **Limited by zone**.
+- Changes glide in over about a second and are saved with the rig a second after the last change.
+- Works under gig lock (a performance trim, like the energy controls).
+- MIDI: `trim_width` and `trim_throw` on a CC.
 
 ## Darkness
 

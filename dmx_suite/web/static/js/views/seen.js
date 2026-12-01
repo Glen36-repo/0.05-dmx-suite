@@ -4,7 +4,7 @@
 // a colour and auto-group rules; the colour shows on the Drum page and in the MIDI monitor too. Under gig lock the
 // list keeps counting but can't be changed.
 import { api, attempt, get, toast } from "../api.js";
-import { $, el } from "../dom.js";
+import { $, el, remember } from "../dom.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
 import { live } from "../state.js";
@@ -15,7 +15,7 @@ let lastSeen = {}; // row id -> last time drawn (a row that moved on flashes)
 const chosen = new Set(); // rows ticked for Set group
 let tagging = null; // row id with the Tag form open
 let editingGroup = null; // group id with its editor open
-const ROLES = ["", "kick", "snare", "hat", "tom", "cymbal", "tap", "pedal", "count_in", "trigger_only"];
+const folded = new Set(remember.get("seen.folded", [])); // v12.1: collapsed group headers (this browser)
 const TYPES = ["note", "control_change", "program_change", "osc"];
 
 const filters = () => ({
@@ -45,13 +45,16 @@ async function act(body, ok) {
 
 function tagForm(r) {
   const name = el("input", { id: "seen-tag-name", value: r.tag?.name || "", placeholder: t("seen.tag_name"), "aria-label": t("seen.tag_name"), maxlength: 40 });
-  const role = el("select", { id: "seen-tag-role", "aria-label": t("seen.role") }, ...ROLES.map((x) => el("option", { value: x, selected: x === (r.tag?.role || "") || undefined },
+  // v12.1: the roles the save accepts, from the server (one list); a CC-only role only for a CC / OSC row
+  const cc = r.type === "control_change" || r.type === "osc";
+  const roles = ["", ...(view.roles || []).filter((x) => cc || !(view.cc_roles || []).includes(x))];
+  const role = el("select", { id: "seen-tag-role", "aria-label": t("seen.role") }, ...roles.map((x) => el("option", { value: x, selected: x === (r.tag?.role || "") || undefined },
     x ? t("seen.role_" + x) : t("seen.role_none"))));
   const a = live.cat?.actions || [];
   const actions = (Array.isArray(a) ? [...a] : Object.keys(a)).sort();
   const map = el("select", { id: "seen-tag-map", "aria-label": t("seen.map") }, el("option", { value: "" }, t("seen.map_none")), ...actions.map((a) => el("option", { value: a }, a)));
   const group = el("select", { id: "seen-tag-group", "aria-label": t("seen.group_tip") }, el("option", { value: "" }, t("seen.group_rules")),
-    ...Object.values(view.groups).filter((g) => g.id !== "unknown").map((g) => el("option", { value: g.id, selected: g.id === r.group || undefined }, g.name)));
+    ...Object.values(view.groups).filter((g) => g.id !== "unknown").map((g) => el("option", { value: g.id, selected: (r.hand && g.id === r.group) || undefined }, g.name)));
   return el("div", { class: "row wrap seen-tag" }, name, role, map, group,
     el("button", { class: "primary", id: "seen-tag-save", onclick: async () => {
       tagging = null;
@@ -89,12 +92,25 @@ function groupEditor(g) {
   })));
   return el("div", { class: "row wrap seen-group-edit" }, name, colour, rules,
     el("button", { class: "primary", id: "seen-group-save", onclick: async () => {
-      const gid = g.id !== "new" ? g.id : name.value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
-      if (!gid) return toast(t("seen.group_name_needed"), true);
-      editingGroup = null;
-      await act({ action: "save_group", group: gid, name: name.value, colour: colour.value, rules: parse() }, t("seen.group_saved"));
+      let gid = g.id;
+      if (gid === "new") { // v12.1: a new group never takes over an existing one's id
+        const base = name.value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36);
+        if (!base) return toast(t("seen.group_name_needed"), true);
+        gid = base;
+        for (let n = 2; view.groups[gid]; n++) gid = `${base}_${n}`;
+      }
+      const rs = parse();
+      if (rs.some((r) => Object.values(r).some((v) => v === undefined || Number.isNaN(v)))) return toast(t("seen.rules_bad"), true);
+      // the editor stays open until the save works, so a refused save keeps what was typed (and says why)
+      if (await act({ action: "save_group", group: gid, name: name.value, colour: colour.value, rules: rs }, t("seen.group_saved"))) {
+        editingGroup = null;
+        poll();
+      }
     } }, t("seen.save")),
-    g.id !== "new" ? el("button", { class: "danger-text", onclick: () => act({ action: "delete_group", group: g.id }) }, t("seen.delete")) : null,
+    g.id !== "new" ? el("button", { class: "danger-text", "data-delete-group": g.id, onclick: async () => {
+      if (!confirm(t("seen.delete_confirm", { name: g.name }))) return;
+      if (await act({ action: "delete_group", group: g.id }, t("seen.group_deleted"))) { editingGroup = null; poll(); }
+    } }, t("seen.delete")) : null,
     el("button", { onclick: () => { editingGroup = null; draw(); } }, t("seen.cancel")));
 }
 
@@ -120,8 +136,11 @@ function draw() {
   for (const [gid, rows] of Object.entries(byGroup)) {
     const g = view.groups[gid] || view.groups.unknown;
     const muted = g.mute;
-    blocks.push(el("div", { class: "seen-group", "data-group": gid },
+    const shut = folded.has(gid);
+    blocks.push(el("div", { class: "seen-group" + (shut ? " folded" : ""), "data-group": gid },
       el("div", { class: "row seen-group-head" },
+        el("button", { class: "mini seen-fold", "data-fold": gid, "aria-expanded": shut ? "false" : "true", title: t(shut ? "seen.unfold" : "seen.fold"),
+          onclick: () => { if (folded.has(gid)) folded.delete(gid); else folded.add(gid); remember.set("seen.folded", [...folded]); draw(); } }, shut ? "▸" : "▾"),
         el("span", { class: "seen-chip", style: `background:${g.colour}` }),
         el("b", { text: g.name }),
         el("span", { class: "muted", text: t("seen.group_count", { n: rows.length, ago: ago(view.group_counts[gid]?.last || 0) }) }),
@@ -133,7 +152,7 @@ function draw() {
         el("button", { class: "mini", "data-clear-group": gid, disabled: locked || undefined,
           onclick: () => act({ action: "clear", what: "group", group: gid }) }, t("seen.clear_group"))),
       editingGroup === gid ? groupEditor(g) : null,
-      ...(muted ? [] : rows.map((r) => rowEl(r, locked)))));
+      ...(muted || shut ? [] : rows.map((r) => rowEl(r, locked)))));
   }
   if (!view.rows.length) blocks.push(el("p", { class: "muted", text: t("seen.empty") }));
   $("#seen-list").replaceChildren(...blocks);

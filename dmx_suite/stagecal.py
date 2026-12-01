@@ -20,6 +20,8 @@ exactly as before (head angles only).
     mount: {mh_b: hung}                        # manual fallback for heads that aren't calibrated
 
 A head's `mount` in `calibration: heads` is written for people reading the file; it's worked out from `rot`.
+v14: `source: match | quick | edited` (no key = the wizard): a two-mark beam match, a quick re-cal, or a position
+edited by hand since (badged approximate until re-matched). `pan_range` may be negative: pan runs the other way.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ class HeadCal:
     error_cm: float | None = None
     marks_used: int | None = None
     date: str = ""  # DD/MM/YYYY
+    source: str = "wizard"  # v14: wizard | match | quick | edited (position changed by hand since)
 
     @property
     def mount(self) -> str:
@@ -57,6 +60,8 @@ class HeadCal:
             d["marks_used"] = self.marks_used
         if self.date:
             d["date"] = self.date
+        if self.source != "wizard":
+            d["source"] = self.source
         return d
 
 
@@ -141,7 +146,8 @@ def _date(v: Any, what: str) -> str:
 # --- parsing --------------------------------------------------------------------------------------------------
 
 CAL_KEYS = {"stage", "marks", "aims", "heads", "safe_park"}
-HEAD_KEYS = {"pos", "rot", "tilt_zero", "pan_range", "tilt_range", "mount", "error_cm", "marks_used", "date"}
+HEAD_KEYS = {"pos", "rot", "tilt_zero", "pan_range", "tilt_range", "mount", "error_cm", "marks_used", "date", "source"}
+SOURCES = ("wizard", "match", "quick", "edited")  # v14: how the pose was made (no key = the wizard)
 
 
 def parse_calibration(data: Any, heads: dict[str, Any]) -> Calibration | None:
@@ -202,13 +208,25 @@ def parse_head_cal(h: Any, what: str) -> HeadCal:
     rv = tuple(_num(c, f"{what} rot", -2 * math.pi, 2 * math.pi) for c in rot)
     pose = HeadPose(pos=vec3(h["pos"], f"{what} pos"), rot=(rv[0], rv[1], rv[2]),
                     tilt_zero=_num(h.get("tilt_zero", 0.5), f"{what} tilt_zero", -1, 2),
-                    pan_range=_num(h.get("pan_range", 540), f"{what} pan_range", 10, 1080),
+                    pan_range=_pan_range(h.get("pan_range", 540), f"{what} pan_range"),
                     tilt_range=_num(h.get("tilt_range", 270), f"{what} tilt_range", 10, 720))
     err = h.get("error_cm")
     used = h.get("marks_used")
     if used is not None and (isinstance(used, bool) or not isinstance(used, int) or used < 0):
         raise ConfigError(f"{what} marks_used: a whole number")
-    return HeadCal(pose, None if err is None else _num(err, f"{what} error_cm", 0), used, _date(h.get("date"), f"{what} date"))
+    src = str(h.get("source") or "wizard")
+    if src not in SOURCES:
+        raise ConfigError(f"{what} source: {', '.join(SOURCES)}")
+    return HeadCal(pose, None if err is None else _num(err, f"{what} error_cm", 0), used, _date(h.get("date"), f"{what} date"),
+                   src)
+
+
+def _pan_range(v: Any, what: str) -> float:
+    """Degrees of pan travel; v14: negative = pan runs the other way (a beam match found the head pan-inverted)."""
+    n = _num(v, what, -1080, 1080)
+    if abs(n) < 10:
+        raise ConfigError(f"{what}: 10 to 1080 degrees (negative when pan runs the other way)")
+    return n
 
 
 ZONE_KEYS = {"name", "x", "y", "z", "black"}

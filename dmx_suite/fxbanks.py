@@ -23,7 +23,7 @@ from .classify import AutoRig
 from .fixtures import ConfigError
 from .palcycle import slots_of  # v12 palette cycling (also used by the settings panel)
 
-BANKS = ("move", "colour", "flash")  # v11: no drum bank (DRUM mode is the only drum-driven lighting)
+BANKS = ("move", "colour")  # v11: no drum bank; v12.1: no Flash FX bank (Flash FX are played by hand: Override, MIDI)
 MOODS = ("low", "mid", "high")
 
 
@@ -211,7 +211,8 @@ ITEMS: list[Item] = [
     # v11: the drum-reactive items (kick_pump, snare_hit, tom_roll, cymbal_shimmer, fill_build,
     # velocity_colour) left the Autopilot; they are still effects for hand-built scenes (effects/ride.py)
 ]
-# Flash FX are momentary (flashfx.py); listed here so the Ride page and rig scaling see them too
+# Flash FX are momentary (flashfx.py). v12.1: not an Autopilot bank any more (never picked, not on the Autopilot
+# page or in list_fx); kept here so the ids still resolve (MIDI flash_fx, kit triggers, Override flashfx buttons)
 # v8: Hit (one-shot) first, then Hold (while held); `type` drives the bank's two rows and MIDI behaviour
 FLASH_ITEMS: list[Item] = [
     Item(k, "flash", label, {"flash": k, "type": typ}, {"colour": 1} if k not in ("blackout", "freeze") else {}, busy,
@@ -488,7 +489,10 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
     heads = ar.classes.get("head", [])
     if mi is not None and mi.bank == "move" and can_run(mi, ar) and heads:
         ride = combine(pick.ride, pick.bank_ride.get("move"))
-        layers.append({"fixtures": list(heads), **_apply_ride(copy.deepcopy(mi.layer), mi, ride)})
+        mv = _apply_ride(copy.deepcopy(mi.layer), mi, ride)
+        if mv.get("effect") == "move":
+            mv["trim"] = True  # v14: only the Autopilot's own Move layer takes the head trim (headtrim.py)
+        layers.append({"fixtures": list(heads), **mv})
     if not layers:
         layers.append({"fixtures": ["all"], "colour": "off"})
     _darkness_shares(layers, ar, pick, ci, mi)

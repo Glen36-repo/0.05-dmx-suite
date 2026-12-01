@@ -37,6 +37,9 @@ class Calibrator:
         self.quick_aims: dict[str, dict[str, tuple[float, float]]] = {}
         self.quick_result: dict[str, Any] | None = None
         self.skipped: dict[str, set[str]] = {}  # v10: head -> marks it can't reach (this session)
+        from .beammatch import BeamMatch
+
+        self.beam = BeamMatch(self)  # v14: two-mark beam match from the 3D window
 
     # ------------------------------------------------------------------ helpers
 
@@ -127,6 +130,7 @@ class Calibrator:
             "room_zones": [{**room_zone_dict(b), "black": b.black} for b in rig.room_zones],
             "safe_park": bool(rig.calibration.safe_park) if rig.calibration is not None else False,
             "blocked": self._blocked(),
+            "beam_match": self.beam.status(),  # v14
         }
 
     def _blocked(self) -> str | None:
@@ -145,18 +149,24 @@ class Calibrator:
         if a == "close":
             self.close()
             return self.status()
-        if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park"):  # those are rig edits: the store's gig lock
-            self._guard()                                               # still refuses them; a show may run
+        # rig edits (the store's gig lock still refuses them; a show may run) and letting go of a beam match
+        if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "beam_match_cancel"):
+            self._guard()
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
               "skip": self.skip, "solve": self.solve, "check": self.check, "save": self.save,
               "quick_aim": self.quick_aim, "quick_solve": self.quick_solve, "quick_save": self.quick_save,
               "clear": self.clear, "mount": self.set_mount, "room_zone": self.put_room_zone,
               "room_zone_delete": self.delete_room_zone, "room_zones": self.set_room_zones,
-              "safe_park": self.set_safe_park}.get(a)
+              "safe_park": self.set_safe_park,
+              # v14 two-mark beam match (beammatch.py)
+              "beam_match_start": self.beam.start, "beam_match_set": self.beam.set_mark,
+              "beam_match_solve": self.beam.solve, "beam_match_test": self.beam.test,
+              "beam_match_save": self.beam.save, "beam_match_cancel": self.beam.cancel}.get(a)
         if fn is None:
             raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
                              "quick_aim, quick_solve, quick_save, clear, mount, room_zone, room_zone_delete, room_zones, "
-                             "safe_park or close")
+                             "safe_park, beam_match_start, beam_match_set, beam_match_solve, beam_match_test, "
+                             "beam_match_save, beam_match_cancel or close")
         fn(b)
         return self.status()
 
@@ -251,10 +261,26 @@ class Calibrator:
 
     def set_mount(self, b: dict[str, Any]) -> None:
         """Manual mount for a head (used when it isn't calibrated): floor / upright, hung, side_l, side_r, or ""
-        to clear it."""
+        to clear it. v14: it's also the mount the beam match uses (never guessed). Changing it on a calibrated /
+        matched head clears that head's pose (backed up): the old pose was for the old mount."""
+        from .stagecal import MOUNT_ALIASES
+
         fid = self._head(b["fixture"]).id
         m = str(b.get("mount") or "")
+        m = MOUNT_ALIASES.get(m, m)
         data = self._data()
+        cal = dict(data.get("calibration") or {})
+        heads = dict(cal.get("heads") or {})
+        pose = self.rig.pose(fid)
+        cleared = bool(m and pose is not None and pose.mount != m and fid in heads)
+        if cleared:
+            del heads[fid]
+            cal["heads"] = heads
+            if not heads:
+                cal.pop("heads")
+            data["calibration"] = cal
+            if self.beam.head == fid:
+                self.beam.head, self.beam.marks, self.beam.result = None, {}, None
         mounts = dict(data.get("mount") or {})
         if m:
             mounts[fid] = m
@@ -264,7 +290,8 @@ class Calibrator:
             data["mount"] = mounts
         else:
             data.pop("mount", None)
-        self.app.store.put("rig", self.app.names[0], data, f"mount {fid}: {m or 'cleared'}")
+        self.app.store.put("rig", self.app.names[0], data,
+                           f"mount {fid}: {m or 'cleared'}" + (" (its calibration cleared)" if cleared else ""))
         self.app.reload()
 
     # v9 E: room zones (rule 8) and safe park - plain rig edits, so not tied to the show being stopped

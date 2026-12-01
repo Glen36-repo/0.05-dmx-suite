@@ -43,8 +43,7 @@ def test_config_accepts_known_types_only(app):
     assert sorted(cfg["fx"]) == ["pan_sweep", "police", "static"]
     with pytest.raises(ConfigError, match="unknown FX type 'nope'"):
         parse_config({"fx": {"nope": {"priority": 0}}})
-    with pytest.raises(ConfigError, match="Flash FX"):
-        parse_config({"fx": {"strobe": {"priority": 0}}})  # played by hand only
+    assert parse_config({"fx": {"strobe": {"priority": 0}}})["fx"] == {}  # v12.1: a Flash FX setting loads, dropped
     with pytest.raises(ConfigError, match="0-5"):
         parse_config({"fx": {"static": {"priority": 6}}})
     with pytest.raises(ConfigError, match="priority 0 under autopilot"):  # format 7 keys are upgraded, not read

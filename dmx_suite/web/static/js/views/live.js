@@ -1,16 +1,16 @@
-// Live page: the rig's lights, shows and sets, setlist, masters, haze.
+// Live page: the rig's lights, shows and sets, setlist (v12.1: haze moved to Perform › Haze).
 import { api, cmd, toast } from "../api.js";
 import { $, $$, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
 import { sceneTile } from "../scenetile.js";
-import { LightGrid, sim } from "../grid.js";
-import { attachStage } from "../stagelayer.js";
-import { initHazePanel, renderHazePanel } from "../hazepanel.js";
+import { sim } from "../grid.js";
+import { StageView } from "../stageview.js";
 import { t } from "../i18n.js";
 import { go } from "../nav.js";
 import { live, onCatalogue, onState } from "../state.js";
 
 let grid;
+let view; // v12.1: the shared stage view (same component as the Autopilot page)
 
 // the stage view folds away to bring shows, scenes and the setlist up (folded by default on a phone)
 function stageFold(folded) {
@@ -23,10 +23,12 @@ function stageFold(folded) {
 
 function buildCatalogue(cat) {
   if (!grid) {
-    grid = new LightGrid($("#live-grid"), { centre: remember.get("live.centrelines", false) });
-    attachStage(grid, { show: remember.get("live.stage", true) }); // v9: the stage in metres (calibrated rigs)
+    view = new StageView($("#live-grid"), { centre: remember.get("live.centrelines", false),
+      stage: { show: remember.get("live.stage", true) }, // v9: the stage in metres (calibrated rigs)
+      marks: (s) => Object.keys(s.override?.lights || {}) }); // lights held by Override buttons
+    grid = view.grid;
   }
-  grid.build(cat);
+  view.build(cat);
   for (const x of document.querySelectorAll("#page-live .stage-only")) x.classList.toggle("hidden", !cat.stage); // v9
   const sv = $("#live-stage");
   sv.checked = grid.stageLayer.show;
@@ -105,20 +107,8 @@ function render(s) {
 
   if (s.grand !== undefined) $("#grand-readout").textContent = t("live.grand_readout", { n: Math.round(s.grand * 100) }); // v12
 
-  const h = s.haze;
-  const bits = [h.enabled ? t("haze.mode", { mode: t("haze." + h.mode) }) : t("haze.disabled"), t(h.on ? "haze.output_on" : "haze.output_off")];
-  if (h.boosting) bits.push(t("haze.boosting"));
-  if (h.resting) bits.push(t("haze.resting"));
-  if (h.next_pulse_s != null) bits.push(t("haze.next_pulse", { s: Math.round(h.next_pulse_s) }));
-  if (h.auto_off_s != null) bits.push(t("haze.auto_off", { min: Math.round(h.auto_off_s / 60) }));
-  if (h.boost_cooldown_s) bits.push(t("haze.cooldown", { s: Math.round(h.boost_cooldown_s) }));
-  if (h.testing) bits.push(t("haze.testing", { mode: t("haze.b_" + h.testing) }));
-  $("#haze").textContent = bits.join(" · ");
-  $$("[data-haze]").forEach((b) => b.classList.toggle("sel", h.mode === b.dataset.haze));
-  renderHazePanel(h);
 
-  grid.update(s.fixtures, s.haze);
-  grid.mark(Object.keys(s.override?.lights || {})); // lights held by Override buttons
+  view.update(s);
 }
 
 export function init() {
@@ -128,12 +118,6 @@ export function init() {
   $("#tap").onclick = () => cmd("tap");
   $("#bpm-set").onclick = () => { const v = +$("#bpm").value; if (v) cmd("tempo", { bpm: v }); };
   $("#setlist-go").onclick = () => cmd("setlist", { setlist: $("#setlist").value });
-  $$("[data-haze]").forEach((b) => (b.onclick = () => cmd("haze", { action: b.dataset.haze })));
-  const boost = $("#boost");
-  boost.addEventListener("pointerdown", (e) => { e.preventDefault(); boost.classList.add("on"); cmd("haze", { action: "boost" }); });
-  const up = () => { if (boost.classList.contains("on")) { boost.classList.remove("on"); cmd("haze", { action: "release" }); } };
-  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => boost.addEventListener(ev, up));
-  initHazePanel();
   onCatalogue(buildCatalogue);
   onState(render);
 }

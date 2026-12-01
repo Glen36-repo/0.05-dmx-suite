@@ -25,12 +25,15 @@ Flash FX take no overrides (they're played by hand). A variant shares no-repeat 
 from __future__ import annotations
 
 import copy
+import logging
 import math
 import re
 from dataclasses import replace
 from typing import Any
 
 from .fixtures import ConfigError
+
+log = logging.getLogger(__name__)
 
 KEYS = ("priority", "restore", "darkness", "moods", "min_s", "max_s", "params", "palette_cycle", "filament")
 VARIANT_KEYS = ("of", "name", *KEYS)
@@ -215,8 +218,9 @@ def parse(fx: Any, variants: Any, palette_settings: Any = None) -> tuple[dict[st
         item = BY_ID.get(str(k))
         if item is None:
             raise ConfigError(f"autopilot fx: unknown FX type {k!r}")
-        if item.bank == "flash":
-            raise ConfigError(f"autopilot fx: {k} is a Flash FX (played by hand, never by the autopilot)")
+        if item.bank == "flash":  # v12.1: Flash FX left the Autopilot; an old setting loads and is dropped
+            log.info("autopilot fx: %s is a Flash FX (played by hand now, never by the Autopilot): setting dropped", k)
+            continue
         out_fx[str(k)] = check(item, v, f"autopilot fx {k}")
     if not isinstance(variants, dict):
         raise ConfigError("autopilot variants: {id: {of: FX type, name, ...settings}}")
@@ -245,7 +249,7 @@ def parse(fx: Any, variants: Any, palette_settings: Any = None) -> tuple[dict[st
 
 def rig_items(cfg: dict[str, Any] | None) -> dict[str, Any]:
     """Every bank item for this rig: overrides applied, variants added next to their originals."""
-    from .fxbanks import BY_ID, FLASH_ITEMS, ITEMS
+    from .fxbanks import BY_ID, ITEMS
 
     cfg = cfg or {}
     fx = cfg.get("fx") or {}
@@ -259,8 +263,6 @@ def rig_items(cfg: dict[str, Any] | None) -> dict[str, Any]:
         for vid in by_of.get(it.id, []):
             v = variants[vid]
             out[vid] = apply(it, v, id_=vid, label=v.get("name") or variant_name(it.label, vid), of=it.id)
-    for it in FLASH_ITEMS:
-        out[it.id] = it
     assert all(k in out or k in BY_ID for k in out)
     return out
 
