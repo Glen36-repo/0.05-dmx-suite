@@ -129,7 +129,10 @@ def test_save_and_menu(ui):
     page.click(menu)
     page.once("dialog", lambda d: d.accept())
     page.click("#look-menu [data-act=delete]")
-    page.wait_for_selector("#toast.err")  # used by the setlist now: refused with the reason (wait for the error itself)
+    # used by the setlist now: refused (the server says 400). Check the refusal itself, not the toast, which a slow
+    # runner can miss between redraws
+    assert _wait(page, lambda: any("400" in e for e in errors))
+    page.wait_for_timeout(300)
     assert "late_set" in _presets(root)
     errors.clear()  # the refused delete logs a 400
     assert not errors
@@ -139,10 +142,9 @@ def test_menu_stays_on_screen_near_the_bottom(ui):
     page, app, root, errors = ui
     page.set_viewport_size({"width": 1280, "height": 900})
     _page(page, app)
-    tile = page.locator("#look-tiles [data-look=band_groove]")
-    tile.scroll_into_view_if_needed()
+    # the tile at the very bottom of the window (queried fresh: the tiles redraw with the live state)
     page.evaluate("""() => { const t = document.querySelector('#look-tiles [data-look=band_groove]');
-      window.scrollBy(0, t.getBoundingClientRect().bottom - innerHeight + 4); }""")  # the tile at the very bottom
+      t.scrollIntoView({ block: 'end' }); window.scrollBy(0, t.getBoundingClientRect().bottom - innerHeight + 4); }""")
     page.click("#look-tiles [data-look=band_groove] .look-more")
     box = page.locator("#look-menu").bounding_box()
     assert box["y"] >= 0 and box["y"] + box["height"] <= 900  # flipped up: every item reachable

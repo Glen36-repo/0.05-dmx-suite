@@ -1483,6 +1483,16 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 bid = s.put("panels", "", b.get("data"))
             elif len(parts) == 2 and method == "PUT":
                 bid = s.put(parts[0], parts[1], b.get("data"))
+            elif parts == ["rig_rename"] and method == "POST":  # v15 Rig settings: Rename (the running rig follows)
+                try:
+                    bid = app.rename_rig(str(b["old"]), str(b["new"]))
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
+            elif len(parts) == 2 and parts[0] == "rig" and method == "DELETE":  # v15: never the running rig
+                try:
+                    bid = app.delete_rig(parts[1])
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
             elif len(parts) == 2 and method == "DELETE":
                 bid = s.delete(parts[0], parts[1])
             elif len(parts) == 3 and parts[2] == "duplicate" and method == "POST":

@@ -974,8 +974,8 @@ class DmxTools:
     def list_curves(self) -> str:
         return _dump(self._live("GET", "/api/curves"))
 
-    def set_curve(self, type: str, which: str, curve: Any, scope: str = "type") -> str:  # noqa: A002 - the API's word
-        r = self._live("POST", "/api/curves", {"type": type, "which": which, "curve": curve, "scope": scope})
+    def set_curve(self, type: str, which: str, curve: Any) -> str:  # noqa: A002 - the API's word
+        r = self._live("POST", "/api/curves", {"type": type, "which": which, "curve": curve, "scope": "type"})
         return f"saved (backup {r['backup']}): {type} {which} curve {r['light_curve' if which == 'light' else 'output_curve']}"
 
     def set_min_on(self, type: str, value: float) -> str:  # noqa: A002

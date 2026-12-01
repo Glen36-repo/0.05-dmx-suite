@@ -51,7 +51,8 @@ def test_chip_editor_value_rename_delete(ui):
     page.wait_for_selector("#colour-pop:not(.hidden) [data-act=delete]")
     page.once("dialog", lambda d: d.accept())
     page.click("#colour-pop [data-act=delete]")
-    page.wait_for_function("document.querySelector('#toast').className.includes('err')", timeout=20000)
+    # refused (the server says 400): check the refusal itself, not the toast, which a slow runner can miss
+    assert _wait(page, lambda: any("400" in e for e in errors))
     assert "red" in _pal(root)["colours"]
     errors.clear()  # the refused delete logs a 400 in the console
     # rename one (prompt); the page redraws after a save, so let the earlier save's reload land first

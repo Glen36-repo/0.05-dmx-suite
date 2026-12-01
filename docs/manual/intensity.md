@@ -8,7 +8,7 @@ The chain, once, everywhere:
 
 ## Output curve: what the software sends
 
-Fixtures > **Rig** > **Intensity curves** lists every fixture type in the rig. **Output curve** picks what the software sends:
+Fixtures › **Fixture types** › a type › **Intensity curve** (v15; was on the Rig tab). **Output curve** picks what the software sends:
 
 - **Linear** (the default): the level goes out as it is. Exactly what v9 sent.
 - **Square law**: DMX = level². On an LED (which is close to linear) a fade then looks even to the eye, with no "dead travel" at the top where it looks bright for most of the fade.
@@ -16,7 +16,7 @@ Fixtures > **Rig** > **Intensity curves** lists every fixture type in the rig. *
 - **S-curve**: gentle at both ends.
 - **Custom**: points from the Match wizard or Claude.
 
-The curve belongs to the fixture type, so it's the same in every rig: the dropdown in the Rig tab and the one in the Types tab set the same value. The small graph shows the output curve (solid) and the light curve (dashed).
+The curve belongs to the fixture type, so it's the same in every rig. The small graph shows the output curve (solid) and the light curve (dashed).
 
 - The curve is applied **once**, at output, after Darkness, fades, effects and colour mixing. A colour fade keeps its **hue** all the way to black.
 - Drum flashes go through it too; a full hit is still full.
@@ -29,11 +29,11 @@ Most LED fixtures put out light in a straight line with DMX (**Linear**). Some h
 
 ### Match: fit the screen to the real lights
 
-Rig tab > a fixture type > **Match** (show stopped, not under gig lock, MASTER on). One fixture of the type lights white at 10 %, then 25, 50 and 75 %; everything else is off. At each step move the slider until the swatch looks as bright as the real light (best in a dark room), then **Next**. **Save curve** fits the type's light curve; **Undo** on the row puts back the one before.
+Fixture types › a type › **Match** (show stopped, not under gig lock, MASTER on). One fixture of the type lights white at 10 %, then 25, 50 and 75 %; everything else is off. At each step move the slider until the swatch looks as bright as the real light (best in a dark room), then **Next**. **Save curve** fits the type's light curve; **Undo** beside Match puts back the one before.
 
 ### Fade test
 
-Rig tab > a fixture type > **Fade test**: a 0 → 100 → 0 % **Ramp** (default 8 s) or **Steps** at 10 / 25 / 50 / 75 / 100 % on one light or every light of the type. Each light's simulated swatch sits beside its name so you can compare the screen with the real light, and the graph shows where the fade is on the curves.
+Fixture types › a type › **Fade test**: a 0 → 100 → 0 % **Ramp** (default 8 s) or **Steps** at 10 / 25 / 50 / 75 / 100 % on one light or every light of the type. Each light's simulated swatch sits beside its name so you can compare the screen with the real light, and the graph shows where the fade is on the curves.
 
 ## The simulator
 
@@ -52,6 +52,6 @@ Claude: `list_curves`, `set_curve`, `set_min_on`, `fade_test`, `match_start`, `m
 
 ## Saving (v12)
 
-A curve or minimum on picked on Fixtures › Rig or in the fixture type editor is saved straight away (a toast says so); you don't need **Save rig** or **Save type** for it, and leaving the page keeps it. Curves belong to the fixture type (v15: a rig no longer has its own output curve; older show files are moved over when opened, and if two rigs disagreed the running rig's curve is kept and the other is noted in the log).
+A curve or minimum on picked on a fixture type is saved straight away (a toast says so); you don't need **Save rig** or **Save type** for it, and leaving the page keeps it. Curves belong to the fixture type (v15: a rig no longer has its own output curve; older show files are moved over when opened, and if two rigs disagreed the running rig's curve is kept and the other is noted in the log).
 
 **Match**: a step you can't judge (a light too dim to see at 10 %) can be **skipped**; the curve is fitted from the other steps.

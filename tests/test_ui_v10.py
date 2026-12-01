@@ -15,27 +15,23 @@ def _until(page, check, n=400):  # v12: several saves (and toasts) per edit, so 
     return check()
 
 
-def test_rig_page_output_curve(ui):
+def test_type_card_output_curve(ui):
+    """v15: the output curve, its thumbnail and the 8-bit warning are on the fixture type's Intensity curve card."""
     page, app, root, errors = ui
-    fixtures_page(page, "rig")
-    page.wait_for_selector("#fx-curves tr[data-type=lcb803]")
-    row = page.locator("#fx-curves tr[data-type=lcb803]")
-    assert row.locator("svg.curve-graph").count() == 1
-    row.locator("select").select_option("square")
-    page.wait_for_selector("#fx-curves tr[data-type=lcb803] .warn-text:not(:empty)")  # 8-bit + curve warning
-    old_row = row.element_handle()
-    page.click("#fx-rig-save")  # v12: the curve is already saved; Save rig writes the same value
+    fixtures_page(page, "types")
+    page.select_option("#fx-type-pick", "lcb803")
+    page.wait_for_selector("#fx-curve-card svg.curve-graph")
+    page.locator("#fx-curve-card label.field").filter(has_text="Output curve").locator("select").select_option("square")
 
-    def curve():  # v15: saved on the type, never in the rig
+    def curve():
         return yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["lcb803"].get("output_curve")
 
     assert _until(page, lambda: curve() == "square")
     assert _until(page, lambda: app.engine.rig.output_curve("bar_1") == "square")  # live
-    assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
-    page.wait_for_function("r => !r.isConnected", arg=old_row)
-    row = page.locator("#fx-curves tr[data-type=lcb803]")
-    row.locator("select").select_option("linear")
-    assert _until(page, lambda: curve() == "linear")
+    page.select_option("#fx-type-pick", "starcolor72")
+    page.select_option("#fx-type-pick", "lcb803")
+    page.wait_for_selector("#fx-curve-card [data-warn8]:not(:empty)")  # 8-bit + curve warning
+    assert page.inner_text("#fx-curve-card [data-fine]") == "8-bit"
     assert not errors
 
 
@@ -43,7 +39,7 @@ def test_type_editor_curves(ui):
     page, app, root, errors = ui
     fixtures_page(page, "types")
     page.select_option("#fx-type-pick", "starcolor72")
-    labels = page.locator("#fx-type .form label.field")
+    labels = page.locator("#fx-type .fx-cards label.field")
     out = labels.filter(has_text="Output curve").locator("select")
     out.select_option("s_curve")
     labels.filter(has_text="Minimum on").locator("input").fill("2")
@@ -86,8 +82,9 @@ def test_simulator_gain_glow(ui):
 
 def test_match_wizard(ui):
     page, app, root, errors = ui
-    fixtures_page(page, "rig")
-    page.click("#fx-curves [data-match=lcb803]")
+    fixtures_page(page, "types")  # v15: Match / Fade test are on the fixture type's Intensity curve card
+    page.select_option("#fx-type-pick", "lcb803")
+    page.click("#fx-curve-card [data-match=lcb803]")
     page.wait_for_selector("#match-dialog[open] #match-slider")
     for k in range(3):
         page.fill("#match-slider", "500")  # 25 % light at each step
@@ -99,14 +96,15 @@ def test_match_wizard(ui):
     page.wait_for_function("!document.querySelector('#match-dialog').open")
     t = yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["lcb803"]
     assert isinstance(t["light_curve"], list) and t["light_curve_backup"] == "linear"
-    page.wait_for_selector("#fx-curves [data-match-undo=lcb803]")
+    page.wait_for_selector("#fx-curve-card [data-match-undo=lcb803]")
     assert not errors
 
 
 def test_fade_test_panel(ui):
     page, app, root, errors = ui
-    fixtures_page(page, "rig")
-    page.click("#fx-curves [data-fadetest=lcb803]")
+    fixtures_page(page, "types")
+    page.select_option("#fx-type-pick", "lcb803")
+    page.click("#fx-curve-card [data-fadetest=lcb803]")
     page.wait_for_selector("#fade-dialog[open] #fade-start")
     page.select_option("#fade-mode", "steps")
     page.click("#fade-start")

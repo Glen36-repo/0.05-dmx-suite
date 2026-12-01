@@ -49,19 +49,19 @@ dmx-suite export-ofl mhl36 -o mhl36.json
 
 ## Rigs
 
-A rig (`rigs/`) says which lights are there tonight and how they're run. On the **Rig settings** tab:
+A rig (`rigs/`) says which lights are there tonight and how they're run, so several set-ups (full rig, small pub, acoustic) sit side by side. The **Rig settings** tab (v15):
 
-- rule profile, master levels and fades
-- which lights are in this rig
-- (moving-head limits are on the [Heads](heads.md#head-limits-v8) page from v8)
-- haze, tempo source
-- DMX outputs, MIDI inputs, OSC port
+- **Rig tiles** along the top: each rig's name, how many lights, its output and rule profile. The running one says **RUNNING**; the others have **Run this rig** (switches without stopping) and **Edit**. **+ New rig** starts a blank rig or a copy of the one you're editing.
+- **Editing: <rig>** is always shown, so you know when the rig you're changing isn't the one running, with **Duplicate**, **Rename**, **Delete** (not the running rig) and **Save rig**.
+- **Lights in this rig**: chips by kind (Heads, Bars, Washes, Other); tap one to leave it at home; **All** / **None**.
+- Cards: **General** (rule profile, grand master at start, master fade, scene / show fade), **Levels** (heads, bars, washes, kick, drum flash), **Haze** (which light is the **haze machine**, shown with its universe and channel: the same setting as Perform › Haze › Machine; the address itself is set in Patch), **DMX outputs** (a row per output with its state on the running rig), **Inputs** and **Tempo**.
+- Moving-head limits are on the [Heads](heads.md#head-limits-v8) page; intensity curves are on Fixture types.
 
-Changes apply straight away, except outputs, MIDI inputs and OSC, which apply after a restart. **Run this rig** switches to another rig (say, a small one for acoustic gigs) without stopping. Shows adapt to the rig: effects for missing lights are skipped or moved.
+Changes apply straight away, except outputs, MIDI inputs and OSC, which apply after a restart. Shows adapt to the rig: effects for missing lights are skipped or moved.
 
 ## Intensity curves (v10)
 
-The Rig tab's **Intensity curves** table sets, per fixture type, the output curve (what's sent; saved on the type, so every rig gets it), shows the light curve (what the fixture does), minimum on and 16-bit, and has **Match** and **Fade test**. The Types tab has the type's own Output curve, Light curve, Minimum on, its menu's curve setting and its layout look. See [Intensity curves and the simulator](intensity.md).
+A fixture type (v15) shows three cards above its Channels table: **Type** (name, kind, sub-master, colour mixing, colour only, checked on the real light), **Movement and layout** (pan / tilt range, layout shape and size, the 3D size in metres and beam angle) and **Intensity curve**: the output curve (what's sent) with its graph, the light curve (what the fixture does), minimum on, resolution (8- or 16-bit, from the channels), the fixture's own curve setting, **Match**, **Fade test** and the 8-bit-with-a-curve warning. The curve belongs to the type, so it's the same in every rig. See [Intensity curves and the simulator](intensity.md).
 
 ## Rule profiles
 

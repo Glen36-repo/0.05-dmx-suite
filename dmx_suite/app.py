@@ -1285,6 +1285,26 @@ class App:
         h.update(rig.encode())
         return h.hexdigest()
 
+    def rename_rig(self, old: str, new: str) -> str:
+        """v15 (Rig settings): rename a rig file; the running rig keeps running under its new name."""
+        self.require_unlocked("renaming a rig")
+        with self._lock:
+            bid = self.store.rename("rig", old, new)
+            if self.names[0] == old:
+                self.names = (new, self.names[1], self.names[2])
+                self.alert_center.set_rig(new)
+        self.reload()
+        return bid
+
+    def delete_rig(self, name: str) -> str:
+        """v15: delete a rig that isn't running (run another first)."""
+        self.require_unlocked("deleting a rig")
+        if name == self.names[0]:
+            raise ValueError(f"{name} is the running rig: run another rig first")
+        bid = self.store.delete("rig", name)
+        self.reload()
+        return bid
+
     def switch_rig(self, name: str) -> list[str]:
         """Run another rig config (e.g. the small rig) without a restart."""
         self.require_unlocked("switching rig")
@@ -1537,9 +1557,8 @@ class App:
 
     def set_curve(self, type_key: str, which: str, curve: Any, scope: str = "type",
                   rig_name: str | None = None) -> dict[str, Any]:
-        """A type's light or output curve (a name or 2-11 points in %). v15: always on the type; scope 'rig' is
-        accepted and writes the type too (rig_name ignored). Checked, backed up, saved at once (v12 7.1); refused
-        under gig lock."""
+        """A type's light or output curve (a name or 2-11 points in %), on the fixture type (v15: no rig override;
+        scope 'rig' is refused). Checked, backed up, saved at once (v12 7.1); refused under gig lock."""
         with self.store.edit():  # read and write as one step (v12); the reload after, outside the store lock
             bid = self._set_curve(type_key, which, curve, scope, rig_name)
         self.reload()
@@ -1553,9 +1572,8 @@ class App:
             raise ValueError(f"no fixture type {type_key!r}")
         if which not in ("light", "output"):
             raise ValueError("which is light or output")
-        if scope == "rig" and curve in (None, "", "default"):  # v15: no rig override to clear; the type's stands
-            raise ValueError("curves are on the fixture type since v15: pick the curve itself")
-        # v15: scope 'rig' (the Rig tab until Part C, old clients, Claude) writes the type, like scope 'type'
+        if scope != "type":  # v15: no rig override (the Rig tab's table moved to Fixture types)
+            raise ValueError("curves live on the fixture type since v15 (Fixtures › Fixture types)")
         c = parse_curve(curve, f"{type_key} {which}_curve", LIGHT_NAMED if which == "light" else NAMED)
         data = self.store.read("fixtures", "fixtures")
         t = dict(data["types"][type_key])

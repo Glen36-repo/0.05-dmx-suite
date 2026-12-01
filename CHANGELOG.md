@@ -2,6 +2,18 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v15 Part C: Fixtures)
+
+### Added
+- **Rig tiles** on Fixtures › Rig settings: every rig with its lights, output and rules; the running one marked RUNNING; **Run this rig**, **Edit**, **+ New rig** (blank or a copy). **Duplicate**, **Rename** and **Delete** for the rig being edited, and "Editing: <rig>" always shown. Renaming the running rig keeps it running; the running rig can't be deleted.
+- **Haze machine** picker on Rig settings (the light that is the machine, with its universe and channel): the same setting as Perform › Haze › Machine.
+
+### Changed
+- **Fixture types**: three compact cards above the Channels table (Type, Movement and layout with the 3D size and beam, Intensity curve); dropdowns sized to their content.
+- **Intensity curves moved from Rig settings to Fixture types** (output curve and graph, light curve, minimum on, resolution, the fixture's own curve, Match, Fade test, the 8-bit warning).
+- **Rig settings**: lights as chips by kind with All / None, settings in cards (General, Levels, Haze, DMX outputs, Inputs, Tempo).
+- Claude's `set_curve` has no `scope` (curves are on the type); a `scope: rig` request is refused.
+
 ## Unreleased (v15 Part B: Looks)
 
 ### Added

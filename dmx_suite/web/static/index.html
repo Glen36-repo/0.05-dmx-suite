@@ -915,10 +915,15 @@
         <div id="fx-type"></div>
       </div>
       <div id="fx-tab-rig" class="hidden">
-        <div class="row wrap">
-          <select id="fx-rig-pick"></select>
-          <button id="fx-rig-use" data-i18n="fixtures.use_rig"></button>
-          <button id="fx-rig-save" data-i18n="fixtures.save_rig"></button>
+        <!-- v15: rig tiles (see, run, copy set-ups), then the rig being edited -->
+        <div class="rig-tiles" id="fx-rig-tiles"></div>
+        <div class="row wrap rig-edit-bar">
+          <span class="grow"></span>
+          <span class="muted"><span data-i18n="fixtures.editing"></span> <b id="fx-rig-editing"></b></span>
+          <button id="fx-rig-dup" data-i18n="fixtures.duplicate_rig"></button>
+          <button id="fx-rig-rename" data-i18n="fixtures.rename_rig"></button>
+          <button id="fx-rig-del" class="danger-text" data-i18n="fixtures.delete_rig"></button>
+          <button id="fx-rig-save" class="primary" data-i18n="fixtures.save_rig"></button>
           <span class="muted" id="fx-rig-state"></span><button type="button" class="info" data-info="fixtures.rig" aria-expanded="false">ⓘ</button>
         </div>
         <div id="fx-rig"></div>

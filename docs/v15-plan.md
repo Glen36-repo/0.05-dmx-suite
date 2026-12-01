@@ -177,6 +177,12 @@ Continuous items only offered for CC / OSC inputs (CONTINUOUS). Role items write
 5. The old "Save this look as a scene" for the playing look is now each saved look's ⋯ › Save as a scene (save the look first). Tapping Walk-on / Walk-off in Moments plays it, replacing the two buttons.
 6. Claude holds / exits through a new `/api/autopilot/look` route (Claude's writes are allow-listed); the page uses `/api/autopilot/action` like every live control.
 
+**Part C (01/12/2026)**
+1. Duplicate and + New rig copy the rig in the browser (read + save under the new name); only Rename needed a server route, so the running rig can follow its new name in one change.
+2. + New rig asks for a name, then "Start from a copy of <rig>?" (Cancel = a blank rig: all lights, Generic rules, a log output).
+3. The output state dot shows only for the running rig (outputs of other rigs aren't open).
+4. The Rig tab's "curves" help paragraph went with the table; the type card carries the curves.
+
 ## Open items (assumed answer first)
 1. Tap on the top-bar AUTOPILOT key exits a held look; otherwise on / off — yes.
 2. Hold modes Until I exit / This song / 1 look included — yes.

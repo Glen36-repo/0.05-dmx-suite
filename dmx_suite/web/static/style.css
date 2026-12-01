@@ -1203,3 +1203,24 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .look-add { border-style: dashed; justify-content: center; align-items: center; color: var(--muted); min-height: 60px; }
 .look-tile.moment { align-items: center; } .look-tile.moment .mini { margin-right: 8px; }
 .look-chip .padlock { font-size: 0.9em; line-height: 1; }
+
+/* v15 Fixtures: type cards and rig settings cards (three across, stacked narrower); rig tiles */
+.fx-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; margin: 10px 0; }
+@media (max-width: 1100px) { .fx-cards { grid-template-columns: minmax(0, 1fr); } }
+.fx-card h3 { margin: 0 0 8px; }
+.fx-card .field { grid-template-columns: minmax(7em, 0.9fr) minmax(0, 1.2fr); }
+.fx-card select { width: auto; max-width: 100%; justify-self: start; } /* sized to their content, not the page */
+#fx-rig-outputs .grid-table { display: table; width: 100%; }
+#fx-rig-outputs input.wide { width: 100%; min-width: 6em; }
+.fx-card .fx-size3d { width: 100%; }
+#fx-curve-card .curve-graph { flex: none; }
+.rig-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; margin: 8px 0; }
+.rig-tile { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); text-align: left; }
+.rig-tile.running { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--panel)); }
+.rig-tile.editing:not(.running) { border-color: var(--accent); }
+.rig-tile .badge.run { border: 1px solid var(--ok); color: var(--ok); padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); }
+.rig-new { border-style: dashed; color: var(--muted); justify-content: center; min-height: 80px; }
+.rig-edit-bar { align-items: center; gap: 8px; }
+#fx-rig-lights .as-row { grid-template-columns: 7em minmax(0, 1fr); }
+#fx-rig-lights .chips { display: flex; flex-wrap: wrap; gap: 6px; }

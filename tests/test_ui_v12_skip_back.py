@@ -9,8 +9,9 @@ from test_ui_v5 import open_ui  # noqa: F401 - pytest fixture
 
 def test_match_wizard_skip(ui):
     page, app, root, errors = ui
-    fixtures_page(page, "rig")
-    page.click("#fx-curves [data-match=lcb803]")
+    fixtures_page(page, "types")  # v15: Match / Fade test are on the fixture type's Intensity curve card
+    page.select_option("#fx-type-pick", "lcb803")
+    page.click("#fx-curve-card [data-match=lcb803]")
     page.wait_for_selector("#match-dialog[open] #match-slider")
     page.click("#match-skip")  # step 1 (10 %) can't be judged: skipped
     page.wait_for_function("document.querySelector('#match-step').textContent.startsWith('Step 2')")
