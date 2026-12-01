@@ -116,9 +116,7 @@ python "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip 
 
 The screen shows the node's name, the mode in large letters (LIVE green, FALLBACK amber, BLACKOUT red), its universe and frame rate, receivers online, radio channel and firmware version. Warnings appear in red or yellow: DMX OUTPUT FAILED (check the Unit DMX wiring) and DEV PAIRING KEY (built without the band key). Identify from the laptop flashes the screen. The screen only redraws the lines that changed, so it doesn't hold up DMX.
 
-From firmware 0.3 the screen also lists every board it has heard, one line each: `D` for a DMX receiver or `M` for a MIDI node, its name (or the end of its MAC until it is named), signal strength in dBm, then loss % for a receiver or the count of MIDI packets passed on for a MIDI node. Green is online, yellow is weak (below -80 dBm, or more than 10 % loss), red is offline. The line above the list counts them: `DMX 4/5   MIDI 2/2` is online / heard. With more boards than fit, tap the list for the next page. A tap no longer flashes the screen white.
-
-Layout (firmware 0.3): a banner filled in the mode's colour (green LIVE, amber FALLBACK, red BLACKOUT); each board has a status dot and signal bars, and a MIDI node's dot flashes cyan on every message; a line under the list gives the last MIDI message in words (`Pedals: PC 5 ch1`). An **IDENTIFY** button runs along the bottom: tap it and every board heard flashes for 5 s.
+From firmware 0.3 the screen also lists every board it has heard, one line each: `D` for a DMX receiver or `M` for a MIDI node, its name (or the end of its MAC until it is named), signal strength in dBm, then loss % for a receiver or the count of MIDI packets passed on for a MIDI node. Green is online, yellow is weak (below -80 dBm, or more than 10 % loss), red is offline. The line above the list counts them: `DMX 4/5   MIDI 2/2` is online / heard. With more boards than fit, tap the screen for the next page. A tap no longer flashes the screen white.
 
 ## Radio channel
 

@@ -69,12 +69,7 @@ struct Receiver {  // every board heard: DMX receivers and MIDI nodes
   int8_t rssi;
   uint8_t loss_pct;
   uint32_t midi_count;  // MIDI packets passed on from it
-  uint32_t midi_ms;     // when the last one came (0 = never)
 };
-
-// the last MIDI message passed on (not note-offs), for the screen
-static uint8_t last_midi[3] = {0, 0, 0};
-static int last_midi_from = -1;  // index into receivers
 static Receiver receivers[MAX_RECEIVERS];
 static int n_receivers = 0;
 
@@ -448,175 +443,57 @@ static void board_update(uint32_t now) {
 
 #else
 
-// CoreS3 screen (320 x 240). It is drawn in small pieces, and a piece only when what it shows
-// changed, so a redraw is a few milliseconds of SPI and can't hold up a DMX frame or a drum hit.
-//   banner   filled in the mode's colour: the node's name / universe / firmware, and
-//            LIVE (green) / FALLBACK (amber) / BLACKOUT (red)
-//   info     D 4/5 M 2/2 40fps Ch1     boards online / heard, frame rate, radio channel
-//   list     one line per board: status dot (green online, yellow weak, red offline; cyan flash
-//            on a MIDI message), D = DMX receiver or M = MIDI node, name (or the end of its MAC),
-//            signal bars, then loss % (DMX) or MIDI packets passed on (#)
-//   MIDI     the last MIDI message passed on, in words
-//   button   IDENTIFY, along the bottom: every board flashes for 5 s.
-// A tap on the list shows the next page of boards. Identify from the laptop flashes the whole screen.
+// The screen is a column of text lines. Only a line whose text or colour changed is redrawn (a few
+// milliseconds of SPI), never the whole screen, so a redraw can't hold up a DMX frame or a drum hit.
+//   0.05 node  <name>
+//   LIVE / FALLBACK / BLACKOUT
+//   U0  40 fps  Ch 1  fw 0.3.0
+//   DMX 4/5   MIDI 2/2          online / heard, with the page when the list is longer than the screen
+//   D Left bars      -54   0%   one line per board: D = DMX receiver, M = MIDI node; name (or the end
+//   M Pedals         -60  #12   of its MAC), signal in dBm, then loss % (DMX) or MIDI packets passed on.
+//                               Green = online, yellow = weak, red = offline.
+// A tap shows the next page of boards. Identify from the laptop flashes the whole screen.
 static constexpr int LIST_ROWS = 7;
-static constexpr int16_t BANNER_H = 40, INFO_Y = 44, LIST_Y = 64, ROW_H = 18, MIDI_Y = 192, BTN_Y = 211, BTN_H = 29;
-static constexpr uint16_t GREY = 0x4208;
+static constexpr int ROWS = 4 + LIST_ROWS;
 static uint8_t list_page = 0;
-static bool screen_stale = true;  // nothing on the glass can be trusted: wipe and draw every piece
+static bool screen_stale = true;  // cache is wrong: wipe and draw every line
 
-struct TextSlot {
+struct Row {
   char text[28];
   uint16_t colour;
 };
-static TextSlot slots[2];  // 0 = info line, 1 = MIDI line
+static Row shown[ROWS];
 
-static void put_text(int slot, int16_t y, uint16_t colour, const char* fmt, ...) {
-  TextSlot want;
+static void row_geometry(int i, int16_t& y, uint8_t& size) {
+  static const int16_t head_y[4] = {4, 26, 66, 88};
+  size = i == 1 ? 4 : 2;
+  y = i < 4 ? head_y[i] : 112 + 18 * (i - 4);
+}
+
+static void put_row(int i, uint16_t colour, const char* fmt, ...) {
+  Row want;
   va_list ap;
   va_start(ap, fmt);
   vsnprintf(want.text, sizeof(want.text), fmt, ap);
   va_end(ap);
   want.colour = colour;
-  if (!screen_stale && want.colour == slots[slot].colour && !strcmp(want.text, slots[slot].text)) return;
-  slots[slot] = want;
+  if (!screen_stale && want.colour == shown[i].colour && !strcmp(want.text, shown[i].text)) return;
+  shown[i] = want;
+  int16_t y;
+  uint8_t size;
+  row_geometry(i, y, size);
   auto& d = M5.Display;
   d.startWrite();
-  d.fillRect(0, y, d.width(), ROW_H, TFT_BLACK);
-  d.setTextSize(2);
+  d.fillRect(0, y, d.width(), 8 * size + 2, TFT_BLACK);
+  d.setTextSize(size);
   d.setTextColor(colour, TFT_BLACK);
   d.setCursor(6, y);
   d.print(want.text);
   d.endWrite();
 }
 
-static void draw_banner() {
-  static char last[48] = "";
-  static const char* modes[] = {"LIVE", "FALLBACK", "BLACKOUT"};
-  char key[48];
-  snprintf(key, sizeof(key), "%d|%.16s|%u", (int)mode, my_name, my_universe);
-  if (!screen_stale && !strcmp(key, last)) return;
-  strcpy(last, key);
-  uint16_t bg = mode == LIVE ? TFT_GREEN : mode == FALLBACK ? TFT_ORANGE : TFT_RED;
-  auto& d = M5.Display;
-  d.startWrite();
-  d.fillRect(0, 0, d.width(), BANNER_H, bg);
-  d.setTextColor(TFT_BLACK, bg);
-  d.setTextSize(2);
-  d.setCursor(6, 5);
-  d.printf("%.13s", my_name[0] ? my_name : "(new node)");
-  d.setTextSize(1);
-  d.setCursor(6, 27);
-  d.printf("U%u  v%d.%d.%d", my_universe, FW_MAJOR, FW_MINOR, FW_PATCH);
-  const char* m = modes[mode];
-  d.setTextSize(3);
-  d.setCursor(d.width() - 6 - 18 * (int)strlen(m), 8);
-  d.print(m);
-  d.endWrite();
-}
-
-struct ListRow {
-  char text[24];
-  char right[8];
-  uint8_t bars;     // 0..4
-  uint16_t colour;  // the board's status colour (text, bars, dot at rest)
-  uint16_t dot;     // what the dot shows now (cyan while MIDI is arriving)
-  int8_t idx;       // receivers[] index, -1 = not a board (blank line, hint or warning)
-};
-static ListRow list_shown[LIST_ROWS];
-
-static uint8_t signal_bars(int8_t rssi) {
-  if (rssi == RSSI_NA) return 0;
-  return rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -75 ? 2 : rssi >= -85 ? 1 : 0;
-}
-
-static void draw_dot(int k, uint16_t colour) {
-  M5.Display.fillCircle(9, LIST_Y + k * ROW_H + 7, 5, colour);
-  list_shown[k].dot = colour;
-}
-
-static void put_list(int k, const ListRow& want) {
-  ListRow& have = list_shown[k];
-  if (!screen_stale && have.idx == want.idx && have.bars == want.bars && have.colour == want.colour &&
-      !strcmp(have.text, want.text) && !strcmp(have.right, want.right))
-    return;
-  int16_t y = LIST_Y + k * ROW_H;
-  auto& d = M5.Display;
-  d.startWrite();
-  d.fillRect(0, y, d.width(), ROW_H, TFT_BLACK);
-  d.setTextSize(2);
-  d.setTextColor(want.colour, TFT_BLACK);
-  if (want.idx >= 0) {
-    d.fillCircle(9, y + 7, 5, want.colour);
-    d.setCursor(20, y);
-    d.print(want.text);
-    for (int b = 0; b < 4; b++) {
-      int h = 4 + 4 * b;
-      d.fillRect(206 + 7 * b, y + 15 - h, 5, h, b < want.bars ? want.colour : GREY);
-    }
-    d.setCursor(242, y);
-    d.print(want.right);
-  } else if (want.text[0]) {
-    d.setCursor(6, y);
-    d.print(want.text);
-  }
-  d.endWrite();
-  have = want;
-  have.dot = want.colour;
-}
-
-// The dot of a MIDI node flashes cyan while messages arrive. Checked on every pass: it is one
-// small circle, and only when it changes.
-static void update_dots(uint32_t now) {
-  for (int k = 0; k < LIST_ROWS; k++) {
-    const ListRow& row = list_shown[k];
-    if (row.idx < 0 || row.idx >= n_receivers) continue;
-    const Receiver& r = receivers[row.idx];
-    bool active = r.type == MIDI && r.midi_ms && elapsed(now, r.midi_ms) < 120;
-    uint16_t want = active ? TFT_CYAN : row.colour;
-    if (want != row.dot) draw_dot(k, want);
-  }
-}
-
-static void board_name(const Receiver& r, char* out /*NAME_LEN + 1*/) {
-  if (r.name[0]) {
-    memcpy(out, r.name, NAME_LEN);
-    out[NAME_LEN] = 0;
-  } else {
-    snprintf(out, NAME_LEN + 1, "(%02X:%02X:%02X)", r.mac[3], r.mac[4], r.mac[5]);
-  }
-}
-
-// "Note 36 ch10", "PC 5 ch1", "CC 7=127 ch1"
-static void midi_words(const uint8_t* m, char* out, size_t size) {
-  uint8_t hi = m[0] & 0xF0, ch = (m[0] & 0x0F) + 1;
-  if (hi == 0x90) snprintf(out, size, "Note %u ch%u", m[1], ch);
-  else if (hi == 0xC0) snprintf(out, size, "PC %u ch%u", m[1], ch);
-  else if (hi == 0xB0) snprintf(out, size, "CC %u=%u ch%u", m[1], m[2], ch);
-  else if (hi == 0xE0) snprintf(out, size, "Bend ch%u", ch);
-  else if (hi == 0xA0 || hi == 0xD0) snprintf(out, size, "Pressure ch%u", ch);
-  else if (m[0] == 0xFA) snprintf(out, size, "Start");
-  else if (m[0] == 0xFB) snprintf(out, size, "Continue");
-  else if (m[0] == 0xFC) snprintf(out, size, "Stop");
-  else snprintf(out, size, "%02X", m[0]);
-}
-
-static void draw_buttons() {
-  if (!screen_stale) return;  // it never changes
-  auto& d = M5.Display;
-  const int16_t w = d.width() - 8;
-  d.startWrite();
-  d.fillRoundRect(4, BTN_Y, w, BTN_H, 5, TFT_BLACK);
-  d.drawRoundRect(4, BTN_Y, w, BTN_H, 5, TFT_CYAN);
-  d.setTextColor(TFT_CYAN, TFT_BLACK);
-  d.setTextSize(2);
-  d.setCursor(4 + (w - 12 * 8) / 2, BTN_Y + 7);
-  d.print("IDENTIFY");
-  d.endWrite();
-}
-
 static void draw_screen(uint32_t now) {
-  static uint32_t next_ms = 0, next_fast_ms = 0;
+  static uint32_t next_ms = 0;
   static bool was_ident = false;
   auto& d = M5.Display;
   bool ident = (int32_t)(identify_until_ms - now) > 0;
@@ -631,22 +508,17 @@ static void draw_screen(uint32_t now) {
   if (was_ident) {
     was_ident = false;
     screen_stale = true;
-    next_ms = next_fast_ms = now;
-  }
-  if (!screen_stale) update_dots(now);
-  if ((int32_t)(now - next_fast_ms) >= 0 && !screen_stale) {  // mode and buttons: seen within 100 ms
-    next_fast_ms = now + 100;
-    draw_banner();
-    draw_buttons();
+    next_ms = now;
   }
   if ((int32_t)(now - next_ms) < 0) return;
   next_ms = now + SCREEN_MS;
-  if (screen_stale) {
-    d.fillScreen(TFT_BLACK);
-    for (ListRow& row : list_shown) row.idx = -1;
-    draw_banner();
-    draw_buttons();
-  }
+  if (screen_stale) d.fillScreen(TFT_BLACK);
+
+  static const char* modes[] = {"LIVE", "FALLBACK", "BLACKOUT"};
+  put_row(0, TFT_WHITE, "0.05 node  %.15s", my_name[0] ? my_name : "(new)");
+  put_row(1, mode == LIVE ? TFT_GREEN : mode == FALLBACK ? TFT_ORANGE : TFT_RED, "%s", modes[mode]);
+  put_row(2, TFT_WHITE, "U%u  %u fps  Ch %u  fw %d.%d.%d", my_universe, frame_rate_x10 / 10, channel, FW_MAJOR,
+          FW_MINOR, FW_PATCH);
 
   // the last list line gives way to a warning
   const char* warn = !dmx.ok() ? "DMX OUTPUT FAILED" : PAIRING_KEY_DEV ? "DEV PAIRING KEY" : nullptr;
@@ -655,47 +527,39 @@ static void draw_screen(uint32_t now) {
   if (list_page >= pages) list_page = 0;
   char page[16] = "";
   if (pages > 1) snprintf(page, sizeof(page), " %u/%d", list_page + 1, pages);
-  put_text(0, INFO_Y, TFT_CYAN, "D %u/%u M %u/%u %ufps Ch%u%s", count_nodes(DMX_RX, true),
-           count_nodes(DMX_RX, false), count_nodes(MIDI, true), count_nodes(MIDI, false), frame_rate_x10 / 10, channel,
-           page);
+  put_row(3, TFT_CYAN, "DMX %u/%u   MIDI %u/%u  %s", count_nodes(DMX_RX, true), count_nodes(DMX_RX, false),
+          count_nodes(MIDI, true), count_nodes(MIDI, false), page);
 
-  for (int k = 0; k < LIST_ROWS; k++) {
-    ListRow want = {};
-    want.idx = -1;
-    want.colour = TFT_WHITE;
+  for (int k = 0; k < rows; k++) {
     int i = list_page * rows + k;
-    if (k == rows && warn) {
-      snprintf(want.text, sizeof(want.text), "%s", warn);
-      want.colour = !dmx.ok() ? TFT_RED : TFT_YELLOW;
-    } else if (i >= n_receivers) {
-      if (k == 0 && !n_receivers) snprintf(want.text, sizeof(want.text), "no boards heard yet");
-    } else {
-      const Receiver& r = receivers[i];
-      char name[NAME_LEN + 1];
-      board_name(r, name);
-      bool midi = r.type == MIDI;
-      bool online = is_online(r, now);
-      bool weak = (r.rssi != RSSI_NA && r.rssi < -80) || (!midi && r.loss_pct != LOSS_NA && r.loss_pct > 10);
-      want.idx = (int8_t)i;
-      want.colour = !online ? TFT_RED : weak ? TFT_YELLOW : TFT_GREEN;
-      want.bars = online ? signal_bars(r.rssi) : 0;
-      snprintf(want.text, sizeof(want.text), "%c %-13.13s", midi ? 'M' : 'D', name);
-      if (!online) snprintf(want.right, sizeof(want.right), "off");
-      else if (midi) snprintf(want.right, sizeof(want.right), "#%lu", (unsigned long)(r.midi_count % 10000));
-      else if (r.loss_pct == LOSS_NA) snprintf(want.right, sizeof(want.right), "--");
-      else snprintf(want.right, sizeof(want.right), "%u%%", r.loss_pct);
+    if (i >= n_receivers) {
+      put_row(4 + k, TFT_WHITE, k == 0 && !n_receivers ? "no receivers heard yet" : "");
+      continue;
     }
-    put_list(k, want);
+    const Receiver& r = receivers[i];
+    char name[NAME_LEN + 1];
+    if (r.name[0]) {
+      memcpy(name, r.name, NAME_LEN);
+      name[NAME_LEN] = 0;
+    } else {
+      snprintf(name, sizeof(name), "(%02X:%02X:%02X)", r.mac[3], r.mac[4], r.mac[5]);
+    }
+    bool midi = r.type == MIDI;
+    bool online = is_online(r, now);
+    bool weak = (r.rssi != RSSI_NA && r.rssi < -80) || (!midi && r.loss_pct != LOSS_NA && r.loss_pct > 10);
+    uint16_t colour = !online ? TFT_RED : weak ? TFT_YELLOW : TFT_GREEN;
+    char sig[6] = "  --";
+    if (r.rssi != RSSI_NA) snprintf(sig, sizeof(sig), "%4d", r.rssi);
+    if (!online)
+      put_row(4 + k, colour, "%c %-13.13s  offline", midi ? 'M' : 'D', name);
+    else if (midi)
+      put_row(4 + k, colour, "%c %-13.13s %s #%-4lu", 'M', name, sig, (unsigned long)(r.midi_count % 10000));
+    else if (r.loss_pct == LOSS_NA)
+      put_row(4 + k, colour, "%c %-13.13s %s   --", 'D', name, sig);
+    else
+      put_row(4 + k, colour, "%c %-13.13s %s %3u%%", 'D', name, sig, r.loss_pct);
   }
-
-  if (last_midi_from >= 0 && last_midi_from < n_receivers) {
-    char name[NAME_LEN + 1], words[20];
-    board_name(receivers[last_midi_from], name);
-    midi_words(last_midi, words, sizeof(words));
-    put_text(1, MIDI_Y, TFT_WHITE, "%.8s: %s", name, words);
-  } else {
-    put_text(1, MIDI_Y, GREY, count_nodes(MIDI, false) ? "MIDI: nothing yet" : "");
-  }
+  if (warn) put_row(4 + rows, !dmx.ok() ? TFT_RED : TFT_YELLOW, "%s", warn);
   screen_stale = false;
 }
 
@@ -709,25 +573,9 @@ static void board_begin() {
   M5.Display.setRotation(1);
 }
 
-static void identify_all() {
-  for (int i = 0; i < n_receivers; i++) {
-    radio::Identify m;
-    radio::header(m.h, radio::IDENTIFY, net_id);
-    memcpy(m.mac, receivers[i].mac, 6);
-    m.seconds = 5;
-    for (int k = 0; k < 2; k++) radio_link::send(&m, sizeof(m));  // broadcast is unacknowledged: repeat
-  }
-}
-
 static void board_update(uint32_t now) {
   M5.update();
-  if (!M5.Touch.getCount()) return;
-  auto t = M5.Touch.getDetail();
-  if (!t.wasPressed()) return;
-  if (t.y >= BTN_Y - 4)
-    identify_all();
-  else
-    list_page++;  // next page of boards
+  if (M5.Touch.getCount() && M5.Touch.getDetail().wasPressed()) list_page++;  // tap: next page of boards
 }
 
 #endif
@@ -814,17 +662,7 @@ void loop() {
     midi_tail = (midi_tail + 1) % MIDI_QUEUE;
     portEXIT_CRITICAL(&beat_mux);
     usb_send(MSG_MIDI, p, 6 + n);
-    if (Receiver* r = find_receiver(p)) {  // shown on the screen
-      r->midi_count++;
-      r->midi_ms = now ? now : 1;
-      uint8_t hi = p[6] & 0xF0;
-      bool note_off = hi == 0x80 || (hi == 0x90 && n >= 3 && p[8] == 0);
-      if (!note_off) {
-        memset(last_midi, 0, sizeof(last_midi));
-        memcpy(last_midi, p + 6, n < 3 ? n : 3);
-        last_midi_from = (int)(r - receivers);
-      }
-    }
+    if (Receiver* r = find_receiver(p)) r->midi_count++;  // shown on the screen
   }
 
   // receiver heartbeats -> USB
@@ -840,7 +678,6 @@ void loop() {
       memcpy(r->mac, hb.mac, 6);
       r->announced = false;
       r->midi_count = 0;
-      r->midi_ms = 0;
     }
     bool announce = r && !r->announced;
     if (r) {
