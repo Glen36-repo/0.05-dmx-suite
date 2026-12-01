@@ -927,23 +927,26 @@ def test_review_rate_and_generate(ui):
 
 
 def test_ride_presets_and_reroll(ui):
+    """v15: Looks - a saved look tap holds it; the padlock chips + Re-roll unlocked replace the keep ticks."""
     page, app, root, _ = ui
     go(page, "autopilot")
-    page.wait_for_selector("#ride-presets [data-preset=fire_wave]")
-    page.click("#ride-presets [data-preset=fire_wave]")
+    page.wait_for_selector("#look-tiles [data-look=fire_wave]")
+    page.click("#look-tiles [data-look=fire_wave] .look-hit")
     deadline = time.time() + 3
     while app.ride_pick.colour != "wave" and time.time() < deadline:
         time.sleep(0.05)
-    assert app.ride_pick.palette == "fire"
-    page.check("[data-lock=colour]")
-    page.click("#ride-reroll")
+    assert app.ride_pick.palette == "fire" and app.autopilot.st.held_look == "fire_wave"
+    page.click("#look-back")  # Re-roll is greyed while a look is held
+    page.wait_for_selector("#look-reroll:not([disabled])")
+    page.click("#look-chips [data-layer=colour]")  # locked = kept on Re-roll unlocked
+    page.click("#look-reroll")
     deadline = time.time() + 3
     while app.ride_pick.key() == "figure8|wave|-|fire" and time.time() < deadline:
         time.sleep(0.05)
     assert app.ride_pick.colour == "wave" and app.ride_pick.key() != "figure8|wave|-|fire"
     page.once("dialog", lambda d: d.accept("my_look"))
-    page.click("#ride-save-preset")
-    page.wait_for_selector("#ride-presets [data-preset=my_look]")
+    page.click("#look-save")
+    page.wait_for_selector("#look-tiles [data-look=my_look]")
 
 
 # ------------------------------------------------------------------ Connect to Claude

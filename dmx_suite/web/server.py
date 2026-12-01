@@ -1274,7 +1274,9 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                                              "/api/preset/play"):
                 try:
                     if path == "/api/capture":
-                        return self._json(200, {"ok": True, "backup": app.capture_look(str(body["key"]), body.get("name"))})
+                        pick = body.get("pick")
+                        return self._json(200, {"ok": True, "backup": app.capture_look(str(body["key"]), body.get("name"),
+                                                                                       pick if isinstance(pick, dict) else None)})
                     if path == "/api/ride/reroll":
                         return self._json(200, app.reroll(list(body.get("locks") or []), body.get("mood"), body.get("seed")))
                     if path == "/api/ride/more":

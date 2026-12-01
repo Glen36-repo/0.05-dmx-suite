@@ -1,5 +1,6 @@
 // v15: the AUTOPILOT key in the top bar, built like HAZE. Name on top, state under it: the set and the time to the
-// next look (LOW · 0:33), HOLD, BETWEEN or OFF; green outline while on. Tap = Autopilot on / off; long-press or
+// next look (LOW · 0:33), HOLD, BETWEEN or OFF; green outline while on (v15 Looks: amber LOOK / the held look's
+// name, tap = back). Tap = Autopilot on / off; long-press or
 // right-click = quick menu (LOW / MID / HIGH, Auto mood, Hold, Next look, Open Autopilot page). The same controls
 // as the Autopilot page, so they work under gig lock.
 import { api, attempt } from "../api.js";
@@ -23,8 +24,11 @@ export function stateText(a) {
 
 function render(a) {
   const b = $("#ap-btn");
-  b.classList.toggle("on", !!a?.on);
-  $("#ap-btn-state").textContent = stateText(a);
+  const held = !!a?.held_look; // v15: a saved look held: amber, LOOK / its name, tap = back
+  b.classList.toggle("on", !!a?.on && !held);
+  b.classList.toggle("held", held);
+  b.querySelector(".hz-name").textContent = held ? t("looks.look") : t("apkey.name");
+  $("#ap-btn-state").textContent = held ? a.held_name : stateText(a);
   if (menu?.isOpen()) renderMenu(a);
 }
 
@@ -42,6 +46,7 @@ function renderMenu(a) {
 }
 
 export function init() {
-  menu = keyMenu("#ap-btn", "#ap-menu", () => act("autopilot", { state: "toggle" }), () => renderMenu(live.state?.autopilot));
+  menu = keyMenu("#ap-btn", "#ap-menu", () => act(live.state?.autopilot?.held_look ? "look_exit" : "autopilot",
+    live.state?.autopilot?.held_look ? {} : { state: "toggle" }), () => renderMenu(live.state?.autopilot));
   onState((s) => render(s.autopilot));
 }

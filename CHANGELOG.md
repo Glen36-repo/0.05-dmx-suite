@@ -2,6 +2,17 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v15 Part B: Looks)
+
+### Added
+- **Looks** replace Presets on the Autopilot page. **Playing now**: Move / Colour / Palette / Feel chips with padlocks, **Re-roll unlocked**, **More like this**. **Saved looks**: tap a tile to **hold** that look (the Autopilot won't change the look until you exit); ⋯ = Update with now, Rename, Save as a scene, Add to setlist, Delete; **+ Save this look**. **Moments**: Walk-on, Walk-off, Between songs with what they play and Edit.
+- A held look is obvious: amber banner with the timer, amber PLAYING tile, and the top-bar key amber with **LOOK** / the name on every page. Exit from the banner, the tile, the key, Next look, a LOW / MID / HIGH pick, Hold off or MIDI `look_exit`. **Hold**: Until I exit / This song / 1 look.
+- Holding with the Autopilot off puts back what was playing (show, scene, look) when you exit.
+- MIDI actions `look_hold` and `look_exit`; Claude's `set_autopilot` takes `look` and `hold`, and `autopilot_status` reports `held_look`, `held_for_s`, `hold_mode` (Claude can't hold or exit under gig lock).
+
+### Changed
+- The "Re-roll, keeping" tick boxes, Save as preset, Save this look as a scene and the Walk-on / Walk-off buttons are replaced by the Looks card (Save as a scene is on each saved look's ⋯ menu).
+
 ## Unreleased (v15 Part A: fixes and layout)
 
 ### Fixed

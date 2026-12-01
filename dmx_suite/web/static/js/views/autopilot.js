@@ -403,15 +403,7 @@ async function load() {
   fx = await get("/api/fx");
   render();
   loadWhy();
-  loadPresets();
   loadSettings();
-}
-
-async function loadPresets() {
-  const pres = await get("/api/presets");
-  $("#ride-presets").replaceChildren(...Object.entries(pres).map(([k, p]) => el("button", {
-    class: "ride-pal", "data-preset": k, title: p.tags.join(", "),
-    onclick: () => act("preset", { preset: k }) }, p.name)));
 }
 
 function render() {
@@ -849,7 +841,7 @@ function update(s) {
   const warn = (ap.warnings || []).join(" "); // v12: e.g. no palette set to play in this mood
   $("#ap-warn").textContent = warn;
   $("#ap-warn").classList.toggle("hidden", !warn);
-  const now = ap.pick || pick;
+  const now = ap.held_look ? pick : ap.pick || pick; // v15: a held look is what's playing
   // one green button per bank: the type running now ("No movement" when there's none)
   document.querySelectorAll("#ride-move [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === (now.move || "")));
   document.querySelectorAll("#ride-colour [data-fx]").forEach((b) => b.classList.toggle("sel", b.dataset.fx === now.colour));
@@ -866,26 +858,6 @@ export function init() {
   $("#ap-between-on").onclick = () => act("between_toggle"); // v12.1: a performance control (works under gig lock)
   $("#ap-next").onclick = () => act("look_next");
   $("#ap-prev").onclick = () => act("look_prev");
-  $("#ride-walk-on").onclick = () => act("walk_on");
-  $("#ride-walk-off").onclick = () => act("walk_off");
-  $("#ride-save-preset").onclick = async () => {
-    const id = (prompt(t("autopilot.preset_name")) || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-    if (!id) return;
-    if (await attempt(() => api("POST", "/api/store/preset", { id }), t("autopilot.preset_saved", { id }))) loadPresets();
-  };
-  $("#ride-capture").onclick = async () => {
-    const id = (prompt(t("autopilot.capture_name")) || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-    if (id) await attempt(() => api("POST", "/api/capture", { key: id }), t("autopilot.captured", { id }));
-  };
-  $("#ride-reroll").onclick = () => {
-    const locks = [...document.querySelectorAll("[data-lock]")].filter((c) => c.checked).map((c) => c.dataset.lock);
-    attempt(() => api("POST", "/api/autopilot/reroll", { locks }));
-  };
-  $("#ride-more").onclick = async () => {
-    const r = await attempt(() => api("POST", "/api/autopilot/more", { n: 4 }));
-    if (r) $("#ride-variations").replaceChildren(...r.picks.map((p, i) => el("button", {
-      onclick: () => attempt(() => api("POST", "/api/autopilot/play", { pick: p })) }, t("autopilot.variation", { n: i + 1, palette: p.palette }))));
-  };
   document.querySelectorAll("#ride-moods [data-mood]").forEach((b) => (b.onclick = () => act("mood", { mood: b.dataset.mood })));
   $("#ride-learn").onclick = () => {
     learning = !learning;

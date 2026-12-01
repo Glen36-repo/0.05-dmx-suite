@@ -133,15 +133,25 @@ Show file format 8 (v8) moves format 7's `auto: exclude_fx` / `exclude_palettes`
 
 Every decision (time, energy, mood, look, why) is saved per gig in `logs/decisions-YYYY-MM-DD.jsonl` in app data; Claude reads it with `autopilot_status`.
 
-## Presets
+## Looks (saved looks, v15; were Presets)
 
-A preset is a saved look (FX + palette + ride settings). On the Autopilot page, **Save as preset** keeps the look that's playing; the preset buttons play one. Six starter presets come with the app and work on any rig.
+A saved look (a preset) is FX + palette + Feel settings. The **Looks** card on the Autopilot page has three parts:
+
+- **Playing now**: a chip for Move, Colour, Palette and Feel naming what's playing, each with a padlock. Lock what you like and press **Re-roll unlocked** for a new look that keeps the locked parts. **More like this** offers four variations.
+- **Saved looks**: a tile per look (its colours, name and Move · Colour). **Tap a tile to hold that look**: the Autopilot stops changing the look until you exit. The tile turns amber with ▶, **PLAYING** and a timer; the banner turns amber (`Holding "Band groove" · 1:12`); the top-bar AUTOPILOT key turns amber and reads **LOOK** / the look's name on every page. Tap another tile to swap straight to it. **⋯** has Update with now, Rename, Save as a scene, Add to setlist and Delete. **+ Save this look** saves what's playing. Six starter looks come with the app and work on any rig.
+- **Moments**: Walk-on, Walk-off and Between songs, with what each plays. Tap Walk-on or Walk-off to play it; **Edit** opens its builder in Autopilot settings.
+
+**Exit a held look** with any of: **✕ Back to Autopilot** in the banner, tapping the playing tile again, tapping the top-bar key, **Next look ▶**, picking LOW / MID / HIGH, the **Hold** button or pedal going off, or a pedal mapped to `look_exit`. **Hold** in the banner sets how long it holds: **Until I exit** (default), **This song** (exits at the next between-songs gap, then the between-songs look plays) or **1 look** (the set's look time).
+
+If the Autopilot is **off** when you hold a look, exiting puts back what was playing before (the show and set, the scene, the look, or the static look) and the Autopilot stays off; the banner's button reads **✕ Exit look**. Picking a show or scene by hand also ends the hold.
+
+Holding and exiting work under gig lock (a performance control). MASTER, DRUM, haze and the safety rules are untouched by a held look. Claude can hold or exit a look (`set_autopilot` with `look` / `hold`; `autopilot_status` shows `held_look`, `held_for_s`, `hold_mode`), but not under gig lock.
 
 - in a show, a step can be a preset: `{preset: verse_blues, hold_s: 30}`
 - in a setlist, a song can be a preset (`{name: Intro, preset: calm_warm}`), or the autopilot playing only some presets: `{name: Encore, presets: [band_groove, fire_wave], mood: high}` ("only these looks for this song")
-- MIDI action `preset` (preset: verse_blues) plays one from a pedal
+- MIDI action `preset` (preset: verse_blues) plays one from a pedal (the Autopilot carries on); `look_hold` (preset, mode) holds one, `look_exit` goes back
 
-**Re-roll, keeping:** tick what you like about the look (move, colour, palette, Feel controls) and press **Re-roll** for a new look that keeps them. **More like this** offers four variations of the look (same FX, other palettes and settings). **Save this look as a scene** writes what's playing as a normal scene to edit in the scene builder.
+A saved look's **⋯ › Save as a scene** writes it as a normal scene to edit in the scene builder (to keep what's playing as a scene, **+ Save this look** first).
 
 ## The Review page
 

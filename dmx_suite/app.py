@@ -1955,15 +1955,22 @@ class App:
         rows = [{**lk, "key": look_key(lk), "rating": ratings.get(look_key(lk), 0)} for lk in looks]
         return {"total": len(rows), "offset": offset, "looks": rows[offset:offset + limit]}
 
-    def capture_look(self, key: str, name: str | None = None) -> str:
+    def capture_look(self, key: str, name: str | None = None, pick_data: dict[str, Any] | None = None) -> str:
         """"Save this look": what's showing now as a scene (a Ride / autopilot look as its layers,
-        anything else as a still of every light), ready to edit in the scene builder."""
+        anything else as a still of every light), ready to edit in the scene builder. v15: or a saved look's pick
+        (Looks › ⋯ › Save as a scene)."""
+        from .fxbanks import Pick
         from .store import NAME
 
         if not NAME.match(key):
             raise ValueError("scene names use lower case letters, digits, _ or -")
-        if self.ctl.mode == "ride":
-            pick = self.autopilot.st.pick if self.autopilot.st.on and self.autopilot.st.pick else self.ride_pick
+        if pick_data is not None or self.ctl.mode == "ride":
+            if pick_data is not None:
+                pick = Pick.from_dict(pick_data)
+            elif self.autopilot.st.on and self.autopilot.st.pick and self.autopilot.st.held_look is None:
+                pick = self.autopilot.st.pick
+            else:
+                pick = self.ride_pick
             gen = self.generator("capture")
             data = gen.scene(pick, name or key.replace("_", " ").capitalize(), self.autopilot.st.mood, None)
             data["generated"]["seed"] = "capture"

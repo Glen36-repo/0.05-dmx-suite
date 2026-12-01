@@ -169,6 +169,14 @@ Continuous items only offered for CC / OSC inputs (CONTINUOUS). Role items write
 8. Item 4: the walk-on / walk-off builders stay under the two cards until Part B's Moments.
 9. Item 7: "Used by n palettes" counts palettes only (the built-ins use colour values, so most read 0); a colour scenes use is still refused on Delete with the server's reason.
 
+**Part B (01/12/2026)**
+1. The Playing-now padlocks are the Re-roll keeps (move / colour / palette / feel, remembered on that screen), as the brief says ("kept on re-roll"), not the v7 layer locks the plan named.
+2. Holding with the Autopilot on plays the look outside the Autopilot (`ride_play` by `look`), so its own pick, history and clocks are left as they were; exit asks for a fresh look.
+3. A held look also ends when a show or scene is picked by hand, or the Autopilot is switched on / off.
+4. "This song" counts a gap only after a hit since the hold started (holding between songs doesn't exit at once), and works with Between songs off (no between-songs look then).
+5. The old "Save this look as a scene" for the playing look is now each saved look's ⋯ › Save as a scene (save the look first). Tapping Walk-on / Walk-off in Moments plays it, replacing the two buttons.
+6. Claude holds / exits through a new `/api/autopilot/look` route (Claude's writes are allow-listed); the page uses `/api/autopilot/action` like every live control.
+
 ## Open items (assumed answer first)
 1. Tap on the top-bar AUTOPILOT key exits a held look; otherwise on / off — yes.
 2. Hold modes Until I exit / This song / 1 look included — yes.
