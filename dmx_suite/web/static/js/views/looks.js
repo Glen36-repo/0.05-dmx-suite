@@ -135,7 +135,8 @@ function openMenu(k, p, btn) {
     }, "danger-text"));
   document.body.append(m);
   const r = btn.getBoundingClientRect();
-  m.style.top = `${r.bottom + 4}px`;
+  const h = m.getBoundingClientRect().height; // opens upward when there's no room below (a tile near the bottom)
+  m.style.top = `${r.bottom + 4 + h <= window.innerHeight - 8 ? r.bottom + 4 : Math.max(8, r.top - 4 - h)}px`;
   m.style.left = `${Math.max(8, Math.min(window.innerWidth - 280, r.right - 260))}px`;
 }
 
