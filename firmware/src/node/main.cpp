@@ -60,10 +60,15 @@ static uint32_t move_at_ms = 0, move_next_tell_ms = 0;
 
 // ------------------------------------------------------------------ receivers (filled from the Wi-Fi task)
 
-struct Receiver {
+struct Receiver {  // every board heard: DMX receivers and MIDI nodes
   uint8_t mac[6];
   uint32_t last_seen_ms;
   bool announced;
+  uint8_t type;  // NodeType from its heartbeat
+  char name[NAME_LEN];
+  int8_t rssi;
+  uint8_t loss_pct;
+  uint32_t midi_count;  // MIDI packets passed on from it
 };
 static Receiver receivers[MAX_RECEIVERS];
 static int n_receivers = 0;
@@ -137,13 +142,18 @@ static void send_ack(uint8_t type, uint8_t code, bool has_req = false, uint8_t r
 
 static void usb_log(const char* msg) { usb_send(MSG_LOG, msg, strlen(msg)); }
 
-static uint8_t receivers_online() {
+static bool is_online(const Receiver& r, uint32_t now) { return elapsed(now, r.last_seen_ms) < RECEIVER_ONLINE_MS; }
+
+// Boards of one kind (DMX_RX or MIDI) heard so far, and how many of them are online.
+static uint8_t count_nodes(uint8_t type, bool online_only) {
   uint8_t n = 0;
   uint32_t now = millis();
   for (int i = 0; i < n_receivers; i++)
-    if (elapsed(now, receivers[i].last_seen_ms) < RECEIVER_ONLINE_MS) n++;
+    if (receivers[i].type == type && (!online_only || is_online(receivers[i], now))) n++;
   return n;
 }
+
+static uint8_t receivers_online() { return count_nodes(DMX_RX, true); }  // MIDI nodes aren't receivers
 
 static uint8_t status_flags() {
   uint8_t f = (PAIRING_KEY_DEV ? FLAG_DEV_KEY : 0) | (dmx.ok() ? 0 : FLAG_DMX_FAIL);
@@ -433,57 +443,124 @@ static void board_update(uint32_t now) {
 
 #else
 
+// The screen is a column of text lines. Only a line whose text or colour changed is redrawn (a few
+// milliseconds of SPI), never the whole screen, so a redraw can't hold up a DMX frame or a drum hit.
+//   0.05 node  <name>
+//   LIVE / FALLBACK / BLACKOUT
+//   U0  40 fps  Ch 1  fw 0.3.0
+//   DMX 4/5   MIDI 2/2          online / heard, with the page when the list is longer than the screen
+//   D Left bars      -54   0%   one line per board: D = DMX receiver, M = MIDI node; name (or the end
+//   M Pedals         -60  #12   of its MAC), signal in dBm, then loss % (DMX) or MIDI packets passed on.
+//                               Green = online, yellow = weak, red = offline.
+// A tap shows the next page of boards. Identify from the laptop flashes the whole screen.
+static constexpr int LIST_ROWS = 7;
+static constexpr int ROWS = 4 + LIST_ROWS;
+static uint8_t list_page = 0;
+static bool screen_stale = true;  // cache is wrong: wipe and draw every line
+
+struct Row {
+  char text[28];
+  uint16_t colour;
+};
+static Row shown[ROWS];
+
+static void row_geometry(int i, int16_t& y, uint8_t& size) {
+  static const int16_t head_y[4] = {4, 26, 66, 88};
+  size = i == 1 ? 4 : 2;
+  y = i < 4 ? head_y[i] : 112 + 18 * (i - 4);
+}
+
+static void put_row(int i, uint16_t colour, const char* fmt, ...) {
+  Row want;
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(want.text, sizeof(want.text), fmt, ap);
+  va_end(ap);
+  want.colour = colour;
+  if (!screen_stale && want.colour == shown[i].colour && !strcmp(want.text, shown[i].text)) return;
+  shown[i] = want;
+  int16_t y;
+  uint8_t size;
+  row_geometry(i, y, size);
+  auto& d = M5.Display;
+  d.startWrite();
+  d.fillRect(0, y, d.width(), 8 * size + 2, TFT_BLACK);
+  d.setTextSize(size);
+  d.setTextColor(colour, TFT_BLACK);
+  d.setCursor(6, y);
+  d.print(want.text);
+  d.endWrite();
+}
+
 static void draw_screen(uint32_t now) {
   static uint32_t next_ms = 0;
-  static char last[160] = "";
-  if ((int32_t)(now - next_ms) < 0) return;
-  next_ms = now + SCREEN_MS;
-  bool ident = (int32_t)(identify_until_ms - now) > 0;
-  static const char* modes[] = {"LIVE", "FALLBACK", "BLACKOUT"};
-  char state[160];
-  snprintf(state, sizeof(state), "%d|%s|%s|%u|%u|%u|%u|%d|%d", ident ? (int)((now / 250) % 2) : -1, my_name,
-           modes[mode], my_universe, frame_rate_x10 / 10, receivers_online(), channel, (int)PAIRING_KEY_DEV,
-           (int)dmx.ok());
-  if (!strcmp(state, last)) return;  // nothing changed: don't spend time on the SPI bus
-  strcpy(last, state);
+  static bool was_ident = false;
   auto& d = M5.Display;
-  if (ident) {
-    d.fillScreen((now / 250) % 2 ? TFT_WHITE : TFT_BLACK);
+  bool ident = (int32_t)(identify_until_ms - now) > 0;
+  if (ident) {  // identify from the laptop: flash the whole screen
+    static int last_phase = -1;
+    int phase = (now / 250) % 2;
+    if (!was_ident || phase != last_phase) d.fillScreen(phase ? TFT_WHITE : TFT_BLACK);
+    last_phase = phase;
+    was_ident = true;
     return;
   }
-  d.startWrite();
-  d.fillScreen(TFT_BLACK);
-  d.setTextColor(TFT_WHITE, TFT_BLACK);
-  d.setTextSize(3);
-  d.setCursor(8, 8);
-  d.print("0.05");
-  d.setTextSize(2);
-  d.setCursor(110, 14);
-  d.print(my_name[0] ? my_name : "(new node)");
-  uint16_t colour = mode == LIVE ? TFT_GREEN : mode == FALLBACK ? TFT_ORANGE : TFT_RED;
-  d.setTextColor(colour, TFT_BLACK);
-  d.setTextSize(4);
-  d.setCursor(8, 56);
-  d.print(modes[mode]);
-  d.setTextColor(TFT_WHITE, TFT_BLACK);
-  d.setTextSize(2);
-  d.setCursor(8, 112);
-  d.printf("Universe %u  %u fps", my_universe, frame_rate_x10 / 10);
-  d.setCursor(8, 138);
-  d.printf("Receivers %u  Ch %u", receivers_online(), channel);
-  d.setCursor(8, 164);
-  d.printf("Firmware %d.%d.%d", FW_MAJOR, FW_MINOR, FW_PATCH);
-  if (!dmx.ok()) {
-    d.setTextColor(TFT_RED, TFT_BLACK);
-    d.setCursor(8, 190);
-    d.print("DMX OUTPUT FAILED");
+  if (was_ident) {
+    was_ident = false;
+    screen_stale = true;
+    next_ms = now;
   }
-  if (PAIRING_KEY_DEV) {
-    d.setTextColor(TFT_YELLOW, TFT_BLACK);
-    d.setCursor(8, 214);
-    d.print("DEV PAIRING KEY");
+  if ((int32_t)(now - next_ms) < 0) return;
+  next_ms = now + SCREEN_MS;
+  if (screen_stale) d.fillScreen(TFT_BLACK);
+
+  static const char* modes[] = {"LIVE", "FALLBACK", "BLACKOUT"};
+  put_row(0, TFT_WHITE, "0.05 node  %.15s", my_name[0] ? my_name : "(new)");
+  put_row(1, mode == LIVE ? TFT_GREEN : mode == FALLBACK ? TFT_ORANGE : TFT_RED, "%s", modes[mode]);
+  put_row(2, TFT_WHITE, "U%u  %u fps  Ch %u  fw %d.%d.%d", my_universe, frame_rate_x10 / 10, channel, FW_MAJOR,
+          FW_MINOR, FW_PATCH);
+
+  // the last list line gives way to a warning
+  const char* warn = !dmx.ok() ? "DMX OUTPUT FAILED" : PAIRING_KEY_DEV ? "DEV PAIRING KEY" : nullptr;
+  int rows = warn ? LIST_ROWS - 1 : LIST_ROWS;
+  int pages = max(1, (n_receivers + rows - 1) / rows);
+  if (list_page >= pages) list_page = 0;
+  char page[16] = "";
+  if (pages > 1) snprintf(page, sizeof(page), " %u/%d", list_page + 1, pages);
+  put_row(3, TFT_CYAN, "DMX %u/%u   MIDI %u/%u  %s", count_nodes(DMX_RX, true), count_nodes(DMX_RX, false),
+          count_nodes(MIDI, true), count_nodes(MIDI, false), page);
+
+  for (int k = 0; k < rows; k++) {
+    int i = list_page * rows + k;
+    if (i >= n_receivers) {
+      put_row(4 + k, TFT_WHITE, k == 0 && !n_receivers ? "no receivers heard yet" : "");
+      continue;
+    }
+    const Receiver& r = receivers[i];
+    char name[NAME_LEN + 1];
+    if (r.name[0]) {
+      memcpy(name, r.name, NAME_LEN);
+      name[NAME_LEN] = 0;
+    } else {
+      snprintf(name, sizeof(name), "(%02X:%02X:%02X)", r.mac[3], r.mac[4], r.mac[5]);
+    }
+    bool midi = r.type == MIDI;
+    bool online = is_online(r, now);
+    bool weak = (r.rssi != RSSI_NA && r.rssi < -80) || (!midi && r.loss_pct != LOSS_NA && r.loss_pct > 10);
+    uint16_t colour = !online ? TFT_RED : weak ? TFT_YELLOW : TFT_GREEN;
+    char sig[6] = "  --";
+    if (r.rssi != RSSI_NA) snprintf(sig, sizeof(sig), "%4d", r.rssi);
+    if (!online)
+      put_row(4 + k, colour, "%c %-13.13s  offline", midi ? 'M' : 'D', name);
+    else if (midi)
+      put_row(4 + k, colour, "%c %-13.13s %s #%-4lu", 'M', name, sig, (unsigned long)(r.midi_count % 10000));
+    else if (r.loss_pct == LOSS_NA)
+      put_row(4 + k, colour, "%c %-13.13s %s   --", 'D', name, sig);
+    else
+      put_row(4 + k, colour, "%c %-13.13s %s %3u%%", 'D', name, sig, r.loss_pct);
   }
-  d.endWrite();
+  if (warn) put_row(4 + rows, !dmx.ok() ? TFT_RED : TFT_YELLOW, "%s", warn);
+  screen_stale = false;
 }
 
 static void show_status(uint32_t now) { draw_screen(now); }
@@ -498,7 +575,7 @@ static void board_begin() {
 
 static void board_update(uint32_t now) {
   M5.update();
-  if (M5.Touch.getCount() && M5.Touch.getDetail().wasPressed()) identify_until_ms = now + 3000;  // tap: show it's alive
+  if (M5.Touch.getCount() && M5.Touch.getDetail().wasPressed()) list_page++;  // tap: next page of boards
 }
 
 #endif
@@ -585,6 +662,7 @@ void loop() {
     midi_tail = (midi_tail + 1) % MIDI_QUEUE;
     portEXIT_CRITICAL(&beat_mux);
     usb_send(MSG_MIDI, p, 6 + n);
+    if (Receiver* r = find_receiver(p)) r->midi_count++;  // shown on the screen
   }
 
   // receiver heartbeats -> USB
@@ -599,11 +677,16 @@ void loop() {
       r = &receivers[n_receivers++];
       memcpy(r->mac, hb.mac, 6);
       r->announced = false;
+      r->midi_count = 0;
     }
     bool announce = r && !r->announced;
     if (r) {
       r->last_seen_ms = now;
       r->announced = true;
+      r->type = hb.node_type;
+      memcpy(r->name, hb.name, NAME_LEN);
+      r->rssi = hb.rssi;
+      r->loss_pct = hb.loss_pct;
     }
     usb_send(announce ? MSG_ANNOUNCE : MSG_HEARTBEAT, &hb, sizeof(hb));
   }
