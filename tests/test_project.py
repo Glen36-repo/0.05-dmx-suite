@@ -126,6 +126,9 @@ def test_every_ui_text_key_exists():
     used |= {f"match.mount_{m}{tip}" for m in ("upright", "hung", "side_l", "side_r") for tip in ("", "_tip")}  # v14
     used |= {f"match.badge_{b}" for b in ("matched", "calibrated", "approximate")}
     used |= {f"trim.{k}{e}" for k in ("width", "throw") for e in ("", "_lo", "_hi")}
+    from dmx_suite.midi.does import items as does_items  # v15: the MIDI page's Does labels, one per item
+
+    used |= {f"does.{d['id']}" for d in does_items()}
     used |= {f"v3d.pose_{k}" for k in ("floor", "stand", "standing", "flat", "hung", "upright", "kick")}
     used |= {f"v3d.prop_{k}" for k in ("box", "cylinder", "person", "kit", "amp", "mic")}
     used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}

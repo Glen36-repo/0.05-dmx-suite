@@ -64,8 +64,6 @@ export const INFO_MANUAL = {
   "heads.store": "heads.md",
   "midi.inputs": "midi-osc.md",
   "midi.monitor": "monitor.md#monitor-page",
-  "midi.learn": "midi-osc.md",
-  "midi.mapping": "midi-osc.md",
   "monitor.dmx": "monitor.md#monitor-page",
   "monitor.midi_in": "monitor.md#monitor-page",
   "monitor.midi_out": "monitor.md#monitor-page",
