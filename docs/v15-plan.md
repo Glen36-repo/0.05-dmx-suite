@@ -157,6 +157,18 @@ Continuous items only offered for CC / OSC inputs (CONTINUOUS). Role items write
 | New pad → yellow → named → flashes | simulator MIDI + Playwright | TD-25 |
 | Layout-only changes no output | golden frames | — |
 
+## Changes on build
+**Part A (01/12/2026)**
+1. The curve fold-in's "running rig" is the rig the app starts with (`--rig`, default `full`), else the first by name; the resume state isn't read at upgrade time (the upgrade runs before the app picks it).
+2. Part A only dedupes repeated MIDI map entries (format step); `MidiMap` still holds one entry per input until Part D lets an input drive several actions.
+3. A rig `curves:` written by hand after the upgrade is ignored with a log warning (not a load error), so a stray key can't stop a show opening.
+4. The HAZE and AUTOPILOT keys share one tap / long-press / menu helper (`js/keymenu.js`); HAZE behaves as before. The AUTOPILOT key sits left of HAZE, as in mock-up 1.
+5. Status strip: there's no desktop "expanded panel"; the detail is in the tooltip and in the opened strip on a phone. On a phone the AUTOPILOT / HAZE keys get smaller names so the top bar stays two rows.
+6. Live loses the whole stage-in-metres layer (with Stage), so calibrated heads' beams on Live are the plain layout beam lines; the solved-position beams are on Layout and in 3D. No test covered 3D Follow drag; one was added.
+7. Dark room was on by default, so Live and Autopilot stage views now look lighter than before (the non-dark drawing).
+8. Item 4: the walk-on / walk-off builders stay under the two cards until Part B's Moments.
+9. Item 7: "Used by n palettes" counts palettes only (the built-ins use colour values, so most read 0); a colour scenes use is still refused on Delete with the server's reason.
+
 ## Open items (assumed answer first)
 1. Tap on the top-bar AUTOPILOT key exits a held look; otherwise on / off — yes.
 2. Hold modes Until I exit / This song / 1 look included — yes.
