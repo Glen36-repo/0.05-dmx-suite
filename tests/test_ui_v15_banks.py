@@ -46,3 +46,40 @@ def test_palette_tile_contents(ui):
             want = sets[x["key"]].get("moods") or ["low", "mid", "high"]
             assert x["lit"] == [m for m in ("low", "mid", "high") if m in want], x
     assert not errors
+
+
+@pytest.mark.parametrize("width", [1600, 1000, 390])
+def test_feel_darkness_trim_cards(ui, width):
+    """v15 item 3: three cards side by side, stacked under 1100 px; live controls keep their big targets."""
+    page, app, root, errors = ui
+    page.set_viewport_size({"width": width, "height": 900})
+    go(page, "autopilot")
+    page.wait_for_selector("#trim-width")
+    page.wait_for_timeout(200)
+    boxes = [page.locator(s).bounding_box() for s in ("#ride-feel", "#ride-darkness", "#ride-trim")]
+    tops = {round(b["y"]) for b in boxes}
+    if width >= 1600:
+        assert len(tops) == 1 and boxes[0]["x"] < boxes[1]["x"] < boxes[2]["x"], boxes
+    else:
+        assert boxes[0]["y"] < boxes[1]["y"] < boxes[2]["y"], boxes
+    for sel in ("#dk-slider", "#trim-width", "#trim-throw"):
+        assert page.locator(sel).bounding_box()["height"] >= 40, sel  # perform targets
+    labels = page.eval_on_selector_all("#ride-faders .ride-fader", """ls => ls.map(l => {
+      const s = l.querySelector('span').getBoundingClientRect(), i = l.querySelector('input').getBoundingClientRect();
+      return s.right <= i.left + 1 && Math.abs((s.top + s.bottom) / 2 - (i.top + i.bottom) / 2) < 12; })""")
+    assert labels and all(labels)  # label-left rows
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors
+
+
+def test_darkness_auto_opens_inside_its_card(ui):
+    page, app, root, errors = ui
+    page.set_viewport_size({"width": 1600, "height": 900})
+    go(page, "autopilot")
+    page.click("[data-dkmode=auto]")
+    page.wait_for_selector("#ride-darkness.auto #dk-min", state="visible")
+    card = page.locator("#ride-darkness").bounding_box()
+    for sel in ("#dk-min", "#dk-max", "#dk-tam"):
+        b = page.locator(sel).bounding_box()
+        assert card["x"] <= b["x"] and b["x"] + b["width"] <= card["x"] + card["width"] + 1, sel
+    assert not errors
