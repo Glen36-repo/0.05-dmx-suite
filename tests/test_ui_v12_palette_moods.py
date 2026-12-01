@@ -51,7 +51,7 @@ def test_autopilot_palette_panel_moods_and_warning(ui):
     go(page, "autopilot")
     tile = "#ride-palettes [data-palette=ice]"
     page.wait_for_selector(tile)
-    assert "low" in page.inner_text(tile).lower()  # the tile shows its moods
+    assert page.eval_on_selector_all(f"{tile} .tags .lit", "ss => ss.map(s => s.dataset.mood)") == ["low"]  # v15: L M H, L lit
     page.click(tile, button="right")
     page.wait_for_selector("#fx-panel[open] #fxp-save")
     page.check("#fx-panel [data-mood=high]")

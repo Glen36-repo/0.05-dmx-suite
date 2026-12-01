@@ -486,7 +486,9 @@ body:has(#page-autopilot.on) main { max-width: none; }
 .switch.on .knob::after { left: 16px; }
 /* v14: the palette bank wraps to the panel's width and grows down - never a sideways scroll bar (replaces v12.1's
    three sideways rows). A tile is wide enough for its LOW · MID · HIGH line; long names wrap to two lines. */
-#ride-palettes { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); overflow-x: hidden; }
+#ride-palettes { overflow-x: hidden; } /* v15: the same tile width as Colour FX (.ride-col) */
+/* v15: Move FX, Colour FX and Palette headings on one line, with or without the info button */
+.ride-banks > div > h2 { display: flex; align-items: center; gap: 6px; min-height: 32px; margin-top: 0; }
 @media (max-width: 1100px) { .ride-banks { grid-template-columns: 1fr 1fr; } .ride-pal-bank { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .ride-banks { grid-template-columns: minmax(0, 1fr); } }
 /* v7: FX and palette tiles at 75 % of their v6 size (98 x 44 px, 14 px text); text stays at the 12 px floor */
@@ -883,8 +885,10 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .ride-pal-tile { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; }
 .ride-pal-tile .pal-sw { display: flex; height: 8px; border-radius: 3px; overflow: hidden; }
 .ride-pal-tile .pal-sw i { flex: 1; }
-.ride-pal-tile .tags { font-size: var(--fs-meta); font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
-.ride-pal-tile .pal-name { overflow-wrap: anywhere; } /* v14: wraps rather than being cut off */
+.ride-pal-tile .tags { display: flex; gap: 6px; font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
+.ride-pal-tile .tags .lit { color: var(--text); } /* v15: L M H, lit for the sets it plays in, dim for the rest */
+.ride-pal-tile .tags span:not(.lit) { opacity: .4; }
+.ride-pal-tile .pal-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* v15: one line */
 
 /* v7 layer timing strip and Autopilot settings */
 .ap-layers { gap: 6px; }

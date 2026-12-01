@@ -362,10 +362,14 @@ function palTitle(p) {
   return p.name + (p.excluded ? ` · ${t("autopilot.excluded_tip")}` : "");
 }
 function palTile(key, p) {
-  const tags = (p.moods || []).map((x) => t("autopilot.mood_" + x)).join(" · ");
+  // v15: Colour FX tile width; swatch strip, the name on one line (full name in the tooltip), then L M H lit for the
+  // sets it plays in
+  const moods = p.moods || [];
   const b = el("button", { class: "ride-fx ride-pal-tile" + (p.excluded ? " excluded" : ""), "data-palette": key, title: palTitle(p) },
     el("span", { class: "pal-sw" }, ...p.swatches.map((c) => el("i", { style: `background:${c}` }))),
-    el("span", { class: "pal-name", text: p.name }), el("span", { class: "tags", text: tags }));
+    el("span", { class: "pal-name", text: p.name }),
+    el("span", { class: "tags" }, ...MOODS.map((m) => el("span", { class: moods.includes(m) ? "lit" : "", "data-mood": m,
+      text: t("autopilot.mood_" + m).charAt(0) }))));
   return fxButton(p, () => act("autopilot_palette", { palette: key }), b, (item, btn) => togglePalette(key, item, btn), { palette: key });
 }
 async function togglePalette(key, p, b) {
