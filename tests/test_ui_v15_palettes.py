@@ -23,6 +23,7 @@ def test_fold_count_and_remembered(ui):
     assert page.locator("#named-colours .colour-chip").count() == n
     page.click("#named-fold > summary .named-title")
     assert page.eval_on_selector("#named-fold", "d => d.open")
+    page.wait_for_function("localStorage.getItem('dmx.palettes.named_open') === 'true'")  # saved on the toggle event
     page.reload()
     page.wait_for_selector("body.ready")
     go(page, "palettes")
@@ -42,8 +43,12 @@ def test_chip_editor_value_rename_delete(ui):
     page.fill("#colour-pop input", "#ff7a00")
     page.dispatch_event("#colour-pop input", "change")
     assert _wait(page, lambda: str(_pal(root)["colours"]["amber"]).lower() in ("#ff7a00", "'#ff7a00'"))
+    # the page redraws once the save comes back (the chip shows the new colour)
+    page.wait_for_function("getComputedStyle(document.querySelector('#named-colours [data-colour=amber] .sw')).backgroundColor"
+                           " === 'rgb(255, 122, 0)'")
     # delete a colour scenes still use: refused with the reason, nothing written
     page.click("#named-colours [data-colour=red]")
+    page.wait_for_selector("#colour-pop:not(.hidden) [data-act=delete]")
     page.once("dialog", lambda d: d.accept())
     page.click("#colour-pop [data-act=delete]")
     page.wait_for_function("document.querySelector('#toast').className.includes('err')", timeout=5000)

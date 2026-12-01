@@ -170,7 +170,7 @@ function autoForm(a) {
     row(t("shows.patterns"), ...list(PATTERNS, "patterns", "shows.pattern_")),
     row(t("shows.movement"), ...list(MOVEMENTS, "movement", "shows.move_")),
     row(t("shows.flash"), seg(["off", "on"], a.flash ? "on" : "off", (v) => { setKey(a, "flash", v === "on" || undefined); changed(); },
-      (x) => t("shows.flash_" + x))))];
+      (x) => t(x === "on" ? "shows.flash_on" : "shows.flash_off"))))];
 }
 
 function numInput(v, onChange, lo, hi, step, placeholder) {
