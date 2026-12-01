@@ -215,15 +215,14 @@ class MidiRouter:
                     pass
         results = []
         for i in named:
-            mp = self.map.get_input(i.id)
-            if mp is not None:
+            for mp in self.map.inputs_for(i.id):  # v15: every action the input drives
                 results.append(self._act(mp, m, i))
         if results:
             return "; ".join(results), names
-        mp = self.map.get_osc(m.address) if m.type == "osc" else self.map.get(m.type, m.channel, m.number, port)
-        if mp is None:
+        raw = self.map.get_osc(m.address) if m.type == "osc" else self.map.get(m.type, m.channel, m.number, port)
+        if raw is None:
             return "unmapped", names
-        return self._act(mp, m), names
+        return self._act(raw, m), names
 
     def _learned_mapping(self, m: Incoming, action: str, params: dict[str, Any], named: list[InputDef],
                          port: str | None) -> Mapping:

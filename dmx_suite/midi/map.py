@@ -136,8 +136,8 @@ class Mapping:
 
     @property
     def key(self) -> tuple[str, int, int, str]:
-        if self.type == "input":
-            return ("input", 0, 0, self.input or "")
+        if self.type == "input":  # v15: an input may drive several actions, one entry each
+            return ("input", 0, 0, f"{self.input or ''}\x1f{self.action}")
         if self.type == "osc":
             return ("osc", 0, 0, self.address)  # OSC addresses are case-sensitive
         return (self.type, self.channel, self.number, (self.port or "").lower())
@@ -266,21 +266,33 @@ class MidiMap:
         return list(self._by_key.values())
 
     def add(self, m: Mapping) -> Mapping | None:
-        """Add or replace (same input). Returns the mapping it replaced."""
+        """Add or replace (same message; v15: same named input and action). Returns the mapping it replaced."""
         validate(m)
         old = self._by_key.get(m.key)
         self._by_key[m.key] = m
         return old
 
     def remove(self, key: tuple) -> None:
-        """key: (type, channel, number) or (type, channel, number, port)."""
+        """key: (type, channel, number) or (type, channel, number, port); ("input", 0, 0, name) removes every entry
+        for that input, ("input", 0, 0, name, action) only that action's (v15)."""
+        if key[0] == "input":
+            for k in [k for k, m in self._by_key.items() if m.type == "input" and m.input == key[3]
+                      and (len(key) < 5 or m.action == canonical(key[4]))]:
+                del self._by_key[k]
+            return
         if len(key) == 3:
             key = (*key, "")
         last = key[3] or ""
         self._by_key.pop((key[0], key[1], key[2], last if key[0] == "osc" else last.lower()), None)
 
     def get_input(self, name: str) -> Mapping | None:
-        return self._by_key.get(("input", 0, 0, name))
+        """The first entry for a named input (see inputs_for for all of them)."""
+        found = self.inputs_for(name)
+        return found[0] if found else None
+
+    def inputs_for(self, name: str) -> list[Mapping]:
+        """v15: every entry for a named input (an input may drive several actions)."""
+        return [m for m in self._by_key.values() if m.type == "input" and m.input == name]
 
     def inputs_used(self) -> set[str]:
         return {m.input for m in self._by_key.values() if m.type == "input" and m.input}
