@@ -26,17 +26,16 @@ def test_rig_page_output_curve(ui):
     old_row = row.element_handle()
     page.click("#fx-rig-save")  # v12: the curve is already saved; Save rig writes the same value
 
-    def curves():
-        return yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8")).get("curves")
+    def curve():  # v15: saved on the type, never in the rig
+        return yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["lcb803"].get("output_curve")
 
-    assert _until(page, lambda: curves() == {"lcb803": {"output": "square"}})
+    assert _until(page, lambda: curve() == "square")
     assert _until(page, lambda: app.engine.rig.output_curve("bar_1") == "square")  # live
-    # the toast shows before the page reloads the rig and redraws the form: edit the redrawn row
+    assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
     page.wait_for_function("r => !r.isConnected", arg=old_row)
     row = page.locator("#fx-curves tr[data-type=lcb803]")
-    row.locator("select").select_option("")  # back to the type default
-    page.click("#fx-rig-save")
-    assert _until(page, lambda: curves() is None)
+    row.locator("select").select_option("linear")
+    assert _until(page, lambda: curve() == "linear")
     assert not errors
 
 
@@ -58,11 +57,12 @@ def test_type_editor_curves(ui):
     assert not errors
 
 
-def test_simulator_gain_glow_dark_room(ui):
+def test_simulator_gain_glow(ui):
     page, app, root, errors = ui
     go(page, "live")
     page.wait_for_selector("#live-grid .lightgrid .cell")
-    assert page.eval_on_selector("#live-grid", "e => e.classList.contains('dark-room')")  # default on
+    assert page.locator("#sim-dark").count() == 0  # v15: Dark room removed
+    assert not page.eval_on_selector("#live-grid", "e => e.classList.contains('dark-room')")
     from dmx_suite.look import FixtureLook, Look
 
     app.engine.set_look(Look(fixtures={"wash_l": FixtureLook(colour={"red": 0.25, "green": 0.25, "blue": 0.25})}))
@@ -77,8 +77,6 @@ def test_simulator_gain_glow_dark_room(ui):
     assert glow > 0
     app.engine.tick()
     assert bytes(app.engine.frames[0]) == frame  # screen settings never reach DMX
-    page.click("#sim-dark")
-    assert not page.eval_on_selector("#live-grid", "e => e.classList.contains('dark-room')")
     page.reload()
     page.wait_for_selector("body.ready")
     go(page, "live")

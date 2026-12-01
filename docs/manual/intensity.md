@@ -16,7 +16,7 @@ Fixtures > **Rig** > **Intensity curves** lists every fixture type in the rig. *
 - **S-curve**: gentle at both ends.
 - **Custom**: points from the Match wizard or Claude.
 
-The dropdown in the Rig tab is this rig's choice; **Type default** uses the fixture type's own (set in the Types tab). The small graph shows the output curve (solid) and the light curve (dashed).
+The curve belongs to the fixture type, so it's the same in every rig: the dropdown in the Rig tab and the one in the Types tab set the same value. The small graph shows the output curve (solid) and the light curve (dashed).
 
 - The curve is applied **once**, at output, after Darkness, fades, effects and colour mixing. A colour fade keeps its **hue** all the way to black.
 - Drum flashes go through it too; a full hit is still full.
@@ -39,7 +39,6 @@ Rig tab > a fixture type > **Fade test**: a 0 → 100 → 0 % **Ramp** (default 
 
 The stage view shows **light**, not raw DMX values (v9 painted 50 % DMX as about 22 % on screen). On the Live page:
 
-- **Dark room** (on by default): a near-black stage, so a dim light reads as it does in a dark room.
 - **Display gain**: brighten or darken the simulator up to one stop for your screen and room light.
 - **Glow**: the soft glow round lit lights (stronger the brighter they are).
 
@@ -53,6 +52,6 @@ Claude: `list_curves`, `set_curve`, `set_min_on`, `fade_test`, `match_start`, `m
 
 ## Saving (v12)
 
-A curve or minimum on picked on Fixtures › Rig or in the fixture type editor is saved straight away (a toast says so); you don't need **Save rig** or **Save type** for it, and leaving the page keeps it. Curves belong to the fixture type: the type's own curve, and on Fixtures › Rig the rig's own output curve for that type.
+A curve or minimum on picked on Fixtures › Rig or in the fixture type editor is saved straight away (a toast says so); you don't need **Save rig** or **Save type** for it, and leaving the page keeps it. Curves belong to the fixture type (v15: a rig no longer has its own output curve; older show files are moved over when opened, and if two rigs disagreed the running rig's curve is kept and the other is noted in the log).
 
 **Match**: a step you can't judge (a light too dim to see at 10 %) can be **skipped**; the curve is fitted from the other steps.

@@ -115,7 +115,7 @@ Tick **Safe park** (step 7) and, on **BLACKOUT**, each calibrated head points at
 
 - **Layout** and **Live**: the stage in metres over the lights, with the heads, their beams to the floor, stage points (drag them on Layout) and room zones (drag them by the edge on Layout). See [Layout: the stage in metres](layout.md#the-stage-in-metres-v9).
 - **Heads**: a small top / side view per calibrated head, and a hung head's pad turned the right way up.
-- **Follow** by dragging on the Live stage view, or from a CC (`follow_x` / `follow_y`, see [MIDI and OSC](midi-osc.md)).
+- **Follow** by dragging on the floor in the 3D window (tick **Follow** in its toolbar), or from a CC (`follow_x` / `follow_y`, see [MIDI and OSC](midi-osc.md)).
 
 ## Mount without calibration
 

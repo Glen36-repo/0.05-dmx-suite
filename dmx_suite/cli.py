@@ -325,7 +325,7 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
     if project and not project.read_only:
         upgrader.after_commit = project.save
     try:
-        _, upgraded = upgrader.upgrade()  # older show files -> current format, originals backed up
+        _, upgraded = upgrader.upgrade(getattr(args, "rig", None))  # older show files -> current format, originals backed up
     except Exception:  # read-only: run the upgraded copy in memory only
         upgraded = []
     if upgraded:

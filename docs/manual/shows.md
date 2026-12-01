@@ -18,7 +18,7 @@ Fades blend colours. A moving head that has to move goes dark, moves, then fades
 
 ## Auto sets
 
-Instead of steps, a set can make a fresh scene every step from a style: colours, energy (low, mid, high), head colours (matching, white, contrast), patterns and movement. It only uses lights in the rig that's running.
+Instead of steps, a set can make a fresh scene every step from a style: colours, energy (low, mid, high), head colours (matching, white, contrast), patterns and movement. It only uses lights in the rig that's running. On screen (v15) the **Auto style** card lists each with a row of chips: a lit chip is allowed, tap to switch it; Colours has **All** / **None**, Energy is Low / Mid / High and Flash effects Off / On.
 
 ## Building a show
 

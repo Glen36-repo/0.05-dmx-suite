@@ -19,6 +19,8 @@
   <button id="master" class="toggle master perform" data-i18n="top.master"></button>
   <button id="drum" class="toggle drum perform" data-i18n="top.drum" data-i18n-title="top.drum_tip"></button>
   <button id="blackout" class="toggle danger perform" data-i18n="top.blackout"></button>
+  <button id="ap-btn" class="toggle autopilot perform" aria-haspopup="menu" data-i18n-title="apkey.tip"><span class="hz-name" data-i18n="apkey.name"></span><span class="hz-state" id="ap-btn-state" data-i18n="apkey.off"></span></button>
+  <div class="haze-menu hidden" id="ap-menu" role="menu"></div>
   <button id="haze-btn" class="toggle haze perform" aria-haspopup="menu" data-i18n-title="hazetab.button_tip"><span class="hz-name" data-i18n="hazetab.button"></span><span class="hz-state" id="haze-btn-state" data-i18n="hazetab.state_off"></span></button>
   <div class="haze-menu hidden" id="haze-menu" role="menu"></div>
   <button id="view3d-btn" class="v3d-open" data-i18n="v3d.button" data-i18n-title="v3d.button_tip"></button>
@@ -67,13 +69,11 @@
     <section id="page-live" class="page on">
       <div class="live-stage-bar"><button type="button" class="mini" id="stage-fold" aria-controls="live-grid"></button>
         <label class="check mini"><input type="checkbox" id="live-centre"><span data-i18n="live.centrelines"></span></label>
-        <label class="check mini" data-i18n-title="sim.dark_tip"><input type="checkbox" id="sim-dark"><span data-i18n="sim.dark"></span></label>
         <label class="mini sim-slider" data-i18n-title="sim.gain_tip"><span data-i18n="sim.gain"></span>
           <input type="range" id="sim-gain" min="-1" max="1" step="0.1" aria-label="Display gain"><output id="sim-gain-v"></output></label>
         <label class="mini sim-slider" data-i18n-title="sim.glow_tip"><span data-i18n="sim.glow"></span>
           <input type="range" id="sim-glow" min="0" max="1" step="0.05" aria-label="Glow"></label>
-        <label class="check mini stage-only hidden" data-i18n-title="live.stage_metres_tip"><input type="checkbox" id="live-stage"><span data-i18n="live.stage_metres"></span></label>
-        <label class="check mini stage-only hidden" data-i18n-title="live.follow_tip"><input type="checkbox" id="live-follow"><span data-i18n="live.follow"></span></label></div>
+</div>
       <div class="grid-host strip stageview" id="live-grid"></div>
       <h2><span data-i18n="live.shows"></span> <button type="button" class="info" data-info="live.shows" aria-expanded="false">ⓘ</button></h2>
       <div class="btn-grid" id="shows" data-order="shows"></div>
@@ -523,10 +523,14 @@
         <div class="ride-pal-bank"><h2><span data-i18n="autopilot.palette"></span> <button type="button" class="info" data-info="autopilot.palette" aria-expanded="false">ⓘ</button></h2>
           <div class="ride-col ride-pals" id="ride-palettes"></div></div>
       </div>
+      <!-- v15: Feel, Darkness and Head trim as cards side by side (stacked under 1100 px) -->
+      <div class="ap-cards">
+      <section class="ap-card" id="ride-feel">
       <h2><span data-i18n="autopilot.controls"></span> <button type="button" class="info" data-info="autopilot.feel" aria-expanded="false">ⓘ</button></h2>
       <div class="tabs" id="ride-tabs" role="tablist"></div>
       <div class="ride-faders" id="ride-faders"></div>
-      <div class="darkness" id="ride-darkness">
+      </section>
+      <div class="darkness ap-card" id="ride-darkness">
         <label class="darkness-fader"><span><span data-i18n="darkness.title"></span> <button type="button" class="info" data-info="darkness" aria-expanded="false">ⓘ</button>
           <b id="dk-val"></b> <span class="muted" id="dk-src"></span></span>
           <span class="dk-track"><input type="range" class="perform" id="dk-slider" min="0" max="100" step="1" value="0" data-i18n-title="darkness.title">
@@ -541,7 +545,7 @@
         <div class="row wrap"><span class="muted" data-i18n="darkness.store"></span>
           <button class="mini" data-dkset="low"></button><button class="mini" data-dkset="mid"></button><button class="mini" data-dkset="high"></button></div>
       </div>
-      <div class="head-trim" id="ride-trim">
+      <div class="head-trim ap-card" id="ride-trim">
         <div class="row"><span class="grow"><span data-i18n="trim.title"></span> <button type="button" class="info" data-info="autopilot.trim" aria-expanded="false">ⓘ</button></span>
           <span class="warn-text hidden" id="trim-clamp" data-i18n="trim.limited"></span>
           <button type="button" class="mini" id="trim-reset" data-i18n="trim.reset"></button></div>
@@ -551,6 +555,7 @@
         <label class="ht-row"><span class="ht-name" data-i18n="trim.throw"></span><span class="muted" data-i18n="trim.throw_lo"></span>
           <input type="range" id="trim-throw" data-trim="throw" min="-100" max="100" step="1" value="0" data-i18n-title="trim.reset_tip">
           <span class="muted" data-i18n="trim.throw_hi"></span><output id="trim-throw-v">0</output></label>
+      </div>
       </div>
       <h2><span data-i18n="autopilot.presets"></span> <button type="button" class="info" data-info="autopilot.presets" aria-expanded="false">ⓘ</button></h2>
       <div class="row wrap ride-presets" id="ride-presets"></div>
@@ -639,12 +644,15 @@
         <button id="pal-bulk-go" disabled></button>
       </div>
       <div id="palette-list"></div>
-      <h2><span data-i18n="palettes.named"></span> <button type="button" class="info" data-info="palettes.named" aria-expanded="false">ⓘ</button></h2>
-      <div class="row wrap">
-        <input id="colour-new-name" maxlength="40" data-i18n-placeholder="palettes.colour_placeholder">
-        <button id="colour-new" data-i18n="palettes.new_colour"></button>
-      </div>
-      <ul class="named-colours" id="named-colours"></ul>
+      <!-- v15: named colours fold away at the bottom (shut by default, remembered per screen), one wrapping row of chips -->
+      <details class="ap-card named-fold" id="named-fold">
+        <summary><span class="named-title" data-i18n="palettes.named"></span> <span class="muted" id="named-count"></span>
+          <span class="muted named-sub" data-i18n="palettes.named_sub"></span>
+          <button type="button" class="info" data-info="palettes.named" aria-expanded="false">ⓘ</button>
+          <span class="grow"></span><button type="button" id="colour-new" data-i18n="palettes.new_colour_plus"></button></summary>
+        <div class="named-chips" id="named-colours"></div>
+        <div class="colour-pop hidden" id="colour-pop" role="dialog"></div>
+      </details>
     </section>
 
     <!-- MIDI -->

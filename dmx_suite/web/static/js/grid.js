@@ -14,7 +14,6 @@ let BLOOMS = 0;
 export const sim = {
   get gain() { return Number(remember.get("sim.gain", 0)) || 0; },
   get glow() { const v = Number(remember.get("sim.glow", 0.5)); return Number.isFinite(v) ? v : 0.5; },
-  get dark() { return remember.get("sim.dark", true) !== false; },
 };
 
 const C = 24; // svg units per cell
@@ -160,7 +159,6 @@ export class LightGrid {
     this.root.append(svg("defs", {}, svg("filter", { id: this.bloomId, x: "-100%", y: "-100%", width: "300%", height: "300%" },
       svg("feGaussianBlur", { stdDeviation: 7 }))));
     this.root.append(this.gGrid, this.gCentre, this.gBeams, this.gGlow, this.gLights, this.gArrow, this.gMarquee);
-    this.setDarkRoom(sim.dark);
     if (layout === null) {
       this.centre = cat.centre ? { ...cat.centre } : null;
       this.savedCentre = JSON.stringify(this.centre);
@@ -540,10 +538,9 @@ export class LightGrid {
   }
 
   // v10: near-black stage (default on) so a dim light reads as it does in a dark room
-  setDarkRoom(on) { this.host?.classList.toggle("dark-room", !!on); }
 
   // v10: the simulator settings changed (Live page): redraw with them
-  refreshSim() { this.setDarkRoom(sim.dark); if (this.lastFixtures) this.update(this.lastFixtures); }
+  refreshSim() { if (this.lastFixtures) this.update(this.lastFixtures); }
 
   drawBeam(f, line, on) {
     const p = this.layout[f.id], fx = this.fixtures[f.id];

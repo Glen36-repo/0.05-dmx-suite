@@ -115,7 +115,7 @@ def test_palette_tiles_play_and_exclude(ui):
     tile = "#ride-palettes [data-palette=fire]"
     page.wait_for_selector(tile)
     assert page.eval_on_selector_all(f"{tile} .pal-sw i", "s => s.length") == 4  # swatches
-    assert page.inner_text(f"{tile} .tags") == "HIGH"  # mood tags
+    assert page.eval_on_selector_all(f"{tile} .tags .lit", "ss => ss.map(s => s.textContent)") == ["H"]  # v15: L M H, H lit
     page.click(tile)  # tap = play now
     page.wait_for_selector(f"{tile}.sel")
     assert app.ride_pick.palette == "fire"

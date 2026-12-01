@@ -19,11 +19,13 @@ def test_curve_tools(running):
     assert t.set_curve("lcb803", "output", "square").startswith("saved")
     assert app.engine.rig.output_curve("bar_1") == "square"
     assert yaml.safe_load(t.list_curves())["types"]["lcb803"]["warning"]
-    t.set_curve("lcb803", "output", "linear", scope="rig")
-    assert app.engine.rig.output_curve("bar_1") == "linear"  # this rig's override wins
-    assert yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))["curves"] == {"lcb803": {"output": "linear"}}
-    t.set_curve("lcb803", "output", "default", scope="rig")
+    t.set_curve("lcb803", "output", "linear", scope="rig")  # v15: scope rig writes the type too
+    assert app.engine.rig.output_curve("bar_1") == "linear"
+    fx = yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))
+    assert fx["types"]["lcb803"]["output_curve"] == "linear"
     assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
+    with pytest.raises(StoreError, match="fixture type since v15"):
+        t.set_curve("lcb803", "output", "default", scope="rig")
     t.set_curve("starcolor72", "light", [0, 5, 20, 50, 100])
     ty = app.engine.rig.patch.types["starcolor72"]
     assert ty.light_curve == (0.0, 0.05, 0.2, 0.5, 1.0) and ty.light_curve_backup == "linear"
@@ -31,8 +33,6 @@ def test_curve_tools(running):
     assert app.engine.rig.patch.types["lcb803"].min_on == 0.015
     with pytest.raises(StoreError, match="no fixture type"):
         t.set_curve("nope", "output", "square")
-    with pytest.raises(StoreError, match="output curve"):
-        t.set_curve("lcb803", "light", "square", scope="rig")
     app.set_gig_lock(True)
     with pytest.raises(StoreError, match="gig lock"):
         t.set_min_on("lcb803", 2)

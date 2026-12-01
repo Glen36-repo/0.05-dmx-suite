@@ -1523,12 +1523,12 @@ class App:
         for k, t in rig.patch.types.items():
             if t.kind == Kind.HAZE:
                 continue
-            oc = rig.curves.get(k, {}).get("output", t.output_curve)
+            oc = t.output_curve
             fine = t.fine_colour or (t.fine_dimmer and t.pixels <= 1)
             out[k] = {"name": t.name, "in_rig": k in used, "light_curve": to_yaml(t.light_curve),
                       "light_curve_backup": to_yaml(t.light_curve_backup) if t.light_curve_backup is not None else None,
                       "fixture_curve_mode": t.fixture_curve_mode, "output_curve": to_yaml(oc),
-                      "type_output_curve": to_yaml(t.output_curve), "rig_override": k in rig.curves,
+                      "type_output_curve": to_yaml(t.output_curve), "rig_override": False,
                       "min_on": round(t.min_on * 100, 2), "fine": fine,
                       "warning": None if fine or is_linear(oc) else "8-bit with a curve: few steps near black",
                       "output_samples": samples(oc, 11), "light_samples": samples(t.light_curve, 11)}
@@ -1536,9 +1536,9 @@ class App:
 
     def set_curve(self, type_key: str, which: str, curve: Any, scope: str = "type",
                   rig_name: str | None = None) -> dict[str, Any]:
-        """A type's light or output curve (a name or 2-11 points in %), or with scope 'rig' a rig's output curve for
-        the type (None / 'default' = back to the type's; rig_name defaults to the running rig). Checked, backed up,
-        saved at once (v12 7.1); refused under gig lock."""
+        """A type's light or output curve (a name or 2-11 points in %). v15: always on the type; scope 'rig' is
+        accepted and writes the type too (rig_name ignored). Checked, backed up, saved at once (v12 7.1); refused
+        under gig lock."""
         with self.store.edit():  # read and write as one step (v12); the reload after, outside the store lock
             bid = self._set_curve(type_key, which, curve, scope, rig_name)
         self.reload()
@@ -1552,30 +1552,17 @@ class App:
             raise ValueError(f"no fixture type {type_key!r}")
         if which not in ("light", "output"):
             raise ValueError("which is light or output")
-        if scope == "rig":
-            if which != "output":
-                raise ValueError("only the output curve has a per-rig override")
-            target = rig_name or self.names[0]
-            data = self.store.read("rig", target)
-            cv = dict(data.get("curves") or {})
-            if curve in (None, "", "default"):
-                cv.pop(type_key, None)
-            else:
-                cv[type_key] = {"output": to_yaml(parse_curve(curve, f"{type_key} output", NAMED))}
-            if cv:
-                data["curves"] = cv
-            else:
-                data.pop("curves", None)
-            bid = self.store.put("rig", target, data, f"curves: {type_key} output on rig {target}")
-        else:
-            c = parse_curve(curve, f"{type_key} {which}_curve", LIGHT_NAMED if which == "light" else NAMED)
-            data = self.store.read("fixtures", "fixtures")
-            t = dict(data["types"][type_key])
-            if which == "light" and to_yaml(c) != t.get("light_curve", "linear"):
-                t["light_curve_backup"] = t.get("light_curve", "linear")
-            t[f"{which}_curve"] = to_yaml(c)
-            data["types"][type_key] = t
-            bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} {which} curve")
+        if scope == "rig" and curve in (None, "", "default"):  # v15: no rig override to clear; the type's stands
+            raise ValueError("curves are on the fixture type since v15: pick the curve itself")
+        # v15: scope 'rig' (the Rig tab until Part C, old clients, Claude) writes the type, like scope 'type'
+        c = parse_curve(curve, f"{type_key} {which}_curve", LIGHT_NAMED if which == "light" else NAMED)
+        data = self.store.read("fixtures", "fixtures")
+        t = dict(data["types"][type_key])
+        if which == "light" and to_yaml(c) != t.get("light_curve", "linear"):
+            t["light_curve_backup"] = t.get("light_curve", "linear")
+        t[f"{which}_curve"] = to_yaml(c)
+        data["types"][type_key] = t
+        bid = self.store.put("fixtures", "fixtures", data, f"curves: {type_key} {which} curve")
         return bid
 
     def set_palette_moods(self, palettes: str | list[str], moods: list[str]) -> dict[str, Any]:

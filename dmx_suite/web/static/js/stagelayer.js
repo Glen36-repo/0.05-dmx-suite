@@ -1,4 +1,4 @@
-// v9: the stage in metres on a LightGrid (Layout and Live): stage outline, room zones, stage points, where the
+// v9: the stage in metres on a LightGrid (Layout; v15: no longer on Live - the 3D window shows it): stage outline, room zones, stage points, where the
 // calibrated heads are, and their beams from there to the floor. Attached to a grid rather than built into it,
 // so the v8 grid code stays as it is: its own <g> over the lights, its own pointer handling (stopped before the
 // grid's), and the grid's beam drawing wrapped for calibrated heads.
@@ -7,7 +7,6 @@
 // metre (stagegeo.toCells). Set the centrelines on the middle of the stage for the picture to line up.
 //
 // opts.edit: drag stage points (saved; the heads follow while dragging) and move room zones (saved).
-// grid.stageFollow = true (Live page): a drag on the stage sets the Follow target.
 import { api, toast } from "./api.js";
 import { svg } from "./dom.js";
 import { beamEnd, toCells, toMetres } from "./stagegeo.js";
@@ -16,9 +15,8 @@ import { refreshCatalogue } from "./state.js";
 const C = 24; // svg units per cell (grid.js)
 
 export function attachStage(grid, opts = {}) {
-  const st = { g: null, edit: !!opts.edit, show: opts.show ?? true, lastSend: 0 };
+  const st = { g: null, edit: !!opts.edit, lastSend: 0 };
   grid.stageLayer = st;
-  grid.stageFollow = false;
 
   const stage = () => grid.cat?.stage || null;
   const centre = () => grid.centreNow();
@@ -31,7 +29,7 @@ export function attachStage(grid, opts = {}) {
     if (st.g.parentNode !== grid.root) grid.root.insertBefore(st.g, grid.gArrow || null);
     st.g.replaceChildren();
     const s = stage();
-    if (!s || !st.show) return;
+    if (!s) return;
     const [ax, ay] = cell(-s.width / 2, s.depth), [bx, by] = cell(s.width / 2, 0);
     st.g.append(svg("rect", { class: "st-outline", x: ax * C, y: ay * C, width: (bx - ax) * C, height: (by - ay) * C }));
     for (const z of s.room_zones || []) {
@@ -132,39 +130,15 @@ export function attachStage(grid, opts = {}) {
     });
   }
 
-  // Follow (Live page): drag anywhere on the stage to move the Follow target
-  function bindFollow() {
-    if (!grid.root || grid.root.dataset.followBound) return;
-    grid.root.dataset.followBound = "1";
-    let on = false;
-    const send = (ev, force = false) => {
-      const now = performance.now();
-      if (!force && now - st.lastSend < 80) return;
-      st.lastSend = now;
-      const [x, y] = metresAt(ev);
-      api("POST", "/api/follow", { x: round(x), y: round(y), z: 0 }).catch((e) => toast(e.message, true));
-    };
-    grid.root.addEventListener("pointerdown", (ev) => {
-      if (!grid.stageFollow || !stage()) return;
-      ev.stopPropagation();
-      ev.preventDefault();
-      on = true;
-      grid.root.setPointerCapture(ev.pointerId);
-      send(ev, true);
-    }, { capture: true });
-    grid.root.addEventListener("pointermove", (ev) => { if (on && grid.stageFollow) { ev.stopPropagation(); send(ev); } }, { capture: true });
-    grid.root.addEventListener("pointerup", (ev) => { if (on) { ev.stopPropagation(); send(ev, true); on = false; } }, { capture: true });
-  }
-
   // wrap the grid: redraw after it rebuilds or its centre moves; calibrated heads' beams from where they are
   const build = grid.build.bind(grid);
-  grid.build = (...a) => { build(...a); draw(); bindFollow(); };
+  grid.build = (...a) => { build(...a); draw(); };
   const drawCentre = grid.drawCentre.bind(grid);
   grid.drawCentre = () => { drawCentre(); draw(); };
   const drawBeam = grid.drawBeam.bind(grid);
   grid.drawBeam = (f, line, on) => {
     const pose = stage()?.heads?.[f.id];
-    if (!pose || !st.show) return drawBeam(f, line, on);
+    if (!pose) return drawBeam(f, line, on);
     const [hx, hy] = cell(pose.pos[0], pose.pos[1]);
     const end = beamEnd(pose, f.pan, f.tilt);
     const [ex, ey] = cell(end[0], end[1]);
@@ -176,7 +150,6 @@ export function attachStage(grid, opts = {}) {
     line.classList.toggle("dark", !on);
     line.dataset.stage = "1";
   };
-  st.setShow = (on) => { st.show = !!on; draw(); };
   st.draw = draw;
   return st;
 }

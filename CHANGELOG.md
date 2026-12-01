@@ -2,6 +2,26 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v15 Part A: fixes and layout)
+
+### Fixed
+- **A show saved by the first v14 Part B build wouldn't open** ("autopilot head_trim: {width, throw} each -100 to 100 (the whole rig)"). Its per-head trim is converted to the whole-rig trim when the file opens: linked or equal heads keep their value, different heads get the mean (noted in the log). The file is backed up first, as every upgrade.
+
+### Added
+- **AUTOPILOT key** in the top bar beside HAZE: the set and the time to the next look (`LOW · 0:33`), `HOLD`, `BETWEEN` or `OFF`, green while on. Tap = on / off; long-press or right-click = LOW / MID / HIGH, Auto mood, Hold, Next look, Open Autopilot page. Works under gig lock.
+
+### Changed
+- **Status strip**: a dot and a name per device. Engine keeps its frames a second; a device in trouble keeps its short reason; the rest is in the tooltip (and the opened strip on a phone).
+- **Autopilot page**: the Move FX, Colour FX and Palette headings sit on one line; palette tiles are as wide as Colour FX tiles, with the name on one line (full name on hover) and **L M H** lit for the sets the palette plays in.
+- **Autopilot page**: Feel, Darkness and Head trim are three cards side by side where the full-width sliders were (stacked under about 1100 px). Feel's sliders are label-left rows; Darkness's Auto Min / Max / Time at Max open inside its card.
+- **Autopilot settings**: **Layers** is a card with Together / Staggered in its header and one table row per layer; **Between songs** is a card with its fields in two columns and the between-songs look picker inside. Same values, same Save.
+- **Shows › Auto style** is one card: labels in a column and every option the same chip (lit = allowed); Energy and Flash effects are Low / Mid / High and Off / On buttons; colours show their swatch, with All / None. Same data.
+- **Palettes › Named colours** folds away at the bottom of the page (shut by default, remembered per screen; the count in its header) as one wrapping row of colour chips. Tap a chip for a small editor: the colour, its value, Rename, Delete and how many palettes use it. **+ New colour** is in the header.
+- **Live page**: **Dark room**, **Stage** and **Follow** are gone. Stage views always draw as Dark room off did. The stage in metres is on the Layout page and in the 3D window; Follow drag is in the 3D window (**Follow** in its toolbar).
+- **Show file format 15.** Older files are upgraded when opened (backed up first).
+- **Intensity curves belong to the fixture type**, the same in every rig. A rig's own output curve is moved onto the type when an older show opens; if two rigs disagreed, the running rig's is kept and the other noted in the log. The Rig tab's curve table still works and saves on the type (it moves to Fixture types in a later part). Claude's `set_curve` `scope: rig` does the same as `scope: type`.
+- A MIDI map entry repeated for the same input: only the last one ever played; older files keep just that one (logged), ready for inputs that drive several actions.
+
 ## Unreleased (firmware: AtomS3 Lite as the node)
 
 ### Added

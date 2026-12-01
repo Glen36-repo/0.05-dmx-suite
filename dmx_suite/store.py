@@ -147,20 +147,21 @@ class ShowStore:
             data = upgrade(data, kind_of(path), path.name)
         return update_text(path.read_text(encoding="utf-8") if path.exists() else None, stamped(data))
 
-    def upgrade(self) -> tuple[str | None, list[str]]:
+    def upgrade(self, running: str | None = None) -> tuple[str | None, list[str]]:
         """Write every older-format show file in the current format (start-up). The originals are
         backed up first and comments are kept. Not validated: an upgrade only changes the format,
         and a file with other problems is reported by loading/check as usual. Gig lock doesn't
         apply: it's the app catching up, not an edit. Returns (backup id, files upgraded)."""
         with self._lock:
             changes: dict[Path, str | None] = {}
-            before_v5 = False
+            before_v5 = before_v15 = False
             for p in show_files(self.root):
                 try:
                     if needs_upgrade(p):
                         text = p.read_text(encoding="utf-8")
                         raw = yaml.safe_load(text)
-                        before_v5 = before_v5 or format_of(raw if isinstance(raw, dict) else {}, p.name) < 5
+                        was = format_of(raw if isinstance(raw, dict) else {}, p.name)
+                        before_v5, before_v15 = before_v5 or was < 5, before_v15 or was < 15
                         data = upgrade(raw, kind_of(p), p.name)  # no version: = format 1
                         changes[p] = update_text(text, stamped(data))
                 except (FormatError, ConfigError, OSError, yaml.YAMLError):
@@ -170,10 +171,55 @@ class ShowStore:
                     changes.update(self._migrate_v5(changes))
                 except (FormatError, ConfigError, OSError, yaml.YAMLError, KeyError, TypeError, ValueError):
                     log.exception("moving MIDI mappings / positions for file format 5 failed; files upgraded as they are")
+            if before_v15:
+                try:
+                    changes.update(self._migrate_v15(changes, running))
+                except (FormatError, ConfigError, OSError, yaml.YAMLError, KeyError, TypeError, ValueError):
+                    log.exception("moving rig output curves to the fixture types (file format 15) failed")
             if not changes:
                 return None, []
             names = [p.relative_to(self.root).as_posix() for p in changes]  # same on Windows and Linux
             return self._commit(changes, f"upgrade to file format {FORMAT}: {', '.join(names)}"), names
+
+    def _migrate_v15(self, staged: dict[Path, str | None], running: str | None) -> dict[Path, str | None]:
+        """Format 15: the output curve lives on the fixture type only. Each rig's `curves: {type: {output}}` moves
+        onto the type in fixtures.yaml; when rigs disagree the running rig's wins (else the first by name) and the
+        others are logged. Every rig loses `curves:`."""
+        def current(p: Path) -> dict[str, Any]:
+            text = staged.get(p)
+            if text is None:
+                text = p.read_text(encoding="utf-8") if p.exists() else ""
+            return upgrade(yaml.safe_load(text) if text else {}, kind_of(p), p.name)
+
+        rigs = {p: current(p) for p in sorted((self.root / "rigs").glob("*.yaml"))}
+        rigs = {p: d for p, d in rigs.items() if isinstance(d.get("curves"), dict)}
+        if not rigs:
+            return {}
+        order = sorted(rigs, key=lambda p: (p.stem != running, p.stem))  # the running rig first, then by name
+        fp = self.root / "fixtures.yaml"
+        fx = current(fp)
+        types = fx.get("types") or {}
+        chosen: dict[str, tuple[str, Any]] = {}
+        for p in order:
+            for k, v in rigs[p]["curves"].items():
+                if not isinstance(v, dict) or "output" not in v or k not in types:
+                    continue
+                if k not in chosen:
+                    chosen[k] = (p.stem, v["output"])
+                elif chosen[k][1] != v["output"]:
+                    log.warning("output curve for %s: rig %s had %r, kept rig %s's %r (v15: curves are on the fixture "
+                                "type)", k, p.stem, v["output"], chosen[k][0], chosen[k][1])
+        out: dict[Path, str | None] = {}
+        for k, (rig, c) in chosen.items():
+            types[k] = {**(types[k] or {}), "output_curve": c}
+            log.info("output curve for %s moved from rig %s to the fixture type (v15)", k, rig)
+        if chosen:
+            fx["types"] = types
+            out[fp] = update_text(staged.get(fp) or fp.read_text(encoding="utf-8"), stamped(fx))
+        for p, d in rigs.items():
+            d.pop("curves", None)
+            out[p] = update_text(staged.get(p) or p.read_text(encoding="utf-8"), stamped(d))
+        return out
 
     def _migrate_v5(self, staged: dict[Path, str | None]) -> dict[Path, str | None]:
         """Format 5 moves across files (migrate.py): raw MIDI mappings -> named inputs, the kick

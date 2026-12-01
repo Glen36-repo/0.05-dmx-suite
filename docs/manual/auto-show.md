@@ -2,12 +2,17 @@
 
 The auto show builds looks from **FX banks** for whatever rig you have, with no programming: open the **Autopilot** page, turn the **autopilot** on, and ride it with a few big controls. Claude can try looks with `preview_look` and explain what the autopilot is doing.
 
+## The AUTOPILOT key (v15)
+
+In the top bar beside HAZE: the name, and under it the set and the time to the next look (`LOW · 0:33`), `HOLD`, `BETWEEN` or `OFF`; a green outline while it's on. **Tap** turns the Autopilot on or off. **Long-press** or **right-click** opens a quick menu: LOW / MID / HIGH, Auto mood, Hold, Next look, and Open Autopilot page. It works under gig lock, like the page's own controls.
+
 ## The Autopilot page
 
 - along the top: **Autopilot** on/off, mood **LOW / MID / HIGH** (or **Auto mood**: it follows the energy), **Hold**, **◀ Previous**, **Next look ▶**, and the energy bar
 - the layout strip shows what the lights are doing
-- **Move FX**, **Colour FX** and the **Palette** bank across (v12.1: the Flash FX moved to Override buttons and MIDI; the page uses the whole width of the window, so a wider window shows more tiles per row, and the palettes wrap to the panel's width and run down the page, never sideways (v14); long palette names wrap to two lines); tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
-- **Palette bank** (v7): a tile per palette (the seven built-ins and your own) with its colours and moods (LOW / MID / HIGH). Tap to play it now; it's excluded and kept just like FX types (below)
+- **Move FX**, **Colour FX** and the **Palette** bank across (v12.1: the Flash FX moved to Override buttons and MIDI; the page uses the whole width of the window, so a wider window shows more tiles per row, and the palettes wrap to the panel's width and run down the page, never sideways (v14)); tap one to use it now. The type running now is **green**. Tiles are smaller than before (v7) so more fit on screen; on phones and touch screens they stay finger-sized
+- **Palette bank** (v7): a tile per palette (the seven built-ins and your own), as wide as a Colour FX tile (v15): its colours along the top, the name on one line (hover for the full name), then **L M H**, lit for the sets it plays in. Tap to play it now; it's excluded and kept just like FX types (below)
+- **Feel**, **Darkness** and **Head trim** (v15) sit as three cards side by side under the banks (one above the other on a narrower window or a phone)
 - **Layers** (v7) under the energy bar: Move FX, Colour FX, Palette and Darkness, each with when it next changes. Tap one to **lock** it: it holds while the others keep changing (replaces Lock palette)
 - **Exclude…** leaves types and palettes out of the autopilot: tap Exclude…, tap the types (they turn **red**, priority 0), then **Done excluding**. Tap a red type again in Exclude mode to put it back at the priority it had. Excluded types stay on the page and still play when you tap them; the autopilot, **Re-roll** and **More like this** never pick them. They're saved in the rig file, so they stay out for every show on that rig, and this works under gig lock.
 - **Hold a type down** (about half a second) **or right-click it** for its **settings** (v8, below). The small number on the right of each tile is its **priority**: tap the number to step it 1 → 2 → 3 → 4 → 5 → 1 (it doesn't play the tile). A dot top left means the tile has settings changed from the defaults
@@ -80,7 +85,7 @@ No `activity` hits for the **no activity time** (4 s) = the song has ended: the 
 
 **Between songs** on / off is the switch at the top of the Autopilot page, right of the energy bar (v12.1; lit when on). Off is for continuous, DJ-style sets. It's saved with the rig, works under gig lock like MASTER and DRUM, and can be put on a pedal (MIDI action `between_toggle`).
 
-The rest is in **Autopilot settings › Between songs** (v7, saved with the rig):
+The rest is in **Autopilot settings › Between songs** (v7, saved with the rig; v15: a card beside the **Layers** card, its fields in two columns and the between-songs look picker inside):
 
 - **No activity time**: how much silence ends a song (default 4 s)
 - **Min song length**: a gap in the first part of a song doesn't end it (default 20 s), so a quiet intro or a stop doesn't count
@@ -255,7 +260,7 @@ Fit what the Autopilot's Move FX do to the room without editing any FX. A small 
 
 ## Darkness
 
-**Darkness** (Autopilot page, under the Feel controls) makes the show darker by putting **black into the effects**, not by dimming. From v10 it's in **perceived brightness**: 50 % looks half as bright, 25 % about ¾, 75 % about ¼ (the light kept is (1 − darkness)², the square law; `autopilot: darkness_exponent` changes it). Values saved before v10 are converted on load so shows look the same. At 0 the looks play as programmed. As it goes up, sweeps get narrower lit bands, colour cycles and palettes get black slots (50 % = colour, black, colour, black), gradients and rainbows get gaps between colours. From v8 the other Colour FX put black **into the effect** too, so it moves with it: the background goes black and each pulse (a wave crest, a comet lap, a bounce pass, a fill, a spark, a breath, a lightning burst) is the next palette colour or black. More Darkness, more black pulses; no light or bar segment stays off for the whole look. Sparkle and Twinkle simply spark half as often at 50 %. Fire and Plasma get dark patches that drift. Only a still single colour (e.g. the white for strobe lights) still gets a regular pattern of black lights that moves with the look's shift. At 100 % the rig is black.
+**Darkness** (Autopilot page: the middle of the three cards under the banks, between Feel and Head trim; v15) makes the show darker by putting **black into the effects**, not by dimming. From v10 it's in **perceived brightness**: 50 % looks half as bright, 25 % about ¾, 75 % about ¼ (the light kept is (1 − darkness)², the square law; `autopilot: darkness_exponent` changes it). Values saved before v10 are converted on load so shows look the same. At 0 the looks play as programmed. As it goes up, sweeps get narrower lit bands, colour cycles and palettes get black slots (50 % = colour, black, colour, black), gradients and rainbows get gaps between colours. From v8 the other Colour FX put black **into the effect** too, so it moves with it: the background goes black and each pulse (a wave crest, a comet lap, a bounce pass, a fill, a spark, a breath, a lightning burst) is the next palette colour or black. More Darkness, more black pulses; no light or bar segment stays off for the whole look. Sparkle and Twinkle simply spark half as often at 50 %. Fire and Plasma get dark patches that drift. Only a still single colour (e.g. the white for strobe lights) still gets a regular pattern of black lights that moves with the look's shift. At 100 % the rig is black.
 
 - **Black is colour off.** Dimmers stay where they were, MASTER still owns on/off, the haze is untouched, and there's no glow: black is 0.
 - The **kick light** is exempt and always plays its look. From v7 it takes the look's colour like every other light (the palette, or the colour FX running), instead of white.

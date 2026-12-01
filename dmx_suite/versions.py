@@ -25,7 +25,7 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 14
+FORMAT = 15
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
@@ -438,13 +438,60 @@ def _rig_13_to_14(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _rig_14_to_15(d: dict[str, Any]) -> dict[str, Any]:
+    """v15: the first v14 Part B build saved a trim per head (`{mh_a: {width, throw}, ..., link}`); the trim is one
+    pair for the whole rig. Linked or every head the same -> that pair; otherwise the mean, with a log line."""
+    ap = d.get("autopilot")
+    if not isinstance(ap, dict):
+        return d
+    ht = ap.get("head_trim")
+    if not isinstance(ht, dict) or not (set(ht) - {"width", "throw"}):
+        return d
+    heads = {k: v for k, v in ht.items() if k != "link" and isinstance(v, dict)}
+    new: dict[str, float] = {}
+    for x in ("width", "throw"):
+        vals = [float(v.get(x, 0) or 0) for v in heads.values()]
+        new[x] = round(sum(vals) / len(vals), 1) if vals else 0.0
+        if len(set(vals)) > 1:
+            log.warning("head trim %s: heads differed (%s), using the mean %s (v15: one trim for the whole rig)", x,
+                        " / ".join(f"{k} {float(v.get(x, 0) or 0):g}" for k, v in heads.items()), f"{new[x]:g}")
+    ap["head_trim"] = {k: v for k, v in new.items() if v}
+    return d
+
+
+def _midi_14_to_15(d: dict[str, Any]) -> dict[str, Any]:
+    """v15: an input may drive several actions (one entry per input and action). Before, a second entry for the
+    same input replaced the first, so only the last of a repeated input is kept: nothing changes on load."""
+    maps = d.get("mappings")
+    if not isinstance(maps, list):
+        return d
+
+    def who(m: dict[str, Any]) -> tuple[Any, ...]:
+        if m.get("input"):
+            return ("input", m["input"])
+        if m.get("type") == "osc" or m.get("address"):
+            return ("osc", m.get("address"))
+        return (m.get("type"), m.get("channel"), m.get("number"), str(m.get("port") or "").lower())
+
+    last = {who(m): i for i, m in enumerate(maps) if isinstance(m, dict)}
+    keep = []
+    for i, m in enumerate(maps):
+        if isinstance(m, dict) and last[who(m)] != i:
+            log.warning("MIDI map: %s -> %s dropped (a later entry for the same input replaced it)",
+                        m.get("input") or m.get("address") or m.get("number"), m.get("action"))
+            continue
+        keep.append(m)
+    d["mappings"] = keep
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
-            10: _rig_10_to_11, 13: _rig_13_to_14},
+            10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15},
     "fixtures": {3: _fixtures_3_to_4},
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},
-    "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8, 10: _midi_10_to_11},
+    "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8, 10: _midi_10_to_11, 14: _midi_14_to_15},
     "inputs": {6: _inputs_6_to_7, 7: _inputs_7_to_8, 10: _inputs_10_to_11},
     "palettes": {11: _palettes_11_to_12},
 }

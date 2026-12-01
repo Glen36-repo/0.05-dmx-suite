@@ -75,7 +75,7 @@ const fineType = (ty) => {
   return colour || (ch.some((c) => c.role === "dimmer_fine") && px <= 1);
 };
 
-// v10: the rig's fixture types with their curves (Rig tab): output curve for this rig (over the type's), graph,
+// v10: the rig's fixture types with their curves (Rig tab): output curve (v15: the type's, every rig), graph,
 // light curve, minimum on, 16-bit, the 8-bit warning, Match (item 6) and Fade test (item 8)
 function curveRows() {
   if (!doc) return [];
@@ -83,31 +83,18 @@ function curveRows() {
   const keys = [...new Set(doc.fixtures.filter((f) => ids.includes(f.id)).map((f) => f.type))].filter((k) => doc.types[k] && doc.types[k].kind !== "haze");
   return keys.map((k) => {
     const ty = doc.types[k];
-    const own = ty.output_curve || "linear";
-    const over = rig.curves?.[k]?.output;
-    const cur = over ?? own;
+    const cur = ty.output_curve || "linear";
     const fine = fineType(ty);
     const linear = !Array.isArray(cur) && cur === "linear";
     return el("tr", { "data-type": k },
       el("td", { text: ty.name || k }),
       el("td", {}, el("div", { class: "row" },
-        curveSelect(OUTPUT_CURVES, over, async (v) => {
-          // v12 7.1: saved at once (it used to wait for Save rig and was lost on leaving the page)
-          const setCurve = (o) => {
-            o.curves ||= {};
-            if (v === "") delete o.curves[k]; else o.curves[k] = { output: v };
-            if (!Object.keys(o.curves).length) delete o.curves;
-          };
-          setCurve(rig); // the form has it at once, so a Save rig in the meantime writes the same value
-          const r = await attempt(() => api("POST", "/api/curves", { type: k, which: "output", curve: v || "default", scope: "rig", rig: rigName }),
-            t("curves.saved", { type: ty.name || k }));
-          if (r) {
-            const base = JSON.parse(rigSaved); // other unsaved edits on the form stay unsaved
-            setCurve(base);
-            rigSaved = JSON.stringify(base);
-          }
-          renderRig(); rigDirty();
-        }, [["", t("curves.type_default", { c: curveName(own, t) })]]),
+        curveSelect(OUTPUT_CURVES, cur, async (v) => {
+          // v15: the curve is the fixture type's (every rig); saved at once, as v12 7.1
+          if (await attempt(() => api("POST", "/api/curves", { type: k, which: "output", curve: v, scope: "type" }),
+            t("curves.saved", { type: ty.name || k }))) ty.output_curve = v;
+          renderRig();
+        }),
         curveGraph(cur, ty.light_curve || "linear", null, 40))),
       el("td", { text: curveName(ty.light_curve || "linear", t) + (ty.fixture_curve_mode ? ` (${ty.fixture_curve_mode})` : "") }),
       el("td", { text: String(ty.min_on || 0) }),
@@ -484,6 +471,7 @@ function renderRig() {
       } }), el("span", { text: id })))),
     el("h3", { text: t("curves.title") }),
     el("p", { class: "muted", text: t("curves.help") }),
+    el("p", { class: "muted", id: "fx-curves-note", text: t("curves.on_type") }),
     el("table", { class: "grid-table", id: "fx-curves" },
       el("thead", {}, el("tr", {}, ...[t("curves.type"), t("curves.output"), t("curves.light"), t("curves.min_on"), t("curves.fine"), "", ""].map((h) => el("th", { text: h })))),
       el("tbody", {}, ...curveRows())),

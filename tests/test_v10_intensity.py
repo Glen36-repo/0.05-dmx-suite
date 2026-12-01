@@ -134,14 +134,12 @@ def test_curve_on_the_dimmer_level_too():
     assert c["dimmer"] * c["red"] / 255 == pytest.approx(0.25 * 255, abs=1.5)
 
 
-def test_rig_override_wins():
+def test_rig_curves_ignored_v15(caplog):
+    """v15: the output curve is the type's; a rig `curves:` left by hand is ignored with a warning."""
     rig = rig_with({"bar": {"output_curve": "square"}}, rig={"curves": {"bar": {"output": "linear"}}})
     c = chans(rig, "bar_1", render(rig, {"bar_1": FixtureLook(colour={"red": 0.5})}))
-    assert c["red0"] == 128
-    rig2 = rig_with(rig={"curves": {"bar": {"output": "square"}}})
-    assert chans(rig2, "bar_1", render(rig2, {"bar_1": FixtureLook(colour={"red": 0.5})}))["red0"] == 64
-    with pytest.raises(ConfigError, match="unknown fixture type"):
-        rig_with(rig={"curves": {"nope": {"output": "square"}}})
+    assert c["red0"] == 64
+    assert "curves: ignored" in caplog.text
 
 
 def test_flash_full_stays_full():

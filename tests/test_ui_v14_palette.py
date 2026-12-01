@@ -23,7 +23,8 @@ def test_palette_bank_wraps_down(ui, width):
       return [...box.querySelectorAll("[data-palette]")].filter((b) => { const q = b.getBoundingClientRect();
         return q.left < r.left - 0.5 || q.right > r.right + 0.5; }).map((b) => b.dataset.palette); }""")
     assert outside == [], (width, outside)
-    cut = page.eval_on_selector("#ride-palettes", """box => [...box.querySelectorAll(".pal-name, .tags")]
+    # v15: a palette name sits on one line with an ellipsis (full name in the tooltip); the L M H line is never cut
+    cut = page.eval_on_selector("#ride-palettes", """box => [...box.querySelectorAll(".tags")]
       .filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)""")
     assert cut == [], (width, cut)
     rows = page.eval_on_selector_all("#ride-palettes [data-palette]",

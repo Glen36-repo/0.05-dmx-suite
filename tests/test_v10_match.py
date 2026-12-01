@@ -49,10 +49,7 @@ def test_match_flow(app):
 
 def test_match_measures_against_the_dmx_sent(app):
     a = app
-    data = a.store.read("rig", a.names[0])
-    data["curves"] = {"lcb803": {"output": "square"}}
-    a.store.put("rig", a.names[0], data, "test")
-    a.reload()
+    a.set_curve("lcb803", "output", "square")  # v15: on the type
     st = a.matcher.action({"action": "start", "type": "lcb803"})
     assert st["dmx"][2] == pytest.approx(0.25)  # 50 % through square law
     a.engine.tick()

@@ -15,13 +15,20 @@ def _wait(page, check, n=400):
 
 
 def test_rig_tab_curve_saved_without_save_rig(ui):
+    """v15 Part A: the Rig tab's curve table still works, and writes the fixture type (every rig)."""
     page, app, root, errors = ui
     fixtures_page(page, "rig")
     row = "#fx-curves tr[data-type=lcb803] select"
     page.wait_for_selector(row)
+    assert page.locator("#fx-curves-note").is_visible()
+    assert page.eval_on_selector_all(row + " option", "os => os.map(o => o.value)")[0] != ""  # no "Type default"
+
+    def ty():
+        return yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["lcb803"]
+
     page.select_option(row, "square")
-    assert _wait(page, lambda: (yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8")).get("curves") or {})
-                 .get("lcb803") == {"output": "square"})
+    assert _wait(page, lambda: ty().get("output_curve") == "square")
+    assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
     assert _wait(page, lambda: app.engine.rig.output_curve("bar_1") == "square")  # applied to output
     page.wait_for_function("!document.querySelector('#fx-rig-state').textContent")  # not shown as unsaved
     go(page, "live")
@@ -30,8 +37,8 @@ def test_rig_tab_curve_saved_without_save_rig(ui):
     assert page.eval_on_selector(row, "e => e.value") == "square"  # still there after a page change
     app.reload()
     assert app.engine.rig.output_curve("bar_1") == "square"
-    page.select_option(row, "")  # back to the type default
-    assert _wait(page, lambda: "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8")))
+    page.select_option(row, "linear")
+    assert _wait(page, lambda: ty().get("output_curve") == "linear")
     assert not errors
 
 
@@ -66,12 +73,12 @@ def test_type_curves_and_min_on_saved_without_save_type(ui):
     assert not errors
 
 
-def test_set_curve_on_another_rig(ui):
+def test_set_curve_scope_rig_writes_the_type(ui):
     _, app, root, _ = ui
     import shutil
 
     shutil.copy(root / "rigs" / "full.yaml", root / "rigs" / "spare.yaml")
-    app.set_curve("lcb803", "output", "log", scope="rig", rig_name="spare")
-    spare = yaml.safe_load((root / "rigs" / "spare.yaml").read_text(encoding="utf-8"))
-    assert spare["curves"] == {"lcb803": {"output": "log"}}
-    assert "curves" not in yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
+    app.set_curve("lcb803", "output", "log", scope="rig", rig_name="spare")  # v15: the type, whatever the rig
+    assert yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))["types"]["lcb803"]["output_curve"] == "log"
+    for name in ("spare", "full"):
+        assert "curves" not in yaml.safe_load((root / "rigs" / f"{name}.yaml").read_text(encoding="utf-8"))

@@ -187,7 +187,7 @@ HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the H
   params point / points / head_points (names of saved points) via save_fx.
 CURVES (v10): output curve = what is sent (linear default; square law evens a fade on an LED), light curve = what the
   fixture does with DMX (simulator and Darkness only). list_curves; set_curve {type, which light | output, curve:
-  linear | square | log | s_curve | [2-11 points %], scope type | rig}; set_min_on {type, value %}; fade_test
+  linear | square | log | s_curve | [2-11 points %]} (v15: on the type, every rig); set_min_on {type, value %}; fade_test
   {fixture | type, mode ramp | steps, seconds} (stop with mode stop); match_start {type}, match_set {step 0-3,
   value light %}, match_save fit the light curve from the person's matches (show stopped, no gig lock). Autopilot
   Darkness is perceived brightness: 50 % looks half as bright (a quarter of the light). set_fixture_look {fixture |
