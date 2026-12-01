@@ -83,3 +83,33 @@ def test_darkness_auto_opens_inside_its_card(ui):
         b = page.locator(sel).bounding_box()
         assert card["x"] <= b["x"] and b["x"] + b["width"] <= card["x"] + card["width"] + 1, sel
     assert not errors
+
+
+@pytest.mark.parametrize("width", [1600, 1200, 390])
+def test_settings_cards_same_values_and_save(ui, width):
+    """v15 item 4: Layers and Between songs cards; layout only - the same values save the same way."""
+    page, app, root, errors = ui
+    page.set_viewport_size({"width": width, "height": 900})
+    go(page, "autopilot")
+    page.evaluate("document.querySelector('#ap-settings').open = true")
+    page.wait_for_selector("#ap-layers-card [data-sched=move]")
+    assert page.locator("#ap-layers-card .ap-card-head #ap-timing").count() == 1  # Together / Staggered in the header
+    assert page.locator("#ap-layers-card tbody tr").count() == 4  # one row per layer
+    assert page.locator("#ap-between-card #bt-look").count() == 1  # the look picker inside the card
+    for sel in ("#ap-layers-card", "#ap-between-card"):
+        sw, cw = page.eval_on_selector(sel, "e => [e.scrollWidth, e.clientWidth]")
+        assert sw <= cw + 1, (width, sel, sw, cw)
+    if width >= 1200:  # side by side
+        a, b = (page.locator(s).bounding_box() for s in ("#ap-layers-card", "#ap-between-card"))
+        assert round(a["y"]) == round(b["y"]) and a["x"] < b["x"]
+        cols = page.eval_on_selector_all("#ap-between-card .bt-grid > .ap-field", "fs => new Set(fs.map(f => Math.round(f.getBoundingClientRect().left))).size")
+        assert cols == 2  # two-column grid
+    page.click("#ap-timing [data-timing=staggered]")
+    page.fill("[data-val=palette]", "2")
+    page.fill("#bt-gap", "6")
+    page.click("#ap-settings-save")
+    cfg = lambda: app.autopilot.cfg  # noqa: E731
+    from test_ui_v13_setup import _wait
+    assert _wait(page, lambda: cfg()["timing"] == "staggered" and cfg()["layers"]["palette"].get("every_looks") == 2
+                 and cfg()["between"]["gap_s"] == 6)
+    assert not errors

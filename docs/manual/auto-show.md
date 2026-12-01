@@ -85,7 +85,7 @@ No `activity` hits for the **no activity time** (4 s) = the song has ended: the 
 
 **Between songs** on / off is the switch at the top of the Autopilot page, right of the energy bar (v12.1; lit when on). Off is for continuous, DJ-style sets. It's saved with the rig, works under gig lock like MASTER and DRUM, and can be put on a pedal (MIDI action `between_toggle`).
 
-The rest is in **Autopilot settings › Between songs** (v7, saved with the rig):
+The rest is in **Autopilot settings › Between songs** (v7, saved with the rig; v15: a card beside the **Layers** card, its fields in two columns and the between-songs look picker inside):
 
 - **No activity time**: how much silence ends a song (default 4 s)
 - **Min song length**: a gap in the first part of a song doesn't end it (default 20 s), so a quiet intro or a stop doesn't count

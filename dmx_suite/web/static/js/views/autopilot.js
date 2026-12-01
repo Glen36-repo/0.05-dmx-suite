@@ -522,8 +522,8 @@ function layerRow(k, lay) {
   const sync = () => { val.disabled = sel.value === "song" || sel.value === "set"; };
   sel.addEventListener("change", sync);
   sync();
-  return el("div", { class: "row wrap ap-layer-row" }, el("b", { text: t("layers." + k) }), sel, val,
-    field(t("layers.spread"), spread));
+  return el("tr", { class: "ap-layer-row" }, el("th", { scope: "row", text: t("layers." + k) }), el("td", {}, sel),
+    el("td", {}, val), el("td", {}, spread)); // v15: one table row per layer
 }
 
 // v7 Between songs: the settings that were rig-YAML only, and a scene as the between-songs / walk look
@@ -641,27 +641,27 @@ function betweenSection() {
     groups: [...new Map(inputs.map((i) => [i.device, { id: i.device, label: i.device_name || i.device }])).values()],
     value: b.ignore || [], label: t("between.ignore"), all: t("between.ignore_all") });
   ignore.id = "bt-ignore";
-  return [
+  const lookRow = (w, name) => {
+    const cur = w === "look" ? b.look : apCfg[w];
+    initBuilt(w, cur, apDefaults?.[w]);
+    return el("div", { class: "bt-look-row" }, el("div", { class: "row wrap" }, field(name, lookSelect("bt-" + w, cur))),
+      lookBuilder(w, cur));
+  };
+  // v15: one card, the fields in a two-column grid, the between-songs look picker inside it; walk-on / walk-off after
+  const card = el("section", { class: "ap-card", id: "ap-between-card" },
     el("h3", { text: t("between.title") }),
-    el("div", { class: "row wrap" },
+    el("div", { class: "bt-grid" },
       fieldId(t("between.gap_s"), num(b.gap_s, 1, 120, 0.5, t("between.gap_s")), "bt-gap"),
-      fieldId(t("between.min_song_s"), num(b.min_song_s, 0, 600, 1, t("between.min_song_s")), "bt-min-song")),
-    el("div", { class: "row wrap" },
+      fieldId(t("between.min_song_s"), num(b.min_song_s, 0, 600, 1, t("between.min_song_s")), "bt-min-song"),
       field(t("between.start"), el("select", { id: "bt-start" }, opt("first_hit", b.start), opt("count_in", b.start))),
-      fieldId(t("between.count_in"), num(b.count_in, 2, 8, 1, t("between.count_in")), "bt-count")),
-    el("div", { class: "row wrap" },
+      fieldId(t("between.count_in"), num(b.count_in, 2, 8, 1, t("between.count_in")), "bt-count"),
       fieldId(t("between.fade_in"), num(b.fade_in, 0, 30, 0.1, t("between.fade_in")), "bt-fade-in"),
       fieldId(t("between.fade_out"), num(b.fade_out, 0, 30, 0.1, t("between.fade_out")), "bt-fade-out"),
-      el("span", { class: "muted", text: t("between.fade_help") })),
-    el("div", { class: "row wrap" }, field(t("between.ignore"), ignore)),
+      field(t("between.ignore"), ignore)),
+    el("p", { class: "muted", text: t("between.fade_help") }),
     el("p", { class: "muted", text: t("between.scene_help") }),
-    ...[["look", t("between.look")], ["walk_on", t("between.walk_on")], ["walk_off", t("between.walk_off")]].map(([w, name]) => {
-      const cur = w === "look" ? b.look : apCfg[w];
-      initBuilt(w, cur, apDefaults?.[w]);
-      return el("div", { class: "bt-look-row" }, el("div", { class: "row wrap" }, field(name, lookSelect("bt-" + w, cur))),
-        lookBuilder(w, cur));
-    }),
-  ];
+    lookRow("look", t("between.look")));
+  return { card, walks: [lookRow("walk_on", t("between.walk_on")), lookRow("walk_off", t("between.walk_off"))] };
 }
 function fieldId(label, input, id) {
   input.id = id;
@@ -696,11 +696,17 @@ function renderSettings() {
     onclick: (e) => { $("#ap-timing").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.currentTarget)); } },
   t("layers.timing_" + m))));
   const body = $("#ap-settings-body");
+  const between = betweenSection();
+  // v15: Layers and Between songs as two cards; same values, same save
+  const layers = el("section", { class: "ap-card", id: "ap-layers-card" },
+    el("div", { class: "row ap-card-head" }, el("h3", { class: "grow", text: t("layers.title") }), timing),
+    el("table", { class: "grid-table ap-layers-table" },
+      el("thead", {}, el("tr", {}, ...[t("layers.layer"), t("layers.changes"), t("layers.value"), t("layers.spread")].map((h) => el("th", { text: h })))),
+      el("tbody", {}, ...LAYERS.map((k) => layerRow(k, apCfg.layers[k])))),
+    el("p", { class: "muted", text: t("layers.help") }));
   body.replaceChildren(
-    el("h3", { text: t("layers.title") }), el("div", { class: "row wrap" }, timing),
-    el("p", { class: "muted", text: t("layers.help") }),
-    ...LAYERS.map((k) => layerRow(k, apCfg.layers[k])),
-    ...betweenSection(),
+    el("div", { class: "ap-set-cards" }, layers, between.card),
+    ...between.walks,
     el("div", { class: "row" }, el("button", { id: "ap-settings-save", class: "primary", onclick: saveSettings }, t("common.save"))));
 }
 
