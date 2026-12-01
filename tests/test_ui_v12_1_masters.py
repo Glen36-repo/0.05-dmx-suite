@@ -59,6 +59,13 @@ def test_drag_wheel_keys_double_click(ui):
     page.mouse.move(cx, b["y"] + b["height"] / 2, steps=12)  # drag the thumb down to about half
     page.mouse.up()
     assert _wait(page, lambda: 0.2 < grand() < 0.85), grand()  # dragged well down (exact spot varies with load)
+    last = None
+    for _ in range(40):  # let the drag's last values land (a slow runner) before counting key steps from it
+        page.wait_for_timeout(100)
+        now = round(grand() * 100)
+        if now == last:
+            break
+        last = now
     start = round(grand() * 100)
     page.focus(sel)
     page.keyboard.press("ArrowUp")

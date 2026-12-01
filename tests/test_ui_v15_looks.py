@@ -142,10 +142,9 @@ def test_menu_stays_on_screen_near_the_bottom(ui):
     page, app, root, errors = ui
     page.set_viewport_size({"width": 1280, "height": 900})
     _page(page, app)
-    tile = page.locator("#look-tiles [data-look=band_groove]")
-    tile.scroll_into_view_if_needed()
+    # the tile at the very bottom of the window (queried fresh: the tiles redraw with the live state)
     page.evaluate("""() => { const t = document.querySelector('#look-tiles [data-look=band_groove]');
-      window.scrollBy(0, t.getBoundingClientRect().bottom - innerHeight + 4); }""")  # the tile at the very bottom
+      t.scrollIntoView({ block: 'end' }); window.scrollBy(0, t.getBoundingClientRect().bottom - innerHeight + 4); }""")
     page.click("#look-tiles [data-look=band_groove] .look-more")
     box = page.locator("#look-menu").bounding_box()
     assert box["y"] >= 0 and box["y"] + box["height"] <= 900  # flipped up: every item reachable
