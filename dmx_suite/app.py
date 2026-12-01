@@ -3073,7 +3073,10 @@ class App:
         base, n = iid, 2
         while iid in taken:  # a new input never takes over another one's id
             iid, n = f"{base[:37]}_{n}", n + 1
-        did = slug(device or "") or "learned"
+        devs = self.router.inputs.devices
+        want = (device or "").strip()
+        did = next((d.id for d in devs.values() if want in (d.id, d.name) or want.lower() == d.name.lower()), None) \
+            or slug(want) or "learned"  # an existing device by id or name, else a new one
         msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
                "address": r.get("address", "")}
         self._write_input(iid, msg, device=did, label=label)

@@ -519,22 +519,23 @@ def test_kit_flash_picker_and_min_level(ui):
 
 
 def test_midi_learn_flash_targets_picker(ui):
+    """v15: a drum flash's lights are picked in the Does picker (the tick-box light picker opens under the item)."""
     page, app, *_ = ui
     go(page, "midi")
-    page.wait_for_selector("#learn-action option[value=flash]", state="attached")
-    assert not page.is_visible("#learn-fixtures")
-    page.select_option("#learn-action", "flash")
-    page.wait_for_selector("#learn-fixtures:not(.hidden)")
-    page.click("#learn-fixtures summary")
-    page.check("#learn-fixtures [data-item=bar_1]")
-    page.keyboard.press("Escape")
-    page.fill("#learn-params", "min_level=0.5")  # v11: no per-pad length_ms (Flash time is on the Drum page)
-    page.click("#learn-go")
-    for _ in range(80):
-        if app.router.learning == "flash":
+    row = "#inputs [data-input=tom_2]"  # no drum flash yet
+    page.wait_for_selector(f"{row} .does-picker")
+    page.click(f"{row} .does-picker > summary")
+    page.check(f"{row} [data-does=flash] input[type=checkbox]")
+    page.click(f"{row} [data-does=flash] .does-target summary")
+    page.check(f"{row} [data-does=flash] .does-target [data-item=bar_1]")
+    page.click(f"{row} .does-picker > summary")  # close: saved
+    saved = lambda: [m for m in app.router.map.inputs_for("tom_2") if m.action == "flash" and not m.from_kit]  # noqa: E731
+    for _ in range(120):
+        if saved():
             break
         page.wait_for_timeout(25)
-    assert app.router.learning == "flash" and app.router._learn[1] == {"fixtures": ["bar_1"], "min_level": 0.5}
+    m = saved()[0]
+    assert m.params.get("fixtures") == ["bar_1"]
 
 
 # ------------------------------------------------------------------ E1 Save, Manual save, Ctrl+S, E3 setting

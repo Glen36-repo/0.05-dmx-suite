@@ -380,6 +380,12 @@ Brief 01/12/2026 (`docs/v15-brief.md`, mock-ups `docs/v15-mockups/`), plan `docs
 | Fixture type cards (8) | Type / Movement and layout (+ v13 `size_m` as "w × d × h", `beam_deg`) / Intensity curve (moved from Rig: output curve + graph, light curve, minimum on, resolution read-only from the `_fine` channels, fixture curve mode, Match, Fade test, 8-bit warning). `set_curve` scope `rig` refused (format 15 already folded rig overrides; Part A's Rig-tab table is gone). Decided 01/12/2026 |
 | Rig settings (9) | Rig tiles (all rig files read for the summary), Editing bar, lights chips by kind, cards. New: `ShowStore.rename(kind, old, new)` (one change), `App.rename_rig` (the running rig follows, `names[0]`), `App.delete_rig` (never the running rig), routes `POST /api/store/rig_rename`, `DELETE /api/store/rig/<name>`; duplicate / new = read + PUT. Haze machine picker writes rig `haze.machine`, the value Perform › Haze reads. Decided 01/12/2026 |
 
+| v15 Part D | |
+|---|---|
+| Several actions per input (10) | `MidiMap` keys a named input's entries by (input, action); `inputs_for(id)` returns all, the router fires each; `remove(("input",0,0,id))` drops all, with an action only that one. MIDI learn still sets what an input does (its other entries go, as before). A kit pad's flash comes from the kit unless the map file has an entry for that input (as v6). Format 15 (Part A) already kept only the last entry per input in older files. Decided 01/12/2026 |
+| Does list (10) | `midi/does.py`: one item per MIDI action (autopilot split into on / off / toggle) + role items Tempo (a drum role: kick / snare / hat / tom / cymbal; a kit pad's `tempo` flag), Song start (`count_in`), Tap (`tap`); a test checks every ACTIONS entry is listed. `App.set_input_does` writes the map entries and those roles as one store change (other roles kept; a drum gets `activity`); CC-only items refused for notes; gig-locked. API `POST /api/midi/does`; `/api/inputs` returns each input's `does` and the item list. Decided 01/12/2026 |
+| Heard, not named yet (10) | Seen rows no input claims (`named`), untagged, not ignored, not in a muted group. Add = `App.seen_add` (input in an existing device by id or name, or a new one, then its Does; refused if an input already claims the message); Ignore = tag `{ignore: true}`. The Seen list (groups, rules, colours, clear) stays, folded under the inputs. Replaces the MIDI page's Learn row and Mapping table. Decided 01/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

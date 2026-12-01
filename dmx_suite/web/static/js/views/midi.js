@@ -119,6 +119,7 @@ function heardRow(r, locked) {
       el("button", { class: "mini primary", "data-act": "add", disabled: locked || undefined, onclick: async () => {
         if (!name.value.trim()) return toast(t("midi.name_it"), true);
         if (await attempt(() => api("POST", "/api/midi/seen", { action: "add", id: r.id, name: name.value.trim(), device: dev.value, does }), t("midi.added", { name: name.value.trim() }))) {
+          heardRows.get(r.id)?.remove();
           heardRows.delete(r.id);
           loadMap();
         }
@@ -240,6 +241,7 @@ export function init() {
   onMidi(addRows);
   let wasLearning = null;
   onState((s) => {
+    $("#learn-state").textContent = s.learning ? t("midi.learning", { action: s.learning }) : "";
     if (wasLearning && wasLearning.startsWith("input ") && !s.learning) setTimeout(loadMap, 300); // the input changed
     wasLearning = s.learning;
   });

@@ -55,6 +55,7 @@ def _row_group(page, rid):
 def test_every_grouping_step_and_a_restart(ui, tmp_path):
     page, app, root, errors = ui
     go(page, "midi")
+    page.evaluate("document.querySelector(\'#seen-more\').open = true")  # v15: the Seen list folds under the inputs
     for n in (36, 38, 45):
         _note(app, n)
     _pc(app, 3)
@@ -140,6 +141,7 @@ def test_every_grouping_step_and_a_restart(ui, tmp_path):
     page.wait_for_function(_STYLED % ("#drum-heard li", "inset"))
     page.wait_for_function(_STYLED % ("#kit-rows tr", "inset"))
     go(page, "midi")
+    page.evaluate("document.querySelector(\'#seen-more\').open = true")  # v15: the Seen list folds under the inputs
 
     # delete: the list redraws (v12 stuck here), rows go back to their rules
     page.on("dialog", lambda d: d.accept())
@@ -174,6 +176,7 @@ def test_every_grouping_step_and_a_restart(ui, tmp_path):
         page.goto(f"http://127.0.0.1:{web2.port}/?t={TOKEN}")
         page.wait_for_selector("body.ready")
         go(page, "midi")
+        page.evaluate("document.querySelector(\'#seen-more\').open = true")  # v15: the Seen list folds under the inputs
         page.wait_for_selector("#seen-list [data-group=toms] [data-row='TD-25|note|10|45']")
         page.wait_for_selector("#seen-list [data-group=drums] [data-row='TD-25|note|10|38']")
     finally:

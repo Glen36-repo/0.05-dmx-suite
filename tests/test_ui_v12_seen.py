@@ -21,6 +21,7 @@ def _wait(page, check, n=400):
 def test_seen_list_tag_clear_groups(ui):
     page, app, root, errors = ui
     go(page, "midi")
+    page.evaluate("document.querySelector(\'#seen-more\').open = true")  # v15: the Seen list folds under the inputs
     _note(app, 99)
     _note(app, 36)
     row = "#seen-list [data-row='TD-25|note|10|99']"
@@ -57,6 +58,7 @@ def test_seen_list_tag_clear_groups(ui):
 def test_seen_list_under_gig_lock(ui):
     page, app, root, errors = ui
     go(page, "midi")
+    page.evaluate("document.querySelector(\'#seen-more\').open = true")  # v15: the Seen list folds under the inputs
     _note(app, 70)
     page.wait_for_selector("#seen-list [data-row='TD-25|note|10|70']")
     app.set_gig_lock(True)
@@ -71,6 +73,7 @@ def test_seen_list_under_gig_lock(ui):
 def test_monitor_rows_have_every_column(ui):
     page, app, root, errors = ui
     go(page, "midi")
+    page.evaluate("document.querySelector(\'#seen-more\').open = true")  # v15: the Seen list folds under the inputs
     _note(app, 38)
     page.wait_for_selector("#monitor tr")
     cells = page.eval_on_selector("#monitor tr", "tr => [...tr.cells].map(c => c.textContent)")

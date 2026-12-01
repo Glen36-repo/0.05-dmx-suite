@@ -2,6 +2,16 @@
 
 Every pad, pedal, key or OSC control is a **named input** (`inputs.yaml`), defined once. The MIDI map (`midi/default.yaml`) says what each input does: pick a show or set, MASTER, blackout, flash lights from a drum pad, move a fader, haze.
 
+## The MIDI page (v15: one list)
+
+Inputs, the Seen list and the mapping are one list. A legend at the top explains the dots: **green** = a known input that does something, **blue** = known but does nothing, **yellow** = heard but not named yet. Pick a device to show only that one; **Add device**; **Load a device profile…**.
+
+- **Heard, not named yet** (at the top): every message the app has heard that no input is yet: what it is, how many times and how long ago. Type a **Name**, pick its **Device** (or **New device…**) and what it **Does**, then **Add**: it moves into that device's list and works straight away. **Ignore** takes it off the list. **Clear** empties the list (it fills again as messages arrive). Under gig lock the list keeps filling but nothing can be added.
+- **Device cards** (FCB1010, TD-25 kit, …): a row per input with its dot, name, message, device, **Does**, a detail (e.g. the lights a drum flash opens), **Learn** (press the pedal or hit the pad to give it a new message), **⋯** (Edit, Calibrate and + note for drum pads) and **✕**. **Save as profile** per device.
+- **Does** is a drop-down of everything an input can drive, with a **search box** at the top: MASTER / DRUM / BLACKOUT, the masters, haze actions, shows and songs, tap tempo, every Autopilot control (including Hold a saved look and Back to Autopilot), Drum flash → lights, **Tempo** (the hit counts as a beat; pick which drum), **Song start** (count-in), Flash FX, Override buttons and more. Tick more than one: a pad can flash lights *and* count for the tempo. Items that need something (which lights, which scene, which look) show a picker under them. Faders (grand master, Feel, Darkness, head trim …) are offered only for a CC or OSC input. It saves when the drop-down closes.
+- **Groups and every message heard** (folded, at the bottom) is the v12 Seen list: groups, colours, auto-group rules and clearing rows.
+- The live monitor stays underneath.
+
 ## Named inputs
 
 Inputs live in devices, e.g. the TD-25 kit or the FCB1010:
@@ -83,6 +93,8 @@ The **Tempo** pane on the Monitor page shows each hit by drum against the beat g
 
 ## The MIDI map
 
+An input may have several entries (v15), one per action; they all happen when it's pressed or hit. The MIDI page's **Does** column writes them.
+
 ```yaml
 mappings:
   - {input: master, action: master_toggle}
@@ -110,7 +122,7 @@ Then make OSC inputs (`type: osc, address: /dmx/grand`) and map them like any ot
 
 ## Learn
 
-On the MIDI page, pick an action and press **Learn**, then press the pedal, hit the pad, or move the OSC fader. If the message is already a named input, the mapping uses it; otherwise a new input is made in the **Learned** device. **Save MIDI map** writes the map and any new inputs, keeping the previous files in `.backups`.
+v15: the MIDI page's separate Learn row and Mapping table are gone; name new messages in **Heard, not named yet** and set what they do in **Does**. **Learn** on an input's row gives that input a new message. The Autopilot page's **Learn** still maps a control to the next pedal or pad you press (it sets what that input does).
 
 The monitor lists every MIDI and OSC message, the input it is ("Kick, vel 98") and what it did. OSC rows show the sender, e.g. `OSC 192.168.1.20`.
 

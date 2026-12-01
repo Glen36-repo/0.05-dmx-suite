@@ -568,6 +568,7 @@
  "midi.resume": "Resume",
  "midi.clear": "Clear",
  "midi.all_channels": "All channels",
+ "midi.learning": "learning {action}: press a pedal or hit a pad…",
  "does.master_toggle": "MASTER toggle",
  "does.master_on": "MASTER on",
  "does.master_off": "MASTER off",

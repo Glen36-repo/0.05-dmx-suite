@@ -1240,3 +1240,9 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .row-more .picker-body { display: grid; gap: 4px; right: 0; left: auto; min-width: 10em; }
 .does-picker { min-width: 12em; }
 @media (max-width: 760px) { .device .map th:nth-child(3), .device .map td:nth-child(3), .device .map td.detail, .device .map th:nth-child(6) { display: none; } }
+.does-target .picker-body { position: static; max-height: none; box-shadow: none; } /* the light picker opens in place inside the Does list */
+@media (max-width: 760px) { /* phone: each heard message is a small stacked block */
+  table.map.heard-table thead { display: none; }
+  table.map.heard-table tr { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  table.map.heard-table td { display: block; padding: 0; }
+  table.map.heard-table td input, table.map.heard-table td select { max-width: 9.5em; } }
