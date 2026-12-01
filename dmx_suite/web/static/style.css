@@ -1140,3 +1140,14 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
   .head-trim .ht-row > .muted:nth-of-type(2) { grid-area: lo; } .head-trim input[type=range] { grid-area: bar; }
   .head-trim .ht-row > .muted:last-of-type { grid-area: hi; } }
 .warn-text { color: var(--warn, #e9a400); }
+
+/* v15: Shows › Auto style - one card, labels in a column, every option the same chip (lit = allowed) */
+.auto-style .row h3 { margin: 0; }
+.as-row { display: grid; grid-template-columns: 10em minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 0; }
+.as-label { color: var(--muted); }
+.auto-style .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; color: var(--muted); }
+.opt-chip.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.opt-chip .sw { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; flex: none; }
+.auto-style .seg-row button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+@media (max-width: 600px) { .as-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

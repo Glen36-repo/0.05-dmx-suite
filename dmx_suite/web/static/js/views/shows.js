@@ -136,25 +136,41 @@ function stepList(s) {
   }));
 }
 
-function checks(options, chosen, onChange, prefix) {
-  return el("span", { class: "chips" }, ...options.map((o) => el("label", { class: "check" },
-    el("input", { type: "checkbox", checked: chosen.includes(o), onchange: (e) => {
-      const next = e.target.checked ? [...chosen, o] : chosen.filter((x) => x !== o);
-      onChange(next);
-    } }), el("span", { text: prefix === null ? o : t(prefix + o) }))));
+// v15: one Auto style card - labels in one column, every option the same chip (lit = allowed)
+function chips(options, chosen, onChange, label, swatch) {
+  let cur = [...chosen];
+  const btns = options.map((o) => el("button", { type: "button", class: "opt-chip" + (cur.includes(o) ? " on" : ""), "data-opt": o,
+    "aria-pressed": String(cur.includes(o)), onclick: (e) => {
+      cur = cur.includes(o) ? cur.filter((x) => x !== o) : [...cur, o];
+      e.currentTarget.classList.toggle("on", cur.includes(o));
+      e.currentTarget.setAttribute("aria-pressed", String(cur.includes(o)));
+      onChange(cur);
+    } }, ...(swatch ? [el("i", { class: "sw", style: `background:${swatch(o)}` })] : []), el("span", { text: label(o) })));
+  const setAll = (v) => { cur = v ? [...options] : []; btns.forEach((b) => { b.classList.toggle("on", v); b.setAttribute("aria-pressed", String(v)); }); onChange(cur); };
+  return { btns, setAll };
+}
+
+function seg(options, value, onPick, label) {
+  const row = el("span", { class: "seg-row" }, ...options.map((o) => el("button", { type: "button", class: o === value ? "on" : "", "data-opt": o,
+    onclick: (e) => { row.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.currentTarget)); onPick(o); } }, label(o))));
+  return row;
 }
 
 function autoForm(a) {
-  return [
-    el("h3", { text: t("shows.auto_style") }),
-    field(t("shows.colours"), checks(Object.keys(colours), a.colours || [], (v) => { a.colours = v; changed(); }, null)),
-    field(t("shows.energy"), el("select", { onchange: (e) => { a.energy = e.target.value; changed(); } },
-      ...ENERGIES.map((x) => el("option", { value: x, selected: (a.energy || "mid") === x }, t("shows.energy_" + x))))),
-    field(t("shows.head_mix"), checks(HEAD_MIX, a.head_mix || HEAD_MIX, (v) => { setKey(a, "head_mix", v); changed(); }, "shows.mix_")),
-    field(t("shows.patterns"), checks(PATTERNS, a.patterns || PATTERNS, (v) => { setKey(a, "patterns", v); changed(); }, "shows.pattern_")),
-    field(t("shows.movement"), checks(MOVEMENTS, a.movement || MOVEMENTS, (v) => { setKey(a, "movement", v); changed(); }, "shows.move_")),
-    field(t("shows.flash"), el("input", { type: "checkbox", checked: !!a.flash, onchange: (e) => { setKey(a, "flash", e.target.checked || undefined); changed(); } })),
-  ];
+  const row = (label, ...control) => el("div", { class: "as-row" }, el("span", { class: "as-label", text: label }), el("div", { class: "chips" }, ...control));
+  const cs = chips(Object.keys(colours), a.colours || [], (v) => { a.colours = v; changed(); }, (o) => o.replaceAll("_", " "), (o) => colours[o]);
+  const list = (opts, key, prefix) => chips(opts, a[key] || opts, (v) => { setKey(a, key, v); changed(); }, (o) => t(prefix + o)).btns;
+  return [el("section", { class: "ap-card auto-style", id: "auto-style" },
+    el("div", { class: "row" }, el("h3", { text: t("shows.auto_style") }), el("span", { class: "muted", text: t("shows.auto_style_sub") })),
+    row(t("shows.energy"), seg(ENERGIES, a.energy || "mid", (v) => { a.energy = v; changed(); }, (x) => t("shows.energy_" + x))),
+    row(t("shows.colours"), ...cs.btns,
+      el("button", { type: "button", class: "mini", "data-all": "1", onclick: () => cs.setAll(true) }, t("picker.all")),
+      el("button", { type: "button", class: "mini", "data-none": "1", onclick: () => cs.setAll(false) }, t("picker.none"))),
+    row(t("shows.head_mix"), ...list(HEAD_MIX, "head_mix", "shows.mix_")),
+    row(t("shows.patterns"), ...list(PATTERNS, "patterns", "shows.pattern_")),
+    row(t("shows.movement"), ...list(MOVEMENTS, "movement", "shows.move_")),
+    row(t("shows.flash"), seg(["off", "on"], a.flash ? "on" : "off", (v) => { setKey(a, "flash", v === "on" || undefined); changed(); },
+      (x) => t("shows.flash_" + x))))];
 }
 
 function numInput(v, onChange, lo, hi, step, placeholder) {
