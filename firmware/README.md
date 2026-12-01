@@ -118,9 +118,7 @@ The screen shows the node's name, the mode in large letters (LIVE green, FALLBAC
 
 From firmware 0.3 the screen also lists every board it has heard, one line each: `D` for a DMX receiver or `M` for a MIDI node, its name (or the end of its MAC until it is named), signal strength in dBm, then loss % for a receiver or the count of MIDI packets passed on for a MIDI node. Green is online, yellow is weak (below -80 dBm, or more than 10 % loss), red is offline. The line above the list counts them: `DMX 4/5   MIDI 2/2` is online / heard. With more boards than fit, tap the list for the next page. A tap no longer flashes the screen white.
 
-Layout (firmware 0.3): a banner filled in the mode's colour (green LIVE, amber FALLBACK, red BLACKOUT); each board has a status dot and signal bars, and a MIDI node's dot flashes cyan on every message; a line under the list gives the last MIDI message in words (`Pedals: PC 5 ch1`). Two touch buttons along the bottom:
-- **BLACKOUT:** hold it (about half a second, so a brush against the screen does nothing) to black out every universe from the node. The laptop's frames are ignored until you tap **LIGHTS ON**. The banner says `screen hold` and the app sees the node in blackout.
-- **IDENTIFY:** every board heard flashes for 5 s.
+Layout (firmware 0.3): a banner filled in the mode's colour (green LIVE, amber FALLBACK, red BLACKOUT); each board has a status dot and signal bars, and a MIDI node's dot flashes cyan on every message; a line under the list gives the last MIDI message in words (`Pedals: PC 5 ch1`). An **IDENTIFY** button runs along the bottom: tap it and every board heard flashes for 5 s.
 
 ## Radio channel
 

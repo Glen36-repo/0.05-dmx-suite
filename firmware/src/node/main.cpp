@@ -72,8 +72,6 @@ struct Receiver {  // every board heard: DMX receivers and MIDI nodes
   uint32_t midi_ms;     // when the last one came (0 = never)
 };
 
-// BLACKOUT held from the node's own screen: the laptop's frames are ignored until it is released.
-static bool local_blackout = false;
 // the last MIDI message passed on (not note-offs), for the screen
 static uint8_t last_midi[3] = {0, 0, 0};
 static int last_midi_from = -1;  // index into receivers
@@ -312,7 +310,6 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
       rate_count++;
       have_frame = true;
       last_frame_ms = now;
-      if (local_blackout) return;  // held dark from the screen: counted, not shown
       mode = LIVE;
       if (universe == my_universe) dmx.set(frame);  // immediate: drum hits don't wait for the tick
       if (universe < MAX_UNIVERSES) {
@@ -453,15 +450,14 @@ static void board_update(uint32_t now) {
 
 // CoreS3 screen (320 x 240). It is drawn in small pieces, and a piece only when what it shows
 // changed, so a redraw is a few milliseconds of SPI and can't hold up a DMX frame or a drum hit.
-//   banner   filled in the mode's colour: 0.05, the node's name / universe / firmware, and
+//   banner   filled in the mode's colour: the node's name / universe / firmware, and
 //            LIVE (green) / FALLBACK (amber) / BLACKOUT (red)
 //   info     D 4/5 M 2/2 40fps Ch1     boards online / heard, frame rate, radio channel
 //   list     one line per board: status dot (green online, yellow weak, red offline; cyan flash
 //            on a MIDI message), D = DMX receiver or M = MIDI node, name (or the end of its MAC),
 //            signal bars, then loss % (DMX) or MIDI packets passed on (#)
 //   MIDI     the last MIDI message passed on, in words
-//   buttons  BLACKOUT: hold to black the rig out from here, tap LIGHTS ON to release.
-//            IDENTIFY: every board flashes for 5 s.
+//   button   IDENTIFY, along the bottom: every board flashes for 5 s.
 // A tap on the list shows the next page of boards. Identify from the laptop flashes the whole screen.
 static constexpr int LIST_ROWS = 7;
 static constexpr int16_t BANNER_H = 40, INFO_Y = 44, LIST_Y = 64, ROW_H = 18, MIDI_Y = 192, BTN_Y = 211, BTN_H = 29;
@@ -498,7 +494,7 @@ static void draw_banner() {
   static char last[48] = "";
   static const char* modes[] = {"LIVE", "FALLBACK", "BLACKOUT"};
   char key[48];
-  snprintf(key, sizeof(key), "%d|%d|%.16s|%u", (int)mode, (int)local_blackout, my_name, my_universe);
+  snprintf(key, sizeof(key), "%d|%.16s|%u", (int)mode, my_name, my_universe);
   if (!screen_stale && !strcmp(key, last)) return;
   strcpy(last, key);
   uint16_t bg = mode == LIVE ? TFT_GREEN : mode == FALLBACK ? TFT_ORANGE : TFT_RED;
@@ -506,17 +502,12 @@ static void draw_banner() {
   d.startWrite();
   d.fillRect(0, 0, d.width(), BANNER_H, bg);
   d.setTextColor(TFT_BLACK, bg);
-  d.setTextSize(3);
-  d.setCursor(6, 8);
-  d.print("0.05");
-  d.setTextSize(1);
-  d.setCursor(86, 8);
+  d.setTextSize(2);
+  d.setCursor(6, 5);
   d.printf("%.13s", my_name[0] ? my_name : "(new node)");
-  d.setCursor(86, 22);
-  if (local_blackout)
-    d.print("screen hold");
-  else
-    d.printf("U%u  v%d.%d.%d", my_universe, FW_MAJOR, FW_MINOR, FW_PATCH);
+  d.setTextSize(1);
+  d.setCursor(6, 27);
+  d.printf("U%u  v%d.%d.%d", my_universe, FW_MAJOR, FW_MINOR, FW_PATCH);
   const char* m = modes[mode];
   d.setTextSize(3);
   d.setCursor(d.width() - 6 - 18 * (int)strlen(m), 8);
@@ -611,36 +602,16 @@ static void midi_words(const uint8_t* m, char* out, size_t size) {
 }
 
 static void draw_buttons() {
-  static int last = -1;
-  int state = local_blackout ? 1 : 0;
-  if (!screen_stale && state == last) return;
-  last = state;
+  if (!screen_stale) return;  // it never changes
   auto& d = M5.Display;
-  const int16_t w = 152;
+  const int16_t w = d.width() - 8;
   d.startWrite();
-  // BLACKOUT / LIGHTS ON
-  uint16_t fg = local_blackout ? TFT_BLACK : TFT_RED, bg = local_blackout ? TFT_RED : TFT_BLACK;
-  d.fillRoundRect(4, BTN_Y, w, BTN_H, 5, bg);
-  d.drawRoundRect(4, BTN_Y, w, BTN_H, 5, TFT_RED);
-  const char* label = local_blackout ? "LIGHTS ON" : "BLACKOUT";
-  const char* hint = local_blackout ? "tap" : "hold";
-  d.setTextColor(fg, bg);
-  d.setTextSize(2);
-  d.setCursor(4 + (w - 12 * (int)strlen(label)) / 2, BTN_Y + 3);
-  d.print(label);
-  d.setTextSize(1);
-  d.setCursor(4 + (w - 6 * (int)strlen(hint)) / 2, BTN_Y + 20);
-  d.print(hint);
-  // IDENTIFY
-  d.fillRoundRect(164, BTN_Y, w, BTN_H, 5, TFT_BLACK);
-  d.drawRoundRect(164, BTN_Y, w, BTN_H, 5, TFT_CYAN);
+  d.fillRoundRect(4, BTN_Y, w, BTN_H, 5, TFT_BLACK);
+  d.drawRoundRect(4, BTN_Y, w, BTN_H, 5, TFT_CYAN);
   d.setTextColor(TFT_CYAN, TFT_BLACK);
   d.setTextSize(2);
-  d.setCursor(164 + (w - 12 * 8) / 2, BTN_Y + 3);
+  d.setCursor(4 + (w - 12 * 8) / 2, BTN_Y + 7);
   d.print("IDENTIFY");
-  d.setTextSize(1);
-  d.setCursor(164 + (w - 6 * 17) / 2, BTN_Y + 20);
-  d.print("flash every board");
   d.endWrite();
 }
 
@@ -738,23 +709,6 @@ static void board_begin() {
   M5.Display.setRotation(1);
 }
 
-// BLACKOUT held from the screen: black on every universe now, and the laptop's frames are ignored
-// until it is released.
-static void hold_blackout() {
-  uint8_t all = UNIVERSE_ALL;
-  handle(MSG_BLACKOUT, &all, 1);
-  local_blackout = true;
-  usb_log("BLACKOUT held from the node screen: tap LIGHTS ON on the node to release");
-}
-
-static void release_blackout(uint32_t now) {
-  local_blackout = false;
-  usb_log("screen BLACKOUT released");
-  if (have_frame && elapsed(now, last_frame_ms) < 500) return;  // laptop still sending: its next frame goes LIVE
-  mode = FALLBACK;
-  fallback_start_ms = now;
-}
-
 static void identify_all() {
   for (int i = 0; i < n_receivers; i++) {
     radio::Identify m;
@@ -769,18 +723,11 @@ static void board_update(uint32_t now) {
   M5.update();
   if (!M5.Touch.getCount()) return;
   auto t = M5.Touch.getDetail();
-  bool buttons = t.y >= BTN_Y - 4;
-  if (buttons && t.x < 160) {
-    if (local_blackout) {
-      if (t.wasPressed()) release_blackout(now);
-    } else if (t.wasHold()) {  // a hold, so a brush against the screen can't black the rig out
-      hold_blackout();
-    }
-  } else if (buttons) {
-    if (t.wasPressed()) identify_all();
-  } else if (t.wasPressed()) {
+  if (!t.wasPressed()) return;
+  if (t.y >= BTN_Y - 4)
+    identify_all();
+  else
     list_page++;  // next page of boards
-  }
 }
 
 #endif
