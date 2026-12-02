@@ -35,10 +35,10 @@ export function summary(value) {
   return value.length ? value.map((x) => doesLabel(x.id)).join(", ") : t("does.nothing");
 }
 
-export function doesPicker({ items, value = [], cc = false, onDone = () => {} }) {
+export function doesPicker({ items, value = [], cc = false, plus = false, onDone = () => {} }) {
   let cur = value.filter((x) => !x.from_kit || x.id).map((x) => ({ id: x.id, params: { ...(x.params || {}) } }));
   const start = JSON.stringify(cur);
-  const sum = el("span", { class: "picker-text", text: summary(cur) });
+  const sum = el("span", { class: "picker-text", text: plus ? "+" : summary(cur) }); // plus: a "+" button beside the chips (v16 panel)
   const d = el("details", { class: "picker does-picker" }, el("summary", { class: "picker-summary" }, sum));
   const search = el("input", { type: "search", class: "does-search", placeholder: t("does.search"), "aria-label": t("does.search") });
   const list = el("div", { class: "does-list" });
@@ -92,7 +92,7 @@ export function doesPicker({ items, value = [], cc = false, onDone = () => {} })
   d.append(el("div", { class: "picker-body does-panel" }, search, list, el("div", { class: "muted", text: t("does.tick_more") })));
   d.addEventListener("toggle", () => {
     if (d.open) { draw(); search.focus(); return; }
-    sum.textContent = summary(cur);
+    if (!plus) sum.textContent = summary(cur);
     if (JSON.stringify(cur) !== start) onDone(cur);
   });
   return d;

@@ -3,7 +3,8 @@
 // folded below, and the live monitor. The Does column replaces v3's MIDI learn row and Mapping table.
 import { api, attempt, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
-import { doesPicker, setPresets } from "../doespicker.js";
+import { doesLabel, doesPicker, setPresets, summary } from "../doespicker.js";
+import { bankOf, countText, drumKit, grid, light, pedalBoard } from "../miditiles.js";
 import { t } from "../i18n.js";
 import { init as initKit } from "./kit.js";
 import { onMidi, onState } from "../state.js";
@@ -13,7 +14,7 @@ import { live } from "../state.js";
 let channel = "";
 let paused = false;
 
-function addRows(rows) {
+function addMonitorRows(rows) {
   const body = $("#monitor");
   for (const r of rows) {
     if (channel && String(r.channel) !== channel) continue;
@@ -37,97 +38,269 @@ async function loadMap() {
   pollHeard();
 }
 
-// ---------------------------------------------------------------- named inputs and devices (v3.1)
+// ---------------------------------------------------------------- v16: device cards of tiles, one side panel
 
 let inputs = { devices: [], inputs: [], profiles: [] };
 const ROLES = ["kick", "snare", "tom", "cymbal", "count_in", "activity", "darkness"]; // darkness: a CC pedal (v6)
 const NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-
-let deviceFilter = "";
+let selected = null; // the input in the side panel
+const heardAt = {}; // input id -> when the page last saw it (the panel's counts stay current between fetches)
+const bankShown = {}; // device id -> the pedal-board bank on screen
+let listening = null; // {device, added} from the live state
+const locked = () => !!live.state?.gig_lock;
 const isCC = (i) => i.type === "control_change" || i.type === "osc";
 const saveDoes = (id, does) => attempt(() => api("POST", "/api/midi/does", { input: id, does }), t("midi.does_saved")).then(reload);
+const msgText = (i) => (i.type === "program_change" ? `PC ${i.number}` : i.type === "control_change" ? `CC ${i.number}`
+  : i.type === "osc" ? `OSC ${i.address}` : `${t("midi.note_short")} ${(i.notes || [])[0] ?? ""}`);
+const doesText = (i) => ((i.does || []).length ? summary(i.does) : "—");
+const byId = () => Object.fromEntries(inputs.inputs.map((i) => [i.id, i]));
+
+function tile(i) {
+  const cc = isCC(i);
+  const tl = el("button", { type: "button", class: `tile${cc ? " cc" : ""}${(i.does || []).length ? " does" : ""}${selected === i.id ? " selected" : ""}`,
+    "data-input": i.id, "data-n": String(i.count_tonight || 0), onclick: () => select(i.id) },
+  el("span", { class: "tile-msg", text: msgText(i) }), el("span", { class: "tile-n", text: countText(i.count_tonight || 0, cc) }),
+  el("b", { class: "tile-name", text: i.name }), el("span", { class: "tile-does", text: doesText(i) }),
+  ...(cc ? [el("span", { class: "tile-bar" }, el("i"))] : []));
+  return tl;
+}
+
+function card(d) {
+  const all = byId();
+  const list = d.inputs.map((id) => all[id]).filter(Boolean);
+  const lst = listening?.device === d.id;
+  const head = el("div", { class: "row card-head" }, el("b", { text: d.name }),
+    ...(d.channel ? [el("span", { class: "chip", text: t("midi.channel", { n: d.channel }) })] : []),
+    ...(lst ? [el("span", { class: "badge listening", text: t("midi.listening_tag") }), el("span", { class: "muted", text: t("midi.listening_hint") })]
+      : [el("span", { class: "muted", text: t("midi.n_inputs", { n: list.length }) })]),
+    el("span", { class: "grow" }));
+  let body;
+  if (d.layout === "pedal_board") {
+    const pb = pedalBoard(list);
+    const bank = pb.banks.includes(bankShown[d.id]) ? bankShown[d.id] : pb.banks[0];
+    bankShown[d.id] = bank;
+    if (pb.banks.length > 1) {
+      head.append(el("span", { class: "seg-row bank-seg" }, ...pb.banks.map((b) => el("button", { type: "button", class: b === bank ? "on" : "",
+        "data-bank": b, onclick: () => { bankShown[d.id] = b; renderInputs(); } }, t("midi.bank", { n: b })))));
+    }
+    body = el("div", { class: "pedal-board" }, el("div", { class: "pedals" }, ...pb.pcs.filter((i) => bankOf(i) === bank).map(tile)),
+      el("div", { class: "expr" }, ...pb.ccs.map(tile)));
+  } else if (d.layout === "drum_kit") {
+    const kit = drumKit(list);
+    body = el("div", { class: "kit" }, el("div", { class: "tiles" }, ...kit.top.map(tile)), el("div", { class: "tiles" }, ...kit.bottom.map(tile)));
+  } else {
+    body = el("div", { class: "tiles" }, ...grid(list).map(tile));
+  }
+  if (lst) body.append(el("div", { class: "tile ghost", text: t("midi.hit_a_pad") }));
+  if (!d.kit) body.append(el("div", { class: "tile ghost drop-ghost", text: t("midi.drop_here") })); // shows while a heard row is dragged
+  if (!d.kit) {
+    head.append(lst
+      ? el("button", { class: "mini primary", "data-listen-done": d.id, onclick: () => api("POST", "/api/midi/listen", { stop: true }).catch(() => {}) }, t("midi.done"))
+      : el("button", { class: "mini", "data-listen": d.id, disabled: locked() || undefined,
+        onclick: () => attempt(() => api("POST", "/api/midi/listen", { device: d.id })) }, t("midi.listen")));
+  }
+  head.append(deviceMenu(d));
+  const c = el("section", { class: `ap-card device${lst ? " listening" : ""}`, "data-device": d.id }, head, body);
+  if (!d.kit) { // a heard row dropped here becomes a tile on this device
+    c.addEventListener("dragover", (e) => { if (dragging && !locked()) { e.preventDefault(); c.classList.add("drop"); } });
+    c.addEventListener("dragleave", () => c.classList.remove("drop"));
+    c.addEventListener("drop", (e) => { e.preventDefault(); c.classList.remove("drop"); if (dragging) addRows([dragging], d.name); });
+  }
+  return c;
+}
+
+function deviceMenu(d) {
+  const item = (txt, fn, attrs = {}) => el("button", { onclick: () => { m.open = false; fn(); }, ...attrs }, txt);
+  const m = el("details", { class: "picker row-more" }, el("summary", { class: "picker-summary", "aria-label": t("midi.more") }, "⋯"),
+    el("div", { class: "picker-body" },
+      ...(d.kit ? [el("p", { class: "muted", text: t("midi.kit_on_drum_page") })] : [
+        item(t("midi.rename_device"), () => putDevice(d, (v) => { const n = prompt(t("midi.rename_device"), d.name); if (n) v.name = n.trim(); else return false; })),
+        el("label", { class: "field" }, el("span", { text: t("midi.layout") }), el("select", { "data-layout": d.id,
+          onchange: (e) => putDevice(d, (v) => { v.layout = e.target.value; }) },
+        ...["grid", "pedal_board", "drum_kit"].map((x) => el("option", { value: x, selected: x === d.layout || undefined }, LAYOUT_TEXT[x]())))),
+        item(t("midi.save_profile"), () => attempt(() => api("POST", "/api/store/device", { action: "export", device: d.id }), t("midi.device_exported"))),
+        item(t("midi.add_input_hand"), () => newInput(d.id)),
+        item(t("midi.delete_device"), async () => {
+          if (confirm(t("midi.confirm_delete_device", { name: d.name }))) await attempt(() => api("POST", "/api/store/device", { action: "delete", device: d.id }), t("midi.deleted")).then(reload);
+        }, { class: "danger-text" })])));
+  return m;
+}
+const LAYOUT_TEXT = { grid: () => t("midi.layout_grid"), pedal_board: () => t("midi.layout_pedal"), drum_kit: () => t("midi.layout_kit") };
+
+async function putDevice(d, change) {
+  const doc = await get("/api/store/inputs");
+  const v = structuredClone(doc.devices?.[d.id] || {});
+  if (change(v) === false) return;
+  await attempt(() => api("POST", "/api/store/device", { action: "put", device: d.id, value: v }), t("midi.does_saved")).then(reload);
+}
 
 function renderInputs() {
-  const byId = Object.fromEntries(inputs.inputs.map((i) => [i.id, i]));
-  $("#inp-filter").replaceChildren(el("option", { value: "" }, t("midi.all_devices")),
-    ...inputs.devices.map((d) => el("option", { value: d.id, selected: d.id === deviceFilter || undefined }, d.name)));
-  $("#inputs").replaceChildren(...inputs.devices.filter((d) => !deviceFilter || d.id === deviceFilter).map((d) => el("section", {
-    class: "ap-card device", "data-device": d.id },
-    el("div", { class: "row wrap" }, el("b", { text: d.name }),
-      ...(d.channel ? [el("span", { class: "chip", text: t("midi.channel", { n: d.channel }) })] : []),
-      ...(d.port ? [el("span", { class: "chip", text: d.port })] : []),
-      el("span", { class: "muted", text: t("midi.n_inputs", { n: d.inputs.length }) }),
-      el("span", { class: "grow" }),
-      el("button", { class: "mini", onclick: () => newInput(d.id) }, t("midi.add_input")),
-      el("button", { class: "mini", onclick: () => attempt(() => api("POST", "/api/store/device", { action: "export", device: d.id }), t("midi.device_exported")) }, t("midi.save_profile")),
-      el("button", { class: "mini danger-text", title: t("midi.delete_device"), onclick: async () => {
-        if (confirm(t("midi.confirm_delete_device", { name: d.name }))) await attempt(() => api("POST", "/api/store/device", { action: "delete", device: d.id }), t("midi.deleted")).then(reload);
-      } }, "✕")),
-    el("table", { class: "map inputs" },
-      el("thead", {}, el("tr", {}, ...["", t("midi.col_name"), t("midi.col_message"), t("midi.col_device"), t("midi.col_does"), "", ""].map((h) => el("th", { text: h })))),
-      el("tbody", {}, ...d.inputs.map((iid) => inputRow(byId[iid], d)))))));
+  $("#inputs").replaceChildren(...inputs.devices.map(card));
   $("#profile-pick").replaceChildren(el("option", { value: "" }, t("midi.load_profile")),
     ...inputs.profiles.map((p) => el("option", { value: p.id }, `${p.name} (${p.inputs})`)));
+  panel();
 }
 
-function inputRow(i, d) {
-  if (!i) return null;
-  const does = i.does || [];
-  const flash = does.find((x) => x.id === "flash");
-  const menu = el("details", { class: "picker row-more" }, el("summary", { class: "picker-summary", "aria-label": t("midi.more") }, "⋯"),
-    el("div", { class: "picker-body" },
-      el("button", { onclick: () => editInput(i) }, t("midi.edit")),
-      ...(i.type === "note" ? [el("button", { onclick: () => calibrate(i) }, t("midi.calibrate")),
-        el("button", { onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id, add: true }), (r) => r.message) }, t("midi.add_note"))] : [])));
-  return el("tr", { "data-input": i.id },
-    el("td", {}, el("span", { class: `dot inline ${does.length ? "ok" : "sim"}`, "data-status": does.length ? "does" : "nothing",
-      title: t(does.length ? "midi.legend_does" : "midi.legend_nothing") })),
-    el("td", {}, el("b", { text: i.name })),
-    el("td", { class: "muted", text: i.describe }),
-    el("td", {}, el("span", { class: "chip", text: d.name })),
-    el("td", {}, doesPicker({ items: inputs.does_items || [], value: does, cc: isCC(i), onDone: (v) => saveDoes(i.id, v) })),
-    el("td", { class: "muted detail", text: flash ? (flash.params?.fixtures || []).join(", ") : "" }),
-    el("td", { class: "tools" },
-      el("button", { class: "mini", onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id }), (r) => r.message) }, t("midi.learn_input")),
-      menu,
-      el("button", { class: "mini danger-text", title: t("midi.delete_input"), onclick: async () => {
+// a pedal-board pedal in a bank not on screen: show its bank (true if the cards were redrawn)
+function showBank(i) {
+  const d = i && i.type === "program_change" && inputs.devices.find((x) => x.id === i.device);
+  if (d?.layout !== "pedal_board" || bankShown[d.id] === bankOf(i)) return false;
+  bankShown[d.id] = bankOf(i);
+  renderInputs();
+  return true;
+}
+
+function select(id) {
+  selected = id;
+  if (showBank(byId()[id])) return;
+  for (const x of document.querySelectorAll("#inputs .tile.selected")) x.classList.remove("selected");
+  document.querySelector(`#inputs .tile[data-input="${CSS.escape(id || "")}"]`)?.classList.add("selected");
+  panel();
+}
+
+// the input's file entry, rebuilt from the row (as the v15 editor saved it), with changes on top
+function inputValue(i, over = {}) {
+  const v = { name: i.name, type: i.type };
+  if (i.type === "osc") v.address = i.address;
+  else if (i.type === "note") v.notes = i.notes; else v.number = i.number;
+  const dev = inputs.devices.find((d) => d.id === i.device) || {};
+  if (i.type !== "osc" && i.channel != null && i.channel !== dev.channel) v.channel = i.channel;
+  for (const k of ["roles", "curve", "colour"]) if (i[k] && (!Array.isArray(i[k]) || i[k].length)) v[k] = i[k];
+  if (i.shared) v.shared = true;
+  if (i.velocity && (i.velocity[0] !== 0 || i.velocity[1] !== 127)) v.velocity = i.velocity;
+  if (i.port && i.port !== dev.port) v.port = i.port;
+  return { ...v, ...over };
+}
+const putInput = (i, device, over) => attempt(() => api("POST", "/api/store/input", { action: "put", device, name: i.id, value: inputValue(i, over) }),
+  t("midi.input_saved", { name: over.name || i.name })).then(reload);
+
+function panel() {
+  const box = $("#inp-panel");
+  const i = byId()[selected];
+  if (!i) {
+    selected = null;
+    return box.replaceChildren(el("div", { class: "legend-col" },
+      el("span", { class: "legend" }, el("span", { class: "dot ok" }), el("span", { text: t("midi.legend_does") })),
+      el("span", { class: "legend" }, el("span", { class: "dot sim" }), el("span", { text: t("midi.legend_nothing") })),
+      el("span", { class: "legend" }, el("span", { class: "dot warn" }), el("span", { text: t("midi.legend_heard") }))),
+    el("p", { class: "muted", text: t("midi.panel_hint") }));
+  }
+  const ro = locked();
+  const dev = inputs.devices.find((d) => d.id === i.device) || {};
+  const ago = (s) => (s == null ? t("midi.never") : s < 5 ? t("midi.now") : s < 60 ? t("midi.secs_ago", { n: Math.round(s) }) : t("midi.mins_ago", { n: Math.round(s / 60) }));
+  const n = +(document.querySelector(`#inputs .tile[data-input="${CSS.escape(i.id)}"]`)?.dataset.n ?? (i.count_tonight || 0));
+  const first = i.first_seen ? new Date(i.first_seen * 1000).toLocaleDateString("en-AU") : t("midi.never");
+  const devSel = el("select", { id: "inp-device", disabled: ro || dev.kit || undefined, onchange: (e) => putInput(i, e.target.value, {}) },
+    ...inputs.devices.filter((d) => !d.kit || d.id === i.device).map((d) => el("option", { value: d.id, selected: d.id === i.device || undefined }, d.name)));
+  const chips = (i.does || []).map((x) => el("span", { class: "chip does-chip", "data-does": x.id },
+    el("span", { text: x.params?.fixtures?.length ? `${doesLabel(x.id).replace(/\s*→.*$/, "")} → ${x.params.fixtures.join(", ")}` : doesLabel(x.id) }),
+    ...(ro ? [] : [el("button", { class: "mini", "aria-label": t("midi.remove"), onclick: () => saveDoes(i.id, i.does.filter((y) => y !== x)) }, "✕")])));
+  box.replaceChildren(
+    el("div", { class: "row" }, el("b", { class: "grow", text: i.name }), el("span", { class: "chip", text: i.describe }),
+      el("button", { class: "mini", id: "inp-close", "aria-label": t("midi.close"), onclick: () => select(null) }, "✕")),
+    el("label", { class: "field" }, el("span", { text: t("midi.col_name") }), el("input", { id: "inp-name", value: i.name, disabled: ro || undefined,
+      onchange: (e) => e.target.value.trim() && putInput(i, i.device, { name: e.target.value.trim() }) })),
+    el("label", { class: "field" }, el("span", { text: t("midi.col_device") }), devSel),
+    el("div", { class: "field" }, el("span", { text: t("midi.col_does") }), el("div", { class: "does-chips" }, ...chips,
+      ...(ro ? [] : [doesPicker({ items: inputs.does_items || [], value: i.does || [], cc: isCC(i), plus: true, onDone: (v) => saveDoes(i.id, v) })]),
+      ...((i.does || []).length ? [] : [el("span", { class: "muted", text: t("midi.nothing_yet") })]))),
+    el("div", { class: "field" }, el("span", { text: t("midi.tonight") }), el("span", { id: "inp-tonight",
+      text: `${n} · ${t("midi.last")} ${
+        ago(heardAt[i.id] ? (Date.now() - heardAt[i.id]) / 1000 : i.last_heard_s)}` })),
+    el("div", { class: "field" }, el("span", { text: t("midi.all_time") }), el("span", { id: "inp-total", text: `${(i.count_total || 0) + Math.max(0, n - (i.count_tonight || 0))} · ${t("midi.first_seen")} ${first}` })),
+    ...(ro ? [] : [el("div", { class: "row wrap" },
+      el("button", { class: "mini", id: "inp-learn", onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id }), (r) => r.message) }, t("midi.learn_press")),
+      ...(i.type === "note" || i.type === "program_change" ? [el("button", { class: "mini", id: "inp-test", onclick: () => attempt(() => api("POST", "/api/midi/test_input", { input: i.id }), (r) => r.result) }, t("midi.test"))] : []),
+      ...(i.type === "note" ? [el("button", { class: "mini", onclick: () => calibrate(i) }, t("midi.calibrate")),
+        el("button", { class: "mini", onclick: () => attempt(() => api("POST", "/api/midi/learn_input", { input: i.id, add: true }), (r) => r.message) }, t("midi.add_note"))] : []),
+      el("button", { class: "mini", id: "inp-move", disabled: dev.kit || undefined, onclick: () => devSel.focus() }, t("midi.move_to")),
+      el("button", { class: "mini danger-text", id: "inp-remove", onclick: async () => {
         const used = (await get(`/api/inputs/used/${encodeURIComponent(i.id)}`)).used;
         if (used.length) return toast(t("midi.input_used", { name: i.name, where: used.join(", ") }), true);
-        if (confirm(t("midi.confirm_delete_input", { name: i.name }))) await attempt(() => api("POST", "/api/store/input", { action: "delete", name: i.id }), t("midi.deleted")).then(reload);
-      } }, "✕")));
+        if (confirm(t("midi.confirm_delete_input", { name: i.name }))) { selected = null; await attempt(() => api("POST", "/api/store/input", { action: "delete", name: i.id }), t("midi.deleted")).then(reload); }
+      } }, t("midi.remove")))]));
 }
 
-// ---------------------------------------------------------------- Heard, not named yet (the Seen list's unnamed rows)
+// the live feed's MIDI lines: light the input's tile (switching the pedal board to its bank) or the heard row
+function lightUp(rows) {
+  if (!$("#page-midi.on")) return; // no work while the page isn't showing
+  const all = byId();
+  for (const e of rows) {
+    if (e.direction === "out") continue;
+    for (const id of (e.ids || "").split(",").filter(Boolean)) {
+      let tl = document.querySelector(`#inputs .tile[data-input="${CSS.escape(id)}"]`);
+      const i = all[id];
+      if (!tl && i) { // review 1: a pedal in a bank not shown: show that bank, select nothing
+        const was = selected;
+        selected = null;
+        if (showBank(i)) tl = document.querySelector(`#inputs .tile[data-input="${CSS.escape(id)}"]`);
+        else selected = was;
+      }
+      light(tl, e);
+      heardAt[id] = Date.now();
+      if (id === selected && tl && $("#inp-tonight")) $("#inp-tonight").textContent = `${tl.dataset.n} · ${t("midi.last")} ${t("midi.now")}`;
+    }
+    if (!e.ids) {
+      const typ = e.type === "note_on" || e.type === "note_off" ? "note" : e.type;
+      light(heardRows.get(`${e.port}|${typ}|${e.channel}|${e.number}`), e);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Heard, not named yet (at the bottom)
 
 let heardTimer = null;
+let dragging = null; // the heard row being dragged ({id, name})
 const heardRows = new Map(); // row id -> its <tr> (kept so typing isn't redrawn away)
+const ticked = new Set();
 const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - ts); return s < 5 ? t("midi.now") : s < 60 ? t("midi.secs_ago", { n: Math.round(s) }) : t("midi.mins_ago", { n: Math.round(s / 60) }); };
 const heardWhat = (r) => (r.type === "osc" ? `OSC ${r.address}` : `${t("seen.type_" + r.type)} ${r.number} ${t("midi.ch_short", { n: r.channel })}`);
 
-function heardRow(r, locked) {
-  const name = el("input", { class: "narrow", placeholder: t("midi.col_name"), "aria-label": t("midi.col_name"), maxlength: 40 });
-  const near = inputs.devices.find((d) => d.channel === r.channel)?.id; // the device on its channel first
-  const dev = el("select", { "aria-label": t("midi.col_device") }, ...inputs.devices.map((d) => el("option", { value: d.name, selected: d.id === near || undefined }, d.name)),
-    el("option", { value: "__new" }, t("midi.new_device")));
-  dev.onchange = () => { if (dev.value !== "__new") return; const n = (prompt(t("midi.new_device_name")) || "").trim(); if (n) dev.prepend(el("option", { value: n, selected: true }, n)); else dev.selectedIndex = 0; };
-  let does = [];
-  const pick = doesPicker({ items: inputs.does_items || [], value: [], cc: r.type === "control_change" || r.type === "osc", onDone: (v) => { does = v; } });
-  const tr = el("tr", { "data-heard": r.id },
-    el("td", {}, el("span", { class: "dot inline warn" })), el("td", { text: heardWhat(r) }),
-    el("td", { class: "muted heard-n" }), el("td", {}, name), el("td", {}, dev), el("td", {}, pick),
+async function addRows(rows, device) {
+  if (!device) return toast(t("midi.pick_device"), true);
+  const r = await attempt(() => api("POST", "/api/midi/seen", { action: "add_many", rows, device }), t("midi.added", { name: rows.map((x) => x.name).join(", ") }));
+  if (!r) return;
+  for (const x of rows) { heardRows.get(x.id)?.remove(); heardRows.delete(x.id); ticked.delete(x.id); }
+  selected = r.added[r.added.length - 1]?.input || null; // the new tile, open in the panel
+  await loadMap();
+  select(selected);
+}
+
+function heardRow(r) {
+  const sug = r.suggest || {};
+  const name = el("input", { class: "narrow", value: sug.name || "", placeholder: t("midi.col_name"), "aria-label": t("midi.col_name"), maxlength: 40 });
+  const tag = el("span", { class: "muted sug", text: sug.name ? t("midi.suggested") : "" });
+  name.addEventListener("input", () => { tag.textContent = ""; });
+  let device = sug.device_name || null;
+  const chipsBox = el("span", { class: "dev-chips" });
+  const drawChips = () => chipsBox.replaceChildren(...inputs.devices.filter((d) => !d.kit).map((d) => el("button", { type: "button",
+    class: "chip-btn" + (d.name === device ? " on" : ""), "data-dev": d.id, onclick: () => { device = d.name; drawChips(); updateTicked(); } }, d.name)),
+  el("button", { type: "button", class: "chip-btn", "data-dev": "__new", onclick: () => { const n = (prompt(t("midi.new_device_name")) || "").trim(); if (n) { device = n; drawChips(); } } }, t("midi.new_device")));
+  drawChips();
+  const box = el("input", { type: "checkbox", "aria-label": t("midi.tick"), onchange: (e) => { if (e.target.checked) ticked.add(r.id); else ticked.delete(r.id); updateTicked(); } });
+  const tr = el("tr", { "data-heard": r.id, draggable: "true" },
+    el("td", {}, box), el("td", {}, el("span", { class: "dot inline warn" })), el("td", { text: heardWhat(r) }),
+    el("td", { class: "muted heard-n" }), el("td", {}, name, tag), el("td", {}, chipsBox),
     el("td", { class: "tools" },
-      el("button", { class: "mini primary", "data-act": "add", disabled: locked || undefined, onclick: async () => {
-        if (!name.value.trim()) return toast(t("midi.name_it"), true);
-        if (await attempt(() => api("POST", "/api/midi/seen", { action: "add", id: r.id, name: name.value.trim(), device: dev.value, does }), t("midi.added", { name: name.value.trim() }))) {
-          heardRows.get(r.id)?.remove();
-          heardRows.delete(r.id);
-          loadMap();
-        }
-      } }, t("midi.add")),
-      el("button", { class: "mini", "data-act": "ignore", disabled: locked || undefined, onclick: async () => {
-        if (await attempt(() => api("POST", "/api/midi/seen", { action: "ignore", id: r.id }))) { heardRows.get(r.id)?.remove(); heardRows.delete(r.id); }
+      el("button", { class: "mini primary", "data-act": "add", onclick: () => addRows([{ id: r.id, name: name.value.trim() }], device) }, t("midi.add")),
+      el("button", { class: "mini", "data-act": "ignore", onclick: async () => {
+        if (await attempt(() => api("POST", "/api/midi/seen", { action: "ignore", id: r.id }))) { heardRows.get(r.id)?.remove(); heardRows.delete(r.id); ticked.delete(r.id); updateTicked(); }
       } }, t("midi.ignore"))));
+  tr.addEventListener("dragstart", (e) => { dragging = { id: r.id, name: name.value.trim() }; e.dataTransfer?.setData("text/plain", r.id); document.body.classList.add("dragging-heard"); });
+  tr.addEventListener("dragend", () => { dragging = null; document.body.classList.remove("dragging-heard"); });
+  tr._row = () => ({ id: r.id, name: name.value.trim(), device });
   return tr;
+}
+
+function updateTicked() {
+  const rows = [...ticked].map((id) => heardRows.get(id)?._row()).filter(Boolean);
+  const dev = rows.find((x) => x.device)?.device;
+  $("#heard-ticked").textContent = rows.length ? t("midi.n_ticked", { n: rows.length }) : "";
+  const b = $("#heard-add-ticked");
+  b.classList.toggle("hidden", !rows.length);
+  b.textContent = t("midi.add_ticked", { device: dev || "…" });
+  b.disabled = !dev || locked();
+  b.onclick = () => addRows(rows.map(({ id, name }) => ({ id, name })), dev);
 }
 
 async function pollHeard() {
@@ -136,15 +309,17 @@ async function pollHeard() {
   const rows = v.rows.filter((r) => !r.named && !r.tag?.name && !r.tag?.input && !r.tag?.ignore && !r.muted);
   $("#heard-locked").classList.toggle("hidden", !v.locked);
   const body = $("#heard-rows");
-  for (const [id, tr] of heardRows) if (!rows.some((r) => r.id === id)) { tr.remove(); heardRows.delete(id); }
+  for (const [id, tr] of heardRows) if (!rows.some((r) => r.id === id)) { tr.remove(); heardRows.delete(id); ticked.delete(id); }
   for (const r of rows) {
     let tr = heardRows.get(r.id);
-    if (!tr) { tr = heardRow(r, v.locked); heardRows.set(r.id, tr); body.append(tr); }
-    tr.querySelector(".heard-n").textContent = t("midi.heard_n", { n: r.count, ago: ago(r.last) });
-    tr.querySelectorAll("[data-act]").forEach((b) => { b.disabled = !!v.locked; });
+    if (!tr) { tr = heardRow(r); heardRows.set(r.id, tr); body.append(tr); }
+    tr.querySelector(".heard-n").textContent = t("midi.heard_n", { n: r.tonight ?? r.count, ago: ago(r.last) });
+    tr.querySelectorAll("[data-act=add], input[type=checkbox]").forEach((b) => { b.disabled = !!v.locked; });
+    tr.draggable = !v.locked;
   }
-  $("#heard-count").textContent = t("midi.heard_count", { n: rows.length });
+  $("#heard-count").textContent = rows.length ? t("midi.heard_count", { n: rows.length }) : "";
   $("#heard").classList.toggle("empty", !rows.length);
+  updateTicked();
 }
 
 async function reload(r) {
@@ -236,15 +411,28 @@ export function init() {
     if (as && NAME.test(as)) await attempt(() => api("POST", "/api/store/device", { action: "load", profile: id, as }), t("midi.device_added")).then(reload);
     e.target.value = "";
   };
-  $("#inp-filter").onchange = (e) => { deviceFilter = e.target.value; renderInputs(); };
   $("#heard-clear").onclick = () => attempt(() => api("POST", "/api/midi/seen", { action: "clear", what: "unmapped" })).then(pollHeard);
-  onMidi(addRows);
-  let wasLearning = null;
+  $("#counts-reset").onclick = () => attempt(() => api("POST", "/api/midi/counts", { action: "reset" }), t("midi.counts_reset")).then(loadMap);
+  onMidi((rows) => { addMonitorRows(rows); lightUp(rows); });
+  let wasLearning = null, lastAdded = 0, wasLocked = null;
   onState((s) => {
+    if (wasLocked !== null && wasLocked !== !!s.gig_lock && $("#page-midi.on")) renderInputs(); // Listen / panel follow gig lock
+    wasLocked = !!s.gig_lock;
     $("#learn-state").textContent = s.learning ? t("midi.learning", { action: s.learning }) : "";
     if (wasLearning && wasLearning.startsWith("input ") && !s.learning) setTimeout(loadMap, 300); // the input changed
     wasLearning = s.learning;
+    if (s.midi_counts_since) {
+      $("#counts-since").textContent = new Date(s.midi_counts_since * 1000).toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+    const was = listening?.device;
+    listening = s.midi_listening || null;
+    const added = listening?.added?.length || 0;
+    if ($("#page-midi.on") && (was !== listening?.device || added !== lastAdded)) {
+      const fresh = added > lastAdded ? listening.added[added - 1] : null;
+      lastAdded = added;
+      loadMap().then(() => { if (fresh) select(fresh); }); // Listen: the last tile added is selected
+    }
   });
   onShow("midi", () => { loadMap(); clearInterval(heardTimer); heardTimer = setInterval(pollHeard, 2000); });
-  onLeave("midi", () => clearInterval(heardTimer));
+  onLeave("midi", () => { clearInterval(heardTimer); api("POST", "/api/midi/listen", { stop: true }).catch(() => {}); }); // leaving ends Listen
 }

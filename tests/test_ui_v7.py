@@ -522,7 +522,8 @@ def test_midi_learn_flash_targets_picker(ui):
     """v15: a drum flash's lights are picked in the Does picker (the tick-box light picker opens under the item)."""
     page, app, *_ = ui
     go(page, "midi")
-    row = "#inputs [data-input=tom_2]"  # no drum flash yet
+    page.click("#inputs .tile[data-input=tom_2]")  # no drum flash yet; v16: Does is in the side panel
+    row = "#inp-panel"
     page.wait_for_selector(f"{row} .does-picker")
     page.click(f"{row} .does-picker > summary")
     page.check(f"{row} [data-does=flash] input[type=checkbox]")

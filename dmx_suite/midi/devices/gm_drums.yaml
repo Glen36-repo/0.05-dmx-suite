@@ -1,6 +1,7 @@
 # Any General MIDI drum kit or pad on channel 10.
-version: 5
+version: 16
 name: GM drums
+layout: drum_kit  # v16: tiles on the MIDI page
 channel: 10
 inputs:
   kick: {name: Kick, type: note, notes: [35, 36], roles: [kick, activity]}

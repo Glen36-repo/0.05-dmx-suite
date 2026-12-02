@@ -98,3 +98,11 @@ Files: `app.py` (`listen(device | None)`, state `{device, until}` cleared on Don
 8. Banks numbered from 1 as the mock-up ("Bank 2 · 4" = PC 13); the Bank switch shows one bank at a time (brief), not the picture's mix — assumed.
 9. "Groups… dialog" in the brief's Kept list: v15 has the groups as the folded Seen list, not a dialog. Assumed: keep that fold, placed under the Heard list.
 10. Heard list **Clear** removes unnamed rows only, so named inputs keep their all-time counts (review 4).
+
+## Changes on build
+- Bank follow also applies when a tile is selected from outside (Listen's last tile in a hidden bank shows that bank).
+- Leaving the MIDI page always sends a Listen stop (harmless when nothing listens) so a page change can't race the state feed.
+- The Heard rows no longer carry a Does picker: Add, then set Does in the side panel (brief item 5 row list).
+- The device filter (v15) is gone: every device is a card.
+- Drag starts on the row (not the name box); keyboard / touch users use Add and Add ticked.
+

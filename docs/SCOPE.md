@@ -386,6 +386,18 @@ Brief 01/12/2026 (`docs/v15-brief.md`, mock-ups `docs/v15-mockups/`), plan `docs
 | Does list (10) | `midi/does.py`: one item per MIDI action (autopilot split into on / off / toggle) + role items Tempo (a drum role: kick / snare / hat / tom / cymbal; a kit pad's `tempo` flag), Song start (`count_in`), Tap (`tap`); a test checks every ACTIONS entry is listed. `App.set_input_does` writes the map entries and those roles as one store change (other roles kept; a drum gets `activity`); CC-only items refused for notes; gig-locked. API `POST /api/midi/does`; `/api/inputs` returns each input's `does` and the item list. Decided 01/12/2026 |
 | Heard, not named yet (10) | Seen rows no input claims (`named`), untagged, not ignored, not in a muted group. Add = `App.seen_add` (input in an existing device by id or name, or a new one, then its Does; refused if an input already claims the message); Ignore = tag `{ignore: true}`. The Seen list (groups, rules, colours, clear) stays, folded under the inputs. Replaces the MIDI page's Learn row and Mapping table. Decided 01/12/2026 |
 
+## v16 (MIDI page as device tiles)
+
+Brief 02/12/2026 (`docs/v16-brief.md`, mock-up `docs/v16-mockups/16-midi-tiles.png`), plan `docs/v16-plan.md`. Show file format 16. One part, branch `v16-midi-tiles`.
+
+| v16 | |
+|---|---|
+| Layout (1) | Device `layout: grid \| pedal_board \| drum_kit` (default grid) in `inputs.yaml` and device profiles; FCB1010 profile `pedal_board`, TD-25 `drum_kit`. Pedal board: PCs in banks of ten (bank = PC // 10 + 1), one bank shown, CC / OSC as tall tiles. Drum kit: cymbals, toms (rack to floor) on top; hat, snare, kick, rest below, from roles. Set in the card's ⋯ menu. Format 16, no upgrade step. Decided 02/12/2026 |
+| Light-up (2) | The live feed's `midi` lines carry the matched input ids (`MonitorEntry.ids`). A rate-capped poke (`LiveFeed.request_poke`, at most one per `POKE_S` = 1/30 s, coalesced, never blocks the MIDI thread) wakes the feed so a line reaches the page in < 100 ms; drum flash frame timing unchanged. A firing pedal in a hidden bank switches the bank and clears the selection (review 1). Decided 02/12/2026 |
+| Counts (4) | Kept in the Seen rows (app data, not the show): `hits` (presses: note-ons with velocity, PCs, CCs) saved in batches; `tonight` in memory since start / Reset. Never in undo. Named rows (`SeenList.keep`) are never removed by Clear or by the 500-row cap (the cap may be exceeded by kept rows only) (review 4). Decided 02/12/2026 |
+| Heard / Add (5) | `App.seen_suggest` (device from the channel a device uses, then group rules; GM drum names, "Bank b · p", "CC n"); `App.seen_add_many` adds several rows in one store change (inputs.yaml) + one Seen tag change. Decided 02/12/2026 |
+| Listen (6) | `App.listen(device)`: unnamed presses matching the device's channel / port (neither = any) become its inputs; others go to the Heard list (review 2). One device, 60 s idle timeout (`LISTEN_S`), refused under gig lock; stop always allowed. Test = `App.test_input` (notes and PCs). Decided 02/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

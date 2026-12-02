@@ -148,6 +148,9 @@ class InputDef:
         return (lo + (hi - lo) * self.strength(value)) / 100
 
 
+LAYOUTS = ("grid", "pedal_board", "drum_kit")  # v16: a device's tiles on the MIDI page
+
+
 @dataclass
 class Device:
     id: str
@@ -156,6 +159,7 @@ class Device:
     channel: int = 0
     inputs: list[str] = field(default_factory=list)
     kit: bool = False  # v6: the active kit's inputs (written under kits:, not devices:)
+    layout: str = "grid"  # v16: how the MIDI page lays out its tiles (LAYOUTS)
 
 
 class Inputs:
@@ -399,13 +403,16 @@ def parse_inputs(data: dict[str, Any] | None) -> Inputs:
             raise ConfigError(f"{where}: ids use lower case letters, digits, _ or -, up to 40 characters")
         if not isinstance(dd, dict):
             raise ConfigError(f"{where}: needs name and inputs")
-        unknown = set(dd) - {"name", "port", "channel", "inputs"}
+        unknown = set(dd) - {"name", "port", "channel", "inputs", "layout"}  # v16: layout
         if unknown:
             raise ConfigError(f"{where}: unknown settings {sorted(unknown)}")
         port = dd.get("port")
         if port is not None and (not isinstance(port, str) or not port.strip()):
             raise ConfigError(f"{where}: port must be part of a MIDI port name")
-        dev = Device(str(did), str(dd.get("name") or did), port, _channel(dd.get("channel"), where))
+        layout = dd.get("layout", "grid")
+        if layout not in LAYOUTS:
+            raise ConfigError(f"{where}: layout is {', '.join(LAYOUTS)}")
+        dev = Device(str(did), str(dd.get("name") or did), port, _channel(dd.get("channel"), where), layout=str(layout))
         for iid, idata in (dd.get("inputs") or {}).items():
             iid = str(iid)
             if iid in inputs:
@@ -435,7 +442,7 @@ def _kits(data: dict[str, Any], devices: dict[str, Device], inputs: dict[str, In
     kit = kits[active]
     if kit.id in devices:
         raise ConfigError(f"kit {kit.id}: a device has the same id")
-    dev = Device(kit.id, kit.name, kit.port, kit.channel, kit=True)
+    dev = Device(kit.id, kit.name, kit.port, kit.channel, kit=True, layout="drum_kit")
     for piece, z in kit.zones():
         if not z.notes:
             continue  # not learned yet

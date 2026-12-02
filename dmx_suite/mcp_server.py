@@ -335,7 +335,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def list_inputs() -> str:
         """Named MIDI/OSC inputs (inputs.yaml): devices, each input's notes / numbers / OSC address, roles. With the
-        engine running (v15): each input's `does` (the MIDI page's Does column) and the Does item ids."""
+        engine running (v15): each input's `does` (the MIDI page's Does column) and the Does item ids; v16: each input's
+        count_tonight, count_total (presses), last_heard_s, first_seen, and each device's layout."""
         return t.list_inputs()
 
     @tool
@@ -352,7 +353,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         value_yaml '{name: Kick, type: note, notes: [35], roles: [kick, activity]}'. Every MIDI map
         entry that names the input follows. Types: note (notes: [...]), program_change / control_change
         (number), osc (address). Optional: channel (1-16 or any), port, velocity [lo, hi], shared, colour.
-        device_info_yaml names a new device: '{name: TD-25 drums, port: TD-25, channel: 10}'. device is required."""
+        device_info_yaml names a new device: '{name: TD-25 drums, port: TD-25, channel: 10}' (v16: also layout grid |
+        pedal_board | drum_kit, how the MIDI page lays out its tiles). device is required."""
         return t.save_input(device, name, value_yaml, device_info_yaml)
 
     @tool

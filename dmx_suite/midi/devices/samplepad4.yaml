@@ -1,7 +1,8 @@
 # Alesis SamplePad 4 (default kit notes, channel 10). Through a merger such as the CME H2MIDI Pro,
 # set the port (part of its name, e.g. H2MIDI) so its pads can share notes with the drum kit.
-version: 5
+version: 16
 name: Alesis SamplePad 4
+layout: drum_kit  # v16: tiles on the MIDI page
 channel: 10
 inputs:
   pad_1: {name: Pad 1, type: note, notes: [38], roles: [activity]}

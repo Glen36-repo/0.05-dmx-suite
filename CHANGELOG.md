@@ -2,6 +2,20 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v16: MIDI page as device tiles)
+
+### Added
+- **Device tiles.** Each device is a card and each input a tile: message, tonight's count, name and what it does; green edge = does something, blue = does nothing. The FCB1010 shows two rows of five pedals with a **Bank** switch and the expression pedals as tall tiles with a live bar; the kit shows cymbals and toms on top, hi-hat / snare / kick below; other gear a plain grid. Pick a device's layout in its ⋯ menu (Grid / Pedal board 2×5 / Drum kit).
+- **Tiles light up** when their message arrives (brighter for harder hits, ~300 ms fade, a held note stays lit; CC tiles move their bar and pulse). A pedal in a bank that isn't showing switches the Bank to it. Reduced motion: the count still updates, no animation.
+- **Side panel** for the selected tile: name, device (change it to move the input), **Does** as chips with **+**, tonight / all-time counts, **Learn (press it)**, **Test**, **Move to…**, **Remove**, and Calibrate / + note for drum pads. Read-only under gig lock; a sheet on phones.
+- **Counts on every input**: tonight, last heard, all time, first seen. **Reset counts** in the page header zeroes tonight (allowed under gig lock). Claude's `list_inputs` adds `count_tonight`, `count_total`, `last_heard_s`.
+- **Heard, not named yet** moved under the device cards: a suggested name (GM drum map, "Bank 2 · 5", "CC 4") and a guessed device chip on each row; **Add**, tick several and **Add ticked to <device>**, or drag a row onto a device card. The new tile is selected.
+- **+ Listen for new** on a device card: unnamed messages on that device's channel / port become its tiles straight away; ends on **Done**, leaving the page or 60 s with nothing new. Refused under gig lock.
+
+### Changed
+- The MIDI page's per-device tables and device filter are gone (replaced by the tiles). Show file format 16 (the device `layout:` key; no upgrade step needed).
+- The Heard list's **Clear** never removes a named input's row, so its all-time count is kept.
+
 ## Unreleased (v15 Part D: MIDI, one list)
 
 ### Added

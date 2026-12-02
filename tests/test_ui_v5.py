@@ -293,10 +293,11 @@ def test_dmx_grid_cells_readable(ui):
 def test_midi_mappings_read_like_words(ui):
     page, *_ = ui
     go(page, "midi")
-    page.wait_for_selector("#inputs [data-input=snare] .picker-text")  # v15: the Does column, in words
-    row = "#inputs [data-input=snare]"
-    text = page.inner_text(f"{row} .picker-text") + " " + page.inner_text(f"{row} td.detail")
-    assert "['" not in text and "=" not in text and "Drum flash" in text and "bars" in text and " ms" not in text
+    page.wait_for_selector("#inputs .tile[data-input=snare] .tile-does")  # v16: on the tile and in the panel, in words
+    page.click("#inputs .tile[data-input=snare]")
+    page.wait_for_selector("#inp-panel .does-chip")
+    text = page.inner_text("#inputs .tile[data-input=snare] .tile-does") + " " + page.inner_text("#inp-panel .does-chips")
+    assert "['" not in text and "=" not in text and "Drum flash" in text and " ms" not in text
 
 
 def test_danger_text_contrast_and_checkbox_size(ui):

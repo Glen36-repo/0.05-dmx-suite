@@ -1,6 +1,7 @@
 # Roland TD-25 (GM drum notes on channel 10). Notes as the module sends them out of the box.
-version: 5
+version: 16
 name: Roland TD-25
+layout: drum_kit  # v16: tiles on the MIDI page
 channel: 10
 inputs:
   kick: {name: Kick, type: note, notes: [36], roles: [kick, activity]}

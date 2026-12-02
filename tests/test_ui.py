@@ -792,11 +792,11 @@ def test_inputs_learn_from_the_kit(ui):
     from dmx_suite.midi.inputs import FakeMidiIn
 
     go(page, "midi")
-    page.wait_for_selector("[data-input=snare]")
-    page.click("[data-input=snare] button:has-text('Learn')")
+    page.click("#inputs .tile[data-input=snare]")  # v16: Learn is in the side panel
+    page.click("#inp-learn")
     page.wait_for_function("document.querySelector('#learn-state').textContent.includes('snare')")
     FakeMidiIn(app.router.handle_mido).note(39, 100)
-    page.wait_for_function("document.querySelector('[data-input=snare]').textContent.includes('note 39')")
+    page.wait_for_function("document.querySelector('#inputs .tile[data-input=snare]').textContent.includes('note 39')")
     data = yaml.safe_load((root / "inputs.yaml").read_text(encoding="utf-8"))
     assert data["devices"]["td25"]["inputs"]["snare"]["notes"] == [39]
     FakeMidiIn(app.router.handle_mido).note(39, 98)

@@ -4,10 +4,11 @@
 # Roles tell the auto show what an input is: kick, snare, tom, cymbal, count_in, activity.
 # PLACEHOLDER numbers: the FCB1010 keeps its current program changes (SCOPE decision); copy them
 # from Daslight. Use the Inputs tab on the MIDI page (learn) to set them from the real gear.
-version: 15
+version: 16
 devices:
   fcb1010:
     name: FCB1010
+    layout: pedal_board
     channel: 1
     inputs:
       master: {name: MASTER, type: program_change, number: 0}
@@ -29,6 +30,7 @@ devices:
 
   td25:
     name: TD-25 kit
+    layout: drum_kit
     channel: 10        # GM drum notes
     inputs:
       kick: {name: Kick, type: note, notes: [36], roles: [kick, activity], colour: "#ff3030"}
