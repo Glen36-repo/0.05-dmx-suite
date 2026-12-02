@@ -1507,6 +1507,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 a = str(b.get("action", "put"))
                 if a == "put":
                     bid = s.put_device(str(b["device"]), b.get("value") or {})
+                elif a == "update":  # name / port / channel / layout, keeping the inputs
+                    bid = s.update_device(str(b["device"]), b.get("value") or {})
                 elif a == "delete":
                     bid = s.delete_device(str(b["device"]))
                 elif a == "load":  # a device profile (shipped or the show's devices/ folder)
@@ -1514,7 +1516,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 elif a == "export":
                     bid = s.export_device(str(b["device"]))
                 else:
-                    raise ApiError(400, "device action: put, delete, load or export")
+                    raise ApiError(400, "device action: put, update, delete, load or export")
             elif parts == ["group"] and method == "POST":
                 bid = s.edit_group(str(b.get("action", "")), str(b.get("name", "")), b.get("fixtures"), b.get("new_name"))
             elif len(parts) == 3 and parts[0] in ("palettes", "fixtures") and method in ("PUT", "DELETE"):

@@ -3504,6 +3504,10 @@ class App:
         """Clear rows (never a mapping, group or tag): row, group, all or unmapped. A cleared message that comes
         again is back."""
         self.require_unlocked("clearing the MIDI Seen list")
+        if what == "heard":  # the MIDI page's Heard list: exactly the rows it shows (named inputs keep theirs)
+            ids = [r["id"] for r in self.seen_view()["rows"] if not r["named"] and not r["muted"]
+                   and not any(r["tag"].get(k) for k in ("name", "input", "ignore"))]
+            return {"cleared": sum(self.seen.clear("row", i) for i in ids), "total": len(self.seen.rows)}
         n = self.seen.clear(what, rid, group, mapped={k for k, r in self.seen.rows.items() if r.get("mapped")})
         return {"cleared": n, "total": len(self.seen.rows)}
 

@@ -326,6 +326,30 @@ class ShowStore:
         p = self.path("inputs", "")
         return self.apply({p: self.text_for(p, data)}, f"put device {device}")
 
+    def update_device(self, device: str, fields: dict[str, Any]) -> str:
+        """Change a device's own settings (name, port, channel, layout), keeping its inputs. An empty value removes it."""
+        from .midi.named import LAYOUTS
+
+        data = self.read("inputs")
+        devices = data.get("devices") or {}
+        if device not in devices:
+            raise StoreError(f"no device {device!r}")
+        dev = dict(devices[device] or {})
+        for k, v in fields.items():
+            if k not in ("name", "port", "channel", "layout"):
+                raise StoreError(f"a device's {k} can't be changed here")
+            if k == "layout" and v not in LAYOUTS:
+                raise StoreError(f"layout is {', '.join(LAYOUTS)}")
+            if k == "name" and not str(v or "").strip():
+                raise StoreError("a device needs a name")
+            if v in (None, ""):
+                dev.pop(k, None)
+            else:
+                dev[k] = v.strip() if isinstance(v, str) else v
+        devices[device] = dev
+        p = self.path("inputs", "")
+        return self.apply({p: self.text_for(p, data)}, f"change device {device}")
+
     def _refuse_used(self, names: Any) -> None:
         for n in sorted(names):
             users = self.input_users(n)
