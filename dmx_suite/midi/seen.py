@@ -117,6 +117,10 @@ class SeenList:
         self._dirty = False
         self._saved_at = 0.0
         self.listeners: list[Any] = []  # called with the row id on every hit (the page's flash)
+        # v16: a row a named input claims (the app supplies the check) is never evicted or cleared as unnamed, so a
+        # named input's all-time count stays; `tonight` counts restart at start-up and on Reset counts
+        self.keep: Any = None
+        self.tonight_since = time.time()
         self._load()
 
     # ------------------------------------------------------------------ persistence (rows only)
@@ -129,6 +133,8 @@ class SeenList:
             self.rows = {str(k): v for k, v in (data.get("rows") or {}).items() if isinstance(v, dict)}
         except (OSError, ValueError):
             self.rows = {}
+        for r in self.rows.values():  # v16: tonight starts at the app's start; all-time (`hits`) carries on
+            r["tonight"] = 0
 
     def save(self, force: bool = False) -> None:
         if self.path is None or not (self._dirty or force):
@@ -165,6 +171,10 @@ class SeenList:
             if value and typ == "note":
                 r["velocity"] = value  # the last note-on's velocity (a note-off is value 0)
             r["count"] += 1
+            # v16: presses (a note-on, a program change, a CC or OSC message; not a note-off) for the input counts
+            if not (typ == "note" and (raw_type == "note_off" or not value)):
+                r["hits"] = r.get("hits", 0) + 1
+                r["tonight"] = r.get("tonight", 0) + 1
             r["to"], r["names"] = to, names  # what it's mapped to now (as of its last hit)
             r["mapped"] = bool(to or names)
             self._dirty = True
@@ -177,14 +187,30 @@ class SeenList:
                 pass
         return rid
 
+    def kept(self, r: dict[str, Any]) -> bool:
+        """v16: a named input claims this row (its counts must stay)."""
+        try:
+            return bool(self.keep and self.keep(r))
+        except Exception:  # noqa: BLE001 - a bad check never loses rows
+            return True
+
     def _cap(self) -> None:
         if len(self.rows) <= CAP:
             return
         tags = self.doc["tags"]
-        spare = sorted((r["last"], rid) for rid, r in self.rows.items() if rid not in tags and not r.get("mapped"))
-        spare = spare or sorted((r["last"], rid) for rid, r in self.rows.items())
-        for _, rid in spare[: len(self.rows) - CAP]:
+        free = [(r["last"], rid) for rid, r in self.rows.items() if not self.kept(r)]  # v16: never a named input's
+        spare = sorted(x for x in free if x[1] not in tags and not self.rows[x[1]].get("mapped")) or sorted(free)
+        for _, rid in spare[: len(self.rows) - CAP]:  # none spare: over the cap (named rows are bounded by the inputs)
             self.rows.pop(rid, None)
+
+    def reset_tonight(self) -> float:
+        """v16 Reset counts: tonight back to 0 for every row; all-time untouched."""
+        with self._lock:
+            for r in self.rows.values():
+                r["tonight"] = 0
+            self.tonight_since = time.time()
+            self._dirty = True
+        return self.tonight_since
 
     # ------------------------------------------------------------------ groups
 
@@ -221,7 +247,8 @@ class SeenList:
                 n = len(self.rows)
                 self.rows.clear()
             elif what == "unmapped":
-                ids = [k for k in self.rows if k not in (mapped or set()) and k not in self.doc["tags"]]
+                ids = [k for k, r in self.rows.items() if k not in (mapped or set()) and k not in self.doc["tags"]
+                       and not self.kept(r)]  # v16: never a named input's row (its all-time count stays)
                 for k in ids:
                     self.rows.pop(k, None)
                 n = len(ids)

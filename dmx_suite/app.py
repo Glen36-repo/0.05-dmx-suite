@@ -35,6 +35,7 @@ from .store import LockedError, ShowStore
 from .versions import upgrade
 
 log = logging.getLogger(__name__)
+LISTEN_S = 60.0  # v16: Listen for new stops after this long with no new message
 
 
 def display_colour(t: Any, vals: dict[Any, int], pixel: int | None) -> tuple[str, float]:
@@ -98,6 +99,9 @@ class App:
         # v12: the MIDI Seen list - rows in app data next to the resume state, groups / tags in the show
         self.seen = SeenList(state_path.with_suffix(".midi_seen.json") if state_path else None)
         self.router.seen = self.seen
+        self.seen.keep = self._seen_keep  # v16: a named input's rows (and counts) are never evicted or cleared
+        self._listen: dict[str, Any] | None = None  # v16 Listen for new: {device, until, added}
+        self.seen.listeners.append(self._listen_hit)
         self._load_seen_doc(files.root)
         self.midi_echo = EchoGuard()  # v10: our own MIDI sends coming back round a loop are never routed
         self.router.echo = self.midi_echo
@@ -3055,39 +3059,179 @@ class App:
     def seen_add(self, rid: str, name: str, device: str, does: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """v15 "Heard, not named yet" › Add: name a heard message, put it in a device (an existing one, or a new one by
         name) and set what it does, so it joins that device's list."""
+        out = self.seen_add_many([{"id": rid, "name": name}], device)[0]
+        if does:
+            self.set_input_does(out["input"], does)
+        return out
+
+    def seen_add_many(self, rows: list[dict[str, Any]], device: str) -> list[dict[str, Any]]:
+        """v16: add several heard messages ({id, name}) to one device as one checked, backed-up change (Add ticked,
+        a drop, Listen). An existing device by id or name, else a new one by that name."""
         import re as _re
 
         self.require_unlocked("adding an input")
-        r = self.seen.rows.get(rid)
-        if r is None:
-            raise ValueError(f"no row {rid!r} in the Seen list")
-        label = (name or "").strip()
-        if not label:
-            raise ValueError("give it a name")
-        have = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
-        if have:
-            raise ValueError(f"{have[0].name} ({have[0].id}) is already this message: change it in its device")
         slug = lambda x: _re.sub(r"[^a-z0-9_]+", "_", x.lower()).strip("_")[:40]  # noqa: E731
-        iid = slug(label) or "input"
-        taken = set(self.router.inputs.inputs)
-        base, n = iid, 2
-        while iid in taken:  # a new input never takes over another one's id
-            iid, n = f"{base[:37]}_{n}", n + 1
         devs = self.router.inputs.devices
         want = (device or "").strip()
-        did = next((d.id for d in devs.values() if want in (d.id, d.name) or want.lower() == d.name.lower()), None) \
-            or slug(want) or "learned"  # an existing device by id or name, else a new one
-        msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
-               "address": r.get("address", "")}
-        self._write_input(iid, msg, device=did, label=label)
-        if does:
-            self.set_input_does(iid, does)
+        known = next((d for d in devs.values() if not d.kit and (want in (d.id, d.name) or want.lower() == d.name.lower())), None)
+        did = known.id if known else (slug(want) or "learned")
+        if not known and did in devs:
+            raise ValueError(f"{want} is a drum kit: add its pads on the Drum page")
+        with self.store.edit():  # read and write as one step: Listen can add several at once
+            out = self._seen_add_rows(rows, did, want)
+        self.reload()
 
         def tag(doc: dict[str, Any]) -> None:
-            doc["tags"][rid] = {"name": label, "input": iid}
+            for o in out:
+                doc["tags"][o["id"]] = {"name": o["name"], "input": o["input"]}
 
-        self._seen_doc_edit(tag, f"MIDI Seen list: {label} added to {did}")
-        return {"id": rid, "input": iid, "device": did}
+        self._seen_doc_edit(tag, f"MIDI Seen list: {len(out)} added to {did}")
+        return out
+
+    def _seen_add_rows(self, rows: list[dict[str, Any]], did: str, want: str) -> list[dict[str, Any]]:
+        import re as _re
+
+        slug = lambda x: _re.sub(r"[^a-z0-9_]+", "_", x.lower()).strip("_")[:40]  # noqa: E731
+        data = self.store.read("inputs")
+        taken = set(self.router.inputs.inputs) | {k for v in (data.get("devices") or {}).values()
+                                                 for k in ((v or {}).get("inputs") or {})}
+        out: list[dict[str, Any]] = []
+        for x in rows:
+            rid = str(x.get("id", ""))
+            r = self.seen.rows.get(rid)
+            if r is None:
+                raise ValueError(f"no row {rid!r} in the Seen list")
+            have = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
+            if have:
+                raise ValueError(f"{have[0].name} ({have[0].id}) is already this message: change it in its device")
+            label = str(x.get("name") or "").strip() or self.seen_suggest(rid)["name"]
+            iid = base = slug(label) or "input"
+            n = 2
+            while iid in taken:  # a new input never takes over another one's id
+                iid, n = f"{base[:37]}_{n}", n + 1
+            taken.add(iid)
+            msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
+                   "address": r.get("address", "")}
+            self._write_input(iid, msg, device=did, label=label, data=data, device_name=want or None)
+            out.append({"id": rid, "input": iid, "device": did, "name": label})
+        with self.store.acting("ui"):
+            self.store.put("inputs", "", data, f"add {', '.join(o['input'] for o in out)} to {did}")
+        return out
+
+    # ------------------------------------------------------------------ v16: MIDI page tiles (counts, suggestions,
+    # Listen for new, Test)
+
+    def _seen_keep(self, r: dict[str, Any]) -> bool:
+        """A named input claims this Seen row (its counts are kept: never evicted or cleared as unnamed)."""
+        return bool(self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", "")))
+
+    def input_counts(self) -> dict[str, dict[str, Any]]:
+        """Per named input: presses tonight and all time, last heard and first seen (summed over its messages)."""
+        out: dict[str, dict[str, Any]] = {}
+        for r in list(self.seen.rows.values()):
+            for i in self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", "")):
+                c = out.setdefault(i.id, {"count_tonight": 0, "count_total": 0, "last": None, "first": None})
+                c["count_tonight"] += int(r.get("tonight", 0))
+                c["count_total"] += int(r.get("hits", 0))
+                if r.get("hits") or r.get("tonight"):
+                    c["last"] = max(c["last"] or 0, r["last"])
+                    c["first"] = min(c["first"] or r["first"], r["first"])
+        return out
+
+    def reset_counts(self) -> dict[str, Any]:
+        """Reset counts: tonight back to 0 for every input (all-time kept). Allowed under gig lock (no show data)."""
+        return {"since": self.seen.reset_tonight()}
+
+    def seen_suggest(self, rid: str) -> dict[str, Any]:
+        """The device a heard message most likely belongs to (its channel, its port, then a group named like a device)
+        and a name (the GM drum map for channel 10 notes; pedal / bank numbers on a pedal board)."""
+        from .midi.named import GM_DRUMS, suggest
+
+        r = self.seen.rows.get(rid) or {}
+        devs = [d for d in self.router.inputs.devices.values() if not d.kit]
+        port = str(r.get("port") or "").lower()
+        by_port = [d for d in devs if d.port and d.port.lower() in port]
+        by_ch = [d for d in devs if d.channel and d.channel == r.get("channel")]
+        dev = next((d for d in by_ch if d in by_port), None) or (by_ch[0] if by_ch else None) or (by_port[0] if by_port else None)
+        if dev is None and r:
+            g = self.seen.doc["groups"].get(self.seen.group_of(rid, r)) or {}
+            dev = next((d for d in devs if g.get("name") and d.name.lower() == str(g["name"]).lower()), None)
+        typ, ch, num = r.get("type", ""), int(r.get("channel") or 0), int(r.get("number") or 0)
+        if typ == "note" and ch == 10 and num in GM_DRUMS:
+            name = GM_DRUMS[num][1]
+        elif typ == "program_change" and dev is not None and dev.layout == "pedal_board":
+            bank, pedal = num // 10 + 1, num % 10 + 1
+            name = f"Pedal {pedal}" if bank == 1 else f"Bank {bank} · {pedal}"
+        else:
+            name = suggest(typ, ch, num, str(r.get("address") or ""))[1] if typ else ""
+        return {"device": dev.id if dev else None, "device_name": dev.name if dev else None, "name": name}
+
+    def listen(self, device: str | None) -> dict[str, Any]:
+        """Listen for new on a device: unnamed presses that match it (its channel / port; a device with neither takes
+        any) become its tiles straight away. One device at a time; None / Done stops. Refused under gig lock."""
+        if device is None:
+            self._listen = None
+            return {"listening": None}
+        self.require_unlocked("Listen for new")
+        d = self.router.inputs.devices.get(device)
+        if d is None or d.kit:
+            raise ValueError(f"no device {device!r} to listen on" if d is None else "add a kit's pads on the Drum page")
+        self._listen = {"device": device, "until": time.monotonic() + LISTEN_S, "added": []}
+        return {"listening": device}
+
+    def listening(self) -> dict[str, Any] | None:
+        lst = getattr(self, "_listen", None)
+        if lst is None:
+            return None
+        if time.monotonic() > lst["until"] or self.gig_lock or lst["device"] not in self.router.inputs.devices:
+            self._listen = None  # 60 s with nothing new, gig lock on, or the device gone
+            return None
+        return {"device": lst["device"], "left_s": round(lst["until"] - time.monotonic(), 1), "added": list(lst["added"])}
+
+    def _listen_hit(self, rid: str) -> None:
+        """A Seen row hit (MIDI thread): while listening, an unnamed press for the device is added (off this thread)."""
+        lst = getattr(self, "_listen", None)
+        r = self.seen.rows.get(rid)
+        if lst is None or r is None or self.listening() is None or self._seen_keep(r) or not r.get("tonight"):
+            return
+        d = self.router.inputs.devices[lst["device"]]
+        if (d.channel and d.channel != r["channel"]) or (d.port and d.port.lower() not in str(r["port"]).lower()):
+            return  # not this device's (review 2): it goes to the Heard list as normal
+        if rid in lst.get("pending", set()):
+            return
+        lst.setdefault("pending", set()).add(rid)
+
+        def add() -> None:
+            try:
+                out = self.seen_add_many([{"id": rid, "name": self.seen_suggest(rid)["name"]}], lst["device"])
+                lst["added"].append(out[0]["input"])
+                lst["until"] = time.monotonic() + LISTEN_S  # each new one gives another 60 s
+            except Exception:  # noqa: BLE001 - e.g. gig lock came on; the message stays in the Heard list
+                log.exception("Listen for new: adding %s failed", rid)
+            finally:
+                lst["pending"].discard(rid)
+
+        threading.Thread(target=add, name="listen-add", daemon=True).start()
+
+    def test_input(self, input_id: str) -> str:
+        """Test: fire what an input does once, through the same route as the pedal / pad (never the tempo). Notes and
+        program changes; not a CC / OSC fader (it would jump to one value). Refused under gig lock."""
+        from .midi.router import Incoming
+
+        self.require_unlocked("testing an input")
+        inp = self.router.inputs.inputs.get(input_id)
+        if inp is None:
+            raise ValueError(f"no input {input_id!r}")
+        if inp.type == "note":
+            return self.drum_hit(input_id)
+        if inp.type != "program_change" or not inp.numbers:
+            raise ValueError(f"{inp.name} is a {inp.type}: Test is for pads and pedals")
+        self.router.test_hit = True
+        try:
+            return self.router.handle(Incoming("program_change", int(inp.channel or 1), int(inp.numbers[0]), 0, True,
+                                               "program_change"), inp.port or "test")
+        finally:
+            self.router.test_hit = False
 
     def seen_ignore(self, rid: str) -> dict[str, Any]:
         """v15: "Ignore" a heard message: it leaves the Heard, not named yet box (kept in the Seen list)."""
@@ -3142,15 +3286,18 @@ class App:
         return f"hit the pad or press the pedal for {name}"
 
     def _write_input(self, name: str, msg: dict[str, Any], device: str | None = None, add: bool = False,
-                     roles: list[str] | None = None, label: str | None = None) -> None:
-        """A named input from a message (Learn, and v12 Seen list Tag), written to inputs.yaml and reloaded."""
+                     roles: list[str] | None = None, label: str | None = None, data: dict[str, Any] | None = None,
+                     device_name: str | None = None) -> None:
+        """A named input from a message (Learn, and v12 Seen list Tag), written to inputs.yaml and reloaded. v16: with
+        `data` (inputs.yaml already read), only `data` changes - the caller writes several in one change."""
         from .midi.named import suggest
 
-        data = self.store.read("inputs")
+        batch = data is not None
+        data = data if data is not None else self.store.read("inputs")
         devs = data.setdefault("devices", {}) or {}
         data["devices"] = devs
         did = next((d for d, v in devs.items() if name in ((v or {}).get("inputs") or {})), None) or device or "learned"
-        dev = devs.setdefault(did, {"name": did.replace("_", " ").title(), "inputs": {}})
+        dev = devs.setdefault(did, {"name": device_name or did.replace("_", " ").title(), "inputs": {}})
         dev.setdefault("inputs", {})
         entry = dict(dev["inputs"].get(name) or {})
         if msg["type"] == "osc":
@@ -3182,6 +3329,8 @@ class App:
         if roles:
             entry["roles"] = list(dict.fromkeys([*roles, *(entry.get("roles") or [])]))
         dev["inputs"][name] = entry
+        if batch:
+            return
         with self.store.acting("ui"):
             self.store.put("inputs", "", data, f"learn input {name}")
         self.reload()
@@ -3203,7 +3352,8 @@ class App:
             named = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
             row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag, "hand": rid in doc["rows"],
                    "note": note_name(r["number"]) if r["type"] == "note" else "",
-                   "named": named[0].id if named else None, "muted": bool(groups[gid].get("mute"))}  # v15: Heard box
+                   "named": named[0].id if named else None, "muted": bool(groups[gid].get("mute")),  # v15: Heard box
+                   "suggest": self.seen_suggest(rid) if not named else None}  # v16: device guess + name
             if device and device.lower() not in r["port"].lower():
                 continue
             if channel is not None and r["channel"] != channel:
@@ -3226,6 +3376,7 @@ class App:
         from .midi.named import CONTINUOUS_ROLES, TAG_ROLES
 
         return {"rows": rows, "groups": groups, "group_counts": counts, "total": len(self.seen.rows),
+                "counts_since": self.seen.tonight_since,  # v16
                 "locked": bool(self.gig_lock), "roles": list(TAG_ROLES), "cc_roles": list(CONTINUOUS_ROLES)}
 
     def _seen_doc_edit(self, change: Any, note: str) -> str:
@@ -3873,6 +4024,7 @@ class App:
             "ride": {"pick": self.ride_pick.to_dict(), "palette_lock": self.autopilot.locked("palette")},
             "priority": self.priority(),
             "learning": self.router.learning,
+            "midi_listening": self.listening(), "midi_counts_since": self.seen.tonight_since,  # v16 MIDI page
             "rig": e.rig.name,
             "midi_inputs": self.midi_inputs.status() if self.midi_inputs is not None else [],
             "devices": self.devices(),

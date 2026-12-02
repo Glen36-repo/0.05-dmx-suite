@@ -146,7 +146,8 @@ class MidiRouter:
         roles = sorted({r for i in self.inputs.inputs.values() if i.name in names for r in i.roles})
         self.monitor.add(
             MonitorEntry(time.time(), port, m.channel, kind, m.number, m.value, result, ", ".join(names),
-                         note=note_name(m.number) if m.type == "note" else "", roles=", ".join(roles))
+                         note=note_name(m.number) if m.type == "note" else "", roles=", ".join(roles),
+                         ids=",".join(getattr(self, "_last_ids", []) if names else []))
         )
         return result
 
@@ -177,6 +178,7 @@ class MidiRouter:
             tempo.hit(["kick"], m.value, self.engine.clock())  # no named kick: the rig's kick note (v3)
         named = self._named(m, port)
         names = [i.name for i in named]
+        self._last_ids = [i.id for i in named]  # v16: the MIDI page lights these inputs' tiles
         # learn takes any CC or OSC value (a pedal or fader may start low), note-ons and program changes
         learnable = m.pressed or m.type in ("control_change", "osc")
         with self._lock:

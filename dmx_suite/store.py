@@ -302,7 +302,7 @@ class ShowStore:
                 del d["inputs"][name]
         dev = devices.setdefault(device, {"name": (device_info or {}).get("name") or device.replace("_", " ").title(),
                                           "inputs": {}})
-        for k in ("name", "port", "channel"):
+        for k in ("name", "port", "channel", "layout"):  # v16: layout
             if device_info and device_info.get(k) not in (None, ""):
                 dev[k] = device_info[k]
         dev.setdefault("inputs", {})

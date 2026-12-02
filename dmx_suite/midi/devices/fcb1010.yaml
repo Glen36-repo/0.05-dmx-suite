@@ -1,7 +1,8 @@
 # Behringer FCB1010 foot controller: 10 switches sending program changes 0-9 (bank 0) on
 # channel 1, and the two expression pedals as CC 7 and CC 27 (factory settings).
-version: 5
+version: 16
 name: Behringer FCB1010
+layout: pedal_board  # v16: tiles on the MIDI page
 channel: 1
 inputs:
   switch_1: {name: Switch 1, type: program_change, number: 0}

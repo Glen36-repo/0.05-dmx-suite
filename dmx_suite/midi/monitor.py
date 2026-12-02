@@ -31,6 +31,7 @@ class MonitorEntry:
     roles: str = ""  # v4: the named input's roles (kick, snare ...)
     direction: str = "in"  # v4: in (from gear) / out (sent by the app)
     since_start: float = 0.0  # v4: seconds since the monitor started (engine start)
+    ids: str = ""  # v16: the named input ids it matched (comma-separated), for the MIDI page's tiles
 
     def format(self) -> str:
         t = time.strftime("%H:%M:%S", time.localtime(self.time)) + f".{int(self.time * 1000) % 1000:03d}"

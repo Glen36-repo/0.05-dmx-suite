@@ -930,8 +930,10 @@ class DmxTools:
     def list_inputs(self) -> str:
         try:  # v15: with the engine running, each input with its Does (what it drives) and the Does item ids
             r = self._call("GET", "/api/inputs")
-            rows = [{k: i.get(k) for k in ("id", "name", "device", "describe", "roles", "does")} for i in r["inputs"]]
-            return _dump({"inputs": rows, "does_items": [d["id"] for d in r.get("does_items") or []]})
+            rows = [{k: i.get(k) for k in ("id", "name", "device", "describe", "roles", "does", "count_tonight",
+                                            "count_total", "last_heard_s", "first_seen")} for i in r["inputs"]]
+            devices = {d["id"]: {"name": d["name"], "layout": d.get("layout", "grid")} for d in r.get("devices") or []}
+            return _dump({"inputs": rows, "devices": devices, "does_items": [d["id"] for d in r.get("does_items") or []]})
         except Offline:
             return self.local.read_text("inputs") if (self.shows / "inputs.yaml").exists() else "no inputs.yaml yet"
 

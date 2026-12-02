@@ -466,11 +466,17 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/inputs":  # named inputs (v3), with where each is used
                 ins = app.router.inputs
                 input_rows = ins.summary()
+                counts = app.input_counts()
                 for row in input_rows:
                     ms = app.router.map.inputs_for(row["id"])
                     row["mapped"] = "; ".join(m.label() for m in ms) or None
                     row["does"] = app.input_does(row["id"])  # v15: the Does column
-                devices = [{"id": d.id, "name": d.name, "port": d.port, "channel": d.channel, "inputs": d.inputs}
+                    c = counts.get(row["id"]) or {}  # v16: tonight / all time / last heard / first seen
+                    row["count_tonight"], row["count_total"] = c.get("count_tonight", 0), c.get("count_total", 0)
+                    row["last_heard_s"] = round(time.time() - c["last"], 1) if c.get("last") else None
+                    row["first_seen"] = c.get("first")
+                devices = [{"id": d.id, "name": d.name, "port": d.port, "channel": d.channel, "inputs": d.inputs,
+                            "layout": d.layout, "kit": d.kit}  # v16
                            for d in ins.devices.values()]
                 from ..midi.does import items as does_items
 
@@ -1113,7 +1119,25 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                                                         str(body.get("device", "")), body.get("does") or []))
                 if act == "ignore":
                     return self._json(200, app.seen_ignore(str(body.get("id", ""))))
+                if act == "add_many":  # v16: Add ticked to <device>, or a row dropped on a card
+                    try:
+                        return self._json(200, {"ok": True, "added": app.seen_add_many(list(body.get("rows") or []),
+                                                                                       str(body.get("device", "")))})
+                    except ValueError as e:
+                        raise ApiError(400, str(e)) from e
                 raise ApiError(400, "Seen list action: tag, group, save_group, delete_group, clear, add, ignore")
+            if path == "/api/midi/counts" and method == "POST":  # v16 Reset counts (allowed under gig lock)
+                return self._json(200, {"ok": True, **app.reset_counts()})
+            if path == "/api/midi/listen" and method == "POST":  # v16 Listen for new (refused under gig lock)
+                try:
+                    return self._json(200, {"ok": True, **app.listen(None if body.get("stop") else str(body.get("device", "")))})
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
+            if path == "/api/midi/test_input" and method == "POST":  # v16 Test (refused under gig lock)
+                try:
+                    return self._json(200, {"ok": True, "result": app.test_input(str(body.get("input", "")))})
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
             if path == "/api/midi/does" and method == "POST":  # v15: the Does column (refused under gig lock)
                 try:
                     bid = app.set_input_does(str(body.get("input", "")), body.get("does") or [])
@@ -1535,7 +1559,9 @@ class WebServer:
         self.claude_token = claude_token or default_claude_token()
         self.follow = host is None
         self.host = self._wanted() if host is None else host
+        self.app = app
         self.feed = LiveFeed(app.snapshot)  # one snapshot a tick, shared by every screen
+        app.monitor.listeners.append(self.feed.request_poke)  # v16: MIDI lines go out as they come (capped)
         self.app_token = secrets.token_urlsafe(24)  # for a second launch of the app on this computer
         self.handler = make_handler(app, self.token, self.access, self.claude_token, self.lan_changed, self.feed,
                                     self.app_token)
@@ -1572,6 +1598,8 @@ class WebServer:
     def stop(self) -> None:
         app_stopping.set()
         self.feed.stop()
+        if self.feed.request_poke in self.app.monitor.listeners:
+            self.app.monitor.listeners.remove(self.feed.request_poke)
         self.httpd.shutdown()
         self.httpd.server_close()
 
