@@ -12,10 +12,11 @@ import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from . import protocol as p
 
-FW_VERSION = (0, 3, 0)
+FW_VERSION = (0, 4, 0)
 HEARTBEAT_MS = 1000
 RECEIVER_ONLINE_MS = 3500
 DEFAULT_HOLD_MS = 2000
@@ -65,6 +66,33 @@ class SimReceiver:
         return self.measured_loss
 
 
+@dataclass
+class SimMidiNode:
+    """A MIDI node (AtomS3 Lite + Unit MIDI, firmware 0.4): plays radio MIDI out of its DIN OUT by its source."""
+
+    mac: bytes
+    name: str = ""
+    din_out: p.DinOut = p.DinOut.BOTH
+    online: bool = True
+    channel: int = 1
+    fw: tuple[int, int, int] = FW_VERSION
+    played: list[bytes] = field(default_factory=list)  # what came out of DIN OUT
+    sent: int = 0
+    dropped: int = 0
+    _last: dict[bytes, int] = field(default_factory=dict)  # sender mac -> last seq (MidiDedupe)
+
+    def hear(self, sender: bytes, seq: int, data: bytes, from_laptop: bool) -> None:
+        """One radio MIDI packet (MIDI_TO from the node, or MIDI_MSG from another MIDI node)."""
+        if not self.online or not (self.din_out.plays_laptop if from_laptop
+                                   else self.din_out in (p.DinOut.NODES, p.DinOut.BOTH)):
+            return
+        if self._last.get(sender) == seq:
+            return  # a repeat
+        self._last[sender] = seq
+        self.played.append(bytes(data))
+        self.sent += 1
+
+
 class SimNode:
     def __init__(
         self,
@@ -76,6 +104,8 @@ class SimNode:
         self.name = ""
         self.universe: int | None = 0
         self.receivers = receivers if receivers is not None else []
+        self.midi_nodes: list[SimMidiNode] = []
+        self._midi_seq = 0
         self._clock = clock_ms or (lambda: int(time.monotonic() * 1000))
         self.boot_ms = self._clock()
         self.parser = p.Parser()
@@ -216,6 +246,15 @@ class SimNode:
                 if r.online:
                     r.channel = ch
             self._ack(t, p.AckCode.OK, got[1])
+        elif t == p.MsgType.MIDI_SEND:  # v1.2: to every MIDI node by its DIN OUT source; no ACK when fine
+            if not 1 <= len(pl) <= p.MIDI_MAX:
+                self._nak(t, p.AckCode.BAD_LENGTH)
+                return
+            self._midi_seq = (self._midi_seq + 1) & 0xFF
+            for _ in range(3):  # MIDI_REPEATS, one seq
+                for m in self.midi_nodes:
+                    if m.channel == self.channel:
+                        m.hear(self.mac, self._midi_seq, pl, from_laptop=m.fw >= (0, 4, 0))
         elif t in (p.MsgType.ASSIGN, p.MsgType.IDENTIFY):
             want = 6 + 1 + p.NAME_LEN if t == p.MsgType.ASSIGN else 7
             got = p.split_request(pl, want)
@@ -224,12 +263,16 @@ class SimNode:
                 return
             body, req = got
             mac = body[:6]
-            target = self if mac == self.mac else next((r for r in self.receivers if r.mac == mac), None)
+            boards: list[Any] = [*self.receivers, *self.midi_nodes]
+            target: Any = self if mac == self.mac else next((r for r in boards if r.mac == mac), None)
             if target is None:
                 self._ack(t, p.AckCode.UNKNOWN_TARGET, req)
                 return
             if t == p.MsgType.ASSIGN:
-                if target is self:
+                if isinstance(target, SimMidiNode):  # v1.2: the universe byte is the DIN OUT source
+                    if body[6] <= p.DinOut.BOTH and target.fw >= (0, 4, 0):
+                        target.din_out = p.DinOut(body[6])
+                elif target is self:
                     target.universe = 0 if body[6] == p.UNIVERSE_NONE else body[6]
                 else:
                     target.universe = None if body[6] == p.UNIVERSE_NONE else body[6]
@@ -292,6 +335,9 @@ class SimNode:
                     continue
                 self.out += p.heartbeat_msg(self.receiver_heartbeat(r), announce=not r.announced)
                 r.announced = True
+            for m in self.midi_nodes:
+                if m.online and m.channel == self.channel:
+                    self.out += p.heartbeat_msg(self.midi_heartbeat(m))
             self.out += p.status_msg(self.status())
 
     def status(self) -> p.Status:
@@ -322,6 +368,21 @@ class SimNode:
             universe=self.universe,
             name=self.name,
         )
+
+    def midi_in(self, m: SimMidiNode, data: bytes) -> None:
+        """MIDI node `m` heard `data` on its DIN IN: up to the laptop, and to the other MIDI nodes' DIN OUT."""
+        self.out += p.midi_msg(m.mac, data)
+        for o in self.midi_nodes:
+            if o is not m and o.channel == m.channel:
+                o.hear(m.mac, len(o.played) + o.sent + 1000, data, from_laptop=False)
+
+    def midi_heartbeat(self, m: SimMidiNode) -> p.Heartbeat:
+        now = self.now()
+        new = m.fw >= (0, 4, 0)
+        return p.Heartbeat(mac=m.mac, node_type=p.NodeType.MIDI, fw=m.fw, uptime_s=(now - self.boot_ms) // 1000,
+                           rssi=-50, loss_pct=None, last_data_age_ms=None, universe=None, name=m.name,
+                           din_out=m.din_out if new else None, midi_out_sent=m.sent if new else None,
+                           midi_out_dropped=m.dropped if new else None)
 
     def receiver_heartbeat(self, r: SimReceiver) -> p.Heartbeat:
         now = self.now()

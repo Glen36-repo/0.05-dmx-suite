@@ -2,6 +2,24 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v18 Part A: MIDI out through the nodes, firmware 0.4)
+
+### Added
+- **0.05 MIDI Out**: a MIDI output that goes laptop → node → radio → the MIDI nodes' DIN OUT (e.g. to the HX Stomp). It's listed on Setup › Devices whenever a 0.4 node is connected; tick it, give it a name (e.g. "HX") and Override MIDI parts, Monitor test sends and anything else that sends MIDI can use it.
+- **DIN OUT source per MIDI node** (Setup › Nodes): Laptop + MIDI nodes (default), Laptop, Other MIDI nodes or Off. Kept on the node and in the rig file (`nodes: [{mac, name, din_out}]`); the app puts a node back to the rig's setting if it reports another. Different gear is kept apart by MIDI channel.
+- **Send test** on every MIDI out in Setup › Devices: a note (channel and number editable), off 300 ms later.
+- If no MIDI node playing laptop MIDI is online, sends are dropped and one amber alert says so ("No MIDI node is playing laptop MIDI: MIDI out not delivered").
+- Claude: `set_device` takes `node:<MAC>` with `din_out`; `node_health` shows each MIDI node's DIN OUT source and MIDI out counts.
+- Protocol v1.2: `MIDI_SEND` (0x0A, laptop to node), radio `MIDI_TO` (0x12, node to MIDI nodes, sent 3 times), a MIDI node's DIN OUT source in ASSIGN's universe byte and a 5-byte heartbeat tail (source, sent, dropped).
+
+### Changed
+- MIDI outputs ticked in Setup open without a restart, and one plugged in after the app started is found when it's first used.
+- A MIDI node's DIN OUT takes a radio packet whole or not at all (0.3 could cut a message short when its buffer was full).
+
+### Known
+- Flash the node and every MIDI node with 0.4 together: a 0.3 node drops a 0.4 MIDI node's heartbeats.
+- Bench checks before the gig: firmware/README.md "MIDI out from the laptop" (OUT pin, switch, Line 6 TRS adapter type, HX channel, latency).
+
 ## Unreleased (firmware 0.3: wireless MIDI nodes)
 
 ### Added

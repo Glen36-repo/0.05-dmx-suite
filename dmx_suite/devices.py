@@ -45,12 +45,14 @@ def _serial_ports() -> list[Any]:
 
 
 def _midi_names() -> tuple[list[str], list[str]]:
+    from .midi.outputs import virtual_names
+
     try:
         import mido
 
-        return list(mido.get_input_names()), list(mido.get_output_names())
-    except Exception:  # noqa: BLE001 - no MIDI backend here
-        return [], []
+        return list(mido.get_input_names()), list(mido.get_output_names()) + virtual_names()
+    except Exception:  # noqa: BLE001 - no MIDI backend here (the node's MIDI out can still be there)
+        return [], virtual_names()
 
 
 def describe_serial(p: Any) -> dict[str, Any]:

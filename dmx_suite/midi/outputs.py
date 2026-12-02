@@ -17,13 +17,31 @@ from .monitor import MidiMonitor, MonitorEntry, note_name
 log = logging.getLogger(__name__)
 
 
-def out_names() -> list[str]:
-    import mido
+# v18: outputs that aren't mido ports (the node's "0.05 MIDI Out"): name -> the port object, or None while it
+# isn't there. Anything with send(mido message) works.
+VIRTUAL: dict[str, Callable[[], Any]] = {}
 
-    return list(mido.get_output_names())
+
+def virtual_names() -> list[str]:
+    return [n for n, f in list(VIRTUAL.items()) if f() is not None]
+
+
+def out_names() -> list[str]:
+    try:
+        import mido
+
+        names = list(mido.get_output_names())
+    except Exception:  # noqa: BLE001 - no MIDI backend: the node's port can still be there
+        names = []
+    return names + virtual_names()
 
 
 def _open(name: str) -> Any:
+    if name in VIRTUAL:
+        port = VIRTUAL[name]()
+        if port is None:
+            raise OSError(f"{name} isn't connected")
+        return port
     import mido
 
     return mido.open_output(name)
@@ -67,7 +85,11 @@ class MidiOutputs:
                  "port": next((o for o in opened if w.lower() in o.lower()), None)} for w in self.wanted]
 
     def plugged(self, fragment: str) -> bool:
-        """True when a port whose name contains this fragment is open."""
+        """True when a port whose name contains this fragment is open (rescanned once if it isn't)."""
+        with self._lock:
+            if any(fragment.lower() in o.lower() for o in self.open):
+                return True
+        self.rescan()
         with self._lock:
             return any(fragment.lower() in o.lower() for o in self.open)
 
@@ -79,6 +101,10 @@ class MidiOutputs:
             raise ValueError(f"type is one of {', '.join(TYPES)}")
         if not 1 <= channel <= 16 or not 0 <= number <= 127 or not 0 <= value <= 127:
             raise ValueError("channel 1-16, number and value 0-127")
+        with self._lock:
+            name = next((o for o in self.open if port.lower() in o.lower()), None)
+        if name is None:  # plugged in (or the node connected) since the last scan
+            self.rescan()
         with self._lock:
             name = next((o for o in self.open if port.lower() in o.lower()), None)
             out = self.open.get(name) if name else None

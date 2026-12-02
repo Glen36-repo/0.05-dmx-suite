@@ -69,6 +69,20 @@ def test_midi_matches(firmware_output):
     assert firmware_output["midi_dedupe"] == "10110"
 
 
+def test_v12_midi_out_matches(firmware_output):
+    """Firmware 0.4: MIDI_SEND, a MIDI node's heartbeat tail (DIN OUT source + counters), the source rules."""
+    assert firmware_output["midi_send"] == p.midi_send_msg(bytes([0xB0, 40, 127, 0xC1, 3])).hex()
+    assert firmware_output["midi_send_known"] == "1"
+    hb = p.Heartbeat(bytes.fromhex("a0a1a2a3a4a5"), p.NodeType.MIDI, (0, 4, 0), 7, -60, None, None, None, "HX",
+                     p.DinOut.LAPTOP, 300, 2)
+    assert firmware_output["beat_midi"] == p.encode(p.MsgType.HEARTBEAT, hb.pack()).hex()
+    assert p.Heartbeat.unpack(hb.pack()) == hb
+    assert firmware_output["din_out"] == "0101 0011"
+    assert [d.plays_laptop for d in p.DinOut] == [False, True, False, True]
+    assert firmware_output["midi_to_head"] == "16"  # header 8 + seq + target 6 + len
+    assert firmware_output["broadcast"] == "10"
+
+
 def test_v1_firmware_is_still_read():
     old = p.Status(1, 2, 3.0, 4, 5, p.Mode.FALLBACK, 1)  # no flags: the 18-byte v1 record
     assert len(old.pack()) == 18

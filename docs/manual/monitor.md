@@ -71,7 +71,7 @@ Driver names say what the interface does: `usb_dmx_open` (FTDI "Open DMX" style)
 
 **Setup > Plugged in** lists what's connected, by the name each device reports: a USB DMX interface's product name (or "USB DMX interface (FTDI, SN A1B2C3)" when it only reports its chip), manufacturer, serial number, VID:PID and COM port; MIDI ports by the name Windows gives them. It updates as you plug and unplug.
 
-Give a device your own name (**Stage DMX**, **Pedalboard**) and say what it's for: a DMX universe, MIDI in or MIDI out. A USB interface is kept by its serial number, so it keeps its universe when Windows gives it another COM number. One without a serial number is kept by its port (marked).
+Give a device your own name (**Stage DMX**, **Pedalboard**) and say what it's for: a DMX universe, MIDI in or MIDI out. **0.05 MIDI Out** (v18) is the radio MIDI out through the node: tick it and name it after the gear it drives (e.g. **HX**); **Send test** on a MIDI out sends a note (channel and number editable) and its note off 300 ms later. On **Setup › Nodes**, each MIDI node's **DIN OUT** picks what it plays: **Laptop + MIDI nodes** (default), **Laptop**, **Other MIDI nodes** (a pedal board straight to the HX, laptop or not) or **Off**. With no MIDI node playing laptop MIDI online, sends are dropped and an alert says so. A USB interface is kept by its serial number, so it keeps its universe when Windows gives it another COM number. One without a serial number is kept by its port (marked).
 
 **A device has gone missing** (amber notice): pick a plugged-in one under it, **Use this instead**. Its universe, name and settings move to the new one at once. This works under gig lock, for mid-gig recovery; nothing else about outputs and devices does.
 

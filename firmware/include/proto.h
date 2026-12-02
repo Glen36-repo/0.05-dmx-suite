@@ -1,4 +1,6 @@
-// 0.05 node link protocol v1.1. Spec: docs/PROTOCOL.md. Must match dmx_suite/node/protocol.py.
+// 0.05 node link protocol v1.2. Spec: docs/PROTOCOL.md. Must match dmx_suite/node/protocol.py.
+// v1.2 (firmware 0.4): MIDI out (USB MIDI_SEND -> radio MIDI_TO -> MIDI nodes' DIN OUT) and a MIDI node's
+// heartbeat tail (DIN OUT source + MIDI out counters).
 // v1.1 (firmware 0.2) only adds to v1: new messages, an optional request id at the end of
 // requests that get an ACK, and two bytes at the end of STATUS. A v1 laptop still works.
 // Plain C++ (no Arduino headers) so tests can compile it on the host.
@@ -38,6 +40,7 @@ enum MsgType : uint8_t {
   MSG_STATUS_REQ = 0x07,
   MSG_SET_FALLBACK_U = 0x08,  // v1.1: fallback look for one universe
   MSG_SET_CHANNEL = 0x09,     // v1.1: move the node and its receivers to another radio channel
+  MSG_MIDI_SEND = 0x0A,       // v1.2: MIDI for the MIDI nodes' DIN OUT: whole MIDI messages (1..MIDI_MAX bytes)
   MSG_STATUS = 0x81,
   MSG_HEARTBEAT = 0x82,
   MSG_ANNOUNCE = 0x83,
@@ -54,7 +57,12 @@ enum NodeType : uint8_t { DMX_TX = 1, DMX_RX = 2, MIDI = 3 };
 enum Mode : uint8_t { LIVE = 0, FALLBACK = 1, BLACKOUT_MODE = 2 };
 
 // Parsers reject unknown types at the header so a stray 0xA5 can't stall them waiting for a bogus length.
-inline bool known_type(uint8_t t) { return (t >= 0x01 && t <= 0x09) || (t >= 0x81 && t <= 0x87); }
+inline bool known_type(uint8_t t) { return (t >= 0x01 && t <= 0x0A) || (t >= 0x81 && t <= 0x87); }
+
+// v1.2: a MIDI node's DIN OUT source (sent in ASSIGN's universe byte, reported in its heartbeat tail)
+enum DinOut : uint8_t { DIN_OFF = 0, DIN_LAPTOP = 1, DIN_NODES = 2, DIN_BOTH = 3 };
+inline bool din_plays_laptop(uint8_t s) { return s == DIN_LAPTOP || s == DIN_BOTH; }
+inline bool din_plays_nodes(uint8_t s) { return s == DIN_NODES || s == DIN_BOTH; }
 
 // v1.1 request ids: a request that gets an ACK may carry one extra byte, echoed in the ACK, so the
 // laptop can tell which of several requests an ACK answers. Returns false if the length is wrong.
@@ -165,8 +173,14 @@ struct Status {  // 20 bytes (v1: the first 18)
   uint8_t flags;    // FLAG_*
   uint8_t channel;  // radio channel in use
 };
+struct MidiStats {  // v1.2: after a MIDI node's heartbeat (5 bytes)
+  uint8_t din_out;   // DinOut
+  uint16_t sent;     // MIDI packets played out of DIN OUT (wraps)
+  uint16_t dropped;  // packets dropped: the out ring was full (wraps)
+};
 #pragma pack(pop)
 static_assert(sizeof(Heartbeat) == 37, "heartbeat size");
+static_assert(sizeof(MidiStats) == 5, "midi stats size");
 static_assert(sizeof(Status) == 20, "status size");
 // ESP32 and x86 are both little-endian, so packed structs are the wire format.
 
@@ -243,6 +257,7 @@ namespace radio {
 constexpr uint8_t MAGIC0 = 'O', MAGIC1 = '5', VERSION = 1;
 constexpr uint8_t DMX_CHUNK = 0x01, ASSIGN = 0x02, IDENTIFY = 0x03, SET_CHANNEL = 0x04, HEARTBEAT = 0x10;
 constexpr uint8_t MIDI_MSG = 0x11;    // firmware 0.3: from a MIDI node, to the node (-> laptop) and the other MIDI nodes (-> DIN out)
+constexpr uint8_t MIDI_TO = 0x12;     // firmware 0.4: from the node (the laptop), to the MIDI nodes' DIN OUT
 constexpr uint8_t MIDI_REPEATS = 3;   // broadcasts aren't acknowledged: each packet goes out this many times with one seq
 constexpr uint8_t CHUNK_MAX = 200;
 constexpr uint16_t CHUNK_SIZE = 171;  // 512 = 171 + 171 + 170
@@ -286,6 +301,18 @@ struct MidiMsg {
   uint8_t seq;  // per sender; the repeats of one packet share it
   uint8_t len;  // 1..MIDI_MAX
   uint8_t data[MIDI_MAX];
+};
+struct MidiTo {
+  Header h;
+  uint8_t seq;
+  uint8_t target[6];  // FF:FF:FF:FF:FF:FF = every MIDI node (v18 always); kept for per-node targeting later
+  uint8_t len;        // 1..MIDI_MAX
+  uint8_t data[MIDI_MAX];
+};
+struct BeatMidi {  // a 0.4 MIDI node's heartbeat
+  Header h;
+  proto::Heartbeat hb;
+  proto::MidiStats ms;
 };
 #pragma pack(pop)
 
@@ -353,6 +380,12 @@ class MidiStream {
   uint8_t status_ = 0, d_[2] = {0, 0}, n_ = 0;
 };
 static_assert(sizeof(DmxChunk) <= 250, "ESP-NOW v1 max payload");
+static_assert(sizeof(MidiTo) <= 250, "ESP-NOW v1 max payload");
+inline bool is_broadcast(const uint8_t* mac) {
+  for (int i = 0; i < 6; i++)
+    if (mac[i] != 0xFF) return false;
+  return true;
+}
 
 inline void header(Header& h, uint8_t kind, uint32_t net_id) {
   h.magic[0] = MAGIC0; h.magic[1] = MAGIC1; h.version = VERSION; h.kind = kind; h.net_id = net_id;

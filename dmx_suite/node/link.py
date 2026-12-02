@@ -155,6 +155,11 @@ class NodeLink:
         self._send(p.dmx_frame(channels, universe))
         self.stats.frames_sent += 1
 
+    def send_midi(self, data: bytes) -> None:
+        """v1.2: whole MIDI messages to the MIDI nodes' DIN OUT (1..MIDI_MAX bytes each call)."""
+        for i in range(0, len(data), p.MIDI_MAX):  # callers send one message; long data splits on message bounds
+            self._send(p.midi_send_msg(data[i:i + p.MIDI_MAX]))
+
     def blackout(self, universe: int = p.UNIVERSE_ALL) -> None:
         self._send(p.blackout(universe))
 

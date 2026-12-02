@@ -46,6 +46,7 @@ class MsgType(IntEnum):
     STATUS_REQ = 0x07
     SET_FALLBACK_UNIVERSE = 0x08  # v1.1
     SET_CHANNEL = 0x09  # v1.1
+    MIDI_SEND = 0x0A  # v1.2: MIDI for the MIDI nodes' DIN OUT
     # node -> laptop
     STATUS = 0x81
     HEARTBEAT = 0x82
@@ -296,6 +297,20 @@ def fallback_size(payload: bytes) -> int:
 _STATUS = struct.Struct("<IIHIHBBBB")
 _STATUS_V1 = struct.Struct("<IIHIHBB")
 _HEARTBEAT = struct.Struct("<6sB3sIbBIB16s")
+_MIDI_STATS = struct.Struct("<BHH")  # v1.2: a MIDI node's heartbeat tail: DIN OUT source, MIDI out sent / dropped
+
+
+class DinOut(IntEnum):
+    """v1.2: where a MIDI node's DIN OUT takes MIDI from (sent in ASSIGN's universe byte)."""
+
+    OFF = 0
+    LAPTOP = 1
+    NODES = 2  # the other MIDI nodes (pedal board -> HX Stomp with no laptop)
+    BOTH = 3
+
+    @property
+    def plays_laptop(self) -> bool:
+        return self in (DinOut.LAPTOP, DinOut.BOTH)
 
 
 @dataclass
@@ -356,6 +371,9 @@ class Heartbeat:
     last_data_age_ms: int | None  # None = never
     universe: int | None  # None = unassigned
     name: str
+    din_out: DinOut | None = None  # v1.2 MIDI node tail; None = no tail (firmware 0.3 or not a MIDI node)
+    midi_out_sent: int | None = None  # MIDI packets played out of DIN OUT (wraps at 65536)
+    midi_out_dropped: int | None = None  # dropped: the DIN OUT ring was full
 
     @property
     def mac_str(self) -> str:
@@ -376,13 +394,19 @@ class Heartbeat:
             AGE_NEVER if self.last_data_age_ms is None else self.last_data_age_ms,
             UNIVERSE_NONE if self.universe is None else self.universe,
             pack_name(self.name),
-        )
+        ) + (b"" if self.din_out is None else _MIDI_STATS.pack(int(self.din_out), (self.midi_out_sent or 0) & 0xFFFF,
+                                                               (self.midi_out_dropped or 0) & 0xFFFF))
 
     @classmethod
     def unpack(cls, payload: bytes) -> Heartbeat:
-        if len(payload) != _HEARTBEAT.size:
+        if len(payload) not in (_HEARTBEAT.size, _HEARTBEAT.size + _MIDI_STATS.size):
             raise ProtocolError("bad HEARTBEAT length")
-        mac, typ, fw, up, rssi, loss, age, uni, name = _HEARTBEAT.unpack(payload)
+        tail = payload[_HEARTBEAT.size:]
+        mac, typ, fw, up, rssi, loss, age, uni, name = _HEARTBEAT.unpack(payload[:_HEARTBEAT.size])
+        din = sent = dropped = None
+        if tail:
+            d, sent, dropped = _MIDI_STATS.unpack(tail)
+            din = DinOut(d) if d <= DinOut.BOTH else None
         try:
             node_type = NodeType(typ)
         except ValueError as e:
@@ -397,6 +421,7 @@ class Heartbeat:
             None if age == AGE_NEVER else age,
             None if uni == UNIVERSE_NONE else uni,
             unpack_name(name),
+            din, sent, dropped,
         )
 
 
@@ -487,6 +512,13 @@ def pong_msg(token: int) -> bytes:
 
 def ack_msg(acked_type: int, code: AckCode = AckCode.OK, req: int | None = None) -> bytes:
     return encode(MsgType.ACK, bytes([acked_type, int(code)]) + _req(req))
+
+
+def midi_send_msg(data: bytes) -> bytes:
+    """v1.2: whole MIDI messages for every MIDI node playing laptop MIDI (no ACK unless the length is bad)."""
+    if not 1 <= len(data) <= MIDI_MAX:
+        raise ValueError(f"MIDI data must be 1..{MIDI_MAX} bytes")
+    return encode(MsgType.MIDI_SEND, bytes(data))
 
 
 def midi_msg(mac: bytes, data: bytes) -> bytes:

@@ -1,5 +1,6 @@
 // Host build of proto.h for tests/test_firmware_proto.py. Prints one "name hex" line per case.
 // The Python test builds the same cases with dmx_suite.node.protocol and compares.
+#include <stddef.h>
 #include <stdio.h>
 
 #include "../include/proto.h"
@@ -52,6 +53,35 @@ int main() {
     printf("midi_dedupe ");
     for (int i = 0; i < 5; i++) printf("%d", (int)d.fresh(who[i], seqs[i]));
     printf("\n");
+  }
+
+  // firmware 0.4 (v1.2): MIDI out from the laptop, a MIDI node's heartbeat tail, the DIN OUT source
+  {
+    const uint8_t m[5] = {0xB0, 40, 127, 0xC1, 3};
+    hex("midi_send", out, encode(out, MSG_MIDI_SEND, m, sizeof(m)));
+    printf("midi_send_known %d\n", (int)known_type(MSG_MIDI_SEND));
+    Heartbeat hb = {};
+    const uint8_t mac[6] = {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5};
+    memcpy(hb.mac, mac, 6);
+    hb.node_type = MIDI;
+    hb.fw[0] = 0; hb.fw[1] = 4; hb.fw[2] = 0;
+    hb.uptime_s = 7;
+    hb.rssi = -60;
+    hb.loss_pct = LOSS_NA;
+    hb.last_data_age_ms = AGE_NEVER;
+    hb.universe = UNIVERSE_NONE;
+    memcpy(hb.name, "HX", 2);
+    MidiStats ms = {DIN_LAPTOP, 300, 2};
+    uint8_t beat[sizeof(hb) + sizeof(ms)];
+    memcpy(beat, &hb, sizeof(hb));
+    memcpy(beat + sizeof(hb), &ms, sizeof(ms));
+    hex("beat_midi", out, encode(out, MSG_HEARTBEAT, beat, sizeof(beat)));
+    printf("din_out %d%d%d%d %d%d%d%d\n", din_plays_laptop(DIN_OFF), din_plays_laptop(DIN_LAPTOP), din_plays_laptop(DIN_NODES),
+           din_plays_laptop(DIN_BOTH), din_plays_nodes(DIN_OFF), din_plays_nodes(DIN_LAPTOP), din_plays_nodes(DIN_NODES),
+           din_plays_nodes(DIN_BOTH));
+    printf("midi_to_head %d\n", (int)offsetof(radio::MidiTo, data));
+    const uint8_t all[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    printf("broadcast %d%d\n", (int)radio::is_broadcast(all), (int)radio::is_broadcast(mac));
   }
 
   buf[0] = 0;
