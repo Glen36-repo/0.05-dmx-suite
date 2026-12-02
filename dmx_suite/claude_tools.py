@@ -244,6 +244,8 @@ V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entr
 NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td25: kick, snare,
   crash; fcb1010: pedals) with roles (kick, snare, tom, cymbal, count_in, activity). MIDI maps
   name them: `{input: snare, action: flash, fixtures: [bars]}`. To change a note, change the input.
+  v16: the MIDI page shows each device as tiles (device `layout: grid|pedal_board|drum_kit`); list_inputs
+  gives each input's count_tonight, count_total and last_heard_s ("which pads fired tonight").
 
 Every save keeps the previous file in .backups/ (list_backups, restore_backup); undo_last_change
 undoes your own last change (never one made at the laptop).
