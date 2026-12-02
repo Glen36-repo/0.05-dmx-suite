@@ -24,6 +24,7 @@ of a MIDI output set up in Setup (or a part of its port name); `channel` is 1-16
 
 from __future__ import annotations
 
+import functools
 import re
 import threading
 import time
@@ -35,6 +36,7 @@ from .fixtures import ConfigError
 
 KINDS = ("note", "cc", "pc")
 MAX_PARTS = 16
+MAX_DELAY_MS = 2000  # v18 Send MIDI: a part's delay after the press
 FADER_INTERVAL_S = 0.04  # the Override page sends fader moves at most every 40 ms; the server keeps to it too
 
 
@@ -48,6 +50,8 @@ class MidiPart:
     off: int | None = 0  # cc off value (None = send nothing at let go)
     min: int = 0  # fader range
     max: int = 127
+    pass_value: bool = False  # v18 Send MIDI (`value: pass`): the incoming velocity / CC value instead of `value`
+    delay_ms: int = 0  # v18 Send MIDI: sent this long after the press
 
 
 def _int(d: dict[str, Any], key: str, default: int, lo: int, hi: int, what: str) -> int:
@@ -63,8 +67,9 @@ def _int(d: dict[str, Any], key: str, default: int, lo: int, hi: int, what: str)
     return n
 
 
-def parse_midi(d: Any, what: str, fader: bool = False) -> list[MidiPart]:
-    """A widget's `midi:` block: one message or a list. Faders take cc messages only."""
+def parse_midi(d: Any, what: str, fader: bool = False, input_part: bool = False) -> list[MidiPart]:
+    """A widget's `midi:` block: one message or a list. Faders take cc messages only. `input_part` (v18 Send MIDI on
+    an input) also takes `value: pass` (note / cc) and `delay_ms` 0-2000."""
     if d is None:
         return []
     items = d if isinstance(d, list) else [d]
@@ -82,6 +87,8 @@ def parse_midi(d: Any, what: str, fader: bool = False) -> list[MidiPart]:
             raise ConfigError(f"{w}: a fader sends a cc (type: cc)")
         allowed = {"type", "port", "channel", "number"} | (
             {"min", "max"} if fader else {"value"} if typ == "note" else {"value", "off"} if typ == "cc" else set())
+        if input_part:
+            allowed |= {"delay_ms"}
         bad = set(x) - allowed
         if bad:
             raise ConfigError(f"{w}: unknown keys {sorted(bad)} for a {'fader ' if fader else ''}{typ}")
@@ -90,12 +97,14 @@ def parse_midi(d: Any, what: str, fader: bool = False) -> list[MidiPart]:
             raise ConfigError(f"{w}: port must name a MIDI output (its alias in Setup)")
         ch = _int(x, "channel", 1, 1, 16, w)
         num = _int(x, "number", 0, 0, 127, w)
-        val = _int(x, "value", 127 if typ == "cc" else 100, 0, 127, w)
+        passed = input_part and typ in ("note", "cc") and x.get("value") == "pass"
+        val = 0 if passed else _int(x, "value", 127 if typ == "cc" else 100, 0, 127, w)
+        delay = _int(x, "delay_ms", 0, 0, MAX_DELAY_MS, w) if input_part else 0
         off: int | None = 0
         if typ == "cc" and "off" in x:
             off = None if x["off"] in (None, "none", "") else _int(x, "off", 0, 0, 127, w)
         lo, hi = _int(x, "min", 0, 0, 127, w), _int(x, "max", 127, 0, 127, w)
-        out.append(MidiPart(str(typ), port.strip(), ch, num, val, off, lo, hi))
+        out.append(MidiPart(str(typ), port.strip(), ch, num, val, off, lo, hi, passed, delay))
     return out
 
 
@@ -133,8 +142,12 @@ def fader_value(p: MidiPart, level: float) -> int:
 
 
 def _port_key(name: str) -> str:
-    """'loopMIDI Port 1' and 'loopMIDI Port 0' (the in and out ends of one loop) compare equal."""
-    return re.sub(r"[\s\d:-]+$", "", name.strip().lower())
+    """'loopMIDI Port 1' and 'loopMIDI Port 0' (the in and out ends of one loop) compare equal; so do the radio
+    out "0.05 MIDI Out" and the MIDI nodes' inputs "0.05 MIDI <node>" (v18: a thru loop comes back on one of those)."""
+    n = name.strip().lower()
+    if n.startswith("0.05 midi"):
+        return "0.05 midi"
+    return re.sub(r"[\s\d:-]+$", "", n)
 
 
 class EchoGuard:
@@ -226,3 +239,137 @@ class FaderLimiter:
                 self._last[k] = self.clock()
         for k, (parts, level) in todo:
             self.send(k, parts, level)
+
+
+# --------------------------------------------------------------------------- v18 Send MIDI from an input
+
+
+SendFn = Callable[[list[tuple[MidiPart, str, int]], str], list[str]]
+
+
+class InputSender:
+    """An input's `send_midi` parts. Press sends them in order (each `delay_ms` after the press); release sends
+    the note offs and cc offs, never before the press's delayed parts are out. A note / OSC input presses and
+    releases with its note on / off; a CC input presses going 0 -> non-zero and releases back at 0, and while
+    held its `pass` parts follow the value (at most every 40 ms, the last value always sent); a PC input only
+    presses. Delayed sends go from one small scheduler thread; undelayed ones go at once on the caller's thread."""
+
+    def __init__(self, send: SendFn, clock: Callable[[], float] = time.monotonic) -> None:
+        self.send = send
+        self.clock = clock
+        self._held: dict[str, bool] = {}
+        self._busy: dict[str, float] = {}  # key -> when its last delayed press part goes
+        self._pass_at: dict[str, float] = {}  # key -> last pass send (CC rate cap)
+        self._pass_pending: dict[str, tuple[list[MidiPart], int, str]] = {}
+        self._queue: list[tuple[float, int, Callable[[], Any]]] = []
+        self._n = 0
+        self._cond = threading.Condition()
+        self._thread: threading.Thread | None = None
+
+    # ------------------------------------------------------------------ scheduling
+
+    def _at(self, due: float, fn: Callable[[], Any]) -> None:
+        import heapq
+
+        with self._cond:
+            self._n += 1
+            heapq.heappush(self._queue, (due, self._n, fn))
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="send-midi", daemon=True)
+                self._thread.start()
+            self._cond.notify()
+
+    def _run(self) -> None:
+        import heapq
+
+        while True:
+            with self._cond:
+                while not self._queue or self._queue[0][0] > self.clock():
+                    self._cond.wait(None if not self._queue else max(0.0, self._queue[0][0] - self.clock()))
+                _, _, fn = heapq.heappop(self._queue)
+            try:
+                fn()
+            except Exception:  # noqa: BLE001 - one bad send mustn't stop the rest
+                pass
+
+    def wait_idle(self, timeout: float = 3.0) -> bool:
+        """Tests: wait until nothing is scheduled."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            with self._cond:
+                if not self._queue:
+                    return True
+            time.sleep(0.005)
+        return False
+
+    # ------------------------------------------------------------------ press / release
+
+    def _press(self, key: str, parts: list[MidiPart], value: int, why: str) -> list[str]:
+        now = self.clock()
+        warn: list[str] = []
+        msgs = [(p, k, value if p.pass_value else v) for p, k, v in on_messages(parts)]
+        last = now
+        for _i, (p, k, v) in sorted(enumerate(msgs), key=lambda e: (e[1][0].delay_ms, e[0])):
+            if p.delay_ms:
+                due = now + p.delay_ms / 1000
+                last = max(last, due)
+                self._at(due, functools.partial(self.send, [(p, k, v)], why))
+            else:
+                warn += self.send([(p, k, v)], why)
+        self._busy[key] = last
+        return warn
+
+    def _release(self, key: str, parts: list[MidiPart], why: str) -> list[str]:
+        offs = off_messages(parts)
+        if not offs:
+            return []
+        due = self._busy.get(key, 0.0)
+        if due > self.clock():  # an off never overtakes its on
+            self._at(due + 0.001, functools.partial(self.send, offs, why))
+            return []
+        return self.send(offs, why)
+
+    def _follow(self, key: str, parts: list[MidiPart], value: int, why: str) -> list[str]:
+        passed = [p for p in parts if p.pass_value]
+        if not passed:
+            return []
+        now = self.clock()
+        wait = self._pass_at.get(key, -1.0) + FADER_INTERVAL_S - now
+        if wait > 0:
+            arm = key not in self._pass_pending
+            self._pass_pending[key] = (passed, value, why)
+            if arm:
+                self._at(now + wait, lambda: self._flush_pass(key))
+            return []
+        self._pass_at[key] = now
+        return self.send([(p, k, value) for p, k, _ in on_messages(passed)], why)
+
+    def _flush_pass(self, key: str) -> None:
+        got = self._pass_pending.pop(key, None)
+        if got is not None:
+            passed, value, why = got
+            self._pass_at[key] = self.clock()
+            self.send([(p, k, value) for p, k, _ in on_messages(passed)], why)
+
+    def handle(self, key: str, parts: list[MidiPart], kind: str, value: int, pressed: bool, why: str) -> str:
+        """One incoming message for an input with `send_midi`. `kind`: note | control_change | program_change |
+        osc. Returns what happened, for the MIDI monitor."""
+        if kind == "program_change":
+            warn, did = self._press(key, parts, value, why), "send MIDI"
+        elif kind == "control_change":
+            held = self._held.get(key, False)
+            if value and not held:
+                self._held[key] = True
+                warn, did = self._press(key, parts, value, why), "send MIDI"
+            elif not value and held:
+                self._held[key] = False
+                warn, did = self._release(key, parts, why), "send MIDI release"
+            elif value:
+                warn, did = self._follow(key, parts, value, why), "send MIDI pass"
+            else:
+                return "send MIDI: nothing (already released)"
+        elif pressed:
+            warn, did = self._press(key, parts, value, why), "send MIDI"
+        else:
+            warn, did = self._release(key, parts, why), "send MIDI release"
+        return did + (f" ({'; '.join(warn)})" if warn else "")

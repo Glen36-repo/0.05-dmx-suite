@@ -1,5 +1,5 @@
 # Any General MIDI drum kit or pad on channel 10.
-version: 16
+version: 17
 name: GM drums
 layout: drum_kit  # v16: tiles on the MIDI page
 channel: 10

@@ -8,6 +8,7 @@
 import { el } from "./dom.js";
 import { t } from "./i18n.js";
 import { lightItems, picker } from "./picker.js";
+import { sendMidiRows, sendMidiSummary } from "./sendmidi.js";
 import { live } from "./state.js";
 
 const GROUPS = ["controls", "haze", "shows", "autopilot", "drums", "other"];
@@ -32,7 +33,7 @@ const TARGETS = {
 };
 
 export function summary(value) {
-  return value.length ? value.map((x) => doesLabel(x.id)).join(", ") : t("does.nothing");
+  return value.length ? value.map((x) => (x.id === "send_midi" ? sendMidiSummary(x.params) : doesLabel(x.id))).join(", ") : t("does.nothing");
 }
 
 export function doesPicker({ items, value = [], cc = false, plus = false, onDone = () => {} }) {
@@ -45,6 +46,7 @@ export function doesPicker({ items, value = [], cc = false, plus = false, onDone
   const has = (id) => cur.find((x) => x.id === id);
   const target = (it, entry) => {
     if (!it.target) return null;
+    if (it.target === "midi") return sendMidiRows(entry); // v18 Send MIDI
     if (it.target === "fixtures") {
       const { items: li, groups } = lightItems(live.cat?.fixtures, live.cat?.groups || {});
       return picker({ items: li, groups, value: entry.params.fixtures || [], label: t("midi.flash_targets"), all: t("picker.all_lights"),

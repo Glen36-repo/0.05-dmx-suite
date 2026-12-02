@@ -984,6 +984,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 bid = (app.save_layout(body.get("layout") or {}, body["centre"]) if "centre" in body
                        else app.save_layout(body.get("layout") or {}))
                 return self._json(200, {"ok": True, "backup": bid})
+            if path == "/api/midi/send_test" and method == "POST":  # v18: Send MIDI editor Test (gig-locked)
+                try:
+                    return self._json(200, {"ok": True, "warnings": app.midi_test_parts(body.get("messages"))})
+                except (ValueError, ConfigError) as e:
+                    raise ApiError(400, str(e)) from e
             if path == "/api/override/midi_test" and method == "POST":  # v10: Override editor Test (gig-locked)
                 sent = app.midi_test(body.get("midi"), bool(body.get("fader")))
                 return self._json(200, {"ok": True, "port": sent})

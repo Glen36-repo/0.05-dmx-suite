@@ -4,8 +4,8 @@ Each item is either a MIDI-map action (written to the MIDI map as `{input, actio
 several) or a role on the named input (written to inputs.yaml): Tempo (a drum role: the hit counts as a beat and
 for energy), Song start (count_in) and Tap (a tap pad seeding the tempo). Items with a target name what they need
 (the page opens a picker): fixtures, preset, scene, show, set, mood, palette, layer, haze_preset, flash_fx, kind,
-drum, or params (free name=value, for the few with nothing better). Labels are in the page's strings file
-(`does.<id>`); this module only says what each item writes.
+drum, midi (v18 Send MIDI rows), or params (free name=value, for the few with nothing better). Labels are in the
+page's strings file (`does.<id>`); this module only says what each item writes.
 """
 
 from __future__ import annotations
@@ -58,6 +58,7 @@ _ITEMS: list[tuple[str, str, str | None, dict[str, Any], str | None]] = [
     ("step_next", "other", "step_next", {}, None), ("step_back", "other", "step_back", {}, None),
     ("step_speed", "other", "step_speed", {}, None), ("step_fade", "other", "step_fade", {}, None),
     ("open_3d", "other", "open_3d", {}, None),
+    ("send_midi", "other", "send_midi", {}, "midi"),  # v18: messages to a MIDI out (the page's rows editor)
 ]
 
 

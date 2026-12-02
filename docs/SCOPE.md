@@ -407,6 +407,9 @@ Brief 02/12/2026 (`docs/v18-brief.md`), plan `docs/v18-plan.md`. Part A firmware
 | Path (A1) | Laptop → USB `MIDI_SEND` → node → radio `MIDI_TO` (broadcast ×3, one seq) → every MIDI node whose DIN OUT source includes the laptop. No per-node picking (target field kept). Decided 02/12/2026 |
 | DIN OUT source (A3) | ASSIGN's universe byte for a MIDI node (0 Off, 1 Laptop, 2 Other MIDI nodes, 3 Both = default; 0xFF leave), kept in flash, reported in a 5-byte heartbeat tail with sent / dropped counts (MIDI nodes have no STATUS). Rig `nodes[].din_out`; `App._din_out_watch` puts a node back to the rig's value (every 5 s at most). No format bump (older apps ignore the key). Decided 02/12/2026 |
 | 0.05 MIDI Out (A4) | `midi/outputs.VIRTUAL`: non-mido output ports; `node/midi_bridge.NodeMidiOut` while a ≥ 0.4 node is connected. Dropped (counted) when no online MIDI node plays laptop MIDI; one `midi_out` status entry → one alert episode. MIDI outputs now follow Setup without a restart and rescan on use. Decided 02/12/2026 |
+| v18 Part B | |
+| Send MIDI (B1) | Does item / MIDI map action `send_midi {messages}`: `busk_midi.parse_midi(input_part=True)` (Override's parser + `value: pass`, `delay_ms` 0-2000). `busk_midi.InputSender`: press in order (delays from the press, one scheduler thread), release offs after the delayed parts; CC input 0 -> non-zero press, -> 0 release, pass parts follow while held (40 ms cap, last value lands); PC input press only. Sent through `App._send_midi` (unplugged ports warn, lighting still happens), "from <input>" on Monitor. Works under gig lock. Format 17, no step. Decided 02/12/2026 |
+| Loop guard (B2) | v10 `EchoGuard` kept at 250 ms (Glen 02/12: yes); `0.05 MIDI Out` and `0.05 MIDI <node>` count as one port. Decided 02/12/2026 |
 | Mixed firmware | 0.3 MIDI nodes ignore MIDI_TO; a 0.3 node drops 42-byte heartbeats, so the node and MIDI nodes update together. Decided 02/12/2026 |
 
 ## Decisions and open questions

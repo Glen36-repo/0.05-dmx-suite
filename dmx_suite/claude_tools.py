@@ -246,7 +246,9 @@ NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td
   name them: `{input: snare, action: flash, fixtures: [bars]}`. To change a note, change the input.
   v18: MIDI out over the radio: the output `0.05 MIDI Out` (list_devices, alias it with set_device) reaches
   every MIDI node whose DIN OUT source includes the laptop (set_device node:<MAC> din_out laptop|nodes|both|off;
-  node_health shows it). Override `midi:` parts can name it like any MIDI out.
+  node_health shows it). Override `midi:` parts can name it like any MIDI out. An input can also send MIDI:
+  set_input_does(input, [..., {id: send_midi, params: {messages: [{type, port, channel, number, value|pass,
+  delay_ms}]}}]); monitor_midi direction=out shows "from <input>".
   v16: the MIDI page shows each device as tiles (device `layout: grid|pedal_board|drum_kit`); list_inputs
   gives each input's count_tonight, count_total and last_heard_s ("which pads fired tonight").
 

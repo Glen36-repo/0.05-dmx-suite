@@ -16,7 +16,7 @@ from typing import Any
 from . import effects
 from .alerts import AlertCenter
 from .busk import Override, Widget
-from .busk_midi import EchoGuard, FaderLimiter, MidiPart, fader_value, off_messages, on_messages, parse_midi
+from .busk_midi import EchoGuard, FaderLimiter, InputSender, MidiPart, fader_value, off_messages, on_messages, parse_midi
 from .engine import Engine
 from .fixtures import EMITTERS, ConfigError, Kind
 from .layout import full_layout
@@ -92,6 +92,8 @@ class App:
         self.router.input_listeners.append(self._input_hit)  # step scenes waiting on an input (v3.2)
         self.router.flash_fx = self.flash_fx_input  # MIDI / OSC action flash_fx (v3.3)
         self.router.open_3d = self.open_3d  # v13: MIDI open_3d
+        self.router.send_midi = self.input_send_midi  # v18: Send MIDI from an input
+        self.input_midi = InputSender(self._send_midi)
         from .web.frames3d import Frames3D
 
         self.frames3d = Frames3D(self.engine)  # v13: the 3D windows' frame feed (attached only while one is open)
@@ -986,6 +988,33 @@ class App:
     def busk_warning(self) -> str:
         """v10: this thread's last Override press's MIDI warning (a port not plugged in), for the page."""
         return str(getattr(self._busk_warn, "text", ""))
+
+    def input_send_midi(self, mp: Any, m: Any, inp: Any) -> str:
+        """v18: an input's `send_midi` (MIDI map entry): its parts out, by press / release / pass. Works under gig
+        lock (it's playing, not editing). Monitor > MIDI out shows "from <input>"."""
+        try:
+            parts = parse_midi(mp.params.get("messages"), "send_midi", input_part=True)
+        except Exception as e:  # noqa: BLE001 - a map that loaded is valid; this is belt and braces
+            return f"send_midi: {e}"
+        who = inp.name if inp is not None else f"{m.type} {m.number}"
+        key = f"{inp.id if inp is not None else m.type + str(m.channel) + str(m.number)}:{id(mp)}"
+        kind = "note" if m.type == "note" else m.type
+        return self.input_midi.handle(key, parts, kind, m.value, m.pressed, f"from {who}")
+
+    def midi_test_parts(self, messages: Any) -> list[str]:
+        """v18: the Send MIDI editor's Test: the parts once (a `pass` value as 100), then the release 0.3 s after the
+        last delayed part. Refused under gig lock (as the Override editor's Test)."""
+        self.require_unlocked("a MIDI test send")
+        parts = parse_midi(messages, "test", input_part=True)
+        if not parts:
+            raise ValueError("no messages to test")
+        key = f"test:{time.monotonic()}"
+        warn = self.input_midi.handle(key, parts, "note", 100, True, "Send MIDI test")
+        last = max(p.delay_ms for p in parts) / 1000
+        t = threading.Timer(last + 0.3, lambda: self.input_midi.handle(key, parts, "note", 0, False, "Send MIDI test"))
+        t.daemon = True
+        t.start()
+        return [warn] if "(" in warn else []
 
     def midi_test(self, part: Any, fader: bool = False) -> str:
         """v10: the Override editor's Test button: send one message (a Note on is let go 0.3 s later;

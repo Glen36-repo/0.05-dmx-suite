@@ -32,6 +32,7 @@ TYPES = ("note", "program_change", "control_change", "osc", "input")
 # action -> allowed extra params
 ACTIONS: dict[str, set[str]] = {
     "master_on": set(),
+    "send_midi": {"messages"},  # v18: send MIDI out (busk_midi.parse_midi parts, + value: pass and delay_ms)
     "master_off": set(),
     "master_toggle": set(),
     "drum_on": set(),  # v11 DRUM mode (rule 2)
@@ -231,6 +232,11 @@ def validate(m: Mapping, input_type: str | None = None) -> None:
             raise ConfigError(f"{where}: flash_fx needs fx: one of {', '.join(KINDS)}")
         if m.params.get("side", "left") not in ("left", "right"):
             raise ConfigError(f"{where}: flash_fx side is left or right")
+    if m.action == "send_midi":  # v18: the Override parser, with value: pass and delay_ms
+        from ..busk_midi import parse_midi
+
+        if not parse_midi(m.params.get("messages"), f"{where} send_midi", input_part=True):
+            raise ConfigError(f"{where}: send_midi needs messages (1 to 16)")
     if m.action == "mood" and m.params.get("mood") not in ("low", "mid", "high", "up", "down", "auto"):
         raise ConfigError(f"{where}: mood needs mood: low, mid, high, up, down or auto")
     if m.action == "autopilot" and m.params.get("state", "toggle") not in ("on", "off", "toggle"):
