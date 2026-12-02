@@ -1,3 +1,4 @@
+# ruff: noqa: F811 - pytest fixtures imported from other tests are used as arguments
 """v18 Part A in the browser: Setup › Nodes has a DIN OUT picker on each MIDI node (saved to the rig and sent to the
 node); Setup › Devices lists "0.05 MIDI Out" with Send test (note on, off 300 ms later) reaching the MIDI nodes."""
 
