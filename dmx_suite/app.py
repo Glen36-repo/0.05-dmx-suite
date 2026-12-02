@@ -24,6 +24,7 @@ from .look import INTENSITY_RULE1
 from .midi.map import ACTIONS
 from .midi.monitor import MidiMonitor
 from .midi.router import MidiRouter
+from .node import midi_bridge
 from .node.health import HealthEvent
 from .output import NodeSerialDriver, OutputDriver
 from .profile import resolve_exempt
@@ -196,6 +197,7 @@ class App:
             if isinstance(d, NodeSerialDriver):
                 d.link.health.expect(files.rig.nodes)
                 d.link.health.listeners.append(self._health_event)
+                midi_bridge.attach(d.link, self.router.handle_mido)  # MIDI nodes -> the MIDI router
                 d.on_connect = self.setup_node
                 if d.link.node_fw is not None:  # it announced itself before the app was built
                     d._connected()
@@ -569,6 +571,7 @@ class App:
             if isinstance(d, NodeSerialDriver):
                 d.link.health.expect(self.engine.rig.nodes)
                 d.link.health.listeners.append(self._health_event)
+                midi_bridge.attach(d.link, self.router.handle_mido)
                 d.on_connect = self.setup_node
         with self.engine.lock:
             old, self.engine.drivers = self.engine.drivers, new

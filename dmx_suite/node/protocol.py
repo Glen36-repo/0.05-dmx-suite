@@ -53,6 +53,7 @@ class MsgType(IntEnum):
     PONG = 0x84
     ACK = 0x85
     LOG = 0x86
+    MIDI = 0x87  # firmware 0.3: MIDI heard by a MIDI node
 
 
 class AckCode(IntEnum):
@@ -425,7 +426,18 @@ class Announce:
     heartbeat: Heartbeat
 
 
-Message = Status | Heartbeat | Announce | Ack | Pong | Log
+MIDI_MAX = 32  # MIDI bytes in one message (whole MIDI messages only)
+
+
+@dataclass
+class Midi:
+    """MIDI a MIDI node heard on its DIN IN (firmware 0.3): whole messages, status byte included."""
+
+    mac: bytes  # the MIDI node it came from
+    data: bytes
+
+
+Message = Status | Heartbeat | Announce | Ack | Pong | Log | Midi
 
 
 def decode(pkt: Packet) -> Message:
@@ -451,6 +463,10 @@ def decode(pkt: Packet) -> Message:
         return Ack(p[0], code, p[2] if len(p) == 3 else None)
     if t == MsgType.LOG:
         return Log(p.decode("utf-8", errors="replace"))
+    if t == MsgType.MIDI:
+        if not 7 <= len(p) <= 6 + MIDI_MAX:
+            raise ProtocolError("bad MIDI length")
+        return Midi(p[:6], p[6:])
     raise ProtocolError(f"unknown node message type 0x{t:02X}")
 
 
@@ -471,6 +487,13 @@ def pong_msg(token: int) -> bytes:
 
 def ack_msg(acked_type: int, code: AckCode = AckCode.OK, req: int | None = None) -> bytes:
     return encode(MsgType.ACK, bytes([acked_type, int(code)]) + _req(req))
+
+
+def midi_msg(mac: bytes, data: bytes) -> bytes:
+    _check_mac(mac)
+    if not 1 <= len(data) <= MIDI_MAX:
+        raise ValueError(f"MIDI data must be 1..{MIDI_MAX} bytes")
+    return encode(MsgType.MIDI, bytes(mac) + bytes(data))
 
 
 def log_msg(text: str) -> bytes:
