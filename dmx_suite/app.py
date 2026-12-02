@@ -104,6 +104,7 @@ class App:
         self._listen: dict[str, Any] | None = None  # v16 Listen for new: {device, until, added}
         self.seen.listeners.append(self._listen_hit)
         self._load_seen_doc(files.root)
+        self._din_sync_at: dict[str, float] = {}  # v18: MIDI node mac -> when its DIN OUT was last put right
         self.midi_echo = EchoGuard()  # v10: our own MIDI sends coming back round a loop are never routed
         self.router.echo = self.midi_echo
         self._midi_latched: set[str] = set()  # v10: midi widgets latched on (panel/widget)
@@ -198,6 +199,7 @@ class App:
                 d.link.health.expect(files.rig.nodes)
                 d.link.health.listeners.append(self._health_event)
                 midi_bridge.attach(d.link, self.router.handle_mido)  # MIDI nodes -> the MIDI router
+                d.link.on_message.append(self._din_out_watch)
                 d.on_connect = self.setup_node
                 if d.link.node_fw is not None:  # it announced itself before the app was built
                     d._connected()
@@ -325,6 +327,8 @@ class App:
                 log.exception("health log write failed")
 
     def nodes(self) -> list[dict[str, Any]]:
+        from .node import protocol as p_
+
         out: list[dict[str, Any]] = []
         for d in self.engine.drivers:
             if isinstance(d, NodeSerialDriver):
@@ -336,6 +340,10 @@ class App:
                         "rssi": hb.rssi if hb else None, "loss_pct": hb.loss_pct if hb else None,
                         "last_data_age_ms": hb.last_data_age_ms if hb else None,
                         "universe": hb.universe if hb else None, "uptime_s": hb.uptime_s if hb else None,
+                        **({"din_out": hb.din_out.name.lower() if hb.din_out is not None else None,
+                            "rig_din_out": self.engine.rig.node_din.get(r.mac, "both"),
+                            "midi_out_sent": hb.midi_out_sent, "midi_out_dropped": hb.midi_out_dropped}
+                           if hb and hb.node_type == p_.NodeType.MIDI else {}),
                     })
             else:
                 unis = [u for u in (sorted(set(self.engine.rig.universes)) or [0]) if d.carries(u)]
@@ -397,6 +405,68 @@ class App:
                 if st is not None and st.dmx_failed:
                     out.append("node's DMX output didn't start: check the Unit DMX wiring")
         return out
+
+    DIN_OUT = ("off", "laptop", "nodes", "both")  # v18: a MIDI node's DIN OUT source (ASSIGN's universe byte)
+
+    def _din_out_watch(self, m: Any) -> None:
+        """v18: a MIDI node's heartbeat with a DIN OUT source other than the rig's (a new or reflashed node) gets
+        the rig's, at most every 5 s per node, off the link's reader thread (the ASSIGN waits for its ACK)."""
+        from .node.protocol import Heartbeat, NodeType
+
+        if not isinstance(m, Heartbeat) or m.node_type != NodeType.MIDI or m.din_out is None:
+            return
+        if m.din_out.name.lower() == self.engine.rig.node_din.get(m.mac_str, "both"):
+            return
+        last = self._din_sync_at.get(m.mac_str, 0.0)
+        if time.monotonic() - last < 5.0:
+            return
+        self._din_sync_at[m.mac_str] = time.monotonic()
+        threading.Thread(target=self._sync_din_out, args=(m.mac_str,), daemon=True).start()
+
+    def _sync_din_out(self, mac: str) -> None:
+        """v18: a 0.4 MIDI node that reports a DIN OUT source other than the rig's is sent the rig's (as the radio
+        channel is). Quietly skipped when there's no node link or the node is a 0.3 one."""
+        from .node.protocol import NodeType, parse_mac
+
+        for d in self.engine.drivers:
+            if not isinstance(d, NodeSerialDriver):
+                continue
+            r = d.link.health.nodes.get(mac.upper())
+            hb = r.heartbeat if r else None
+            if hb is None or hb.node_type != NodeType.MIDI or hb.din_out is None:
+                continue
+            want = self.engine.rig.node_din.get(mac.upper(), "both")
+            if hb.din_out.name.lower() != want:
+                try:
+                    d.link.assign(parse_mac(mac), self.DIN_OUT.index(want), r.name if r else "", timeout=0.5)
+                except Exception:  # noqa: BLE001 - the next heartbeat tries again
+                    log.warning("couldn't set DIN OUT on %s", mac)
+
+    def set_din_out(self, mac: str, din_out: str) -> dict[str, Any]:
+        """v18: where a MIDI node's DIN OUT takes MIDI from: laptop, nodes (the other MIDI nodes), both or off.
+        Saved on the node in the rig file and sent to the node (it keeps it in flash)."""
+        self.require_unlocked("setting a MIDI node's DIN OUT")
+        if din_out not in self.DIN_OUT:
+            raise ValueError("DIN OUT is laptop, nodes, both or off")
+        rig_name = self.names[0]
+        data = self.store.read("rig", rig_name)
+        nodes = list(data.get("nodes") or [])
+        n = next((x for x in nodes if str(x.get("mac", "")).upper() == mac.upper()), None)
+        if n is None:
+            rec = next((r for r in self.nodes() if r.get("mac") == mac.upper()), None)
+            if rec is None or rec.get("type") != "MIDI":
+                raise ValueError(f"no MIDI node {mac}")
+            n = {"mac": mac.upper(), "name": rec.get("name") or ""}
+            nodes.append(n)
+        if din_out == "both":
+            n.pop("din_out", None)  # the default
+        else:
+            n["din_out"] = din_out
+        data["nodes"] = nodes
+        bid = self.store.put("rig", rig_name, data, f"DIN OUT {din_out} on MIDI node {n.get('name') or mac}")
+        notes = self.reload()
+        self._sync_din_out(mac)
+        return {"backup": bid, "notes": notes}
 
     def assign_node(self, mac: str, universe: int, name: str) -> dict[str, Any]:
         from .node.protocol import AckCode, parse_mac
@@ -572,6 +642,7 @@ class App:
                 d.link.health.expect(self.engine.rig.nodes)
                 d.link.health.listeners.append(self._health_event)
                 midi_bridge.attach(d.link, self.router.handle_mido)
+                d.link.on_message.append(self._din_out_watch)
                 d.on_connect = self.setup_node
         with self.engine.lock:
             old, self.engine.drivers = self.engine.drivers, new
@@ -623,7 +694,7 @@ class App:
         return {"backup": bid, "notes": notes}
 
     def set_device(self, dev_id: str, alias: str | None = None, universe: int | None = None, driver: str | None = None,
-                   use: bool = True) -> dict[str, Any]:
+                   use: bool = True, din_out: str | None = None) -> dict[str, Any]:
         """Name a device and say what it's for: a USB interface sends a universe; a MIDI input is opened
         (role comes from its named inputs); a MIDI output is used for feedback / test sends."""
         rig_name = self.names[0]
@@ -663,8 +734,12 @@ class App:
             if use:
                 outs.append({"device": dev_id, **({"alias": alias} if alias else {})})
             data["midi_outputs"] = outs
+        elif dev_id.startswith("node:"):  # v18: a MIDI node's DIN OUT source
+            if not din_out:
+                raise ValueError("a node takes din_out: laptop, nodes, both or off")
+            return self.set_din_out(dev_id.split(":", 1)[1], din_out)
         else:
-            raise ValueError("a device id is usb:VID:PID:SERIAL, port:COM3, midi-in:<name> or midi-out:<name>")
+            raise ValueError("a device id is usb:VID:PID:SERIAL, port:COM3, midi-in:<name>, midi-out:<name> or node:<MAC>")
         bid = self.store.put("rig", rig_name, data, f"device {alias or dev_id} on rig {rig_name}")
         notes = self.reload()
         return {"backup": bid, "notes": notes}
@@ -846,7 +921,10 @@ class App:
 
     def midi_send(self, port: str, kind: str, channel: int, number: int, value: int = 0) -> str:
         self.require_unlocked("a MIDI test send")
-        return self._midi_out(port, kind, channel, number, value, "test send")
+        sent = self._midi_out(port, kind, channel, number, value, "test send")
+        if kind == "note_on" and value:  # v18 Send test: the note off follows 300 ms later
+            threading.Timer(0.3, lambda: self._midi_out(port, "note_off", channel, number, 0, "test send")).start()
+        return sent
 
     def _midi_out(self, port: str, kind: str, channel: int, number: int, value: int, why: str) -> str:
         """Send one MIDI message (logged on Monitor > MIDI out) and remember it for the loop guard."""
@@ -1221,6 +1299,13 @@ class App:
             what = "MIDI device" if n["kind"].startswith("midi") else "USB interface"
             out.append({"kind": "device_new", "name": n["name"], "state": "warn",
                         "detail": f"New {what}: {n['name']}; assign it? (Setup > Devices)"})
+        from .midi.outputs import VIRTUAL
+        from .node.midi_bridge import OUT_PORT
+
+        nout = VIRTUAL[OUT_PORT]() if OUT_PORT in VIRTUAL else None
+        if nout is not None and nout.undelivered and not nout.players():
+            out.append({"kind": "midi_out", "name": OUT_PORT, "state": "warn",
+                        "detail": "No MIDI node is playing laptop MIDI: MIDI out not delivered"})
         if self.midi_inputs is not None:
             aliases = self.engine.rig.midi_aliases
             for m in self.midi_inputs.status():
@@ -1366,6 +1451,9 @@ class App:
                 notes += self.rebuild_outputs(new.rig.outputs)
             if new.rig.midi_inputs != old_rig.midi_inputs and self.midi_inputs is not None:
                 self.midi_inputs.wanted = [w for w in new.rig.midi_inputs if w]  # its 2 s rescan opens them
+            if self.midi_outputs is not None:  # v18: a MIDI out ticked in Setup opens without a restart
+                self.midi_outputs.wanted = [str(o["device"]).split(":", 1)[-1] for o in new.rig.midi_outputs]
+                self.midi_outputs.rescan()
             self.engine.swap_rig(new.rig, new.look)
             old_ap = self.autopilot.cfg
             self.autopilot.cfg = new.rig.autopilot

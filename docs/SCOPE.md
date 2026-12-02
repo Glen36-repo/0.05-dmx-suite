@@ -398,6 +398,17 @@ Brief 02/12/2026 (`docs/v16-brief.md`, mock-up `docs/v16-mockups/16-midi-tiles.p
 | Heard / Add (5) | `App.seen_suggest` (device from the channel a device uses, then group rules; GM drum names, "Bank b · p", "CC n"); `App.seen_add_many` adds several rows in one store change (inputs.yaml) + one Seen tag change. Decided 02/12/2026 |
 | Listen (6) | `App.listen(device)`: unnamed presses matching the device's channel / port (neither = any) become its inputs; others go to the Heard list (review 2). One device, 60 s idle timeout (`LISTEN_S`), refused under gig lock; stop always allowed. Test = `App.test_input` (notes and PCs). Decided 02/12/2026 |
 
+## v18 (MIDI out through the nodes, Send MIDI from an input)
+
+Brief 02/12/2026 (`docs/v18-brief.md`), plan `docs/v18-plan.md`. Part A firmware 0.4.0 / protocol v1.2; part B show file format 17.
+
+| v18 Part A | |
+|---|---|
+| Path (A1) | Laptop → USB `MIDI_SEND` → node → radio `MIDI_TO` (broadcast ×3, one seq) → every MIDI node whose DIN OUT source includes the laptop. No per-node picking (target field kept). Decided 02/12/2026 |
+| DIN OUT source (A3) | ASSIGN's universe byte for a MIDI node (0 Off, 1 Laptop, 2 Other MIDI nodes, 3 Both = default; 0xFF leave), kept in flash, reported in a 5-byte heartbeat tail with sent / dropped counts (MIDI nodes have no STATUS). Rig `nodes[].din_out`; `App._din_out_watch` puts a node back to the rig's value (every 5 s at most). No format bump (older apps ignore the key). Decided 02/12/2026 |
+| 0.05 MIDI Out (A4) | `midi/outputs.VIRTUAL`: non-mido output ports; `node/midi_bridge.NodeMidiOut` while a ≥ 0.4 node is connected. Dropped (counted) when no online MIDI node plays laptop MIDI; one `midi_out` status entry → one alert episode. MIDI outputs now follow Setup without a restart and rescan on use. Decided 02/12/2026 |
+| Mixed firmware | 0.3 MIDI nodes ignore MIDI_TO; a 0.3 node drops 42-byte heartbeats, so the node and MIDI nodes update together. Decided 02/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

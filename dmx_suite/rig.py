@@ -246,6 +246,7 @@ class Rig:
     kick_colour_set: bool = False  # v10: the rig file sets kick_colour (else it's only the white fallback, kicklight.py)
     startup_master: bool = True
     nodes: list[tuple[str, str]] = field(default_factory=list)  # (mac, name)
+    node_din: dict[str, str] = field(default_factory=dict)  # v18: MIDI node mac -> DIN OUT source (missing = both)
     outputs: list[dict[str, Any]] = field(default_factory=list)  # v4: each has `universe` (0 when not given)
     output_warnings: list[str] = field(default_factory=list)  # e.g. "no universe: given, assumed 0"
     midi_inputs: list[str] = field(default_factory=list)  # port-name fragments; empty = every port
@@ -456,6 +457,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         kick_colour_set=bool(data.get("kick_colour")),
         startup_master=bool((data.get("startup") or {}).get("master", True)),
         nodes=[(n["mac"].upper(), n.get("name", "")) for n in data.get("nodes") or []],
+        node_din=_node_din(data.get("nodes") or []),
         outputs=outputs,
         output_warnings=out_warn,
         midi_inputs=midi_in,
@@ -948,6 +950,18 @@ def _layout(d: Any, patch: Patch) -> dict[str, Placement]:
         if fid not in patch.fixtures:
             raise ConfigError(f"layout: unknown fixture {fid!r}")
         out[fid] = parse_placement(fid, v)
+    return out
+
+
+def _node_din(nodes: list[Any]) -> dict[str, str]:
+    out = {}
+    for n in nodes:
+        d = n.get("din_out")
+        if d is None:
+            continue
+        if d not in ("off", "laptop", "nodes", "both"):
+            raise ConfigError(f"node {n.get('name') or n.get('mac')}: din_out is laptop, nodes, both or off")
+        out[str(n["mac"]).upper()] = d
     return out
 
 

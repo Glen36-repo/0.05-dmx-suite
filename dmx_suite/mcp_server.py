@@ -901,12 +901,16 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.list_devices()
 
     @tool
-    def set_device(device: str, alias: str = "", universe: int | None = None, driver: str = "", use: bool = True) -> str:
+    def set_device(device: str, alias: str = "", universe: int | None = None, driver: str = "", use: bool = True,
+                   din_out: str = "") -> str:
         """Name a device and say what it's for. device is an id from list_devices (usb:0403:6001:A1B2C3,
         midi-in:UM-ONE, midi-out:...). A USB interface sends `universe` (driver usb_dmx_open / usb_dmx_pro /
         node; default from what was detected); a MIDI input is opened; use=false stops using it. Saved to the
-        running rig by device identity, so a new COM number keeps its universe. Not during gig lock."""
-        return t.set_device(device, alias, universe, driver, use)
+        running rig by device identity, so a new COM number keeps its universe. v18: `midi-out:0.05 MIDI Out` is
+        the radio MIDI out (through the node to the MIDI nodes' DIN OUT; alias it e.g. "HX"); device
+        `node:<MAC>` with din_out laptop | nodes | both | off sets where a MIDI node's DIN OUT takes MIDI from
+        (node_health shows it). Not during gig lock."""
+        return t.set_device(device, alias, universe, driver, use, din_out)
 
     @tool
     def delete_fixture(fixture: str) -> str:
@@ -916,8 +920,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def node_health() -> str:
-        """0.05 nodes and receivers: state, signal, packet loss, last data, recent drop-outs. Plus each USB DMX
-        (Open) interface's break method, target and measured timings."""
+        """0.05 nodes and receivers: state, signal, packet loss, last data, recent drop-outs. MIDI nodes (v18):
+        din_out (what the node reports), rig_din_out, midi_out_sent / midi_out_dropped. Plus each USB DMX (Open)
+        interface's break method, target and measured timings."""
         return t.node_health()
 
     @tool

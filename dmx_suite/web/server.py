@@ -997,7 +997,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/devices/set" and method == "POST":
                 uni = body.get("universe")
                 r = app.set_device(str(body.get("id", "")), body.get("alias"), None if uni in (None, "") else int(uni),
-                                   body.get("driver") or None, bool(body.get("use", True)))
+                                   body.get("driver") or None, bool(body.get("use", True)), body.get("din_out") or None)
                 return self._json(200, {"ok": True, **r})
             if path == "/api/yaml/dump" and method == "POST":  # v4 step editor: the YAML side panel
                 from ..yamlio import plain_dump

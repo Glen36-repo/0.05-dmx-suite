@@ -244,6 +244,9 @@ V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entr
 NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td25: kick, snare,
   crash; fcb1010: pedals) with roles (kick, snare, tom, cymbal, count_in, activity). MIDI maps
   name them: `{input: snare, action: flash, fixtures: [bars]}`. To change a note, change the input.
+  v18: MIDI out over the radio: the output `0.05 MIDI Out` (list_devices, alias it with set_device) reaches
+  every MIDI node whose DIN OUT source includes the laptop (set_device node:<MAC> din_out laptop|nodes|both|off;
+  node_health shows it). Override `midi:` parts can name it like any MIDI out.
   v16: the MIDI page shows each device as tiles (device `layout: grid|pedal_board|drum_kit`); list_inputs
   gives each input's count_tonight, count_total and last_heard_s ("which pads fired tonight").
 
@@ -917,8 +920,10 @@ class DmxTools:
             r["note"] = "the engine runs in simulator mode: no hardware is scanned"
         return _dump(r)
 
-    def set_device(self, device: str, alias: str = "", universe: int | None = None, driver: str = "", use: bool = True) -> str:
-        body = {"id": device, "alias": alias or None, "universe": universe, "driver": driver or None, "use": use}
+    def set_device(self, device: str, alias: str = "", universe: int | None = None, driver: str = "", use: bool = True,
+                   din_out: str = "") -> str:
+        body = {"id": device, "alias": alias or None, "universe": universe, "driver": driver or None, "use": use,
+                "din_out": din_out or None}
         r = self._live("POST", "/api/devices/set", body)
         notes = "; ".join(r.get("notes") or [])
         return f"saved (backup {r['backup']})" + (f". {notes}" if notes else "")
@@ -1098,7 +1103,7 @@ class DmxTools:
             keep["build"]["warning"] = b["warning"]
         return _dump(keep)
 
-    def node_health(self) -> str:
+    def node_health(self) -> str:  # v18: MIDI nodes add din_out, midi_out_sent, midi_out_dropped
         s = self._live("GET", "/api/state")
         outs = [{k: r.get(k) for k in ("output", "universe", "interface", "port", "state", "detail", "timing")}
                 for r in self._live("GET", "/api/routing")["rows"] if r.get("timing")]

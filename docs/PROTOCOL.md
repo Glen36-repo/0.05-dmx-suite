@@ -1,4 +1,4 @@
-# 0.05 node link protocol (v1.1)
+# 0.05 node link protocol (v1.2)
 
 USB serial between the laptop and the CoreS3 SE node, and ESP-NOW between the node and the AtomS3 Lite receivers. Python side: `dmx_suite/node/protocol.py`. Firmware side: `firmware/include/proto.h`. Both must match this file; `tests/test_firmware_proto.py` checks the two encoders produce identical bytes.
 
@@ -40,6 +40,7 @@ The node is a USB CDC device; baud rate is ignored.
 | `0x07` | STATUS_REQ | none | STATUS |
 | `0x08` | SET_FALLBACK_U | `universe u8`, then a fallback look (§3) | ACK (v1.1) |
 | `0x09` | SET_CHANNEL | `channel u8` (1–13) | ACK (v1.1) |
+| `0x0A` | MIDI_SEND | 1 to 32 bytes of whole MIDI messages, status byte included (no running status) | none; ACK `BAD_LENGTH` only if the length is wrong (v1.2, firmware 0.4) |
 
 v1.1 request ids: SET_FALLBACK, SET_FALLBACK_U, SET_CHANNEL, ASSIGN and IDENTIFY may carry one extra byte at the end, `req u8`. The ACK then carries it as a third byte, so the laptop can tell which request an ACK answers (one that timed out can't be mistaken for the next).
 
@@ -48,6 +49,7 @@ v1.1 request ids: SET_FALLBACK, SET_FALLBACK_U, SET_CHANNEL, ASSIGN and IDENTIFY
 - ASSIGN / IDENTIFY with the node's own MAC act on the node; any other MAC is forwarded to that receiver over ESP-NOW. The receiver's next heartbeat carries the new name/universe, which is the laptop's confirmation: the app waits up to 4 s for it and says whether it took.
 - The node keeps every universe it is sent (up to 16): its last frame, which it resends to that universe's receivers as a keep-alive every 100 ms, and its own radio sequence number. A universe is dropped 10 s after its last frame unless it has a fallback look.
 - BLACKOUT with `0xFF` blacks out every universe the node is keeping, over the radio too, and the keep-alive goes on sending black.
+- MIDI_SEND (v1.2): the node broadcasts it as MIDI_TO (§4, target all). Every MIDI node whose DIN OUT source includes the laptop plays it; nobody acknowledges it. An older node answers ACK `UNKNOWN_TYPE`.
 - SET_CHANNEL: the node stores the channel, tells its receivers (SET_CHANNEL radio packet, every 50 ms for 400 ms) and then moves. A receiver that hears nothing from the rig for 10 s listens on each channel in turn (300 ms each) until it finds the node again, and stores that channel.
 
 ### Node → laptop
@@ -78,7 +80,7 @@ STATUS payload (20 bytes; firmware 0.1 sends only the first 18):
 
 ACK codes: 0 ok, 1 bad length, 2 bad value, 3 unknown target, 4 storage error, 5 unknown type.
 
-## 2. Heartbeat record (37 bytes)
+## 2. Heartbeat record (37 bytes; 42 from a 0.4 MIDI node)
 
 Used by HEARTBEAT, ANNOUNCE and the ESP-NOW receiver heartbeat.
 
@@ -154,7 +156,19 @@ MIDI nodes (firmware 0.3: AtomS3 Lite + Unit MIDI, env `midi`) add one kind, sen
 - Every MIDI_MSG goes out 3 times with the same `seq`, because broadcasts are not acknowledged. Listeners keep the last `seq` per sender and drop the repeats.
 - The node passes each one to the laptop as MIDI (`0x87`). Every other MIDI node writes it to its DIN OUT, so a pedal board reaches another MIDI device with no laptop in between.
 - Running status is expanded before sending. SysEx, system common, active sensing and (unless built with `MIDI_SEND_CLOCK=1`) clock are not sent.
-- A MIDI node sends the heartbeat record with `node_type` 3 and `last_data_age_ms` = time since its last MIDI message. It takes ASSIGN (name only), IDENTIFY and SET_CHANNEL, and looks for the rig on every channel like a receiver.
+- A MIDI node sends the heartbeat record with `node_type` 3 and `last_data_age_ms` = time since its last MIDI message. It takes ASSIGN (name; from firmware 0.4 the universe byte is its DIN OUT source, below), IDENTIFY and SET_CHANNEL, and looks for the rig on every channel like a receiver.
+
+v1.2 (firmware 0.4) adds MIDI out from the laptop:
+
+| Kind | Body after the header |
+| --- | --- |
+| `0x12` MIDI_TO | `seq u8`, `target[6]` (`FF:FF:FF:FF:FF:FF` = every MIDI node; the app always sends that), `len u8`, `data[len]` (1 to 32 bytes of whole MIDI messages) |
+
+- The node sends it (from USB MIDI_SEND) 3 times with one `seq`; MIDI nodes drop the repeats as for MIDI_MSG.
+- **DIN OUT source**, per MIDI node, stored in its flash: `0` Off, `1` Laptop (plays MIDI_TO), `2` Other MIDI nodes (plays MIDI_MSG: firmware 0.3's behaviour), `3` Both (default). Set with ASSIGN's universe byte (`0xFF` leaves it as it is). A 0.3 MIDI node ignores MIDI_TO (unknown kind), so mixed firmware is safe; it just doesn't play laptop MIDI.
+- A MIDI node never sends MIDI_TO back over the radio or up as MIDI in: no loops.
+- Its DIN OUT ring (256 bytes) is shared by MIDI_MSG and MIDI_TO; a packet goes in whole or is dropped and counted, so messages never interleave.
+- Its heartbeat gains a 5-byte tail: `din_out u8`, `midi_out_sent u16`, `midi_out_dropped u16` (packets, wrapping). The node passes the 42-byte record up as is; a 0.3 node drops 42-byte heartbeats, so the node and the MIDI nodes go to 0.4 together.
 
 - A 512-channel frame goes as 3 chunks (offsets 0, 171, 342) with the same `seq`. Receivers write each chunk straight into their output buffer, so there is no reassembly delay.
 - `seq` counts per universe (v1.1). With one shared counter (firmware 0.1), a receiver saw every packet for another universe as a gap and reported about 50 % loss on a two-universe rig.

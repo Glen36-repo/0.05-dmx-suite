@@ -1,4 +1,5 @@
-"""MIDI from the 0.05 MIDI nodes (firmware 0.3) into the app's MIDI router.
+"""MIDI from the 0.05 MIDI nodes (firmware 0.3) into the app's MIDI router, and (firmware 0.4) MIDI out to
+their DIN OUT through the node: the output "0.05 MIDI Out".
 
 A MIDI node (AtomS3 Lite + Unit MIDI) sends what it hears on its DIN IN over the radio; the node
 passes it up the USB link as MSG_MIDI. Here each one becomes an ordinary MIDI input message on a
@@ -18,6 +19,46 @@ from .link import NodeLink
 log = logging.getLogger(__name__)
 
 PORT_PREFIX = "0.05 MIDI"
+OUT_PORT = "0.05 MIDI Out"
+MIN_FW = (0, 4, 0)
+
+
+class NodeMidiOut:
+    """The "0.05 MIDI Out" port: send() puts whole messages on the USB link (MIDI_SEND); the node broadcasts them
+    and every MIDI node whose DIN OUT source includes the laptop plays them. With no such MIDI node online the
+    message is dropped and counted (no queue): `undelivered` drives one alert until one is back."""
+
+    def __init__(self, link: NodeLink) -> None:
+        self.link = link
+        self.sent = 0
+        self.dropped = 0
+        self.undelivered = False
+
+    def players(self) -> list[str]:
+        """Online MIDI nodes playing laptop MIDI."""
+        from .health import State
+
+        return [r.mac for r in self.link.health.records() if r.heartbeat and r.heartbeat.node_type == p.NodeType.MIDI
+                and r.state != State.OFFLINE and r.heartbeat.din_out is not None and r.heartbeat.din_out.plays_laptop]
+
+    def send(self, msg: Any) -> None:
+        if not self.players():
+            self.dropped += 1
+            self.undelivered = True
+            return
+        self.undelivered = False
+        self.link.send_midi(bytes(msg.bytes()))
+        self.sent += 1
+
+
+_outs: dict[int, NodeMidiOut] = {}
+
+
+def node_out(link: NodeLink) -> NodeMidiOut | None:
+    """The link's MIDI out port while a 0.4 node is connected, else None."""
+    if link.node_fw is None or tuple(link.node_fw) < MIN_FW:
+        return None
+    return _outs.setdefault(id(link), NodeMidiOut(link))
 
 
 def port_name(link: NodeLink, mac: bytes) -> str:
@@ -48,3 +89,6 @@ def attach(link: NodeLink, handler: Callable[[Any, str], Any]) -> None:
                 log.exception("MIDI from %s not handled", port)
 
     link.on_message.append(on_message)
+    from ..midi import outputs
+
+    outputs.VIRTUAL[OUT_PORT] = lambda: node_out(link)  # one node link per rig: the latest one

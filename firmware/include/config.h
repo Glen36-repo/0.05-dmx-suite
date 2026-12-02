@@ -2,7 +2,7 @@
 #pragma once
 
 #define FW_MAJOR 0
-#define FW_MINOR 3
+#define FW_MINOR 4
 #define FW_PATCH 0
 
 // Band pairing key: every board in the rig must be built with the same one.
@@ -57,7 +57,8 @@
 #ifndef MIDI_TX_PIN
 #define MIDI_TX_PIN 2
 #endif
-// 1 = MIDI heard from the other MIDI nodes goes out of this one's DIN OUT (pedal board -> HX Stomp)
+// 1 = this MIDI node may play MIDI out of its DIN OUT (from the other MIDI nodes and / or the laptop, by its
+// DIN OUT source, set from the app); 0 = never (a build with DIN OUT wired to nothing)
 #ifndef MIDI_OUT
 #define MIDI_OUT 1
 #endif

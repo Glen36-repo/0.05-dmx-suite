@@ -2,7 +2,7 @@
 // (env node_atom: NODE_ATOM, status LED and button instead of the screen and touch).
 // USB serial frames from the laptop -> wired DMX + ESP-NOW to AtomS3 receivers.
 // Relays receiver heartbeats to the laptop. Runs the stored fallback looks when the laptop is away.
-// Protocol: docs/PROTOCOL.md (v1.1).
+// Protocol: docs/PROTOCOL.md (v1.2).
 //
 // Every universe the laptop sends is kept: its last frame (resent to the receivers as a keep-alive),
 // its own radio sequence number (so receivers on one universe don't count another universe's
@@ -74,7 +74,12 @@ static Receiver receivers[MAX_RECEIVERS];
 static int n_receivers = 0;
 
 static constexpr int BEAT_QUEUE = 16;
-static Heartbeat beat_queue[BEAT_QUEUE];
+struct BeatIn {
+  Heartbeat hb;
+  MidiStats ms;  // v1.2: a 0.4 MIDI node's tail
+  bool has_ms;
+};
+static BeatIn beat_queue[BEAT_QUEUE];
 static volatile int beat_head = 0, beat_tail = 0;
 static portMUX_TYPE beat_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -110,11 +115,16 @@ static void on_radio(const uint8_t* mac, const uint8_t* data, int len) {
     portEXIT_CRITICAL(&beat_mux);
     return;
   }
-  if (h->kind != radio::HEARTBEAT || len != (int)sizeof(radio::Beat)) return;
+  if (h->kind != radio::HEARTBEAT) return;
+  const bool tail = len == (int)sizeof(radio::BeatMidi);  // v1.2 MIDI node: DIN OUT source + counters
+  if (!tail && len != (int)sizeof(radio::Beat)) return;
   portENTER_CRITICAL(&beat_mux);
   int next = (beat_head + 1) % BEAT_QUEUE;
   if (next != beat_tail) {  // drop if full
-    beat_queue[beat_head] = ((const radio::Beat*)data)->hb;
+    BeatIn& b = beat_queue[beat_head];
+    b.hb = ((const radio::Beat*)data)->hb;
+    b.has_ms = tail;
+    if (tail) b.ms = ((const radio::BeatMidi*)data)->ms;
     beat_head = next;
   }
   portEXIT_CRITICAL(&beat_mux);
@@ -392,6 +402,18 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
       for (int i = 0; i < 3; i++) radio_link::send(&m, sizeof(m));
       return send_ack(type, ACK_OK, has_req, req);
     }
+    case MSG_MIDI_SEND: {  // v1.2: to every MIDI node playing laptop MIDI; fire and forget (no ACK when fine)
+      if (len < 1 || len > MIDI_MAX) return send_ack(type, ACK_BAD_LENGTH);
+      static uint8_t midi_seq = 0;
+      radio::MidiTo m;
+      radio::header(m.h, radio::MIDI_TO, net_id);
+      m.seq = ++midi_seq;
+      memset(m.target, 0xFF, 6);
+      m.len = len;
+      memcpy(m.data, p, len);
+      for (uint8_t i = 0; i < radio::MIDI_REPEATS; i++) radio_link::send(&m, offsetof(radio::MidiTo, data) + len);
+      return;
+    }
     default:
       return send_ack(type, ACK_UNKNOWN_TYPE);
   }
@@ -667,11 +689,12 @@ void loop() {
 
   // receiver heartbeats -> USB
   while (beat_tail != beat_head) {
-    Heartbeat hb;
+    BeatIn in;
     portENTER_CRITICAL(&beat_mux);
-    hb = beat_queue[beat_tail];
+    in = beat_queue[beat_tail];
     beat_tail = (beat_tail + 1) % BEAT_QUEUE;
     portEXIT_CRITICAL(&beat_mux);
+    const Heartbeat& hb = in.hb;
     Receiver* r = find_receiver(hb.mac);
     if (!r && n_receivers < MAX_RECEIVERS) {
       r = &receivers[n_receivers++];
@@ -688,7 +711,10 @@ void loop() {
       r->rssi = hb.rssi;
       r->loss_pct = hb.loss_pct;
     }
-    usb_send(announce ? MSG_ANNOUNCE : MSG_HEARTBEAT, &hb, sizeof(hb));
+    uint8_t out[sizeof(Heartbeat) + sizeof(MidiStats)];
+    memcpy(out, &hb, sizeof(hb));
+    if (in.has_ms) memcpy(out + sizeof(hb), &in.ms, sizeof(MidiStats));
+    usb_send(announce ? MSG_ANNOUNCE : MSG_HEARTBEAT, out, sizeof(hb) + (in.has_ms ? sizeof(MidiStats) : 0));
   }
 
   // own heartbeat + status every second
