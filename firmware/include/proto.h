@@ -44,14 +44,17 @@ enum MsgType : uint8_t {
   MSG_PONG = 0x84,
   MSG_ACK = 0x85,
   MSG_LOG = 0x86,
+  MSG_MIDI = 0x87,  // firmware 0.3: MIDI heard by a MIDI node: mac[6] + whole MIDI messages (1..MIDI_MAX bytes)
 };
+
+constexpr uint8_t MIDI_MAX = 32;  // MIDI bytes in one radio packet / USB message (whole messages only)
 
 enum AckCode : uint8_t { ACK_OK = 0, ACK_BAD_LENGTH = 1, ACK_BAD_VALUE = 2, ACK_UNKNOWN_TARGET = 3, ACK_STORAGE_ERROR = 4, ACK_UNKNOWN_TYPE = 5 };
 enum NodeType : uint8_t { DMX_TX = 1, DMX_RX = 2, MIDI = 3 };
 enum Mode : uint8_t { LIVE = 0, FALLBACK = 1, BLACKOUT_MODE = 2 };
 
 // Parsers reject unknown types at the header so a stray 0xA5 can't stall them waiting for a bogus length.
-inline bool known_type(uint8_t t) { return (t >= 0x01 && t <= 0x09) || (t >= 0x81 && t <= 0x86); }
+inline bool known_type(uint8_t t) { return (t >= 0x01 && t <= 0x09) || (t >= 0x81 && t <= 0x87); }
 
 // v1.1 request ids: a request that gets an ACK may carry one extra byte, echoed in the ACK, so the
 // laptop can tell which of several requests an ACK answers. Returns false if the length is wrong.
@@ -239,6 +242,8 @@ inline void render_fallback(const Fallback& fb, uint32_t elapsed_ms, uint8_t* ou
 namespace radio {
 constexpr uint8_t MAGIC0 = 'O', MAGIC1 = '5', VERSION = 1;
 constexpr uint8_t DMX_CHUNK = 0x01, ASSIGN = 0x02, IDENTIFY = 0x03, SET_CHANNEL = 0x04, HEARTBEAT = 0x10;
+constexpr uint8_t MIDI_MSG = 0x11;    // firmware 0.3: from a MIDI node, to the node (-> laptop) and the other MIDI nodes (-> DIN out)
+constexpr uint8_t MIDI_REPEATS = 3;   // broadcasts aren't acknowledged: each packet goes out this many times with one seq
 constexpr uint8_t CHUNK_MAX = 200;
 constexpr uint16_t CHUNK_SIZE = 171;  // 512 = 171 + 171 + 170
 
@@ -276,7 +281,77 @@ struct SetChannel {
   Header h;
   uint8_t channel;
 };
+struct MidiMsg {
+  Header h;
+  uint8_t seq;  // per sender; the repeats of one packet share it
+  uint8_t len;  // 1..MIDI_MAX
+  uint8_t data[MIDI_MAX];
+};
 #pragma pack(pop)
+
+// One radio MIDI packet is sent MIDI_REPEATS times. This remembers the last seq from each sender,
+// so the repeats are handled once.
+class MidiDedupe {
+ public:
+  bool fresh(const uint8_t* mac, uint8_t seq) {
+    for (Slot& s : slots_) {
+      if (!s.used || memcmp(s.mac, mac, 6)) continue;
+      if (s.seq == seq) return false;
+      s.seq = seq;
+      return true;
+    }
+    Slot& s = slots_[next_];
+    next_ = (next_ + 1) % N;
+    s.used = true;
+    memcpy(s.mac, mac, 6);
+    s.seq = seq;
+    return true;
+  }
+
+ private:
+  static constexpr int N = 8;
+  struct Slot {
+    uint8_t mac[6];
+    uint8_t seq;
+    bool used;
+  };
+  Slot slots_[N] = {};
+  int next_ = 0;
+};
+
+// MIDI byte stream -> whole messages with their status byte (running status expanded).
+// Not passed on: SysEx and system common (F0..F7), and, unless keep_clock is set, clock (F8) and
+// active sensing (FE): a drum module sends those all the time and they'd fill the air.
+class MidiStream {
+ public:
+  bool keep_clock = false;
+  // Feed one byte. Returns the length of a complete message written to out (0 = none yet). out needs 3 bytes.
+  uint8_t push(uint8_t b, uint8_t* out) {
+    if (b >= 0xF8) {  // real time: may arrive in the middle of another message
+      if (b == 0xFE || (b == 0xF8 && !keep_clock)) return 0;
+      out[0] = b;
+      return 1;
+    }
+    if (b & 0x80) {
+      n_ = 0;
+      status_ = b < 0xF0 ? b : 0;  // F0..F7 cancel running status; their data bytes are dropped
+      return 0;
+    }
+    if (!status_) return 0;
+    d_[n_++] = b;
+    uint8_t hi = status_ & 0xF0;
+    uint8_t need = (hi == 0xC0 || hi == 0xD0) ? 1 : 2;
+    if (n_ < need) return 0;
+    out[0] = status_;
+    out[1] = d_[0];
+    if (need == 2) out[2] = d_[1];
+    n_ = 0;
+    return 1 + need;
+  }
+
+ private:
+  uint8_t status_ = 0, d_[2] = {0, 0}, n_ = 0;
+};
 static_assert(sizeof(DmxChunk) <= 250, "ESP-NOW v1 max payload");
 
 inline void header(Header& h, uint8_t kind, uint32_t net_id) {

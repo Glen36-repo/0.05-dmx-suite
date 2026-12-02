@@ -30,6 +30,30 @@ int main() {
   put32(tok, 0x12345678);
   hex("ping", out, encode(out, MSG_PING, tok, 4));
 
+  // firmware 0.3: MIDI from a MIDI node (mac + two whole messages), and the byte-stream parser
+  const uint8_t midi[11] = {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x99, 36, 100, 0xC0, 5};
+  hex("midi", out, encode(out, MSG_MIDI, midi, sizeof(midi)));
+  printf("midi_known %d\n", (int)known_type(MSG_MIDI));
+  {
+    // note on, running status, clock in the middle of a message, active sensing, sysex, program change
+    const uint8_t in[] = {0x99, 36, 100, 38, 0xF8, 90, 0xFE, 0xF0, 1, 2, 0xF7, 5, 0xC0, 7, 0xFA};
+    radio::MidiStream s;
+    uint8_t got[32], gn = 0, m[3];
+    for (uint8_t b : in) {
+      uint8_t k = s.push(b, m);
+      memcpy(got + gn, m, k);
+      gn += k;
+    }
+    hex("midi_stream", got, gn);
+    radio::MidiDedupe d;
+    const uint8_t a[6] = {1, 2, 3, 4, 5, 6}, b2[6] = {1, 2, 3, 4, 5, 7};
+    const uint8_t* who[5] = {a, a, b2, a, a};  // new, repeat, another sender, next, repeat
+    const uint8_t seqs[5] = {9, 9, 9, 10, 10};
+    printf("midi_dedupe ");
+    for (int i = 0; i < 5; i++) printf("%d", (int)d.fresh(who[i], seqs[i]));
+    printf("\n");
+  }
+
   buf[0] = 0;
   for (int i = 0; i < 512; i++) buf[1 + i] = i & 0xFF;
   hex("frame", out, encode(out, MSG_DMX_FRAME, buf, 513));

@@ -59,6 +59,16 @@ def test_v11_messages_match(firmware_output):
     assert firmware_output["set_fallback_u_tail"] == msg[-4:].hex()
 
 
+def test_midi_matches(firmware_output):
+    """Firmware 0.3: MIDI from a MIDI node, the byte-stream parser and the repeat filter."""
+    mac = bytes(range(0xA0, 0xA6))
+    assert firmware_output["midi"] == p.midi_msg(mac, bytes([0x99, 36, 100, 0xC0, 5])).hex()
+    assert firmware_output["midi_known"] == "1"
+    # running status expanded; clock, active sensing and SysEx dropped; start (FA) kept
+    assert firmware_output["midi_stream"] == "99246499265ac007fa"
+    assert firmware_output["midi_dedupe"] == "10110"
+
+
 def test_v1_firmware_is_still_read():
     old = p.Status(1, 2, 3.0, 4, 5, p.Mode.FALLBACK, 1)  # no flags: the 18-byte v1 record
     assert len(old.pack()) == 18

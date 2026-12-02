@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (firmware 0.3: wireless MIDI nodes)
+
+### Added
+- **`midi` firmware build: an AtomS3 Lite + Unit MIDI (U187) as a wireless MIDI node.** MIDI arriving on its DIN IN goes over the radio to the node and on to the laptop, where it appears as a MIDI input port called `0.05 MIDI <name>`: the monitor, MIDI learn, named inputs and the drum kit use it like any other interface. Every other MIDI node also plays it out of its DIN OUT, so a pedal board can drive another MIDI device with no laptop in between. Each message is sent 3 times and the repeats dropped, because the radio link is not acknowledged. The button sends a test note. See `firmware/README.md`.
+- Protocol: MIDI (`0x87`, node to laptop) and the radio kind MIDI_MSG (`0x11`). Nothing existing changed; an older app ignores the new message. Node, receivers and MIDI nodes are firmware 0.3.0.
+
+### Known
+- Not yet proven on the bench: the Unit MIDI pins (G1 in, G2 out) and which position of its BYPASS / SEPARATE switch passes DIN IN to the Atom.
+- A CoreS3 SE that has run the node firmware needs `esptool --no-stub` for its next flash (`firmware/README.md`).
+
 ## Unreleased (fixes after v16)
 
 ### Fixed

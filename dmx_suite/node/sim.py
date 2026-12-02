@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from . import protocol as p
 
-FW_VERSION = (0, 2, 2)
+FW_VERSION = (0, 3, 0)
 HEARTBEAT_MS = 1000
 RECEIVER_ONLINE_MS = 3500
 DEFAULT_HOLD_MS = 2000
