@@ -175,6 +175,8 @@ def test_heard_add_ticked_and_drag(ui):
     page.wait_for_selector(rows[0], state="detached")
     page.wait_for_selector(rows[1], state="detached")
     assert sum(1 for i in app.router.inputs.inputs.values() if i.device == "td25" and i.numbers[0] in (62, 63)) == 2
+    page.wait_for_selector("#inputs .tile.selected")  # the cards are redrawn with the new tiles before the drag
+    page.wait_for_timeout(300)
     page.drag_and_drop(f"{rows[2]} td:nth-child(3)", "#inputs [data-device=fcb1010]")  # drag (by the message) onto another card
     page.wait_for_selector(rows[2], state="detached")
     assert any(i.device == "fcb1010" and i.numbers == [64] for i in app.router.inputs.inputs.values())

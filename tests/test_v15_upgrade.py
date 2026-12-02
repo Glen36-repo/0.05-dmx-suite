@@ -23,7 +23,7 @@ def _trim(ht):
 
 
 def test_format_15():
-    assert FORMAT == 15
+    assert FORMAT >= 15  # v16: 16
 
 
 @pytest.mark.parametrize("old, new", [
