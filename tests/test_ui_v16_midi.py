@@ -263,3 +263,42 @@ def test_fits(ui, width):
         assert box[1] == "fixed" and abs(box[0] - 900) < 2
         page.click("#inp-close")
     assert not errors
+
+
+def test_layout_picker_rename_sort_and_clear(ui):
+    """Fixes after v17: the ⋯ Layout picker and Rename device work (inputs kept); each card sorts by layout order,
+    number or A–Z; Clear empties the Heard list."""
+    page, app, root, errors = ui
+    go(page, "midi")
+    page.wait_for_selector(_tile("snare"))
+    fcb = "#inputs [data-device=fcb1010]"
+    page.click(f"{fcb} .row-more > summary")
+    page.select_option(f"{fcb} [data-layout]", "grid")
+    assert _wait(page, lambda: app.router.inputs.devices["fcb1010"].layout == "grid")
+    page.wait_for_selector(f"{fcb} .tiles")
+    assert page.locator(f"{fcb} [data-bank]").count() == 0  # a grid: no banks
+    assert page.locator(f"{fcb} .tile[data-input]").count() == 16
+    page.on("dialog", lambda d: d.accept("Pedals"))
+    page.click(f"{fcb} .row-more > summary")
+    page.click(f"{fcb} .row-more button:has-text('Rename device')")
+    assert _wait(page, lambda: app.router.inputs.devices["fcb1010"].name == "Pedals")
+    assert len(app.router.inputs.devices["fcb1010"].inputs) == 16
+    kit = "#inputs [data-device=td25]"
+    page.select_option(f"{kit} [data-sort]", "name")
+    names = page.eval_on_selector_all(f"{kit} .tile[data-input] .tile-name", "ts => ts.map(t => t.textContent)")
+    assert names == sorted(names, key=str.lower) and len(names) == 12
+    page.select_option(f"{kit} [data-sort]", "number")
+    msgs = page.eval_on_selector_all(f"{kit} .tile[data-input] .tile-msg", "ts => ts.map(t => +t.textContent.split(' ')[1])")
+    assert msgs == sorted(msgs)
+    page.reload()
+    page.wait_for_selector("body.ready")
+    go(page, "midi")
+    assert page.input_value(f"{kit} [data-sort]") == "number"  # remembered
+    for n in (61, 62):
+        _hit(app, n)
+    page.wait_for_selector("#heard-rows tr >> nth=1")
+    app.seen.rows[next(k for k, r in app.seen.rows.items() if r["number"] == 62)]["mapped"] = True
+    page.click("#heard-clear")
+    page.wait_for_selector("#heard-rows tr", state="detached")
+    assert page.is_visible(".heard-empty")
+    assert not errors

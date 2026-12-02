@@ -269,3 +269,37 @@ def test_list_inputs_counts(running):
     snare = next(i for i in out["inputs"] if i["id"] == "snare")
     assert snare["count_tonight"] == 1 and snare["count_total"] == 1 and snare["last_heard_s"] is not None
     assert out["devices"]["fcb1010"]["layout"] == "pedal_board"
+
+
+# ------------------------------------------------------------------ fixes after v17 (Glen 02/12/2026)
+
+def test_device_update_keeps_inputs(running):
+    """Layout / Rename device change only the device's own settings; its inputs stay."""
+    app, url, root = running
+    before = set(yaml.safe_load((root / "inputs.yaml").read_text())["devices"]["fcb1010"]["inputs"])
+    app.store.update_device("fcb1010", {"layout": "grid", "name": "Pedals"})
+    d = yaml.safe_load((root / "inputs.yaml").read_text())["devices"]["fcb1010"]
+    assert d["layout"] == "grid" and d["name"] == "Pedals" and set(d["inputs"]) == before
+    from dmx_suite.store import StoreError
+
+    with pytest.raises(StoreError, match="layout is"):
+        app.store.update_device("fcb1010", {"layout": "spiral"})
+    with pytest.raises(StoreError, match="can't be changed"):
+        app.store.update_device("fcb1010", {"inputs": {}})
+
+
+def test_heard_clear_takes_every_row_shown(running):
+    """Clear on the Heard list removes every row it shows (a MIDI-map-claimed or group-tagged unnamed row too);
+    named inputs keep theirs."""
+    app, url, root = running
+    _note(app, 38)  # named: kept
+    for n in (61, 62, 63):
+        _note(app, n)
+    app.seen.rows[_row(app, "note", 62, 10)]["mapped"] = True  # claimed by a raw map entry, not a named input
+    app.seen.doc["tags"][_row(app, "note", 63, 10)] = {"colour": "#ff0000"}  # a tag that isn't a name / ignore
+    heard = lambda: [r for r in app.seen_view()["rows"] if not r["named"] and not r["muted"]  # noqa: E731
+                     and not any(r["tag"].get(k) for k in ("name", "input", "ignore"))]
+    assert len(heard()) >= 3
+    app.seen_clear("heard")
+    assert heard() == []
+    assert _row(app, "note", 38, 10)

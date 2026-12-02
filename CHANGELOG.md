@@ -15,6 +15,13 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 ## Unreleased (fixes after v16)
 
 ### Fixed
+- MIDI page: the ⋯ **Layout** picker and **Rename device** didn't save (they sent the device without its inputs). They now change only the device's own settings.
+- MIDI page: **Clear** on the Heard list left some rows behind (ones a MIDI map entry or a colour tag claimed). It now clears every row the list shows; named inputs keep their counts.
+
+### Added
+- MIDI page: each device card has a **sort** picker: Layout order, By number, or A–Z (remembered on this screen).
+
+### Fixed (earlier)
 - The status strip's chips were tall with a blue edge (the v16 MIDI tile style leaked onto them).
 - Live uses the whole window like Autopilot, and the stage view on both grows taller on wide windows.
 

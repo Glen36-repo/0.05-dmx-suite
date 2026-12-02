@@ -2458,5 +2458,9 @@
  "midi.suggested": "suggested",
  "midi.test": "Test",
  "midi.tick": "Tick",
- "midi.tonight": "Tonight"
+ "midi.tonight": "Tonight",
+ "midi.sort": "Sort the tiles",
+ "midi.sort_auto": "Layout order",
+ "midi.sort_number": "By number",
+ "midi.sort_name": "A–Z"
 }

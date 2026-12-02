@@ -2,7 +2,7 @@
 // action), the "Heard, not named yet" box (name it, give it a device and Does, Add / Ignore), the Seen list's groups
 // folded below, and the live monitor. The Does column replaces v3's MIDI learn row and Mapping table.
 import { api, attempt, get, toast } from "../api.js";
-import { $, el } from "../dom.js";
+import { $, el, remember } from "../dom.js";
 import { doesLabel, doesPicker, setPresets, summary } from "../doespicker.js";
 import { bankOf, countText, drumKit, grid, light, pedalBoard } from "../miditiles.js";
 import { t } from "../i18n.js";
@@ -46,6 +46,8 @@ const NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 let selected = null; // the input in the side panel
 const heardAt = {}; // input id -> when the page last saw it (the panel's counts stay current between fetches)
 const bankShown = {}; // device id -> the pedal-board bank on screen
+const sortOf = (d) => remember.get(`midi.sort.${d.id}`, "auto"); // auto = the layout's own order; number; name
+const byName = (a, b) => a.name.localeCompare(b.name, "en-AU", { numeric: true });
 let listening = null; // {device, added} from the live state
 const locked = () => !!live.state?.gig_lock;
 const isCC = (i) => i.type === "control_change" || i.type === "osc";
@@ -74,9 +76,15 @@ function card(d) {
     ...(lst ? [el("span", { class: "badge listening", text: t("midi.listening_tag") }), el("span", { class: "muted", text: t("midi.listening_hint") })]
       : [el("span", { class: "muted", text: t("midi.n_inputs", { n: list.length }) })]),
     el("span", { class: "grow" }));
+  const sort = sortOf(d);
+  head.append(el("select", { class: "mini card-sort", "data-sort": d.id, "aria-label": t("midi.sort"), title: t("midi.sort"),
+    onchange: (e) => { remember.set(`midi.sort.${d.id}`, e.target.value); renderInputs(); } },
+  ...["auto", "number", "name"].map((x) => el("option", { value: x, selected: x === sort || undefined }, t("midi.sort_" + x)))));
+  const order = (l) => (sort === "name" ? [...l].sort(byName) : sort === "number" ? grid(l) : l);
   let body;
   if (d.layout === "pedal_board") {
     const pb = pedalBoard(list);
+    pb.pcs = order(pb.pcs);
     const bank = pb.banks.includes(bankShown[d.id]) ? bankShown[d.id] : pb.banks[0];
     bankShown[d.id] = bank;
     if (pb.banks.length > 1) {
@@ -85,11 +93,11 @@ function card(d) {
     }
     body = el("div", { class: "pedal-board" }, el("div", { class: "pedals" }, ...pb.pcs.filter((i) => bankOf(i) === bank).map(tile)),
       el("div", { class: "expr" }, ...pb.ccs.map(tile)));
-  } else if (d.layout === "drum_kit") {
+  } else if (d.layout === "drum_kit" && sort === "auto") {
     const kit = drumKit(list);
     body = el("div", { class: "kit" }, el("div", { class: "tiles" }, ...kit.top.map(tile)), el("div", { class: "tiles" }, ...kit.bottom.map(tile)));
   } else {
-    body = el("div", { class: "tiles" }, ...grid(list).map(tile));
+    body = el("div", { class: "tiles" }, ...(sort === "name" ? [...list].sort(byName) : grid(list)).map(tile));
   }
   if (lst) body.append(el("div", { class: "tile ghost", text: t("midi.hit_a_pad") }));
   if (!d.kit) body.append(el("div", { class: "tile ghost drop-ghost", text: t("midi.drop_here") })); // shows while a heard row is dragged
@@ -127,11 +135,10 @@ function deviceMenu(d) {
 }
 const LAYOUT_TEXT = { grid: () => t("midi.layout_grid"), pedal_board: () => t("midi.layout_pedal"), drum_kit: () => t("midi.layout_kit") };
 
-async function putDevice(d, change) {
-  const doc = await get("/api/store/inputs");
-  const v = structuredClone(doc.devices?.[d.id] || {});
+async function putDevice(d, change) { // only the device's own settings; its inputs stay as they are
+  const v = {};
   if (change(v) === false) return;
-  await attempt(() => api("POST", "/api/store/device", { action: "put", device: d.id, value: v }), t("midi.does_saved")).then(reload);
+  await attempt(() => api("POST", "/api/store/device", { action: "update", device: d.id, value: v }), t("midi.does_saved")).then(reload);
 }
 
 function renderInputs() {
@@ -411,7 +418,7 @@ export function init() {
     if (as && NAME.test(as)) await attempt(() => api("POST", "/api/store/device", { action: "load", profile: id, as }), t("midi.device_added")).then(reload);
     e.target.value = "";
   };
-  $("#heard-clear").onclick = () => attempt(() => api("POST", "/api/midi/seen", { action: "clear", what: "unmapped" })).then(pollHeard);
+  $("#heard-clear").onclick = () => attempt(() => api("POST", "/api/midi/seen", { action: "clear", what: "heard" })).then(pollHeard);
   $("#counts-reset").onclick = () => attempt(() => api("POST", "/api/midi/counts", { action: "reset" }), t("midi.counts_reset")).then(loadMap);
   onMidi((rows) => { addMonitorRows(rows); lightUp(rows); });
   let wasLearning = null, lastAdded = 0, wasLocked = null;
