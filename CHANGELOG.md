@@ -2,6 +2,12 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (fixes after v16)
+
+### Fixed
+- The status strip's chips were tall with a blue edge (the v16 MIDI tile style leaked onto them).
+- Live uses the whole window like Autopilot, and the stage view on both grows taller on wide windows.
+
 ## Unreleased (v16: MIDI page as device tiles)
 
 ### Added

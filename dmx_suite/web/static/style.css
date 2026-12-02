@@ -472,9 +472,10 @@ button.big { min-height: var(--perform-h); padding: 0 18px; font-size: var(--fs-
 .energy .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }  /* LOW | MID | HIGH */
 .energy-l { font-size: var(--fs-meta); }
 .energy i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--warn), var(--bad)); transition: width .3s; }
-.grid-host.strip { height: 230px; max-height: none; overflow: hidden; padding: 4px; }
+.grid-host.strip { height: clamp(230px, 16.8vw, 480px); max-height: none; overflow: hidden; padding: 4px; } /* grows with the window */
 /* v12.1: no Flash FX bank; the page uses the window's width (more tiles per row when wider) */
 body:has(#page-autopilot.on) main { max-width: none; }
+body:has(#page-live.on) main { max-width: none; } /* Live: stage and buttons use the whole window, as Autopilot */
 .ride-banks { display: grid; grid-template-columns: 1fr 1.4fr 1.6fr; gap: 12px; } /* v7: + palette bank */
 .ride-banks > * { min-width: 0; }
 /* v12.1: an on / off switch (Between songs, right of the energy bar); lit when on */

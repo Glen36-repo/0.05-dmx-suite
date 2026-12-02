@@ -36,7 +36,7 @@ def test_layout_scales_with_the_window(ui):
         assert w - banks < 48
         seen[w] = (_per_row(page, "#ride-colour [data-fx]"), _per_row(page, "#ride-move [data-fx]"),
                    page.eval_on_selector("#ride-palettes", "e => e.clientWidth"))
-        if w == 1366:  # the stage view: the size it had before v12.1 (1162 x 230 at this window)
+        if w == 1366:  # the stage view: the size it had before v12.1 (1162 x 230 at this window; taller on wider ones)
             box = page.locator("#ride-grid").bounding_box()
             assert (round(box["width"]), round(box["height"])) == (1162, 230)
     assert seen[1366][0] < seen[1920][0] < seen[2560][0]  # Colour FX: more tiles per row as the window widens
