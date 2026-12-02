@@ -68,6 +68,7 @@ class MidiRouter:
         self.busk: Callable[[str, str, bool, float | None], str] | None = None  # App.busk
         self.flash_fx: Callable[[dict[str, Any], bool, bool], str] | None = None  # App.flash_fx_input
         self.open_3d: Callable[[], str] | None = None  # v13: App.open_3d
+        self.send_midi: Callable[[Mapping, Incoming, InputDef | None], str] | None = None  # v18: App.input_send_midi
         self.seen: Any = None  # v12: the MIDI Seen list (midi/seen.py), set by the app
         self.ride: Callable[[str, dict[str, Any], float | None], str] | None = None  # App.ride_action (v3.4)
         self.echo: Any = None  # v10: busk_midi.EchoGuard - our own MIDI out sends, never routed when they loop back
@@ -251,6 +252,8 @@ class MidiRouter:
             if m.pressed and not ok:
                 return "haze boost refused (disabled or cooling down)"
             return "haze boost on" if m.pressed else "haze boost release"
+        if a == "send_midi":  # v18: MIDI out from an input (press / release / pass handled by the app)
+            return self.send_midi(mp, m, inp) if self.send_midi is not None else "send_midi: not running"
         if a == "open_3d":  # v13: the 3D view window
             if not m.pressed:
                 return "release"

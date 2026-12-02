@@ -2474,5 +2474,16 @@
  "setup.din_both": "Laptop + MIDI nodes",
  "setup.din_laptop": "Laptop",
  "setup.din_nodes": "Other MIDI nodes",
- "setup.din_off": "Off"
+ "setup.din_off": "Off",
+ "does.send_midi": "Send MIDI…",
+ "does.send_midi_summary": "Send MIDI ×{n} → {ports}",
+ "sendmidi.pass": "pass",
+ "sendmidi.pass_tip": "Send the incoming velocity (a pad) or value (a pedal) instead of a fixed value",
+ "sendmidi.delay": "Delay ms",
+ "sendmidi.drag": "Drag to reorder",
+ "sendmidi.type": "Type",
+ "sendmidi.no_ports": "No MIDI out set up (Setup › Devices)",
+ "sendmidi.add": "+ Add",
+ "sendmidi.test": "Test",
+ "sendmidi.test_sent": "Sent (and released)"
 }

@@ -1309,3 +1309,9 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
   .pedal-board { grid-template-columns: minmax(0, 1fr); }
   .pedals { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
   #page-midi .expr .tile { width: auto; flex: 1; min-height: 74px; } }
+
+/* v18 Send MIDI rows (inside the Does picker) */
+.send-midi { display: grid; gap: 6px; }
+.send-midi-row { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.send-midi-row .drag-handle { cursor: grab; color: var(--muted); }
+.send-midi-row input.num { width: 4.2em; }

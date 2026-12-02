@@ -5,6 +5,7 @@ import { api, attempt, get, toast } from "../api.js";
 import { $, el, remember } from "../dom.js";
 import { doesLabel, doesPicker, setPresets, summary } from "../doespicker.js";
 import { bankOf, countText, drumKit, grid, light, pedalBoard } from "../miditiles.js";
+import { loadPorts } from "../sendmidi.js";
 import { t } from "../i18n.js";
 import { init as initKit } from "./kit.js";
 import { onMidi, onState } from "../state.js";
@@ -31,7 +32,7 @@ function addMonitorRows(rows) {
 }
 
 async function loadMap() {
-  const [ins, pres] = await Promise.all([get("/api/inputs"), get("/api/presets").catch(() => ({}))]);
+  const [ins, pres] = await Promise.all([get("/api/inputs"), get("/api/presets").catch(() => ({})), loadPorts()]);
   inputs = ins;
   setPresets(pres);
   renderInputs();
@@ -200,7 +201,8 @@ function panel() {
   const devSel = el("select", { id: "inp-device", disabled: ro || dev.kit || undefined, onchange: (e) => putInput(i, e.target.value, {}) },
     ...inputs.devices.filter((d) => !d.kit || d.id === i.device).map((d) => el("option", { value: d.id, selected: d.id === i.device || undefined }, d.name)));
   const chips = (i.does || []).map((x) => el("span", { class: "chip does-chip", "data-does": x.id },
-    el("span", { text: x.params?.fixtures?.length ? `${doesLabel(x.id).replace(/\s*→.*$/, "")} → ${x.params.fixtures.join(", ")}` : doesLabel(x.id) }),
+    el("span", { text: x.id === "send_midi" ? summary([x]) // v18: Send MIDI ×3 → HX
+      : x.params?.fixtures?.length ? `${doesLabel(x.id).replace(/\s*→.*$/, "")} → ${x.params.fixtures.join(", ")}` : doesLabel(x.id) }),
     ...(ro ? [] : [el("button", { class: "mini", "aria-label": t("midi.remove"), onclick: () => saveDoes(i.id, i.does.filter((y) => y !== x)) }, "✕")])));
   box.replaceChildren(
     el("div", { class: "row" }, el("b", { class: "grow", text: i.name }), el("span", { class: "chip", text: i.describe }),

@@ -25,7 +25,7 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 16  # v16: a device's `layout:` (no upgrade step: older files open as they are)
+FORMAT = 17  # v18: the MIDI map action `send_midi` (no upgrade step: older files open as they are)
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",

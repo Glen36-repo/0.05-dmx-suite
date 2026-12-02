@@ -36,7 +36,7 @@ def _row(app, typ, n, ch):
 # ------------------------------------------------------------------ format 16 and layout
 
 def test_format_16_and_layout():
-    assert FORMAT == 16
+    assert FORMAT >= 16  # v18: 17
     assert upgrade({"version": 15, "devices": {}}, "inputs", "inputs.yaml") == {"devices": {}}  # no step
     ins = parse_inputs({"devices": {"fcb": {"name": "FCB", "layout": "pedal_board", "inputs": {}}}})
     assert ins.devices["fcb"].layout == "pedal_board"

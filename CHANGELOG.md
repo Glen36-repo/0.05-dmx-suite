@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v18 Part B: Send MIDI from an input)
+
+### Added
+- **Send MIDI…** in the Does list (MIDI page side panel): a pad, pedal or any input also sends up to 16 MIDI messages out — note, CC or program change, to any MIDI out (including **0.05 MIDI Out**), with a fixed value or **pass** (the incoming velocity / pedal value) and an optional delay after the press. Press sends them in order; release sends the note offs and CC offs (never before the delayed ones). A CC pedal presses leaving 0, releases back at 0 and its pass messages follow it while down. Rows editor with + Add, ✕, drag to reorder and **Test**; the tile reads "Send MIDI ×3 → HX". Works under gig lock (editing doesn't).
+- Claude: `set_input_does` takes `{id: send_midi, params: {messages: [...]}}`; `monitor_midi direction=out` shows "from <input>".
+
+### Changed
+- The MIDI loop guard also recognises a message coming back through a MIDI node's thru (sent on **0.05 MIDI Out**, back on **0.05 MIDI <node>**).
+- Show file format 17 (the new MIDI map action; older files open as they are).
+
 ## Unreleased (v18 Part A: MIDI out through the nodes, firmware 0.4)
 
 ### Added

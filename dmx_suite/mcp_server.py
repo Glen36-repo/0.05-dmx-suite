@@ -344,7 +344,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """v15: set everything an input does (the MIDI page's Does column), replacing what it did: Does item ids from
         list_inputs, or {id, params} for those that need a target, e.g. ['next_song', {id: flash, params: {fixtures:
         [bars]}}, {id: tempo, params: {drum: snare}}]. Tempo / count_in / tap set the input's roles; the rest are MIDI
-        map entries (an input may drive several). Refused under gig lock."""
+        map entries (an input may drive several). v18: {id: send_midi, params: {messages: [{type: note|cc|pc, port:
+        <MIDI out alias, e.g. HX>, channel, number, value (or "pass": the incoming velocity / value), off (cc),
+        delay_ms 0-2000}, ...]}} sends up to 16 messages out on press (offs on release); it works under gig lock,
+        editing doesn't. Refused under gig lock."""
         return t.set_input_does(input, does)
 
     @tool
