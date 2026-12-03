@@ -830,7 +830,8 @@ class App:
         missing += [{"midi_in": True, "device": f"midi-in:{n}", "alias": a, "label": n}
                     for n, a in rig.midi_aliases.items() if not any(n.lower() in p for p in ports_in)]
         return {"devices": rows, "missing": missing if self.registry is not None else [], "new": new,
-                "node_ports": node_ports, "scanning": self.registry is not None}
+                "node_ports": node_ports, "scanning": self.registry is not None,
+                "nodes": [n for n in self.nodes() if n.get("mac")]}  # v19: our boards, apart from the interfaces
 
     def rebuild_outputs(self, outputs: list[dict[str, Any]]) -> list[str]:
         """Swap the DMX outputs for these, live: new drivers open first, then take over between frames,
@@ -942,10 +943,20 @@ class App:
             if use:
                 outs.append({"device": dev_id, **({"alias": alias} if alias else {})})
             data["midi_outputs"] = outs
-        elif dev_id.startswith("node:"):  # v18: a MIDI node's DIN OUT source
-            if not din_out:
-                raise ValueError("a node takes din_out: laptop, nodes, both or off")
-            return self.set_din_out(dev_id.split(":", 1)[1], din_out)
+        elif dev_id.startswith("node:"):  # v18: a MIDI node's DIN OUT source; v19: name (alias) and universe too
+            mac = dev_id.split(":", 1)[1].upper()
+            if not (din_out or alias is not None or universe is not None):
+                raise ValueError("a node takes alias (its name), universe (a receiver) or din_out (a MIDI node)")
+            out: dict[str, Any] = {}
+            if alias is not None or universe is not None:
+                row = next((n for n in self.nodes() if n.get("mac") == mac), None)
+                if row is None:
+                    raise ValueError(f"no node {mac} heard")
+                out = self.assign_node(mac, universe if universe is not None else (row.get("universe") or 0),
+                                       alias if alias is not None else (row.get("name") or ""))
+            if din_out:
+                out = {**out, **self.set_din_out(mac, din_out)}
+            return out
         else:
             raise ValueError("a device id is usb:VID:PID:SERIAL, port:COM3, midi-in:<name>, midi-out:<name> or node:<MAC>")
         bid = self.store.put("rig", rig_name, data, f"device {alias or dev_id} on rig {rig_name}")
@@ -970,7 +981,10 @@ class App:
                 w = d.wire.stats(u)
                 st_d = d.status()
                 kind = "node link" if isinstance(d, NodeSerialDriver) else "wired"
+                mac = getattr(getattr(d, "link", None), "node_mac", None)
                 rows.append({"universe": u, "output": i, "kind": kind,
+                             "path": "node" if kind == "node link" else "interface",  # v19: which way it goes out
+                             "found_on_usb": mac in self.found_nodes if mac else False, "node_mac": mac,
                              "interface": cfg.get("alias") or st["name"], "driver": cfg.get("driver", d.name),
                              "port": cfg.get("port") or getattr(d, "port", None), "device": cfg.get("device"),
                              "state": st["state"], "detail": st["detail"],
@@ -983,6 +997,12 @@ class App:
                              "driver": "node", "mac": n["mac"], "state": n["state"], "detail": f"rssi {n.get('rssi')}",
                              "packets": None, "errors": None, "fps": None, "frames": None, "jitter_ms": None,
                              "last_frame_age_ms": n.get("last_data_age_ms"), "all_zero": None})
+        paths: dict[Any, set[str]] = {}
+        for r in rows:
+            if r.get("output") is not None:
+                paths.setdefault(r["universe"], set()).add(r["path"])
+        for r in rows:  # v19: the same universe on an interface and a node is allowed: a wired backup
+            r["wired_backup"] = r.get("output") is not None and paths.get(r["universe"]) == {"node", "interface"}
         return {"universes": used, "rows": rows, "problems": routing_problems(rig)}
 
     # ------------------------------------------------------------------ haze settings (v4)
@@ -4387,6 +4407,7 @@ class App:
             "fixtures": self.fixture_view(),
             "nodes": self.nodes(),
             "node_midi_out": self.engine.rig.node_midi_out,  # v19: laptop MIDI out to the nodes
+            "nodes_forgotten": sorted(self.forgotten),
             "node_setup": self.node_setup,
             "alerts": self.alerts[-5:],
             "alert_center": self.alerts_view(),
