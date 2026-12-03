@@ -22,7 +22,7 @@ from .fixtures import EMITTERS, ConfigError, Kind
 from .layout import full_layout
 from .look import INTENSITY_RULE1
 from .midi.map import ACTIONS
-from .midi.monitor import MidiMonitor
+from .midi.monitor import MidiMonitor, MonitorEntry
 from .midi.router import MidiRouter
 from .node import midi_bridge
 from .node.health import HealthEvent
@@ -198,6 +198,7 @@ class App:
         self.node_setup: dict[str, Any] = {}  # last node set-up: when, firmware, what was pushed, problems
         self.found_nodes: dict[str, Any] = {}  # v19: MAC -> NodeSerialDriver found on USB (no outputs: entry needed)
         self.found_ports: dict[str, str] = {}  # v19: MAC -> the COM port it was found on
+        midi_bridge.enabled = lambda: bool(self.engine.rig.node_midi_out)  # v19: the laptop MIDI out switch
         self.open_node: Any = NodeSerialDriver  # v19: how a found port is opened (tests: the simulator)
         self._remember: dict[str, dict[str, Any]] = {}  # v19: boards seen, not in the rig file yet (gig lock: kept)
         self.forgotten: set[str] = set()  # v19: boards forgotten this session (not remembered again until restart)
@@ -482,14 +483,15 @@ class App:
             todo, self._remember = self._remember, {}
             rig_name = self.names[0]
             try:
-                data = self.store.read("rig", rig_name)
-                nodes = list(data.get("nodes") or [])
-                have = {str(n.get("mac", "")).upper() for n in nodes}
-                add = [e for mac, e in todo.items() if mac not in have]
-                if not add:
-                    return 0
-                data["nodes"] = nodes + add
-                self.store.put("rig", rig_name, data, "remember " + ", ".join(e["name"] or e["mac"] for e in add))
+                with self.store.edit():  # read -> write: another rig edit can't be lost in between
+                    data = self.store.read("rig", rig_name)
+                    nodes = list(data.get("nodes") or [])
+                    have = {str(n.get("mac", "")).upper() for n in nodes}
+                    add = [e for mac, e in todo.items() if mac not in have]
+                    if not add:
+                        return 0
+                    data["nodes"] = nodes + add
+                    self.store.put("rig", rig_name, data, "remember " + ", ".join(e["name"] or e["mac"] for e in add))
                 self.reload()
                 return len(add)
             except Exception:  # noqa: BLE001 - a read-only project or a bad file: try again next sighting
@@ -503,12 +505,13 @@ class App:
         self.require_unlocked("forgetting a node")
         mac = mac.upper()
         rig_name = self.names[0]
-        data = self.store.read("rig", rig_name)
-        nodes = [n for n in data.get("nodes") or [] if str(n.get("mac", "")).upper() != mac]
         bid = None
-        if len(nodes) != len(data.get("nodes") or []):
-            data["nodes"] = nodes
-            bid = self.store.put("rig", rig_name, data, f"forget node {mac}")
+        with self.store.edit():
+            data = self.store.read("rig", rig_name)
+            nodes = [n for n in data.get("nodes") or [] if str(n.get("mac", "")).upper() != mac]
+            if len(nodes) != len(data.get("nodes") or []):
+                data["nodes"] = nodes
+                bid = self.store.put("rig", rig_name, data, f"forget node {mac}")
         self.forgotten.add(mac)
         self._remember.pop(mac, None)
         for d in self.engine.drivers:
@@ -602,21 +605,22 @@ class App:
         if din_out not in self.DIN_OUT:
             raise ValueError("DIN OUT is laptop, nodes, both or off")
         rig_name = self.names[0]
-        data = self.store.read("rig", rig_name)
-        nodes = list(data.get("nodes") or [])
-        n = next((x for x in nodes if str(x.get("mac", "")).upper() == mac.upper()), None)
-        if n is None:
-            rec = next((r for r in self.nodes() if r.get("mac") == mac.upper()), None)
-            if rec is None or rec.get("type") != "MIDI":
-                raise ValueError(f"no MIDI node {mac}")
-            n = {"mac": mac.upper(), "name": rec.get("name") or ""}
-            nodes.append(n)
-        if din_out == "both":
-            n.pop("din_out", None)  # the default
-        else:
-            n["din_out"] = din_out
-        data["nodes"] = nodes
-        bid = self.store.put("rig", rig_name, data, f"DIN OUT {din_out} on MIDI node {n.get('name') or mac}")
+        rec = next((r for r in self.nodes() if r.get("mac") == mac.upper()), None)
+        with self.store.edit():
+            data = self.store.read("rig", rig_name)
+            nodes = list(data.get("nodes") or [])
+            n = next((x for x in nodes if str(x.get("mac", "")).upper() == mac.upper()), None)
+            if n is None:
+                if rec is None or rec.get("type") != "MIDI":
+                    raise ValueError(f"no MIDI node {mac}")
+                n = {"mac": mac.upper(), "name": rec.get("name") or ""}
+                nodes.append(n)
+            if din_out == "both":
+                n.pop("din_out", None)  # the default
+            else:
+                n["din_out"] = din_out
+            data["nodes"] = nodes
+            bid = self.store.put("rig", rig_name, data, f"DIN OUT {din_out} on MIDI node {n.get('name') or mac}")
         notes = self.reload()
         self._sync_din_out(mac)
         return {"backup": bid, "notes": notes}
@@ -633,16 +637,40 @@ class App:
         code, confirmed = self.node_link().assign_confirmed(parse_mac(mac), universe, name)
         if code != AckCode.OK:
             raise ValueError(f"node answered {code.name if code is not None else 'nothing'}")
+        if row is not None and row.get("type") == "MIDI":
+            self._rename_midi_port(f"{midi_bridge.PORT_PREFIX} {row.get('name') or mac.upper()[-5:]}",
+                                   f"{midi_bridge.PORT_PREFIX} {name or mac.upper()[-5:]}")
         rig_name = self.names[0]
-        data = self.store.read("rig", rig_name)
-        n = next((x for x in data.get("nodes") or [] if str(x.get("mac", "")).upper() == mac.upper()), None)
-        if n is not None and (n.get("name") != name or (row and row.get("type") == "DMX_RX" and n.get("universe") != universe)):
-            n["name"] = name
-            if row and row.get("type") == "DMX_RX":
-                n["universe"] = universe
-            self.store.put("rig", rig_name, data, f"name node {name or mac}")
+        with self.store.edit():
+            data = self.store.read("rig", rig_name)
+            n = next((x for x in data.get("nodes") or [] if str(x.get("mac", "")).upper() == mac.upper()), None)
+            changed = n is not None and (n.get("name") != name
+                                         or (row is not None and row.get("type") == "DMX_RX" and n.get("universe") != universe))
+            if n is not None and changed:
+                n["name"] = name
+                if row and row.get("type") == "DMX_RX":
+                    n["universe"] = universe
+                self.store.put("rig", rig_name, data, f"name node {name or mac}")
+        if changed:
             self.reload()
         return {"ok": True, "confirmed": confirmed}
+
+    def _rename_midi_port(self, old: str, new: str) -> None:
+        """v19: a MIDI node's port is "0.05 MIDI <name>": inputs that name it follow the board when it's renamed."""
+        if old.lower() == new.lower():
+            return
+        data = self.store.read("inputs")
+        hit = False
+        for dev in (data.get("devices") or {}).values():
+            if not isinstance(dev, dict):
+                continue
+            items = [dev, *[i for i in (dev.get("inputs") or {}).values() if isinstance(i, dict)]]
+            for x in items:
+                if str(x.get("port") or "").lower() == old.lower():
+                    x["port"] = new
+                    hit = True
+        if hit:
+            self.store.put("inputs", "", data, f"inputs follow {old} -> {new}")
 
     def replace_node(self, old_mac: str, new_mac: str) -> dict[str, Any]:
         """A node or receiver died and a spare is in: give the spare the dead one's name and
@@ -1115,12 +1143,39 @@ class App:
         return sent
 
     def midi_out_ports(self) -> list[dict[str, Any]]:
-        """v10: the MIDI outputs set up in Setup (rig `midi_outputs`), by alias, and whether each is plugged in."""
+        """v10: the MIDI outputs set up in Setup (rig `midi_outputs`), by alias, and whether each is plugged in.
+        v19: "0.05 MIDI Out" is offered whenever the laptop MIDI out switch is on, ticked or not."""
         out = []
         for o in self.engine.rig.midi_outputs:
             frag = str(o["device"]).split(":", 1)[-1]
+            if frag == midi_bridge.OUT_PORT and not self.engine.rig.node_midi_out:
+                continue
             out.append({"alias": str(o.get("alias") or frag), "name": frag, "connected": self._midi_plugged(frag)})
+        if self.engine.rig.node_midi_out and not any(x["name"] == midi_bridge.OUT_PORT for x in out):
+            out.append({"alias": midi_bridge.OUT_PORT, "name": midi_bridge.OUT_PORT,
+                        "connected": self._midi_plugged(midi_bridge.OUT_PORT)})
         return out
+
+    def midi_out_wanted(self, rig: Any) -> list[str]:
+        """The MIDI outputs to open: the rig's, and (switch on) the nodes' radio out without ticking it (v19)."""
+        names = [str(o["device"]).split(":", 1)[-1] for o in rig.midi_outputs]
+        if rig.node_midi_out and midi_bridge.OUT_PORT not in names:
+            names.append(midi_bridge.OUT_PORT)
+        return names
+
+    def set_node_midi_out(self, on: bool) -> dict[str, Any]:
+        """v19: laptop MIDI out to the nodes on / off (per rig). Off: "0.05 MIDI Out" isn't offered and nothing is
+        sent to it (mapped sends say "off in Setup", no alert); node-to-node MIDI and MIDI in are unaffected."""
+        self.require_unlocked("the laptop MIDI out switch")
+        rig_name = self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", rig_name)
+            if on:
+                data.pop("node_midi_out", None)  # the default
+            else:
+                data["node_midi_out"] = False
+            bid = self.store.put("rig", rig_name, data, f"laptop MIDI out to the nodes {'on' if on else 'off'}")
+        return {"backup": bid, "notes": self.reload()}
 
     def _midi_port(self, port: str) -> str:
         """An Override message's port (an output alias, or part of a port name) -> the port-name fragment."""
@@ -1140,6 +1195,10 @@ class App:
         warn: list[str] = []
         for p, kind, value in msgs:
             frag = self._midi_port(p.port)
+            if frag.lower() == midi_bridge.OUT_PORT.lower() and not self.engine.rig.node_midi_out:
+                self.midi_out_monitor.add(MonitorEntry(time.time(), midi_bridge.OUT_PORT, p.channel, kind, p.number, value,
+                                                       f"not sent: off in Setup ({why})", direction="out"))
+                continue  # v19: switched off on purpose: a note on Monitor, not a warning
             if not self._midi_plugged(frag):
                 w = (f"MIDI out {p.port!r} isn't plugged in" if self.midi_outputs is not None
                      else "no MIDI outputs are set up (Setup > Plugged in: tick MIDI out on a port)")
@@ -1659,7 +1718,10 @@ class App:
             if new.rig.midi_inputs != old_rig.midi_inputs and self.midi_inputs is not None:
                 self.midi_inputs.wanted = [w for w in new.rig.midi_inputs if w]  # its 2 s rescan opens them
             if self.midi_outputs is not None:  # v18: a MIDI out ticked in Setup opens without a restart
-                self.midi_outputs.wanted = [str(o["device"]).split(":", 1)[-1] for o in new.rig.midi_outputs]
+                self.midi_outputs.wanted = self.midi_out_wanted(new.rig)
+                if not new.rig.node_midi_out:  # v19: switched off: the radio out closes
+                    with self.midi_outputs._lock:
+                        self.midi_outputs.open.pop(midi_bridge.OUT_PORT, None)
                 self.midi_outputs.rescan()
             self.engine.swap_rig(new.rig, new.look)
             for d in self.engine.drivers:  # v19: remembered nodes (new or forgotten) for the missing-node alert
@@ -4321,6 +4383,7 @@ class App:
             "fade_test": self.fade_test.status() if self.fade_test.started is not None else None,  # v10
             "fixtures": self.fixture_view(),
             "nodes": self.nodes(),
+            "node_midi_out": self.engine.rig.node_midi_out,  # v19: laptop MIDI out to the nodes
             "node_setup": self.node_setup,
             "alerts": self.alerts[-5:],
             "alert_center": self.alerts_view(),

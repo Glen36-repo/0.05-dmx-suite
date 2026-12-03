@@ -170,3 +170,48 @@ def test_old_driver_node_rig_is_not_opened_twice(make):
     app.start_node_finder()
     time.sleep(0.2)
     assert opened == []  # the rig's own node output: used as today
+
+
+# ------------------------------------------------------------------ Part B: MIDI
+
+def test_laptop_midi_out_switch(make):
+    from dmx_suite.busk_midi import MidiPart
+    from dmx_suite.midi.outputs import MidiOutputs
+    from dmx_suite.node import midi_bridge
+
+    app, drv, node = make()
+    node.midi_nodes = [SimMidiNode(HX, "HX")]
+    node._next_hb_ms = 0
+    assert pump(app, lambda: any(n.get("type") == "MIDI" for n in app.nodes()))
+    app.midi_outputs = MidiOutputs(app.midi_out_wanted(app.engine.rig), app.midi_out_monitor)
+    assert midi_bridge.OUT_PORT in [x["name"] for x in app.midi_out_ports()]  # on: offered with no tick
+    part = MidiPart("cc", "0.05 MIDI Out", 1, 40, 127)
+    assert app._send_midi([(part, "control_change", 127)], "override") == []
+    assert node.midi_nodes[0].played == [bytes([0xB0, 40, 127])]
+    app.set_node_midi_out(False)
+    assert app.engine.rig.node_midi_out is False
+    assert midi_bridge.OUT_PORT not in [x["name"] for x in app.midi_out_ports()]  # not offered
+    writes = []
+    orig = drv.link.t.write
+    drv.link.t.write = lambda data: (writes.append(bytes(data)), orig(data))[1]
+    assert app._send_midi([(part, "control_change", 127)], "override") == []  # not a warning
+    assert not [w for w in writes if w[1] == p.MsgType.MIDI_SEND]  # nothing sent
+    assert "off in Setup" in app.midi_out_monitor.since(0)[-1].result
+    assert not any(d.get("kind") == "midi_out" for d in app.devices())  # no alert
+    node.midi_in(node.midi_nodes[0], bytes([0xBF, 99, 1]))  # MIDI in from the nodes still works (an unmapped CC)
+    app.set_node_midi_out(True)
+    assert app._send_midi([(part, "control_change", 127)], "override") == []
+    assert node.midi_nodes[0].played[-1] == bytes([0xB0, 40, 127])
+
+
+def test_rename_keeps_inputs_that_name_the_port(make):
+    app, drv, node = make()
+    node.midi_nodes = [SimMidiNode(HX, "Pedals")]
+    node._next_hb_ms = 0
+    assert pump(app, lambda: any(n.get("type") == "MIDI" for n in app.nodes()))
+    app.store.put_input("pads", "pad_1", {"name": "Pad 1", "type": "note", "notes": [60]},
+                        {"name": "Pads", "port": "0.05 MIDI Pedals", "channel": 10})
+    app.assign_node(p.mac_str(HX), 0, "Floor")
+    data = yaml.safe_load((app.files.root / "inputs.yaml").read_text())
+    assert data["devices"]["pads"]["port"] == "0.05 MIDI Floor"
+    assert node.midi_nodes[0].din_out == p.DinOut.BOTH  # renaming never touches DIN OUT

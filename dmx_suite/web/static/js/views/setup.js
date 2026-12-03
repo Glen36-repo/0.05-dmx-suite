@@ -99,6 +99,13 @@ async function replaceNode(n, spares) {
 }
 
 function render(s) {
+  const mo = $("#node-midi-out"); // v19: until a change is saved, the state that arrives is the old one
+  const on = s.node_midi_out !== false;
+  if (mo.dataset.want === undefined || mo.dataset.want === String(on)) {
+    delete mo.dataset.want;
+    mo.checked = on;
+  }
+  mo.disabled = !!s.gig_lock;
   $$("#find [data-find]").forEach((b) => b.classList.toggle("sel", s.setup.find === b.dataset.find));
   $("#devices").replaceChildren(...s.devices.map((d) => el("tr", {},
     el("td", { text: d.name }), el("td", { text: d.kind }),
@@ -137,6 +144,14 @@ function render(s) {
   }));
   const setup = s.node_setup || {};
   $("#node-setup").textContent = setup.at ? t("setup.node_setup", { fw: setup.fw || "?", n: Object.keys(setup.fallbacks || {}).length }) : "";
+}
+
+function initNodeMidiOut() { // v19: laptop MIDI out to the nodes on / off
+  const mo = $("#node-midi-out");
+  mo.onchange = async () => {
+    mo.dataset.want = String(mo.checked);
+    if (!await attempt(() => api("POST", "/api/nodes/midi_out", { on: mo.checked }), t(mo.checked ? "setup.node_midi_out_on" : "setup.node_midi_out_off"))) delete mo.dataset.want;
+  };
 }
 
 // ---------------------------------------------------------------- access (PIN, phones)
@@ -194,6 +209,7 @@ async function loadThemes() {
 }
 
 export function init() {
+  initNodeMidiOut();
   const chan = $("#chan"), val = $("#chanval");
   val.addEventListener("input", () => {
     $("#chanshow").textContent = val.value;

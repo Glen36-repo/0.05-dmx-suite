@@ -48,3 +48,16 @@ def test_not_saved_yet_under_gig_lock(nodeui):
     page.wait_for_selector(f"#nodes [data-node='{p.mac_str(new)}'] .chip.warn")
     assert "not saved yet" in page.inner_text(f"#nodes [data-node='{p.mac_str(new)}']")
     assert not errors
+
+
+def test_laptop_midi_out_switch(nodeui):
+    page, app, node, errors = nodeui
+    go(page, "setup")
+    page.wait_for_selector("#node-midi-out")
+    assert page.is_checked("#node-midi-out")
+    page.uncheck("#node-midi-out")
+    assert pump(app, lambda: app.engine.rig.node_midi_out is False)
+    page.wait_for_function("!('want' in document.querySelector('#node-midi-out').dataset)")  # the page has caught up
+    page.check("#node-midi-out")
+    assert pump(app, lambda: app.engine.rig.node_midi_out is True)
+    assert not errors

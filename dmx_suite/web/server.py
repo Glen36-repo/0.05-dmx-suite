@@ -1416,6 +1416,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return app.assign_node(str(b["mac"]), int(b.get("universe", 0)), str(b["name"]))
             if action == "replace":
                 return app.replace_node(str(b["old"]), str(b["new"]))
+            if action == "midi_out":  # v19: laptop MIDI out to the nodes on / off (per rig)
+                return {"ok": True, **app.set_node_midi_out(bool(b.get("on")))}
             if action == "forget":  # v19: off the rig file and the node list
                 return {"ok": True, **app.forget_node(str(b["mac"]))}
             if action == "channel":

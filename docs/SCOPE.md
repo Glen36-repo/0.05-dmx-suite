@@ -421,6 +421,8 @@ Brief 03/12/2026 (`docs/v19-brief.md`), plan `docs/v19-plan.md`. Parts A–C; se
 | Found by MAC (A2, B) | `node/finder.py`: a serial port with Espressif's VID not used by a rig output is opened and given 2 s to say hello; a DMX_TX heartbeat makes it an output (`App.found_nodes`, kept across `rebuild_outputs`), anything else is closed and left alone (Glen answer 4). `NodeLink.node_mac`. Old `driver: node` outputs unchanged and never opened twice. Decided 03/12/2026 |
 | No "new" state (A2) | `health.State.NEW` gone: unnamed = online, name defaults to the MAC end in the UI. Spare swap offers unnamed boards. Decided 03/12/2026 |
 | Remembered nodes (A3) | Per rig (Glen answer 1): `nodes:` entries `{mac, name, type, universe?, din_out?}`, written by `App.flush_remembered` (one change, ~1 s after first sight; gig lock: held, flushed on unlock). `App.forget_node` drops the entry and the health record; a forgotten board heard again isn't re-remembered this session. No format bump (older apps read mac / name only). Decided 03/12/2026 |
+| Laptop MIDI out switch (A5) | Rig `node_midi_out: false` (missing = on, no format bump). `midi_bridge.enabled` gates the virtual port (not listed / openable); `_send_midi` logs "not sent: off in Setup" on Monitor instead of a warning; on, `App.midi_out_wanted` always opens it. Decided 03/12/2026 |
+| MIDI in / rename (A6) | Node MIDI never went through `MidiInputs` (always open). Renaming a MIDI node rewrites inputs.yaml `port:` values equal to its old port name. Decided 03/12/2026 |
 | Rename (A2) | `assign_node` sends 0xFF for a MIDI node's universe byte (its DIN OUT, v18) and updates the remembered name / receiver universe. Decided 03/12/2026 |
 
 ## Decisions and open questions

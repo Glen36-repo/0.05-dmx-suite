@@ -52,6 +52,11 @@ class NodeMidiOut:
 
 
 _outs: dict[int, NodeMidiOut] = {}
+def _always() -> bool:
+    return True
+
+
+enabled: Callable[[], bool] = _always  # v19: the rig's "laptop MIDI out to the nodes" switch (set by the app)
 
 
 def node_out(link: NodeLink) -> NodeMidiOut | None:
@@ -91,4 +96,5 @@ def attach(link: NodeLink, handler: Callable[[Any, str], Any]) -> None:
     link.on_message.append(on_message)
     from ..midi import outputs
 
-    outputs.VIRTUAL[OUT_PORT] = lambda: node_out(link)  # one node link per rig: the latest one
+    # one node link per rig: the latest one; switched off in Setup it isn't there at all (v19)
+    outputs.VIRTUAL[OUT_PORT] = lambda: node_out(link) if enabled() else None
