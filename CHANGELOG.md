@@ -2,6 +2,17 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v19 Part A: our nodes need no setup)
+
+### Added
+- **The node is an output as soon as it's plugged in**, found by its MAC on any COM port; no `outputs:` entry and nothing to assign. Old rigs with a `driver: node` output work as before.
+- **Setup: Interfaces and 0.05 nodes** as two lists. Our boards (node, receivers, MIDI nodes) never get "assign it?"; each row shows name (MAC end until renamed), type, firmware with an **update** badge, state, signal, a receiver's universe picker or a MIDI node's DIN OUT, **on USB**, Identify, **Rename…**, **Forget**.
+- **Remembered boards**: every board seen is written to the rig file (`nodes:` with type, universe / DIN OUT) with no assign step, so a missing one alerts; **Forget** removes it and its alert. Under gig lock new boards still work and are written when the lock goes off ("not saved yet").
+
+### Changed
+- An unnamed board is online, not "new". Renaming a MIDI node no longer touches its DIN OUT.
+- An ESP32 board on USB that doesn't answer as a 0.05 node is left alone (not offered as an interface).
+
 ## Unreleased (v18 Part B: Send MIDI from an input)
 
 ### Added

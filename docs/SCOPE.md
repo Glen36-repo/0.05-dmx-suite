@@ -412,6 +412,17 @@ Brief 02/12/2026 (`docs/v18-brief.md`), plan `docs/v18-plan.md`. Part A firmware
 | Loop guard (B2) | v10 `EchoGuard` kept at 250 ms (Glen 02/12: yes); `0.05 MIDI Out` and `0.05 MIDI <node>` count as one port. Decided 02/12/2026 |
 | Mixed firmware | 0.3 MIDI nodes ignore MIDI_TO; a 0.3 node drops 42-byte heartbeats, so the node and MIDI nodes update together. Decided 02/12/2026 |
 
+## v19 (nodes need no setup; interfaces and nodes side by side)
+
+Brief 03/12/2026 (`docs/v19-brief.md`), plan `docs/v19-plan.md`. Parts A–C; second node (A4) is part D after the bench, with firmware 0.5.
+
+| v19 Part A | |
+|---|---|
+| Found by MAC (A2, B) | `node/finder.py`: a serial port with Espressif's VID not used by a rig output is opened and given 2 s to say hello; a DMX_TX heartbeat makes it an output (`App.found_nodes`, kept across `rebuild_outputs`), anything else is closed and left alone (Glen answer 4). `NodeLink.node_mac`. Old `driver: node` outputs unchanged and never opened twice. Decided 03/12/2026 |
+| No "new" state (A2) | `health.State.NEW` gone: unnamed = online, name defaults to the MAC end in the UI. Spare swap offers unnamed boards. Decided 03/12/2026 |
+| Remembered nodes (A3) | Per rig (Glen answer 1): `nodes:` entries `{mac, name, type, universe?, din_out?}`, written by `App.flush_remembered` (one change, ~1 s after first sight; gig lock: held, flushed on unlock). `App.forget_node` drops the entry and the health record; a forgotten board heard again isn't re-remembered this session. No format bump (older apps read mac / name only). Decided 03/12/2026 |
+| Rename (A2) | `assign_node` sends 0xFF for a MIDI node's universe byte (its DIN OUT, v18) and updates the remembered name / receiver universe. Decided 03/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

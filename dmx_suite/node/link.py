@@ -136,6 +136,7 @@ class NodeLink:
         self._req_ids = itertools.cycle(range(1, 256))
         self._poll_lock = threading.Lock()  # the simulated node can be polled from two threads
         self.node_fw: tuple[int, int, int] | None = None  # the node's firmware, from its heartbeat
+        self.node_mac: str | None = None  # v19: the node's own MAC (from its DMX_TX heartbeat): how it's known
         self.on_node_announce: list[Callable[[p.Heartbeat], None]] = []  # node (re)connected
         self._pongs: dict[int, float] = {}
         self._acks: list[p.Ack] = []
@@ -281,10 +282,12 @@ class NodeLink:
                     self.health.update(m)
                     if m.node_type == p.NodeType.DMX_TX:
                         self.node_fw = m.fw
+                        self.node_mac = m.mac_str
                 elif isinstance(m, p.Announce):
                     self.health.update(m.heartbeat)
                     if m.heartbeat.node_type == p.NodeType.DMX_TX:
                         self.node_fw = m.heartbeat.fw
+                        self.node_mac = m.heartbeat.mac_str
             self._cv.notify_all()
         self.health.tick()
         for m in msgs:

@@ -196,13 +196,14 @@ class App:
         self._lock = threading.RLock()
         self.started = time.time()
         self.node_setup: dict[str, Any] = {}  # last node set-up: when, firmware, what was pushed, problems
+        self.found_nodes: dict[str, Any] = {}  # v19: MAC -> NodeSerialDriver found on USB (no outputs: entry needed)
+        self.found_ports: dict[str, str] = {}  # v19: MAC -> the COM port it was found on
+        self.open_node: Any = NodeSerialDriver  # v19: how a found port is opened (tests: the simulator)
+        self._remember: dict[str, dict[str, Any]] = {}  # v19: boards seen, not in the rig file yet (gig lock: kept)
+        self.forgotten: set[str] = set()  # v19: boards forgotten this session (not remembered again until restart)
         for d in drivers:
             if isinstance(d, NodeSerialDriver):
-                d.link.health.expect(files.rig.nodes)
-                d.link.health.listeners.append(self._health_event)
-                midi_bridge.attach(d.link, self.router.handle_mido)  # MIDI nodes -> the MIDI router
-                d.link.on_message.append(self._din_out_watch)
-                d.on_connect = self.setup_node
+                self._hook_node(d, files.rig.nodes)
                 if d.link.node_fw is not None:  # it announced itself before the app was built
                     d._connected()
         self._load_lock_state(state_path)
@@ -224,6 +225,8 @@ class App:
             self._lock_path.write_text("on" if on else "off")
         if on:
             self.engine.end_preview()
+        else:
+            self.flush_remembered()  # v19: boards that joined during the gig are written now
 
     def _store_locked(self) -> bool | str:
         if self.gig_lock:
@@ -332,9 +335,16 @@ class App:
         from .node import protocol as p_
 
         out: list[dict[str, Any]] = []
+        rig_macs = {m for m, _ in self.engine.rig.nodes}
+        seen: set[str] = set()
+        usb_macs = {str(x.get("serial_number") or "").upper() for x in (self.registry.all() if self.registry else [])
+                    if x.get("kind") == "serial"}  # a board on USB (power, flashing): its serial number is its MAC
         for d in self.engine.drivers:
             if isinstance(d, NodeSerialDriver):
                 for r in d.link.health.records():
+                    if r.mac in seen:  # v19: every node in range hears a receiver; one row per board
+                        continue
+                    seen.add(r.mac)
                     hb = r.heartbeat
                     out.append({
                         "mac": r.mac, "name": r.name, "state": r.state.value, "expected": r.expected,
@@ -342,6 +352,10 @@ class App:
                         "rssi": hb.rssi if hb else None, "loss_pct": hb.loss_pct if hb else None,
                         "last_data_age_ms": hb.last_data_age_ms if hb else None,
                         "universe": hb.universe if hb else None, "uptime_s": hb.uptime_s if hb else None,
+                        "remembered": r.mac in rig_macs, "unsaved": r.mac in self._remember,
+                        "on_usb": r.mac in self.found_nodes or r.mac == d.link.node_mac or r.mac in usb_macs,
+                        "old_fw": bool(hb and tuple(hb.fw) < (self.MIN_MIDI_FW if hb.node_type == p_.NodeType.MIDI
+                                                              else self.MIN_NODE_FW)),
                         **({"din_out": hb.din_out.name.lower() if hb.din_out is not None else None,
                             "rig_din_out": self.engine.rig.node_din.get(r.mac, "both"),
                             "midi_out_sent": hb.midi_out_sent, "midi_out_dropped": hb.midi_out_dropped}
@@ -355,6 +369,7 @@ class App:
     # ------------------------------------------------------------------ 0.05 node set-up (R8)
 
     MIN_NODE_FW = (0, 2, 0)
+    MIN_MIDI_FW = (0, 4, 0)  # v18: a MIDI node plays laptop MIDI from 0.4
 
     def fallback_frames(self) -> dict[int, bytes]:
         """What each universe shows if the laptop goes away: the static look, MASTER on, full
@@ -365,6 +380,142 @@ class App:
         rig = self.engine.rig
         frames = RuleLayer(rig).render(self.files.look, ControlState(True, False, {}, 0.0), Masters(1.0, {}, 1.0, 0.0))
         return {u: bytes(f) for u, f in frames.items()}
+
+    # ------------------------------------------------------------------ v19: our nodes need no setup
+
+    def _hook_node(self, d: Any, nodes: Any) -> None:
+        """Everything the app listens to on a node link (a rig output or one found on USB)."""
+        d.link.health.expect(nodes)
+        d.link.health.listeners.append(self._health_event)
+        midi_bridge.attach(d.link, self.router.handle_mido)  # MIDI nodes -> the MIDI router
+        d.link.on_message.append(self._din_out_watch)
+        d.link.on_message.append(self._remember_watch)
+        d.on_connect = self.setup_node
+
+    def start_node_finder(self) -> None:
+        """Open every 0.05 node on USB as an output, now and whenever one is plugged in (registry rescans)."""
+        from .node import finder
+
+        if self.registry is None:
+            return
+        self.registry.on_change.append(self._usb_changed)
+        for d in self.registry.all():
+            if finder.is_candidate(d):
+                self._usb_changed(d, "added")
+
+    def _usb_changed(self, d: dict[str, Any], what: str) -> None:
+        from .node import finder
+
+        if not finder.is_candidate(d):
+            return
+        port = d["port"]
+        if what == "removed":
+            for mac, at in list(self.found_ports.items()):
+                if at == port:
+                    self._drop_found(mac)
+            return
+        rig_ports = {str(o.get("port") or "") for o in self.engine.rig.outputs}
+        rig_devs = {str(o.get("device") or "") for o in self.engine.rig.outputs}
+        if port in rig_ports or d["id"] in rig_devs or port in self.found_ports.values():
+            return  # the rig's own output (an old `driver: node` entry or an interface): not opened twice
+        threading.Thread(target=self._probe_node, args=(port,), name=f"node-probe {port}", daemon=True).start()
+
+    def _probe_node(self, port: str) -> None:
+        from .node import finder
+
+        try:
+            drv = self.open_node(port)
+        except Exception:  # noqa: BLE001 - busy or gone: the next plug-in tries again
+            return
+        mac = finder.probe(drv)
+        taken = {getattr(getattr(x, "link", None), "node_mac", None) for x in self.engine.drivers}
+        if mac is None or mac in self.found_nodes or mac in taken:
+            drv.close()  # not a 0.05 node (a receiver / MIDI node on USB, other firmware) or already in use
+            return
+        self._hook_node(drv, self.engine.rig.nodes)
+        self.found_nodes[mac] = drv
+        self.found_ports[mac] = port
+        with self.engine.lock:
+            self.engine.drivers = [*self.engine.drivers, drv]
+            self.engine.hint_drivers()
+        threading.Thread(target=self.setup_node, args=(drv,), daemon=True).start()  # it said hello before the hook
+
+    def _drop_found(self, mac: str) -> None:
+        drv = self.found_nodes.pop(mac, None)
+        self.found_ports.pop(mac, None)
+        if drv is None:
+            return
+        with self.engine.lock:
+            self.engine.drivers = [x for x in self.engine.drivers if x is not drv]
+            self.engine.hint_drivers()
+        try:
+            drv.close()
+        except Exception:  # noqa: BLE001 - unplugged: may not close cleanly
+            pass
+
+    NODE_TYPES = {"DMX_TX": "node", "DMX_RX": "receiver", "MIDI": "midi"}
+
+    def _remember_watch(self, m: Any) -> None:
+        """A board heard that the rig file doesn't list yet is remembered (written in one change a moment later;
+        under gig lock it waits, shown as "not saved yet")."""
+        from .node.protocol import Announce, Heartbeat
+
+        hb = m.heartbeat if isinstance(m, Announce) else m if isinstance(m, Heartbeat) else None
+        if hb is None:
+            return
+        mac = hb.mac_str
+        if mac in self.forgotten or mac in self._remember or any(n[0] == mac for n in self.engine.rig.nodes):
+            return
+        e: dict[str, Any] = {"mac": mac, "name": hb.name, "type": self.NODE_TYPES.get(hb.node_type.name, "node")}
+        if hb.node_type.name == "DMX_RX" and hb.universe is not None:
+            e["universe"] = hb.universe
+        self._remember[mac] = e
+        t = threading.Timer(1.0, self.flush_remembered)
+        t.daemon = True
+        t.start()
+
+    def flush_remembered(self) -> int:
+        """Write the boards seen but not yet in the rig file (one backed-up change). Not under gig lock."""
+        with self._lock:
+            if not self._remember or self.gig_lock:
+                return 0
+            todo, self._remember = self._remember, {}
+            rig_name = self.names[0]
+            try:
+                data = self.store.read("rig", rig_name)
+                nodes = list(data.get("nodes") or [])
+                have = {str(n.get("mac", "")).upper() for n in nodes}
+                add = [e for mac, e in todo.items() if mac not in have]
+                if not add:
+                    return 0
+                data["nodes"] = nodes + add
+                self.store.put("rig", rig_name, data, "remember " + ", ".join(e["name"] or e["mac"] for e in add))
+                self.reload()
+                return len(add)
+            except Exception:  # noqa: BLE001 - a read-only project or a bad file: try again next sighting
+                log.warning("couldn't remember nodes", exc_info=True)
+                self._remember.update(todo)
+                return 0
+
+    def forget_node(self, mac: str) -> dict[str, Any]:
+        """Forget a board: off the rig file and the node list (its missing alert goes). Heard again this session it
+        still works but isn't remembered again until the app restarts."""
+        self.require_unlocked("forgetting a node")
+        mac = mac.upper()
+        rig_name = self.names[0]
+        data = self.store.read("rig", rig_name)
+        nodes = [n for n in data.get("nodes") or [] if str(n.get("mac", "")).upper() != mac]
+        bid = None
+        if len(nodes) != len(data.get("nodes") or []):
+            data["nodes"] = nodes
+            bid = self.store.put("rig", rig_name, data, f"forget node {mac}")
+        self.forgotten.add(mac)
+        self._remember.pop(mac, None)
+        for d in self.engine.drivers:
+            if isinstance(d, NodeSerialDriver):
+                d.link.health.forget(mac)
+        notes = self.reload() if bid else []
+        return {"backup": bid, "notes": notes}
 
     def setup_node(self, driver: Any) -> dict[str, Any]:
         """A node connected or restarted: store the fallback looks, move it to the rig's radio
@@ -471,12 +622,26 @@ class App:
         return {"backup": bid, "notes": notes}
 
     def assign_node(self, mac: str, universe: int, name: str) -> dict[str, Any]:
-        from .node.protocol import AckCode, parse_mac
+        """Name a board (and a receiver's universe). A MIDI node's universe byte is its DIN OUT source (v18), so
+        renaming one leaves that alone. A remembered board's name in the rig file follows (v19)."""
+        from .node.protocol import UNIVERSE_NONE, AckCode, parse_mac
 
         self.require_unlocked("naming nodes")
+        row = next((n for n in self.nodes() if n.get("mac") == mac.upper()), None)
+        if row is not None and row.get("type") == "MIDI":
+            universe = UNIVERSE_NONE
         code, confirmed = self.node_link().assign_confirmed(parse_mac(mac), universe, name)
         if code != AckCode.OK:
             raise ValueError(f"node answered {code.name if code is not None else 'nothing'}")
+        rig_name = self.names[0]
+        data = self.store.read("rig", rig_name)
+        n = next((x for x in data.get("nodes") or [] if str(x.get("mac", "")).upper() == mac.upper()), None)
+        if n is not None and (n.get("name") != name or (row and row.get("type") == "DMX_RX" and n.get("universe") != universe)):
+            n["name"] = name
+            if row and row.get("type") == "DMX_RX":
+                n["universe"] = universe
+            self.store.put("rig", rig_name, data, f"name node {name or mac}")
+            self.reload()
         return {"ok": True, "confirmed": confirmed}
 
     def replace_node(self, old_mac: str, new_mac: str) -> dict[str, Any]:
@@ -594,14 +759,21 @@ class App:
         # A receiver or MIDI node plugged into USB (power, flashing) is a radio node, not a DMX output: it is
         # already in the rig by its pairing key, so it is never offered as a new interface. Only the node
         # itself (DMX_TX) sends DMX over USB.
-        radio = {n["mac"]: n for n in self.nodes() if n.get("mac") and n.get("type") not in (None, "DMX_TX")}
-        rows, new = [], []
+        # v19: every 0.05 board on USB (the node, found by MAC; a receiver or MIDI node on USB for power or
+        # flashing; an ESP32 board that didn't answer) is listed with the nodes, never offered as an interface.
+        from .node import finder
+
+        radio = {n["mac"]: n for n in self.nodes() if n.get("mac")}
+        rows, new, node_ports = [], [], []
         for d in found:
             use: dict[str, Any] | None = None
             on_usb = radio.get(str(d.get("serial_number") or "").upper()) if d["kind"] == "serial" else None
-            if on_usb is not None:
-                rows.append({**d, "use": None, "alias": None,
-                             "radio_node": {"mac": on_usb["mac"], "name": on_usb["name"], "type": on_usb["type"]}})
+            if on_usb is None and d["kind"] == "serial":
+                on_usb = next((radio.get(m) or {"mac": m, "name": "", "type": "DMX_TX"}
+                               for m, at in self.found_ports.items() if at == d["port"]), None)
+            if on_usb is not None or finder.is_candidate(d):
+                node_ports.append({**d, "use": None, "alias": None, "radio_node": None if on_usb is None else
+                                   {"mac": on_usb["mac"], "name": on_usb["name"], "type": on_usb["type"]}})
                 continue
             if d["kind"] == "serial":
                 for i, o in enumerate(rig.outputs):
@@ -630,7 +802,7 @@ class App:
         missing += [{"midi_in": True, "device": f"midi-in:{n}", "alias": a, "label": n}
                     for n, a in rig.midi_aliases.items() if not any(n.lower() in p for p in ports_in)]
         return {"devices": rows, "missing": missing if self.registry is not None else [], "new": new,
-                "scanning": self.registry is not None}
+                "node_ports": node_ports, "scanning": self.registry is not None}
 
     def rebuild_outputs(self, outputs: list[dict[str, Any]]) -> list[str]:
         """Swap the DMX outputs for these, live: new drivers open first, then take over between frames,
@@ -650,15 +822,12 @@ class App:
             raise ValueError(f"outputs not changed: {e}") from e
         for d in new:
             if isinstance(d, NodeSerialDriver):
-                d.link.health.expect(self.engine.rig.nodes)
-                d.link.health.listeners.append(self._health_event)
-                midi_bridge.attach(d.link, self.router.handle_mido)
-                d.link.on_message.append(self._din_out_watch)
-                d.on_connect = self.setup_node
+                self._hook_node(d, self.engine.rig.nodes)
+        found = list(self.found_nodes.values())  # v19: nodes found on USB stay; they aren't rig outputs
         with self.engine.lock:
-            old, self.engine.drivers = self.engine.drivers, new
+            old, self.engine.drivers = self.engine.drivers, new + found
             self.engine.hint_drivers()
-        for d in old:
+        for d in [d for d in old if d not in found]:
             try:
                 d.close()
             except Exception:  # noqa: BLE001 - an unplugged port may not close cleanly
@@ -1493,6 +1662,9 @@ class App:
                 self.midi_outputs.wanted = [str(o["device"]).split(":", 1)[-1] for o in new.rig.midi_outputs]
                 self.midi_outputs.rescan()
             self.engine.swap_rig(new.rig, new.look)
+            for d in self.engine.drivers:  # v19: remembered nodes (new or forgotten) for the missing-node alert
+                if isinstance(d, NodeSerialDriver):
+                    d.link.health.expect(new.rig.nodes)
             old_ap = self.autopilot.cfg
             self.autopilot.cfg = new.rig.autopilot
             self.autopilot.energy.cfg = new.rig.autopilot

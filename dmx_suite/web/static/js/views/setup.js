@@ -25,12 +25,6 @@ export async function loadFound(force = false) {
       t(d.kind === "midi_in" ? "setup.use_midi_in" : "setup.use_midi_out"));
   };
   $("#found").replaceChildren(...(v.scanning ? v.devices : []).map((d) => {
-    // a receiver / MIDI node on USB (power, flashing): in the rig by radio already, nothing to assign here
-    if (d.radio_node) {
-      return el("tr", { "data-device": d.id, "data-radio-node": d.radio_node.mac },
-        el("td", { text: d.name }), el("td", { class: "muted", text: d.id }),
-        el("td", { colspan: 3, class: "muted", text: t("setup.radio_node_on_usb", { name: d.radio_node.name || d.radio_node.mac }) }));
-    }
     const alias = el("input", { value: d.alias || "", placeholder: d.name, "data-alias": d.id, class: "mini" });
     const use = useCell(d);
     const save = el("button", { class: "mini", onclick: async () => {
@@ -67,15 +61,23 @@ export async function loadFound(force = false) {
   }));
 }
 
-async function nodeAction(n) {
-  if (n.name) return attempt(() => api("POST", "/api/nodes/identify", { mac: n.mac }), t("setup.identifying", { name: n.name }));
-  const name = prompt(t("setup.node_name_prompt", { mac: n.mac }));
-  if (!name) return;
-  const universe = prompt(t("setup.node_universe_prompt"), "0");
+// v19: a board needs no setup; its name is optional (the MAC end until named), a receiver's universe a picker
+const macEnd = (mac) => (mac || "").slice(-5);
+const assign = (n, name, universe) => {
   toast(t("setup.naming"));
-  attempt(() => api("POST", "/api/nodes/assign", { mac: n.mac, name, universe: +universe || 0 }),
-    (r) => t(r.confirmed ? "setup.named" : "setup.named_unconfirmed", { name }));
+  return attempt(() => api("POST", "/api/nodes/assign", { mac: n.mac, name, universe }),
+    (r) => t(r.confirmed ? "setup.named" : "setup.named_unconfirmed", { name: name || macEnd(n.mac) }));
+};
+function renameNode(n) {
+  const name = prompt(t("setup.node_name_prompt", { mac: n.mac }), n.name || "");
+  if (name !== null) assign(n, name.trim(), n.universe ?? 0);
 }
+function receiverUniverse(n) {
+  return el("select", { "data-universe": n.mac, "aria-label": t("setup.col_universe"), onchange: (e) => assign(n, n.name || "", +e.target.value) },
+    ...[...Array(16).keys()].map((u) => el("option", { value: u, selected: (n.universe ?? 0) === u || undefined }, t("setup.use_universe", { u }))));
+}
+const forgetNode = (n) => confirm(t("setup.forget_confirm", { name: n.name || n.mac }))
+  && attempt(() => api("POST", "/api/nodes/forget", { mac: n.mac }), t("setup.forgotten", { name: n.name || n.mac }));
 
 // v18: where a MIDI node's DIN OUT takes MIDI from (the laptop through the node, the other MIDI nodes, both, off)
 function dinOut(n) {
@@ -84,7 +86,7 @@ function dinOut(n) {
     title: old ? t("setup.din_out_old") : t("setup.din_out_counts", { sent: n.midi_out_sent ?? 0, dropped: n.midi_out_dropped ?? 0 }),
     onchange: () => attempt(() => api("POST", "/api/devices/set", { id: `node:${n.mac}`, din_out: sel.value }), t("setup.din_out_saved", { name: n.name || n.mac })) },
   ...["both", "laptop", "nodes", "off"].map((x) => el("option", { value: x, selected: x === (n.rig_din_out || "both") || undefined }, t("setup.din_" + x))));
-  return el("label", { class: "field-inline" }, el("span", { class: "muted", text: t("setup.din_out") }), sel);
+  return sel;
 }
 
 // a dead node or receiver, and a spare switched on: the spare takes its name and universe
@@ -102,19 +104,37 @@ function render(s) {
     el("td", { text: d.name }), el("td", { text: d.kind }),
     el("td", {}, el("span", { class: "dot inline " + d.state }), d.state), el("td", { text: d.detail }))));
   // rebuilt only when something changed, so a button isn't swapped out under a finger
-  const spares = s.nodes.filter((n) => n.mac && n.state === "new");
+  const spares = s.nodes.filter((n) => n.mac && n.state !== "offline" && !n.name); // switched on, not named yet
   const key = JSON.stringify([s.node_setup?.at, s.nodes.map((n) => [n.mac, n.name, n.state, n.rssi, n.loss_pct, Math.round((n.last_data_age_ms || 0) / 500),
-    n.din_out, n.rig_din_out, n.midi_out_sent, n.midi_out_dropped])]);
+    n.din_out, n.rig_din_out, n.midi_out_sent, n.midi_out_dropped, n.universe, n.remembered, n.unsaved, n.on_usb, n.old_fw]),
+    !!s.gig_lock]);
   const nodes = $("#nodes");
   if (nodes.dataset.key === key) return;
   nodes.dataset.key = key;
-  nodes.replaceChildren(...s.nodes.map((n) => el("tr", {},
-    el("td", { text: n.name || t("setup.new_node") }), el("td", { text: n.mac || n.driver?.driver || "" }), el("td", { text: n.state }),
-    el("td", { text: n.rssi != null ? n.rssi + " dBm" : "-" }), el("td", { text: n.loss_pct != null ? n.loss_pct + "%" : "-" }),
-    el("td", { text: n.last_data_age_ms != null ? n.last_data_age_ms + " ms" : "-" }),
-    el("td", {}, n.mac ? el("button", { onclick: () => nodeAction(n) }, t(n.name ? "setup.identify" : "setup.name_node")) : "",
-      n.mac && n.name && n.state === "offline" && spares.length ? el("button", { onclick: () => replaceNode(n, spares) }, t("setup.replace")) : "",
-      n.type === "MIDI" ? dinOut(n) : ""))));
+  const chip = (cls, text, title) => el("span", { class: `chip ${cls}`, text, title: title || "" });
+  nodes.replaceChildren(...s.nodes.map((n) => {
+    if (!n.mac) { // an interface the old way (a rig `driver: node` entry with no answer yet, Art-Net ...)
+      return el("tr", {}, el("td", { text: n.name }), el("td", { text: n.driver?.driver || "" }), el("td", { colspan: 5, text: n.state }));
+    }
+    const type = (n.type || "").toLowerCase();
+    return el("tr", { "data-node": n.mac },
+      el("td", { title: n.mac },
+        n.name ? el("b", { text: n.name }) : el("span", { class: "muted", text: macEnd(n.mac) }), " ",
+        n.on_usb ? chip("", t("setup.on_usb"), t("setup.radio_node_on_usb", { name: n.name || n.mac })) : "",
+        n.unsaved ? chip("warn", t("setup.not_saved"), t("setup.not_saved_tip")) : "",
+        n.old_fw ? chip("warn", t("setup.update_fw"), t("setup.update_fw_tip")) : ""),
+      el("td", { text: type ? t("setup.type_" + type) : "-" }),
+      el("td", { text: n.fw || "-" }),
+      el("td", {}, el("span", { class: "dot inline " + (n.state === "offline" ? "bad" : n.state === "weak" ? "warn" : "ok") }), n.state),
+      el("td", { text: (n.rssi != null ? n.rssi + " dBm" : "-") + (n.loss_pct != null ? ` · ${n.loss_pct}%` : "") }),
+      el("td", {}, type === "dmx_rx" ? receiverUniverse(n) : type === "midi" ? dinOut(n) : type === "dmx_tx" ? `U${n.universe ?? 0}` : ""),
+      el("td", { class: "tools" },
+        el("button", { class: "mini", onclick: () => attempt(() => api("POST", "/api/nodes/identify", { mac: n.mac }), t("setup.identifying", { name: n.name || macEnd(n.mac) })) }, t("setup.identify")),
+        el("button", { class: "mini", "data-rename": n.mac, onclick: () => renameNode(n) }, t("setup.rename")),
+        n.state === "offline" && spares.length ? el("button", { class: "mini", onclick: () => replaceNode(n, spares) }, t("setup.replace")) : "",
+        n.remembered || n.state === "offline" ? el("button", { class: "mini danger-text", "data-forget": n.mac, disabled: s.gig_lock || undefined,
+          title: s.gig_lock ? t("setup.forget_locked") : "", onclick: () => forgetNode(n) }, t("setup.forget")) : ""));
+  }));
   const setup = s.node_setup || {};
   $("#node-setup").textContent = setup.at ? t("setup.node_setup", { fw: setup.fw || "?", n: Object.keys(setup.fallbacks || {}).length }) : "";
 }

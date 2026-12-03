@@ -362,6 +362,7 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
     if not args.sim:
         app.registry = registry
         registry.start()
+        app.start_node_finder()  # v19: 0.05 nodes on USB are outputs with no setup
         app.start_health_checks()  # v5: USB DMX (Open) driver / latency / port / power checks
     if project is not None:
         app.attach_project(project)
