@@ -360,6 +360,16 @@ class Engine:
                 self.look = self.base_look = look
         self._changed()
 
+    def queue_under_preview(self, source: Callable[[float], Look], scene: Scene | None = None) -> bool:
+        """v20: while a preview plays, an Autopilot look change goes underneath it (played when the preview ends)
+        instead of ending it. False if no preview is running (the caller plays it as usual)."""
+        with self.lock:
+            if not self._preview:
+                return False
+            end, _src, _scene, look = self._preview
+            self._preview = (end, source, scene, look)
+            return True
+
     def set_source(self, source: Callable[[float], Look], scene: Scene | None = None, fade_s: float = 0.0) -> None:
         """Play any look source (a show, a scene with tap tempo), crossfading from what's on now
         over `fade_s` seconds (0 = cut). The rule layer still applies."""

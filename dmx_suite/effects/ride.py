@@ -490,6 +490,7 @@ class Twinkle(Effect):
 
 class Comet(Effect):
     name = "comet"
+    phase_shaped = True  # v20: a shape in time; a same-FX change with new timing cuts
     label = "Comet"
     help = "A dot runs along the pixels with a fading tail."
     per_pixel = True
@@ -520,6 +521,7 @@ class Comet(Effect):
 
 class Bounce(Effect):
     name = "bounce"
+    phase_shaped = True  # v20: a shape in time; a same-FX change with new timing cuts
     label = "Bounce"
     help = "A dot bounces from end to end along the pixels."
     per_pixel = True
@@ -552,6 +554,7 @@ class Bounce(Effect):
 
 class Fill(Effect):
     name = "fill"
+    phase_shaped = True  # v20: a shape in time; a same-FX change with new timing cuts
     label = "Fill / unfill"
     help = "The pixels fill up one by one, then empty again."
     per_pixel = True

@@ -1918,11 +1918,17 @@ class App:
                 fade, kind = 0.0, "blend"  # nothing changed (a darkness-only change): same FX, same time
             elif before[0].colour != pick.colour:
                 fade, cut_at = self._fx_change_fade(fade, now)
+            elif self._shape_timing_changed(before[1], player):
+                # v20: a pile / moving block at a new speed or timing: two of them blended show two shapes. Cut on the
+                # next beat instead, with the effect clock carried to that moment so the shape goes on where it was.
+                fade, cut_at, kind = 0.0, self._next_beat(now), "cut"
+                player.carry(before[1], cut_at)
             else:  # same Colour FX at the same time: only its colours (palette) / the heads change over the fade
                 kind = "blend"
+                fade = self._fade_cap(fade)  # v20: blends are capped like crossfades (crossfade_cap_s, one bar)
         self._ride_player, self._ride_pick_live = player, pick
         self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot", cut_at=cut_at)
-        self._xfade_note(now, fade if cut_at is None else 0.0, kind)
+        self._xfade_note(now, fade if cut_at is None else 0.0, kind if cut_at is None or kind == "cut" else "cut")
         return {"ok": True, "playing": label, "issues": issues, "scene": data}
 
     # ------------------------------------------------------------------ v10: intensity curves (items 2-4, 9)
@@ -2124,23 +2130,52 @@ class App:
             return None
         return self._ride_pick_live, p
 
+    @staticmethod
+    def _shape_timing_changed(old: Any, new: Any) -> bool:
+        """v20: a layer running the same phase-shaped FX (Stack, Fill, Bounce ...) with different timing (anything but
+        its colours) in the new look."""
+        from .effects import REGISTRY
+
+        olds = old._layers
+        for i, (ly, _f) in enumerate(new._layers):
+            if i >= len(olds) or ly.effect is None or olds[i][0].effect != ly.effect:
+                continue
+            eff = REGISTRY.get(ly.effect)
+            if eff is None or not eff.phase_shaped:
+                continue
+            a = {k: v for k, v in olds[i][0].params.items() if "colour" not in k}
+            b = {k: v for k, v in ly.params.items() if "colour" not in k}
+            if a != b or olds[i][0].shift != ly.shift:
+                return True
+        return False
+
+    def _next_beat(self, now: float) -> float:
+        """When the next beat falls, in real time (the tempo's beat, or 0.5 s with no tempo)."""
+        from .tempo import BEAT_S
+
+        tempo = self.ctl.tempo
+        rate = getattr(tempo, "rate", 1.0) or 1.0
+        e = tempo.eff(now)
+        nxt = (int(e / BEAT_S) + 1) * BEAT_S
+        return now + max(0.0, (nxt - e) / rate)
+
+    def _fade_cap(self, fade: float) -> float:
+        """`crossfade_cap_s`, and one bar when a BPM is known: the longest an Autopilot change blends two looks."""
+        from .tempo import BEAT_S
+
+        tempo = self.ctl.tempo
+        cap = float(self.autopilot.cfg.get("crossfade_cap_s", 2.0))
+        if getattr(tempo, "bpm", None):
+            cap = min(cap, 4 * BEAT_S / (getattr(tempo, "rate", 1.0) or 1.0))
+        return min(fade, cap)
+
     def _fx_change_fade(self, fade: float, now: float) -> tuple[float, float | None]:
         """A new Colour FX: crossfade capped at `crossfade_cap_s` or one bar (whichever is shorter), or with
         `crossfade_cut_on_beat` a cut on the next beat. Returns (fade, cut time or None)."""
-        from .tempo import BEAT_S
 
-        cfg = self.autopilot.cfg
-        tempo = self.ctl.tempo
-        rate = getattr(tempo, "rate", 1.0) or 1.0
-        beat = BEAT_S / rate  # one beat in real seconds
-        if cfg.get("crossfade_cut_on_beat"):
-            e = tempo.eff(now)
-            nxt = (int(e / BEAT_S) + 1) * BEAT_S
-            return 0.0, now + max(0.0, (nxt - e) / rate)
-        cap = float(cfg.get("crossfade_cap_s", 2.0))
-        if getattr(tempo, "bpm", None):
-            cap = min(cap, 4 * beat)
-        return min(fade, cap), None
+        if self.autopilot.cfg.get("crossfade_cut_on_beat"):
+            return 0.0, self._next_beat(now)
+        return self._fade_cap(fade), None
 
     def _xfade_note(self, now: float, fade: float, kind: str = "crossfade") -> None:
         """Count the time spent in crossfades of one Colour FX into another (Now playing / autopilot_status
@@ -2148,6 +2183,10 @@ class App:
         st = self._xfade
         if st["since"] is None:
             st["since"] = now
+        last = st.get("last")
+        if last is not None and last["at"] + last["fade_s"] > now:  # v20: the one before was cut short by this one
+            last["ran_s"] = round(now - last["at"], 3)
+        st["last"] = {"kind": kind, "fade_s": round(max(0.0, fade), 3), "at": now, "ran_s": None}
         if kind != "crossfade":
             st["blends"] += 1 if fade > 0 else 0
             return
@@ -2165,7 +2204,16 @@ class App:
         live = self._ride_live()
         return {"running": st["end"] > now, "left_s": round(max(0.0, st["end"] - now), 2),
                 "count": st["count"], "blends": st["blends"], "share": round(done / span, 3) if span > 0 else 0.0,
-                "fx_clock_s": round(p.clock(now), 2) if (p is not None and live is not None) else None}
+                "fx_clock_s": round(p.clock(now), 2) if (p is not None and live is not None) else None,
+                "last": self._last_change(now)}
+
+    def _last_change(self, now: float) -> dict[str, Any] | None:
+        """v20: the last Autopilot change: crossfade, blend or cut, the fade it asked for and how long it really ran."""
+        last = self._xfade.get("last")
+        if last is None:
+            return None
+        ran = last["ran_s"] if last["ran_s"] is not None else round(min(last["fade_s"], max(0.0, now - last["at"])), 3)
+        return {"kind": last["kind"], "fade_s": last["fade_s"], "ran_s": ran, "ago_s": round(now - last["at"], 2)}
 
     # ------------------------------------------------------------------ autopilot and Ride controls (v3.4)
 

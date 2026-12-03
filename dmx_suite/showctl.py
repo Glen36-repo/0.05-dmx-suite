@@ -159,6 +159,9 @@ class ShowController:
         steps.set_active(None)
         self.mode, self.show, self.set_name, self.scene_key, self.player = "ride", None, None, None, None
         self.ride_label = label
+        if not manual and self.e.queue_under_preview(player, scene):  # v20: a preview keeps playing to its end
+            self._save()
+            return
         if cut_at is not None:
             with self.e.lock:
                 old = self.e.source if self.e.source is not None else (lambda now, lk=self.e.base_look: lk)
