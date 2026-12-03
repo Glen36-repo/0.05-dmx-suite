@@ -30,10 +30,19 @@ def ap(tmp_path):
     c = Clock()
     a = App(load_show(root), [LogDriver()], clock=c)
     a.t = c
-    a.autopilot.set_on(True, c.t)
-    a.ride_action("autopilot_lock", {"layer": "colour", "on": True})  # set, not toggled (it may start on)
     yield a
     a.engine.stop()
+
+
+# The Autopilot's own picking (presets, rules, random palettes) is not what v20 changes, and on CI it sometimes swapped
+# Stack for another look under these tests; v20 changes how a look change is *played*. So the tests play set looks as
+# the Autopilot would (by="autopilot"), with the Feel of each mood: speed 1.0 / 1.25 / 0.8 and its fade.
+FEEL = {"mid": {"speed": 1.0, "fade": 0.5}, "high": {"speed": 1.25, "fade": 0.2}, "low": {"speed": 0.8, "fade": 1.0}}
+
+
+def _play(a, colour="stack", mood="mid", palette="band"):
+    a.ride_play({"move": None, "colour": colour, "palette": palette, "feel": dict(FEEL[mood]), "bank_feel": {}},
+                by="autopilot")
 
 
 def _bars(a):
@@ -47,7 +56,6 @@ def _bars(a):
 def _run(a, secs, fps, rec):
     for _ in range(int(secs * fps)):
         a.t.advance(1 / fps)
-        a.autopilot.tick(a.t.t)
         a.engine.tick()
         rec.append(_bars(a))
 
@@ -90,8 +98,7 @@ def _broken(rec):
 @pytest.mark.parametrize("fps", [32, 40])
 @pytest.mark.parametrize("mood", ["mid", "high"])  # speed 1.0 and 1.25
 def test_every_passed_cell_lit_two_frames(ap, fps, mood):
-    ap.ride_action("autopilot_fx", {"bank": "colour", "item": "stack"})
-    ap.ride_action("mood", {"mood": mood})
+    _play(ap, mood=mood)
     _run(ap, 3, fps, [])  # past the change
     rec = []
     _run(ap, 15, fps, rec)
@@ -102,8 +109,7 @@ def test_every_passed_cell_lit_two_frames(ap, fps, mood):
 
 
 def test_mood_changes_keep_the_pile_and_cut_on_the_beat(ap):
-    ap.ride_action("autopilot_fx", {"bank": "colour", "item": "stack"})
-    ap.ride_action("mood", {"mood": "mid"})
+    _play(ap, mood="mid")
     _run(ap, 4, 40, [])
     rec = []
     def stack_params():
@@ -111,7 +117,7 @@ def test_mood_changes_keep_the_pile_and_cut_on_the_beat(ap):
 
     for m in ("high", "low", "mid", "high", "low", "mid"):
         before = stack_params()
-        ap.ride_action("mood", {"mood": m})
+        _play(ap, mood=m)
         last = ap.crossfade_status(ap.t.t)["last"]
         assert ap.ride_pick.colour == "stack", ap.ride_pick.to_dict()
         assert last["kind"] == "cut" and last["fade_s"] == 0.0, (m, last, before, stack_params(),
@@ -121,12 +127,9 @@ def test_mood_changes_keep_the_pile_and_cut_on_the_beat(ap):
 
 
 def test_same_fx_blend_is_capped(ap):
-    ap.ride_action("autopilot_fx", {"bank": "colour", "item": "stack"})
-    ap.ride_action("mood", {"mood": "low"})  # LOW's fade: 4 s
+    _play(ap, mood="low")  # LOW's fade: 4 s
     _run(ap, 2, 40, [])
-    pick = ap.ride_pick.to_dict()
-    pick["palette"] = next(k for k in ap.files.palettes.sets if k != pick["palette"])
-    ap.ride_play(pick, by="autopilot")  # colours only: the pile carries, the colours blend
+    _play(ap, mood="low", palette=next(k for k in ap.files.palettes.sets if k != "band"))  # colours only: a blend
     last = ap.crossfade_status(ap.t.t)["last"]
     assert last["kind"] == "blend" and 0 < last["fade_s"] <= float(ap.autopilot.cfg["crossfade_cap_s"]), last
 
@@ -180,11 +183,11 @@ def test_sim_every_colour_fx_through_the_moods(ap):
     items = [i.id for i in ap.rig_auto().items.values() if i.bank == "colour"]
     rates = {}
     for fx in items:
-        ap.ride_action("autopilot_fx", {"bank": "colour", "item": fx})
+        _play(ap, colour=fx)
         _run(ap, 2.5, 40, [])  # past the crossfade from the FX before
         rec = []
         for m in ("mid", "high", "low"):
-            ap.ride_action("mood", {"mood": m})
+            _play(ap, colour=fx, mood=m)
             _run(ap, 3, 40, rec)
         rates[fx] = _blinks(rec)
         if fx == "stack":
@@ -196,7 +199,7 @@ def test_sim_every_colour_fx_through_the_moods(ap):
 def test_autopilot_change_waits_under_a_preview(ap):
     """Seen live 03/12: a 60 s preview_look was replaced by the Autopilot's next timed look after ~30 s. Now the
     Autopilot's change goes underneath the preview and plays when it ends."""
-    ap.ride_action("autopilot_fx", {"bank": "colour", "item": "stack"})
+    _play(ap)
     _run(ap, 1, 40, [])
     key = next(iter(ap.files.scenes))
     ap.preview_scene(key, 60)
