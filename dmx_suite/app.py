@@ -199,6 +199,9 @@ class App:
         self.found_nodes: dict[str, Any] = {}  # v19: MAC -> NodeSerialDriver found on USB (no outputs: entry needed)
         self.found_ports: dict[str, str] = {}  # v19: MAC -> the COM port it was found on
         midi_bridge.enabled = lambda: bool(self.engine.rig.node_midi_out)  # v19: the laptop MIDI out switch
+        from .midi.outputs import VIRTUAL
+
+        VIRTUAL.pop(midi_bridge.OUT_PORT, None)  # a node link of an earlier app in this process is not ours
         self.open_node: Any = NodeSerialDriver  # v19: how a found port is opened (tests: the simulator)
         self._remember: dict[str, dict[str, Any]] = {}  # v19: boards seen, not in the rig file yet (gig lock: kept)
         self.forgotten: set[str] = set()  # v19: boards forgotten this session (not remembered again until restart)
