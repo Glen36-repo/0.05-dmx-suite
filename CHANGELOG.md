@@ -2,6 +2,14 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v19 Part B: MIDI and the nodes)
+
+### Added
+- **Laptop MIDI out to the nodes: on / off** (Setup › 0.05 nodes, per rig, default on). Off: **0.05 MIDI Out** isn't offered and nothing is sent to it; anything mapped to it shows "not sent: off in Setup" on Monitor (no warning, no alert). MIDI in from the nodes and pedal board → HX through the nodes are unaffected. On: **0.05 MIDI Out** is available without ticking it (a name such as "HX" is still optional).
+
+### Changed
+- Renaming a MIDI node keeps the inputs that name its port (`0.05 MIDI <name>`): they're rewritten to the new name.
+
 ## Unreleased (v19 Part A: our nodes need no setup)
 
 ### Added

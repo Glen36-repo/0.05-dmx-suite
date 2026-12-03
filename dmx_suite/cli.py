@@ -412,8 +412,7 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
         if not args.sim or args.sim_node:  # v4 MIDI out (v18: also the node's "0.05 MIDI Out"), on Monitor
             from .midi.outputs import MidiOutputs
 
-            names = [o["device"].split(":", 1)[-1] for o in show.rig.midi_outputs]
-            app.midi_outputs = MidiOutputs(names, app.midi_out_monitor)
+            app.midi_outputs = MidiOutputs(app.midi_out_wanted(show.rig), app.midi_out_monitor)
         if show.rig.osc.port:
             from .osc import OscServer
 

@@ -258,6 +258,7 @@ class Rig:
     change_fade_s: float = 0.0  # crossfade when picking a scene, show or look (0 = cut, as v1)
     release_fade_s: float = 0.0  # v3.4: MASTER on / blackout off / Flash FX release fade back in (0 = cut, as v1)
     radio_channel: int | None = None  # 0.05 node radio channel (1-13); None = leave it as it is
+    node_midi_out: bool = True  # v19: laptop MIDI out to the nodes ("0.05 MIDI Out"); off = not offered, nothing sent
     tempo: TempoConfig = field(default_factory=TempoConfig)
     profile: Profile = V1_DEFAULT  # which profile rules apply (rules 1-3)
     exempt: frozenset[str] = frozenset()  # fixture ids MASTER never affects (rule 3)
@@ -471,6 +472,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         change_fade_s=_secs(data.get("change_fade_s", 0), "change_fade_s"),
         release_fade_s=_secs(data.get("release_fade_s", 0), "release_fade_s"),
         radio_channel=_channel(data.get("radio_channel")),
+        node_midi_out=data.get("node_midi_out", True) is not False,
         tempo=_tempo(data.get("tempo")),
         points=parse_points(data.get("positions"), patch),
         auto=_auto(data.get("auto"), patch),

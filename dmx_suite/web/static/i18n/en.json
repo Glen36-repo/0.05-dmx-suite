@@ -2497,5 +2497,9 @@
  "setup.forget": "Forget",
  "setup.forget_confirm": "Forget {name}? It comes off this rig's list (and its missing alert goes).",
  "setup.forgotten": "{name} forgotten",
- "setup.forget_locked": "Not during gig lock"
+ "setup.forget_locked": "Not during gig lock",
+ "setup.node_midi_out": "Laptop MIDI out to the nodes",
+ "setup.node_midi_out_tip": "Off: 0.05 MIDI Out isn't offered and nothing is sent to the MIDI nodes from this laptop. MIDI in and pedal board → HX through the nodes still work.",
+ "setup.node_midi_out_on": "Laptop MIDI out to the nodes: on",
+ "setup.node_midi_out_off": "Laptop MIDI out to the nodes: off"
 }
