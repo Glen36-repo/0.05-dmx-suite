@@ -31,7 +31,7 @@ def ap(tmp_path):
     a = App(load_show(root), [LogDriver()], clock=c)
     a.t = c
     a.autopilot.set_on(True, c.t)
-    a.ride_action("autopilot_lock", {"layer": "colour"})
+    a.ride_action("autopilot_lock", {"layer": "colour", "on": True})  # set, not toggled (it may start on)
     yield a
     a.engine.stop()
 
@@ -95,6 +95,7 @@ def test_every_passed_cell_lit_two_frames(ap, fps, mood):
     _run(ap, 3, fps, [])  # past the change
     rec = []
     _run(ap, 15, fps, rec)
+    assert ap.ride_pick.colour == "stack"
     runs = _runs(rec)
     assert runs and min(runs) >= 2, sorted(runs)[:5]  # no cell lit for one frame only
     assert _broken(rec) == 0
@@ -112,6 +113,7 @@ def test_mood_changes_keep_the_pile_and_cut_on_the_beat(ap):
         before = stack_params()
         ap.ride_action("mood", {"mood": m})
         last = ap.crossfade_status(ap.t.t)["last"]
+        assert ap.ride_pick.colour == "stack", ap.ride_pick.to_dict()
         assert last["kind"] == "cut" and last["fade_s"] == 0.0, (m, last, before, stack_params(),
                                                                    ap.ride_pick.to_dict(), ap.ctl.tempo.bpm)
         _run(ap, 6, 40, rec)
