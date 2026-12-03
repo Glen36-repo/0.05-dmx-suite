@@ -24,8 +24,9 @@ def test_seen_boards_are_remembered_with_no_assign(make):
     app, drv, node = make()
     assert pump(app, lambda: len(app.nodes()) >= 4)
     assert all(n["state"] in ("online", "weak") for n in app.nodes())  # unnamed receivers: never "new"
-    assert app.flush_remembered() == 4
+    app.flush_remembered()  # (the 1 s timer may already have written them)
     got = {n["mac"]: n for n in _rig_nodes(app)}
+    assert len(got) == 4
     assert got[p.mac_str(node.mac)]["type"] == "node"
     assert sorted(n["type"] for n in got.values()) == ["node", "receiver", "receiver", "receiver"]
     assert all(n["remembered"] and not n["unsaved"] for n in app.nodes())
