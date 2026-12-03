@@ -1144,14 +1144,17 @@ class App:
 
     def midi_out_ports(self) -> list[dict[str, Any]]:
         """v10: the MIDI outputs set up in Setup (rig `midi_outputs`), by alias, and whether each is plugged in.
-        v19: "0.05 MIDI Out" is offered whenever the laptop MIDI out switch is on, ticked or not."""
+        v19: "0.05 MIDI Out" is offered, ticked or not, while a 0.4 node is connected and the switch is on."""
         out = []
         for o in self.engine.rig.midi_outputs:
             frag = str(o["device"]).split(":", 1)[-1]
             if frag == midi_bridge.OUT_PORT and not self.engine.rig.node_midi_out:
                 continue
             out.append({"alias": str(o.get("alias") or frag), "name": frag, "connected": self._midi_plugged(frag)})
-        if self.engine.rig.node_midi_out and not any(x["name"] == midi_bridge.OUT_PORT for x in out):
+        from .midi.outputs import VIRTUAL
+
+        node_there = midi_bridge.OUT_PORT in VIRTUAL and VIRTUAL[midi_bridge.OUT_PORT]() is not None  # off: None
+        if node_there and not any(x["name"] == midi_bridge.OUT_PORT for x in out):  # a 0.4 node is connected
             out.append({"alias": midi_bridge.OUT_PORT, "name": midi_bridge.OUT_PORT,
                         "connected": self._midi_plugged(midi_bridge.OUT_PORT)})
         return out
