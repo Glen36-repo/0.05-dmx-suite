@@ -591,9 +591,18 @@ class App:
         rig = self.engine.rig
         found = self.registry.all() if self.registry is not None else []
         ids = {d["id"] for d in found}
+        # A receiver or MIDI node plugged into USB (power, flashing) is a radio node, not a DMX output: it is
+        # already in the rig by its pairing key, so it is never offered as a new interface. Only the node
+        # itself (DMX_TX) sends DMX over USB.
+        radio = {n["mac"]: n for n in self.nodes() if n.get("mac") and n.get("type") not in (None, "DMX_TX")}
         rows, new = [], []
         for d in found:
             use: dict[str, Any] | None = None
+            on_usb = radio.get(str(d.get("serial_number") or "").upper()) if d["kind"] == "serial" else None
+            if on_usb is not None:
+                rows.append({**d, "use": None, "alias": None,
+                             "radio_node": {"mac": on_usb["mac"], "name": on_usb["name"], "type": on_usb["type"]}})
+                continue
             if d["kind"] == "serial":
                 for i, o in enumerate(rig.outputs):
                     if o.get("device") == d["id"] or (not o.get("device") and o.get("port") == d["port"]):

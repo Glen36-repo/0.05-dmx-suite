@@ -25,6 +25,12 @@ export async function loadFound(force = false) {
       t(d.kind === "midi_in" ? "setup.use_midi_in" : "setup.use_midi_out"));
   };
   $("#found").replaceChildren(...(v.scanning ? v.devices : []).map((d) => {
+    // a receiver / MIDI node on USB (power, flashing): in the rig by radio already, nothing to assign here
+    if (d.radio_node) {
+      return el("tr", { "data-device": d.id, "data-radio-node": d.radio_node.mac },
+        el("td", { text: d.name }), el("td", { class: "muted", text: d.id }),
+        el("td", { colspan: 3, class: "muted", text: t("setup.radio_node_on_usb", { name: d.radio_node.name || d.radio_node.mac }) }));
+    }
     const alias = el("input", { value: d.alias || "", placeholder: d.name, "data-alias": d.id, class: "mini" });
     const use = useCell(d);
     const save = el("button", { class: "mini", onclick: async () => {

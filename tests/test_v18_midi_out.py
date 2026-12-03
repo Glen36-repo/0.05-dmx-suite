@@ -138,3 +138,28 @@ def test_din_out_round_trip(make, tmp_path):
     app.set_gig_lock(True)
     with pytest.raises(Exception, match="gig lock"):
         app.set_din_out(p.mac_str(FCB), "off")
+
+
+def test_radio_node_on_usb_is_not_a_new_interface(make):
+    """A MIDI node plugged into the laptop by USB is already in the rig by radio: no "assign it?" prompt."""
+    app, drv, node = _app_with_midi_nodes(make, p.DinOut.BOTH, p.DinOut.BOTH)
+
+    def serial(mac):
+        return {"id": f"usb:303a:1001:{mac}", "kind": "serial", "port": "COM11", "name": "USB Serial Device (COM11)",
+                "serial_number": mac, "vid_pid": "303a:1001", "driver": "node", "stable": True}
+
+    class Reg:
+        rows = [serial(p.mac_str(FCB)), serial("AA:BB:CC:DD:EE:FF")]
+
+        def all(self):
+            return list(self.rows)
+
+        def get(self, dev_id):
+            return next((r for r in self.rows if r["id"] == dev_id), None)
+
+    app.registry = Reg()
+    v = app.devices_view()
+    assert [d["serial_number"] for d in v["new"]] == ["AA:BB:CC:DD:EE:FF"]  # an unknown board is still offered
+    row = next(d for d in v["devices"] if d["serial_number"] == p.mac_str(FCB))
+    assert row["radio_node"] == {"mac": p.mac_str(FCB), "name": "FCB", "type": "MIDI"} and row["use"] is None
+    assert sum(1 for t in app.devices() if t["kind"] == "device_new") == 1  # the unknown board only

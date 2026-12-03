@@ -720,6 +720,7 @@
  "setup.col_alias": "Your name",
  "setup.col_use": "Used for",
  "setup.use_none": "not used",
+ "setup.radio_node_on_usb": "{name}: a radio node on USB. Already in the rig, nothing to assign",
  "setup.use_universe": "DMX universe {u}",
  "setup.use_midi_in": "MIDI in",
  "setup.use_midi_out": "MIDI out",

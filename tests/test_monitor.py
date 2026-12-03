@@ -122,7 +122,7 @@ def test_save_input_keeps_device_and_takes_device_info(tmp_path):
     root = tmp_path / "shows"
     shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups", ".state.json"))
     server = build_server(DmxTools(shows=root, url="http://127.0.0.1:9", token=CLAUDE))
-    args = {"device": "pads", "name": "pad_1", "value_yaml": "{name: Pad 1, type: note, notes: [60]}",
+    args = {"device_id": "pads", "name": "pad_1", "value_yaml": "{name: Pad 1, type: note, notes: [60]}",
             "device_info_yaml": "{name: SamplePad, port: H2MIDI, channel: 10}"}
     result = json.dumps(asyncio.run(server.call_tool("save_input", args)), default=lambda o: getattr(o, "__dict__", str(o)))
     assert "saved" in result
