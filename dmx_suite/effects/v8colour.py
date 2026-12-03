@@ -176,7 +176,7 @@ class Stack(Effect):
     def cell_time(p: dict[str, Any], n: int, frame_s: float) -> float:
         """v20: the time a falling block spends in each cell. Blocks fall at one even speed (`fall` cells per beat,
         or, not set, the speed that fills `n` cells in `n` drops, as long as a full fill took before), never less
-        than two output frames a cell, so no cell flickers or is skipped."""
+        than 2.5 output frames a cell (so at least 2 frames whatever the jitter), so no cell flickers or is skipped."""
         from ..tempo import BEAT_S
 
         if p.get("fall"):
@@ -184,7 +184,7 @@ class Stack(Effect):
         else:
             drop = float(p.get("drop_s") or p["drop_beats"] * BEAT_S)
             cell = n * drop / (n * (n + 1) / 2)  # block k passes n - k cells (its own included): n(n+1)/2 in all
-        return max(cell, 2 * frame_s)
+        return max(cell, 2.5 * frame_s)  # 2.5: a cell exactly 2 frames long can catch 1 frame if frames jitter
 
     @staticmethod
     def stacks(units: list[Unit], cells: dict[str, list[tuple[float, float]]]) -> list[tuple[str, list[Unit]]]:

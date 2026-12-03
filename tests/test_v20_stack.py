@@ -105,10 +105,15 @@ def test_mood_changes_keep_the_pile_and_cut_on_the_beat(ap):
     ap.ride_action("mood", {"mood": "mid"})
     _run(ap, 4, 40, [])
     rec = []
+    def stack_params():
+        return [(i, ly.params) for i, (ly, _f) in enumerate(ap._ride_live()[1]._layers) if ly.effect == "stack"]
+
     for m in ("high", "low", "mid", "high", "low", "mid"):
+        before = stack_params()
         ap.ride_action("mood", {"mood": m})
         last = ap.crossfade_status(ap.t.t)["last"]
-        assert last["kind"] == "cut" and last["fade_s"] == 0.0, (m, last)
+        assert last["kind"] == "cut" and last["fade_s"] == 0.0, (m, last, before, stack_params(),
+                                                                   ap.ride_pick.to_dict(), ap.ctl.tempo.bpm)
         _run(ap, 6, 40, rec)
     assert _broken(rec) == 0  # the brief's sim: 8-10 broken frames per 6 mood changes before
 
@@ -131,7 +136,7 @@ def test_old_scenes_fill_in_the_same_time():
             fill = Stack.cell_time(p, n, 0.001) * n * (n + 1) / 2
             assert abs(fill - n * drop) < 1e-9, (p, n)
     assert Stack.cell_time({"fall": 8.0, "drop_beats": 0.5}, 8, 0.001) == pytest.approx(BEAT_S / 8)
-    assert Stack.cell_time({"fall": 64.0, "drop_beats": 0.5}, 8, 0.025) == pytest.approx(0.05)  # 2 frames at least
+    assert Stack.cell_time({"fall": 64.0, "drop_beats": 0.5}, 8, 0.025) == pytest.approx(0.0625)  # 2.5 frames at least
 
 
 def test_trail_lights_only_the_cell_just_left(files, rig):
