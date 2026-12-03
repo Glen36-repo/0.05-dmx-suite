@@ -37,8 +37,12 @@ startup:
 # PLACEHOLDER names: check with `dmx-suite midi-ports` on the gig laptop.
 midi_inputs: [UM-ONE]          # phase 2: add H2MIDI for the SamplePad
 
-nodes: []                 # expected nodes, e.g. {mac: "F4:12:FA:00:A0:01", name: Left bars}
+nodes:                    # expected nodes, e.g. {mac: "F4:12:FA:00:A0:01", name: Left bars}
 
+  - {mac: F4:12:FA:00:00:01, name: '', type: node}
+  - {mac: F4:12:FA:00:A0:01, name: '', type: receiver}
+  - {mac: F4:12:FA:00:A0:02, name: '', type: receiver}
+  - {mac: F4:12:FA:00:A0:03, name: '', type: receiver}
 outputs:
   - {driver: usb_dmx_open, port: COM3, universe: 0}     # PLACEHOLDER port; node once the node is built
 
