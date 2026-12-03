@@ -351,14 +351,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_input_does(input, does)
 
     @tool
-    def save_input(device: str, name: str, value_yaml: str, device_info_yaml: str = "") -> str:
-        """Add or change a named input in a device (made if new), e.g. device 'td25', name 'kick',
+    def save_input(device_id: str, name: str, value_yaml: str, device_info_yaml: str = "") -> str:
+        """Add or change a named input in a device (made if new), e.g. device_id 'td25', name 'kick',
         value_yaml '{name: Kick, type: note, notes: [35], roles: [kick, activity]}'. Every MIDI map
         entry that names the input follows. Types: note (notes: [...]), program_change / control_change
         (number), osc (address). Optional: channel (1-16 or any), port, velocity [lo, hi], shared, colour.
         device_info_yaml names a new device: '{name: TD-25 drums, port: TD-25, channel: 10}' (v16: also layout grid |
-        pedal_board | drum_kit, how the MIDI page lays out its tiles). device is required."""
-        return t.save_input(device, name, value_yaml, device_info_yaml)
+        pedal_board | drum_kit, how the MIDI page lays out its tiles). device_id is required."""
+        return t.save_input(device_id, name, value_yaml, device_info_yaml)
 
     @tool
     def rename_input(name: str, new_name: str) -> str:
@@ -904,16 +904,16 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.list_devices()
 
     @tool
-    def set_device(device: str, alias: str = "", universe: int | None = None, driver: str = "", use: bool = True,
+    def set_device(device_id: str, alias: str = "", universe: int | None = None, driver: str = "", use: bool = True,
                    din_out: str = "") -> str:
-        """Name a device and say what it's for. device is an id from list_devices (usb:0403:6001:A1B2C3,
+        """Name a device and say what it's for. device_id is an id from list_devices (usb:0403:6001:A1B2C3,
         midi-in:UM-ONE, midi-out:...). A USB interface sends `universe` (driver usb_dmx_open / usb_dmx_pro /
         node; default from what was detected); a MIDI input is opened; use=false stops using it. Saved to the
         running rig by device identity, so a new COM number keeps its universe. v18: `midi-out:0.05 MIDI Out` is
-        the radio MIDI out (through the node to the MIDI nodes' DIN OUT; alias it e.g. "HX"); device
+        the radio MIDI out (through the node to the MIDI nodes' DIN OUT; alias it e.g. "HX"); device_id
         `node:<MAC>` with din_out laptop | nodes | both | off sets where a MIDI node's DIN OUT takes MIDI from
         (node_health shows it). Not during gig lock."""
-        return t.set_device(device, alias, universe, driver, use, din_out)
+        return t.set_device(device_id, alias, universe, driver, use, din_out)
 
     @tool
     def delete_fixture(fixture: str) -> str:
