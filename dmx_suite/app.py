@@ -482,14 +482,15 @@ class App:
             todo, self._remember = self._remember, {}
             rig_name = self.names[0]
             try:
-                data = self.store.read("rig", rig_name)
-                nodes = list(data.get("nodes") or [])
-                have = {str(n.get("mac", "")).upper() for n in nodes}
-                add = [e for mac, e in todo.items() if mac not in have]
-                if not add:
-                    return 0
-                data["nodes"] = nodes + add
-                self.store.put("rig", rig_name, data, "remember " + ", ".join(e["name"] or e["mac"] for e in add))
+                with self.store.edit():  # read -> write: another rig edit can't be lost in between
+                    data = self.store.read("rig", rig_name)
+                    nodes = list(data.get("nodes") or [])
+                    have = {str(n.get("mac", "")).upper() for n in nodes}
+                    add = [e for mac, e in todo.items() if mac not in have]
+                    if not add:
+                        return 0
+                    data["nodes"] = nodes + add
+                    self.store.put("rig", rig_name, data, "remember " + ", ".join(e["name"] or e["mac"] for e in add))
                 self.reload()
                 return len(add)
             except Exception:  # noqa: BLE001 - a read-only project or a bad file: try again next sighting
@@ -503,12 +504,13 @@ class App:
         self.require_unlocked("forgetting a node")
         mac = mac.upper()
         rig_name = self.names[0]
-        data = self.store.read("rig", rig_name)
-        nodes = [n for n in data.get("nodes") or [] if str(n.get("mac", "")).upper() != mac]
         bid = None
-        if len(nodes) != len(data.get("nodes") or []):
-            data["nodes"] = nodes
-            bid = self.store.put("rig", rig_name, data, f"forget node {mac}")
+        with self.store.edit():
+            data = self.store.read("rig", rig_name)
+            nodes = [n for n in data.get("nodes") or [] if str(n.get("mac", "")).upper() != mac]
+            if len(nodes) != len(data.get("nodes") or []):
+                data["nodes"] = nodes
+                bid = self.store.put("rig", rig_name, data, f"forget node {mac}")
         self.forgotten.add(mac)
         self._remember.pop(mac, None)
         for d in self.engine.drivers:
@@ -602,21 +604,22 @@ class App:
         if din_out not in self.DIN_OUT:
             raise ValueError("DIN OUT is laptop, nodes, both or off")
         rig_name = self.names[0]
-        data = self.store.read("rig", rig_name)
-        nodes = list(data.get("nodes") or [])
-        n = next((x for x in nodes if str(x.get("mac", "")).upper() == mac.upper()), None)
-        if n is None:
-            rec = next((r for r in self.nodes() if r.get("mac") == mac.upper()), None)
-            if rec is None or rec.get("type") != "MIDI":
-                raise ValueError(f"no MIDI node {mac}")
-            n = {"mac": mac.upper(), "name": rec.get("name") or ""}
-            nodes.append(n)
-        if din_out == "both":
-            n.pop("din_out", None)  # the default
-        else:
-            n["din_out"] = din_out
-        data["nodes"] = nodes
-        bid = self.store.put("rig", rig_name, data, f"DIN OUT {din_out} on MIDI node {n.get('name') or mac}")
+        rec = next((r for r in self.nodes() if r.get("mac") == mac.upper()), None)
+        with self.store.edit():  # read -> write: remembering a board meanwhile can't undo this
+            data = self.store.read("rig", rig_name)
+            nodes = list(data.get("nodes") or [])
+            n = next((x for x in nodes if str(x.get("mac", "")).upper() == mac.upper()), None)
+            if n is None:
+                if rec is None or rec.get("type") != "MIDI":
+                    raise ValueError(f"no MIDI node {mac}")
+                n = {"mac": mac.upper(), "name": rec.get("name") or ""}
+                nodes.append(n)
+            if din_out == "both":
+                n.pop("din_out", None)  # the default
+            else:
+                n["din_out"] = din_out
+            data["nodes"] = nodes
+            bid = self.store.put("rig", rig_name, data, f"DIN OUT {din_out} on MIDI node {n.get('name') or mac}")
         notes = self.reload()
         self._sync_din_out(mac)
         return {"backup": bid, "notes": notes}
@@ -634,13 +637,17 @@ class App:
         if code != AckCode.OK:
             raise ValueError(f"node answered {code.name if code is not None else 'nothing'}")
         rig_name = self.names[0]
-        data = self.store.read("rig", rig_name)
-        n = next((x for x in data.get("nodes") or [] if str(x.get("mac", "")).upper() == mac.upper()), None)
-        if n is not None and (n.get("name") != name or (row and row.get("type") == "DMX_RX" and n.get("universe") != universe)):
-            n["name"] = name
-            if row and row.get("type") == "DMX_RX":
-                n["universe"] = universe
-            self.store.put("rig", rig_name, data, f"name node {name or mac}")
+        with self.store.edit():
+            data = self.store.read("rig", rig_name)
+            n = next((x for x in data.get("nodes") or [] if str(x.get("mac", "")).upper() == mac.upper()), None)
+            changed = n is not None and (n.get("name") != name
+                                         or (row is not None and row.get("type") == "DMX_RX" and n.get("universe") != universe))
+            if n is not None and changed:
+                n["name"] = name
+                if row and row.get("type") == "DMX_RX":
+                    n["universe"] = universe
+                self.store.put("rig", rig_name, data, f"name node {name or mac}")
+        if changed:
             self.reload()
         return {"ok": True, "confirmed": confirmed}
 
