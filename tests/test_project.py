@@ -183,6 +183,7 @@ def test_every_ui_text_key_exists():
     used |= {f"midi.role_{r}" for r in ("kick", "snare", "tom", "cymbal", "count_in", "activity", "darkness")}
     used |= {f"midi.sort_{x}" for x in ("auto", "number", "name")}  # v16 fixes: the card's sort
     used |= {f"setup.din_{x}" for x in ("both", "laptop", "nodes", "off")}  # v18: a MIDI node's DIN OUT
+    used |= {f"setup.type_{x}" for x in ("dmx_tx", "dmx_rx", "midi")}  # v19: a board's type
     used |= {f"midi.level_{v}" for v in ("quiet", "normal", "loud")}
     used |= {f"midi.type_{x}" for x in ("note", "program_change", "control_change", "osc")}
     used |= {f"palettes.scheme_{x}" for x in ("analogous", "complementary", "triadic", "split", "mono")}

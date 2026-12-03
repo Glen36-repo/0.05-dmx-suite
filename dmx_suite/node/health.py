@@ -15,7 +15,6 @@ class State(str, Enum):
     ONLINE = "online"
     WEAK = "weak"
     OFFLINE = "offline"
-    NEW = "new"
 
 
 @dataclass
@@ -74,6 +73,12 @@ class HealthTracker:
         with self._lock:
             return list(self.nodes.values())
 
+    def forget(self, mac: str) -> None:
+        """v19 Forget: drop a board's record (and so its offline alert); heard again, it comes back."""
+        with self._lock:
+            self.nodes.pop(mac.upper(), None)
+            self._seen.discard(mac.upper())
+
     # rig config lists the expected nodes: missing ones show offline straight away
     def expect(self, nodes: Iterable[tuple[str, str]]) -> None:
         with self._lock:
@@ -103,9 +108,7 @@ class HealthTracker:
         if rec.last_seen is None or self._clock() - rec.last_seen > self.t.offline_after_s:
             return State.OFFLINE
         hb = rec.heartbeat
-        assert hb is not None
-        if not hb.name:
-            return State.NEW
+        assert hb is not None  # v19: an unnamed board is just online (its name defaults to its MAC end)
         if (hb.rssi is not None and hb.rssi < self.t.weak_rssi_dbm) or (
             hb.loss_pct is not None and hb.loss_pct > self.t.weak_loss_pct
         ):

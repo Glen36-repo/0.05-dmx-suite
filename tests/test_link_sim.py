@@ -100,8 +100,8 @@ def test_status_and_heartbeats(rig):
     st = link.stats.last_status
     assert st is not None and st.frames_rx == 40 and st.receivers_online == 2
     states = {mac: rec.state for mac, rec in link.health.nodes.items()}
-    assert states[p.mac_str(node.mac)] == State.NEW
-    assert states[p.mac_str(RX1)] == State.NEW
+    assert states[p.mac_str(node.mac)] == State.ONLINE  # v19: unnamed boards are online, not "new"
+    assert states[p.mac_str(RX1)] == State.ONLINE
 
 
 def test_assign_names_receiver_and_health_follows(rig):

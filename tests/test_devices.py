@@ -159,4 +159,7 @@ def test_devices_api_and_tools(app_with_devices):
 
 def test_simulator_reports_no_scan():
     app = App(load_show(SHOWS), [LogDriver()])
-    assert app.devices_view() == {"devices": [], "missing": [], "new": [], "scanning": False}
+    v = app.devices_view()
+    assert {k: v[k] for k in ("devices", "missing", "new", "scanning")} == {"devices": [], "missing": [], "new": [],
+                                                                           "scanning": False}
+    assert v["node_ports"] == []  # v19: our boards on USB are listed apart from the interfaces

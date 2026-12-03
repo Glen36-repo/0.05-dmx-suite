@@ -26,7 +26,7 @@ def test_states():
     assert h.update(hb()).state == State.ONLINE
     assert h.update(hb(rssi=-81)).state == State.WEAK
     assert h.update(hb(loss=11)).state == State.WEAK
-    assert h.update(hb(name="")).state == State.NEW
+    assert h.update(hb(name="")).state == State.ONLINE  # v19: unnamed is just online (no "new" state)
     assert h.update(hb(rssi=None, loss=None)).state == State.ONLINE  # wired: n/a
     t[0] = 3.4
     h.tick()

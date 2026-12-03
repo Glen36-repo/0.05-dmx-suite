@@ -159,7 +159,8 @@ def test_radio_node_on_usb_is_not_a_new_interface(make):
 
     app.registry = Reg()
     v = app.devices_view()
-    assert [d["serial_number"] for d in v["new"]] == ["AA:BB:CC:DD:EE:FF"]  # an unknown board is still offered
-    row = next(d for d in v["devices"] if d["serial_number"] == p.mac_str(FCB))
+    assert v["new"] == []  # v19 (Glen, answer 4): an ESP32 board that doesn't answer as a 0.05 node is left alone
+    row = next(d for d in v["node_ports"] if d["serial_number"] == p.mac_str(FCB))
     assert row["radio_node"] == {"mac": p.mac_str(FCB), "name": "FCB", "type": "MIDI"} and row["use"] is None
-    assert sum(1 for t in app.devices() if t["kind"] == "device_new") == 1  # the unknown board only
+    assert next(d for d in v["node_ports"] if d["serial_number"] == "AA:BB:CC:DD:EE:FF")["radio_node"] is None
+    assert not v["devices"] and sum(1 for t in app.devices() if t["kind"] == "device_new") == 0
