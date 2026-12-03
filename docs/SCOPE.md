@@ -423,6 +423,8 @@ Brief 03/12/2026 (`docs/v19-brief.md`), plan `docs/v19-plan.md`. Parts A–C; se
 | Remembered nodes (A3) | Per rig (Glen answer 1): `nodes:` entries `{mac, name, type, universe?, din_out?}`, written by `App.flush_remembered` (one change, ~1 s after first sight; gig lock: held, flushed on unlock). `App.forget_node` drops the entry and the health record; a forgotten board heard again isn't re-remembered this session. No format bump (older apps read mac / name only). Decided 03/12/2026 |
 | Laptop MIDI out switch (A5) | Rig `node_midi_out: false` (missing = on, no format bump). `midi_bridge.enabled` gates the virtual port (not listed / openable); `_send_midi` logs "not sent: off in Setup" on Monitor instead of a warning; on, `App.midi_out_wanted` always opens it. Decided 03/12/2026 |
 | MIDI in / rename (A6) | Node MIDI never went through `MidiInputs` (always open). Renaming a MIDI node rewrites inputs.yaml `port:` values equal to its old port name. Decided 03/12/2026 |
+| Parallel running (B) | Interfaces and nodes are independent drivers; routing rows carry `path` (interface / node), `wired_backup` when a universe is on both, `found_on_usb` / `node_mac`. Decided 03/12/2026 |
+| Claude (C) | `list_devices` → `interfaces` + `nodes`; `set_device(node:<MAC>, alias, universe, din_out)`; `forget_node`; `set_node_midi_out`; `node_health` adds remembered / forgotten, universes per node, laptop MIDI out. Decided 03/12/2026 |
 | Rename (A2) | `assign_node` sends 0xFF for a MIDI node's universe byte (its DIN OUT, v18) and updates the remembered name / receiver universe. Decided 03/12/2026 |
 
 ## Decisions and open questions

@@ -215,3 +215,52 @@ def test_rename_keeps_inputs_that_name_the_port(make):
     data = yaml.safe_load((app.files.root / "inputs.yaml").read_text())
     assert data["devices"]["pads"]["port"] == "0.05 MIDI Floor"
     assert node.midi_nodes[0].din_out == p.DinOut.BOTH  # renaming never touches DIN OUT
+
+
+# ------------------------------------------------------------------ Part C: parallel running, Claude
+
+def test_interface_and_node_on_one_universe_both_send(tmp_path):
+    import shutil
+
+    from test_node_app import SHOWS
+
+    from dmx_suite.app import App
+    from dmx_suite.output import LogDriver
+    from dmx_suite.showfiles import load_show
+
+    root = tmp_path / "shows"
+    shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups", ".state.json", ".giglock"))
+    wired, radio = LogDriver(), NodeSerialDriver("sim")
+    app = App(load_show(root), [wired, radio])
+    try:
+        node = radio.link.t.node
+        before = node.frames_rx
+        app.engine.output()
+        assert node.frames_rx > before and wired.frames > 0  # neither blocks the other
+        rows = [r for r in app.routing()["rows"] if r.get("output") is not None and r["universe"] == 0]
+        assert {r["path"] for r in rows} == {"interface", "node"} and all(r["wired_backup"] for r in rows)
+    finally:
+        app.engine.stop()
+
+
+def test_set_device_node_name_and_universe(make):
+    app, drv, node = make()
+    assert pump(app, lambda: len(app.nodes()) >= 4)
+    rx = node.receivers[1]
+    app.set_device(f"node:{p.mac_str(rx.mac)}", alias="Truss", universe=3)
+    assert rx.name == "Truss" and rx.universe == 3
+    v = app.devices_view()
+    assert any(n["mac"] == p.mac_str(rx.mac) for n in v["nodes"]) and v["new"] == []
+
+
+def test_mcp_has_the_node_tools():
+    import asyncio
+
+    import pytest as _pytest
+
+    _pytest.importorskip("mcp")
+    from dmx_suite.claude_tools import DmxTools
+    from dmx_suite.mcp_server import build_server
+
+    names = {t.name for t in asyncio.run(build_server(DmxTools(url="http://127.0.0.1:9", token="x")).list_tools())}
+    assert {"forget_node", "set_node_midi_out", "set_device", "list_devices", "node_health"} <= names

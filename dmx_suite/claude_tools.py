@@ -249,6 +249,8 @@ NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td
   node_health shows it). Override `midi:` parts can name it like any MIDI out. An input can also send MIDI:
   set_input_does(input, [..., {id: send_midi, params: {messages: [{type, port, channel, number, value|pass,
   delay_ms}]}}]); monitor_midi direction=out shows "from <input>".
+  v19: our boards need no setup: the node on USB is an output by its MAC, boards are remembered in the rig
+  (forget_node), list_devices splits `interfaces` / `nodes`, set_node_midi_out(false) stops laptop MIDI out.
   v16: the MIDI page shows each device as tiles (device `layout: grid|pedal_board|drum_kit`); list_inputs
   gives each input's count_tonight, count_total and last_heard_s ("which pads fired tonight").
 
@@ -276,8 +278,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   beam_match_start, beam_match_set, beam_match_solve, beam_match_test, beam_match_save, beam_match_cancel,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
   haze: set_haze, save_haze_settings
-  outputs: set_output, set_device, assign_node, run_test_pattern, stop_test_pattern, fault_find, check_outputs,
-    test_output_methods
+  outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
+    stop_test_pattern, fault_find, check_outputs, test_output_methods
   3D view: get_view3d, set_place3d, save_prop, delete_prop, set_room, open_3d, snapshot_3d
 """
 
@@ -918,6 +920,7 @@ class DmxTools:
 
     def list_devices(self) -> str:
         r = self._live("GET", "/api/devices/list")
+        r["interfaces"] = r.pop("devices", [])  # v19: interfaces (set up by hand) and our nodes (no setup) apart
         if not r.get("scanning"):
             r["note"] = "the engine runs in simulator mode: no hardware is scanned"
         return _dump(r)
@@ -1105,11 +1108,25 @@ class DmxTools:
             keep["build"]["warning"] = b["warning"]
         return _dump(keep)
 
+    def forget_node(self, mac: str) -> str:
+        r = self._live("POST", "/api/nodes/forget", {"mac": mac})
+        return f"forgotten (backup {r['backup']})" if r.get("backup") else "forgotten (it wasn't in the rig file)"
+
+    def set_node_midi_out(self, on: bool) -> str:
+        r = self._live("POST", "/api/nodes/midi_out", {"on": on})
+        return f"laptop MIDI out to the nodes {'on' if on else 'off'} (backup {r['backup']})"
+
     def node_health(self) -> str:  # v18: MIDI nodes add din_out, midi_out_sent, midi_out_dropped
         s = self._live("GET", "/api/state")
         outs = [{k: r.get(k) for k in ("output", "universe", "interface", "port", "state", "detail", "timing")}
                 for r in self._live("GET", "/api/routing")["rows"] if r.get("timing")]
-        return _dump({"nodes": s["nodes"], "usb_dmx": outs, "recent_alerts": s["alerts"]})
+        carried: dict[str, list[int]] = {}
+        for r in self._live("GET", "/api/routing")["rows"]:
+            if r.get("node_mac"):
+                carried.setdefault(r["node_mac"], []).append(r["universe"])
+        return _dump({"nodes": s["nodes"], "universes_per_node_on_usb": carried,
+                      "laptop_midi_out": s.get("node_midi_out", True), "forgotten": s.get("nodes_forgotten", []),
+                      "usb_dmx": outs, "recent_alerts": s["alerts"]})
 
     # ------------------------------------------------------------------ validate (dry run)
 

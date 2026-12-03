@@ -2,6 +2,12 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v19 Part C: interfaces and nodes side by side)
+
+### Added
+- The routing table (and Claude's `list_outputs`) says which **path** each universe goes out on (interface or node) and marks a universe on both as a **wired backup**; a node found on USB is marked so.
+- Claude: `list_devices` gives `interfaces` and `nodes` separately (`new` only ever holds interfaces); `set_device(node:<MAC>)` takes `alias` (name), `universe` (a receiver) and `din_out` (a MIDI node); new `forget_node(mac)` and `set_node_midi_out(on)`; `node_health` adds remembered / unsaved / on USB per board, universes per node on USB, laptop MIDI out and boards forgotten this session.
+
 ## Unreleased (v19 Part B: MIDI and the nodes)
 
 ### Added

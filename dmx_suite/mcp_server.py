@@ -912,7 +912,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         running rig by device identity, so a new COM number keeps its universe. v18: `midi-out:0.05 MIDI Out` is
         the radio MIDI out (through the node to the MIDI nodes' DIN OUT; alias it e.g. "HX"); device_id
         `node:<MAC>` with din_out laptop | nodes | both | off sets where a MIDI node's DIN OUT takes MIDI from
-        (node_health shows it). Not during gig lock."""
+        (node_health shows it); v19: `node:<MAC>` also takes alias (the board's name) and universe (a receiver's).
+        Our boards need no other setup: list_devices lists them under `nodes`, interfaces under `interfaces`.
+        Not during gig lock."""
         return t.set_device(device_id, alias, universe, driver, use, din_out)
 
     @tool
@@ -924,9 +926,24 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def node_health() -> str:
         """0.05 nodes and receivers: state, signal, packet loss, last data, recent drop-outs. MIDI nodes (v18):
-        din_out (what the node reports), rig_din_out, midi_out_sent / midi_out_dropped. Plus each USB DMX (Open)
-        interface's break method, target and measured timings."""
+        din_out (what the node reports), rig_din_out, midi_out_sent / midi_out_dropped. v19: remembered / unsaved /
+        on_usb per board, universes per node on USB, laptop MIDI out on / off, boards forgotten this session. Plus
+        each USB DMX (Open) interface's break method, target and measured timings."""
         return t.node_health()
+
+    @tool
+    def forget_node(mac: str) -> str:
+        """v19: forget a 0.05 board (node, receiver, MIDI node): off the running rig's remembered nodes, and its
+        missing alert goes. Heard again this session it still works but isn't remembered until the app restarts.
+        Not during gig lock."""
+        return t.forget_node(mac)
+
+    @tool
+    def set_node_midi_out(on: bool) -> str:
+        """v19: laptop MIDI out to the nodes on / off for the running rig (default on). Off: `0.05 MIDI Out` isn't
+        offered and nothing is sent to the MIDI nodes (mapped sends show "off in Setup"); node-to-node MIDI and MIDI
+        in are unaffected. Not during gig lock."""
+        return t.set_node_midi_out(on)
 
     @tool
     def assign_node(mac: str, name: str, universe: int = 0) -> str:
