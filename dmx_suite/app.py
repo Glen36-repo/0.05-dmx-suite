@@ -606,7 +606,7 @@ class App:
             raise ValueError("DIN OUT is laptop, nodes, both or off")
         rig_name = self.names[0]
         rec = next((r for r in self.nodes() if r.get("mac") == mac.upper()), None)
-        with self.store.edit():
+        with self.store.edit():  # read -> write: remembering a board meanwhile can't undo this
             data = self.store.read("rig", rig_name)
             nodes = list(data.get("nodes") or [])
             n = next((x for x in nodes if str(x.get("mac", "")).upper() == mac.upper()), None)
