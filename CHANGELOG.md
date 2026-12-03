@@ -2,6 +2,17 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v20: Stack glitch fixes)
+
+### Fixed
+- **Stack flicker:** every block used to get the same time to land however far it fell, so the first block on a bar crossed 7 cells in a quarter of a second and each cell flashed for one frame. Blocks now fall at one even speed and every cell stays lit at least two frames (at the real frame rate). A full fill takes as long as before; old scenes with `drop_beats` / `drop_s` look the same speed. In a sim of the 03/12 settings, one-frame blinks went from 66 per 1,000 bar-frames to none.
+- **Two piles on a mood change:** a LOW / MID / HIGH change that kept Stack blended the old and new Stack for the whole mood fade (4 s at LOW) at different speeds, so two piles showed. Now a same-FX change that gives a shape-in-time FX (Stack, Fill, Random fill, Bounce, Comet) new timing cuts on the next beat, carrying on from where it was; colour-only changes still ease through the colours. Every Autopilot blend is now capped at `crossfade_cap_s` (or one bar), not just new Colour FX. Sim: 211 broken frames over 6 mood changes before, none after.
+- **`preview_look` cut short:** an Autopilot look change during a preview (e.g. a 60 s `preview_look`) now waits underneath it and plays when the preview ends; picking a look by hand still ends it.
+
+### Added
+- Stack settings **fall** (cells per beat) and **trail** (a short fade in the cell just left, off by default).
+- `autopilot_status`: the crossfade block's `last` says whether the last change was a crossfade, blend or cut, the fade asked for and how long it really ran.
+
 ## Unreleased (v19 Part C: interfaces and nodes side by side)
 
 ### Added

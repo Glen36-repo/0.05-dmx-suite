@@ -130,7 +130,8 @@ def run_item(files, item, darkness, background_off=False, seconds=None, dt=0.05)
     if background_off and "background" in lay:
         lay["background"] = "off"  # the reference: where the effect itself is lit
     per = period_of(lay)
-    span = seconds or max(12.0, 8 * per, 60.0 if lay["effect"] in RANDOM else 0.0)
+    # Stack's look is a cycle of several seconds (fill, hold, empty): 12 s is under two of them, too few for a share
+    span = seconds or max(12.0, 8 * per, 60.0 if lay["effect"] in RANDOM or lay["effect"] == "stack" else 0.0)
     sc = parse_scene(data, files.patch, files.palettes, "t")
     pl = ScenePlayer(sc, files.rig, 0.0, darkness=(lambda now: darkness))
     fids = lay["fixtures"]
@@ -155,6 +156,8 @@ def test_darkness_50_black_moves_with_the_effect(files, item):
     lit_ref = [(t, u) for t, fr in enumerate(ref) for u in units if fr[u]]
     assert lit_ref, item
     black = sum(1 for t, u in lit_ref if not dark[t][u]) / len(lit_ref)
+    if item == "stack":  # v20: Darkness stretches Stack's cycle (a longer empty gap), so the two runs drift out of
+        black = 1 - sum(1 for fr in dark for u in units if fr[u]) / len(lit_ref)  # step: compare lit time in all
     assert 0.35 <= black <= 0.65, (item, round(black, 2))  # black share about the Darkness
     was_lit = [u for u in units if any(fr[u] for fr in ref)]
     still = [u for u in was_lit if any(fr[u] for fr in dark)]

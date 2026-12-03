@@ -427,6 +427,18 @@ Brief 03/12/2026 (`docs/v19-brief.md`), plan `docs/v19-plan.md`. Parts A–C; se
 | Claude (C) | `list_devices` → `interfaces` + `nodes`; `set_device(node:<MAC>, alias, universe, din_out)`; `forget_node`; `set_node_midi_out`; `node_health` adds remembered / forgotten, universes per node, laptop MIDI out. Decided 03/12/2026 |
 | Rename (A2) | `assign_node` sends 0xFF for a MIDI node's universe byte (its DIN OUT, v18) and updates the remembered name / receiver universe. Decided 03/12/2026 |
 
+## v20 (Stack glitch fixes)
+
+Brief 03/12/2026 (`docs/v20-brief.md`), plan `docs/v20-plan.md`.
+
+| v20 | |
+|---|---|
+| Even fall (A1-A3) | `Stack.cell_time`: one cell time for every cell a block passes (`fall` cells per beat, or `n·drop / (n(n+1)/2)` so a full fill takes `n·drop` as before), never under `2.5 · Run.frame_s` (at least 2 frames whatever the jitter); `Run.frame_s` = the player's measured effect time per frame (capped 40 ms so sparse previews don't count as slow output). Darkness uses the exact lit share of a fill, `(n+2)/3n`. `fall` scales with the Feel speed (`fxbanks.TIMING`). Decided 03/12/2026 (Glen: default = today's fill time) |
+| Trail (A4) | `trail` 0-1, default 0: only the cell the falling block just left, fading over one cell (rule 4 kept). Decided 03/12/2026 |
+| Mood changes (B) | Cause found by sim: carry keeps phase at the change, but the old and new players were blended for the whole mood fade at different speeds. `Effect.phase_shaped` (Stack, Fill, Random fill, Bounce, Comet): a same-FX change with different timing params is a cut on the next beat with the clock carried to the cut (`App._shape_timing_changed`, `_next_beat`); every blend capped by `App._fade_cap` (B3). Decided 03/12/2026 (Glen: cut on the beat; cut kept even if B3 alone fixed it) |
+| Preview (seen live) | `Engine.queue_under_preview`: an Autopilot (not hand-picked) look change during a preview replaces what plays after it. Decided 03/12/2026 |
+| Tap tempo, no BPM (seen live) | Expected: beat FX use 120 BPM until a second tap; `tap_tempo` already says "one more tap sets the tempo". No change. |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

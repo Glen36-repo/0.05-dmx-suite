@@ -354,6 +354,8 @@ class ScenePlayer:
         self._centre: tuple[float, float] | None = None
         self.runner: Any = None
         self.offsets: dict[int, float] = {}  # v10: per-layer effect time carried over from the look before
+        self.frame_eff = 1 / 40  # v20: effect time between the last two frames (real fps x tempo), for Run.frame_s
+        self._last_tb: float | None = None
         if scene.steps is not None:
             from .steps import StepRunner
 
@@ -397,7 +399,11 @@ class ScenePlayer:
         return sub(0.0)
 
     def __call__(self, now: float) -> Look:
-        t = self.timebase(now) - self.start
+        tb = self.timebase(now)
+        if self._last_tb is not None and 0 < tb - self._last_tb < 0.25:  # a frame, not a pause or a jump
+            self.frame_eff = min(tb - self._last_tb, 0.04)  # sparse renders (previews, tests) aren't slow output
+        self._last_tb = tb
+        t = tb - self.start
         if self.runner is not None:
             from .steps import set_active
 
@@ -489,7 +495,7 @@ class ScenePlayer:
                   ly.blend, ly.level, f"{self.scene.name}|{i}", now, mask=ly.pixel_mask,
                   lit=ly.lit * kept(d * ly.dark.get("*", 1.0), self.dark_exp), lit_exempt=ly.lit, exempt=self.rig.exempt,
                   lit_by={f: ly.lit * kept(d * s, self.dark_exp) for f, s in ly.dark.items() if f != "*"},
-                  edge=self.edge or (1.0 if p.get("fade") is True else 0.0), shift=ly.shift,
+                  edge=self.edge or (1.0 if p.get("fade") is True else 0.0), shift=ly.shift, frame_s=self.frame_eff,
                   auto_gate=eff is not None and not eff.lit_aware and not eff.movement, cells=self._cell_map())
         plain = ly.blend == "replace" and ly.level >= 1
         static_lit = run.gating() and "colour" in p and (ly.effect is None or "colour" not in EFFECTS[ly.effect])

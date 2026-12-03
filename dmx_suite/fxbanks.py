@@ -328,7 +328,7 @@ def _fill(v: Any, cols: list[Any]) -> Any:
 # v10: Colour FX timed by more than one setting (no single period_s): the settings that are durations (divided by
 # the speed fader) and rates (multiplied). Effect time already follows the tempo, so these follow it too.
 TIMING: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "stack": (("drop_beats", "hold_beats", "gap_beats"), ()),
+    "stack": (("drop_beats", "hold_beats", "gap_beats"), ("fall",)),
     "ripple": (("ring_s",), ()),  # rate_hz: below, with the other rate effects
     "dir_fill": (("sweep_s", "hold_s"), ()),
     "random_fill": (("fill_s", "hold_full_s", "hold_empty_s", "pop_beats"), ()),

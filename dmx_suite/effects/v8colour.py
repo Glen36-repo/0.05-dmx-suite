@@ -147,12 +147,17 @@ class Stack(Effect):
             "its own pixels (its own bottom, however it's mounted), the other lights one stack per layout column.")
     per_pixel = True
     lit_aware = True
+    phase_shaped = True
     params = [
         _cols(),
+        Param("fall", "number", lo=0.5, hi=64, label="fall (cells per beat)",
+              help="how fast a block falls; not set: as fast as fills the stack in its drop time per block"),
         Param("drop_beats", "number", 0.5, lo=0.125, hi=8, label="drop (beats)",
-              help="time for one block to land; follows the tempo and the speed fader"),
+              help="time per block for a full fill (blocks fall at one even speed); follows the tempo and speed fader"),
         Param("hold_beats", "number", 2.0, lo=0, hi=32, label="hold full (beats)"),
         Param("gap_beats", "number", 0.5, lo=0, hi=32, label="empty (beats)", help="empty after it clears"),
+        Param("trail", "number", 0.0, lo=0, hi=1, label="trail",
+              help="a short fade behind the falling block (0 = none): only the cell it just left"),
         # before v10 (kept so older scenes load): seconds instead of beats; `columns` is no longer used
         Param("drop_s", "number", lo=0.05, hi=5, label="drop (s)", help="older setting: drop time in seconds"),
         Param("hold_s", "number", lo=0, hi=30, label="hold full (s)", help="older setting: hold in seconds"),
@@ -163,7 +168,23 @@ class Stack(Effect):
     def period(self, p: dict[str, Any]) -> float | None:
         from ..tempo import BEAT_S
 
+        if p.get("fall"):
+            return BEAT_S / float(p["fall"])
         return float(p.get("drop_s") or p["drop_beats"] * BEAT_S)
+
+    @staticmethod
+    def cell_time(p: dict[str, Any], n: int, frame_s: float) -> float:
+        """v20: the time a falling block spends in each cell. Blocks fall at one even speed (`fall` cells per beat,
+        or, not set, the speed that fills `n` cells in `n` drops, as long as a full fill took before), never less
+        than 2.5 output frames a cell (so at least 2 frames whatever the jitter), so no cell flickers or is skipped."""
+        from ..tempo import BEAT_S
+
+        if p.get("fall"):
+            cell = BEAT_S / float(p["fall"])
+        else:
+            drop = float(p.get("drop_s") or p["drop_beats"] * BEAT_S)
+            cell = n * drop / (n * (n + 1) / 2)  # block k passes n - k cells (its own included): n(n+1)/2 in all
+        return max(cell, 2.5 * frame_s)  # 2.5: a cell exactly 2 frames long can catch 1 frame if frames jitter
 
     @staticmethod
     def stacks(units: list[Unit], cells: dict[str, list[tuple[float, float]]]) -> list[tuple[str, list[Unit]]]:
@@ -189,45 +210,57 @@ class Stack(Effect):
         units = run.units(True)
         if not units:
             return
-        drop = float(p.get("drop_s") or p["drop_beats"] * BEAT_S)
         hold0 = float(p["hold_s"]) if p.get("hold_s") is not None else p["hold_beats"] * BEAT_S
         gap0 = p["gap_beats"] * BEAT_S
+        trail = float(p.get("trail") or 0.0)
         cols = p["colours"]
         for key, members in self.stacks(units, run.cells):
             n = len(members)
+            cell = self.cell_time(p, n, run.frame_s)
             lit = min(run.lit_of(un.fid) for un in members)
             hold, gap = hold0, gap0
-            fill = n * drop
+            fill = cell * n * (n + 1) / 2
             if lit < 1.0:  # Darkness: a shorter hold and a longer empty gap, so about `lit` of the time is lit
                 hold = hold0 * lit
-                lit0, cyc0 = fill / 2 + hold0, fill + hold0 + gap0
-                gap = max(gap0, (fill / 2 + hold) * cyc0 / (max(lit, 0.02) * lit0) - fill - hold)
+                on = fill * (n + 2) / (3 * n)  # how much of the stack is lit over a fill, at an even falling speed
+                lit0, cyc0 = on + hold0, fill + hold0 + gap0
+                gap = max(gap0, (on + hold) * cyc0 / (max(lit, 0.02) * lit0) - fill - hold)
             cyc = fill + hold + gap
             off = (seed(p["seed"], key) % 1000) / 1000 * cyc  # each stack out of step with the others
             k, tau = divmod(run.t + off, cyc)
             k = int(k)
-            landed = min(n, int(tau / drop))
-            falling = None
-            if landed < n:  # the block on its way down, through evenly spaced cells from the top
-                f = (tau / drop) % 1.0
-                falling = landed + round((n - 1 - landed) * (1 - f))
+            landed, falling, behind, frac = n, None, None, 0.0
+            if tau < fill:  # block `landed` is on its way down: one cell every `cell`, from the top to its place
+                steps = tau / cell
+                landed = 0
+                while landed < n and steps >= n - landed:  # block j passes n - j cells
+                    steps -= n - landed
+                    landed += 1
+                if landed < n:
+                    i = int(steps)
+                    falling = n - 1 - i
+                    frac = steps - i
+                    behind = falling + 1 if i > 0 else None
             for slot, un in enumerate(members):  # slot 0 = the bottom, the first to fill
-                block = None
+                block, level = None, 1.0
                 if tau < fill + hold:
                     if slot < landed:
                         block = slot
                     elif slot == falling:
                         block = landed
+                    elif trail > 0 and slot == behind:  # the cell it just left, fading over one cell's time
+                        block, level = landed, trail * (1.0 - frac)
                 if block is None:
                     out(run, un, None)
                     continue
                 c = cols[(k * n + block + seed(p["seed"], key, "c")) % len(cols)]
-                out(run, un, c, dark=not c)
+                out(run, un, c, level, dark=not c)
         run.flush()
 
 
 class RandomFill(Effect):
     name = "random_fill"
+    phase_shaped = True  # v20: a shape in time; a same-FX change with new timing cuts
     label = "Random fill"
     help = ("Lights or pixels pop on one at a time in random order until all are lit, then off in a new random order; "
             "one palette colour a fill, or mixed (a patchwork, never the same as the neighbour).")

@@ -249,6 +249,8 @@ NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td
   node_health shows it). Override `midi:` parts can name it like any MIDI out. An input can also send MIDI:
   set_input_does(input, [..., {id: send_midi, params: {messages: [{type, port, channel, number, value|pass,
   delay_ms}]}}]); monitor_midi direction=out shows "from <input>".
+  v20: autopilot_status crossfade.last says whether the last change was a crossfade, blend or cut (a Stack-like FX
+  given new timing by a mood change cuts on the beat; every blend is capped at crossfade_cap_s).
   v19: our boards need no setup: the node on USB is an output by its MAC, boards are remembered in the rig
   (forget_node), list_devices splits `interfaces` / `nodes`, set_node_midi_out(false) stops laptop MIDI out.
   v16: the MIDI page shows each device as tiles (device `layout: grid|pedal_board|drum_kit`); list_inputs
