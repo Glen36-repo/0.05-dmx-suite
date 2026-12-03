@@ -47,7 +47,13 @@ Proposal: A4 is its own part (D) after the bench check, with firmware 0.5 for th
 | USB DMX on U1 + nodes on U0 through a song | sim (two drivers) | the rig |
 | MIDI out Off: Override CC 40 does nothing; FCB → HX works | sim | the HX |
 
-## Open items (assumed answer first)
+## Decisions (03/12/2026, Glen)
+1. Remembered nodes are per rig — yes.
+2. A4 moves to part D (after the bench, firmware 0.5); A–C ship first with one node on USB — yes.
+3. With two nodes, MIDI in / out go through one primary node — yes.
+4. A USB board that doesn't answer as a 0.05 node within 2 s is left alone — yes.
+
+## Open items (were assumed; answered above)
 1. Remembered nodes are per rig — assumed (brief).
 2. A4 moves to a later part D with firmware 0.5 (spare needs it); A–C ship first with one node on USB — assumed.
 3. With two nodes, MIDI in / out go through one primary node — assumed.
