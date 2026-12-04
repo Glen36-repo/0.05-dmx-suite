@@ -40,6 +40,9 @@ class Calibrator:
         from .beammatch import BeamMatch
 
         self.beam = BeamMatch(self)  # v14: two-mark beam match from the 3D window
+        from .axisset import AxisSet
+
+        self.axis = AxisSet(self)  # v22: Axis set from the 3D window
 
     # ------------------------------------------------------------------ helpers
 
@@ -131,6 +134,7 @@ class Calibrator:
             "safe_park": bool(rig.calibration.safe_park) if rig.calibration is not None else False,
             "blocked": self._blocked(),
             "beam_match": self.beam.status(),  # v14
+            "axis_set": self.axis.status(),  # v22
         }
 
     def _blocked(self) -> str | None:
@@ -150,7 +154,7 @@ class Calibrator:
             self.close()
             return self.status()
         # rig edits (the store's gig lock still refuses them; a show may run) and letting go of a beam match
-        if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "beam_match_cancel"):
+        if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "beam_match_cancel", "axis_set_cancel"):
             self._guard()
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
               "skip": self.skip, "solve": self.solve, "check": self.check, "save": self.save,
@@ -161,12 +165,18 @@ class Calibrator:
               # v14 two-mark beam match (beammatch.py)
               "beam_match_start": self.beam.start, "beam_match_set": self.beam.set_mark,
               "beam_match_solve": self.beam.solve, "beam_match_test": self.beam.test,
-              "beam_match_save": self.beam.save, "beam_match_cancel": self.beam.cancel}.get(a)
+              "beam_match_save": self.beam.save, "beam_match_cancel": self.beam.cancel,
+              # v22 Axis set (axisset.py)
+              "axis_set_start": self.axis.start, "axis_set_touch": self.axis.touch,
+              "axis_set_untouch": self.axis.untouch, "axis_set_solve": self.axis.solve,
+              "axis_set_test": self.axis.test, "axis_set_save": self.axis.save,
+              "axis_set_cancel": self.axis.cancel, "axis_set_copy_pair": self.axis.copy_pair}.get(a)
         if fn is None:
             raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
                              "quick_aim, quick_solve, quick_save, clear, mount, room_zone, room_zone_delete, room_zones, "
                              "safe_park, beam_match_start, beam_match_set, beam_match_solve, beam_match_test, "
-                             "beam_match_save, beam_match_cancel or close")
+                             "beam_match_save, beam_match_cancel, axis_set_start, axis_set_touch, axis_set_untouch, "
+                             "axis_set_solve, axis_set_test, axis_set_save, axis_set_cancel, axis_set_copy_pair or close")
         fn(b)
         return self.status()
 
@@ -281,6 +291,8 @@ class Calibrator:
             data["calibration"] = cal
             if self.beam.head == fid:
                 self.beam.head, self.beam.marks, self.beam.result = None, {}, None
+        if m and self.rig.mount.get(fid) != m:  # v22: touches were for the old mount
+            self.axis.drop(fid)
         mounts = dict(data.get("mount") or {})
         if m:
             mounts[fid] = m

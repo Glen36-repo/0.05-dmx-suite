@@ -16,7 +16,8 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 export function badgeOf(place) {
   if (!place?.calibrated) return place?.approximate ? "approximate" : null;
-  return { match: "matched", edited: "approximate" }[place.source] || "calibrated";
+  return { match: "matched", axis: "axis", edited: "approximate", stand: "approximate", approx: "approximate" }[place.source]
+    || "calibrated";
 }
 
 export function install(view) {

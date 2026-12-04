@@ -44,6 +44,7 @@ class BeamMatch:
         if self.head is not None:
             out["mount"] = self.rig.mount.get(self.head)
             out["pos"] = [round(v, 3) for v in self.position(self.head)]
+            out["readout"] = self.app.head_output(self.head)  # v22: dmx / limited as sent
         if r is not None:
             out["result"] = {"pose": r.pose.to_dict(), "miss_cm": [round(m, 1) for m in r.miss_cm],
                              "error_cm": round(r.error_cm, 1), "good": max(r.miss_cm) <= g.MATCH_GOOD_CM,

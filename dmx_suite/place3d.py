@@ -232,7 +232,8 @@ def placements(rig: Any) -> dict[str, dict[str, Any]]:
         if pose is not None:  # calibrated: the calibration pose wins (read-only in the view)
             d = pose.to_dict()
             src = rig.calibration.heads[fx.id].source  # v14: wizard | match | quick | edited
-            p.update(at=list(d["pos"]), calibrated=True, mount=pose.mount, confirmed=True, approximate=src == "edited",
+            p.update(at=list(d["pos"]), calibrated=True, mount=pose.mount, confirmed=True,
+                     approximate=src in ("edited", "stand", "approx"),
                      source=src,
                      calib={"pos": list(d["pos"]), "rot": list(d["rot"]), "tilt_zero": d["tilt_zero"],
                             "pan_range": d["pan_range"], "tilt_range": d["tilt_range"]})

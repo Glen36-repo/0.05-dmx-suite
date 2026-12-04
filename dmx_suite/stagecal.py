@@ -46,7 +46,10 @@ class HeadCal:
     error_cm: float | None = None
     marks_used: int | None = None
     date: str = ""  # DD/MM/YYYY
-    source: str = "wizard"  # v14: wizard | match | quick | edited (position changed by hand since)
+    source: str = "wizard"  # v14: wizard | match | quick | edited (position changed by hand since); v22 axis | stand | approx
+    stand: str | None = None  # v22: the stand preset it was set from
+    touches: dict[str, str] | None = None  # v22 Axis set: {axis: floor | wall | z | down}
+    error_deg: list[float] | None = None  # v22 Axis set: per touch, after the fit
 
     @property
     def mount(self) -> str:
@@ -62,6 +65,12 @@ class HeadCal:
             d["date"] = self.date
         if self.source != "wizard":
             d["source"] = self.source
+        if self.stand:
+            d["stand"] = self.stand
+        if self.touches:
+            d["touches"] = dict(self.touches)
+        if self.error_deg is not None:
+            d["error_deg"] = [round(x, 2) for x in self.error_deg]
         return d
 
 
@@ -146,8 +155,11 @@ def _date(v: Any, what: str) -> str:
 # --- parsing --------------------------------------------------------------------------------------------------
 
 CAL_KEYS = {"stage", "marks", "aims", "heads", "safe_park"}
-HEAD_KEYS = {"pos", "rot", "tilt_zero", "pan_range", "tilt_range", "mount", "error_cm", "marks_used", "date", "source"}
-SOURCES = ("wizard", "match", "quick", "edited")  # v14: how the pose was made (no key = the wizard)
+HEAD_KEYS = {"pos", "rot", "tilt_zero", "pan_range", "tilt_range", "mount", "error_cm", "marks_used", "date", "source",
+             "stand", "touches", "error_deg"}  # v22: stand it came from, Axis set touches {axis: floor | wall}
+SOURCES = ("wizard", "match", "quick", "edited", "axis", "stand", "approx")  # v14: how the pose was made (no key = the
+# wizard); v22: axis = Axis set, stand = from a stand preset, approx = Copy to pair (both badged Approximate)
+APPROXIMATE = ("edited", "stand", "approx")
 
 
 def parse_calibration(data: Any, heads: dict[str, Any]) -> Calibration | None:
@@ -217,8 +229,19 @@ def parse_head_cal(h: Any, what: str) -> HeadCal:
     src = str(h.get("source") or "wizard")
     if src not in SOURCES:
         raise ConfigError(f"{what} source: {', '.join(SOURCES)}")
+    stand = h.get("stand")
+    if stand is not None and (not isinstance(stand, str) or not stand.strip()):
+        raise ConfigError(f"{what} stand: the stand's name")
+    touches = h.get("touches")
+    if touches is not None and (not isinstance(touches, dict) or any(
+            k not in ("z", "x", "y", "down") or v not in ("floor", "wall", "z", "down") for k, v in touches.items())):
+        raise ConfigError(f"{what} touches: {{axis: floor | wall}} for z, x, y, down")
+    ed = h.get("error_deg")
+    if ed is not None and (not isinstance(ed, list) or not all(isinstance(x, int | float) for x in ed)):
+        raise ConfigError(f"{what} error_deg: a list of degrees")
     return HeadCal(pose, None if err is None else _num(err, f"{what} error_cm", 0), used, _date(h.get("date"), f"{what} date"),
-                   src)
+                   src, stand, {str(k): str(v) for k, v in touches.items()} if touches else None,
+                   [float(x) for x in ed] if ed is not None else None)
 
 
 def _pan_range(v: Any, what: str) -> float:

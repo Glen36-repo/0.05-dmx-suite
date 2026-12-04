@@ -767,6 +767,48 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Stop a beam match and release the head."""
         return t.beam_match("beam_match_cancel", "")
 
+    # v22 Axis set
+    @tool
+    def axis_set_start(head: str, from_: str | None = None) -> str:
+        """Axis set: light this moving head (white) and hold it, to jog onto its axes. Needs its mount and measured
+        place (save_fixture {id, mount}, save_layout_position). from_ 'pose' (or 'stand') keeps the pan direction of
+        the head's current pose, so Z + one sideways touch is enough. Show stopped, Autopilot off, no gig lock."""
+        return t.axis_set("axis_set_start", head, **({"from": from_} if from_ else {}))
+
+    @tool
+    def axis_set_touch(head: str, axis: str, ref: str | None = None, pan: float | None = None,
+                       tilt: float | None = None) -> str:
+        """Set one axis from where the head points now (its output pan / tilt after head limits and zones; or move
+        it to pan / tilt 0-1 first): axis z, x, y (side mounts: z, y, down); ref wall or floor for x / y."""
+        return t.axis_set("axis_set_touch", head, axis=axis, ref=ref, pan=pan, tilt=tilt)
+
+    @tool
+    def axis_set_solve(head: str) -> str:
+        """Solve the head's facing, tilt zero and pan direction from its touches. Returns the error per touch in
+        degrees and cm (over 2 degrees = re-touch that axis) and any warnings."""
+        return t.axis_set("axis_set_solve", head)
+
+    @tool
+    def axis_set_test(head: str, at: list[float]) -> str:
+        """Point the head at a spot [x, y, z] m with the solved (unsaved) pose, to check it on the real light."""
+        return t.axis_set("axis_set_test", head, at=at)
+
+    @tool
+    def axis_set_save(head: str) -> str:
+        """Save the solved pose as the head's calibration (source: axis), backed up. Not under gig lock."""
+        return t.axis_set("axis_set_save", head)
+
+    @tool
+    def axis_set_copy_pair(head: str, to: str) -> str:
+        """Mirror this head's pose (solved, else saved) about the stage centreline onto its partner head, saved as
+        Approximate (source: approx) until the partner is touched itself."""
+        return t.axis_set("axis_set_copy_pair", head, to=to)
+
+    @tool
+    def axis_set_cancel() -> str:
+        """Stop an Axis set, forget its touches and release the head."""
+        return t.axis_set("axis_set_cancel", "")
+
     @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:
         """Delete an exclusion zone from a head (scope type: from every head of its type; all: every head)."""

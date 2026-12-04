@@ -327,7 +327,7 @@ def test_old_raw_panels_load_unchanged_and_format_18(root):
     sf = load_show(root)
     raw = sf.panels["band"].widget("raw").midi[0]
     assert (raw.type, raw.port, raw.channel, raw.number) == ("pc", "HX", 4, 5)
-    assert FORMAT == 18
+    assert FORMAT >= 18
 
 
 @pytest.mark.parametrize("profile", ["0.05_band", "generic"])

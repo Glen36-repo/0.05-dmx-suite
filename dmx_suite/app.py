@@ -4719,6 +4719,27 @@ class App:
 
     # ------------------------------------------------------------------ snapshot for the UI
 
+    def head_output(self, fid: str) -> dict[str, Any]:
+        """v22 pad readout: where a moving head really points, from the last output frame (after the rule layer):
+        out 0-1, dmx coarse / fine, degrees from centre (the type's ranges), limited (rule 8 held it back)."""
+        fx = self.engine.rig.patch.fixtures.get(fid)
+        if fx is None or not fx.type.has("pan"):
+            raise ValueError(f"{fid!r} isn't a moving head in this rig")
+        frame = self.engine.frames.get(fx.universe) or bytes(512)
+        out: dict[str, Any] = {"fixture": fid, "out": {}, "dmx": {}, "deg": {},
+                               "fine": fx.type.has("pan_fine") and fx.type.has("tilt_fine"),
+                               "limited": fid in self.engine.rules.clamped,
+                               "held": fid in self.engine.position_override}
+        chans = {ch.role: ch for ch in fx.type.channels}
+        for name, rng in (("pan", fx.type.pan_range), ("tilt", fx.type.tilt_range)):
+            c = frame[fx.slot(chans[name])]
+            f = frame[fx.slot(chans[name + "_fine"])] if name + "_fine" in chans else None
+            v = ((c << 8) | f) / 65535 if f is not None else c / 255
+            out["out"][name] = v
+            out["dmx"][name] = [c, f] if f is not None else [c]
+            out["deg"][name] = round((v - 0.5) * abs(rng), 1)
+        return out
+
     def fixture_view(self) -> list[dict[str, Any]]:
         frames = self.engine.frames
         out = []
@@ -4746,6 +4767,9 @@ class App:
                     return ((c << 8) | f) / 65535 if f is not None else c / 255
                 item["pan"], item["tilt"] = axis("pan"), axis("tilt")
                 item["override"] = fx.id in self.engine.position_override
+                if not fx.type.colour_only:  # v22 pad readout
+                    ro = self.head_output(fx.id)
+                    item.update(dmx=ro["dmx"], deg=ro["deg"], limited=ro["limited"], fine=ro["fine"])
             if fx.id in drum:
                 item["drum"] = True
             out.append(item)

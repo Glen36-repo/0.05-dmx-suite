@@ -25,13 +25,15 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 18  # v21: outputs.yaml (MIDI out gear), `{send: gear.msg}` parts, setlist `send:` (no upgrade step)
+FORMAT = 19  # v22: calibration sources axis / stand / approx, head `stand:` / `touches:`, stands.yaml (no upgrade step)
+# 18 v21: outputs.yaml (MIDI out gear), `{send: gear.msg}` parts, setlist `send:` (no upgrade step)
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
          "quality.yaml": "quality", "presets.yaml": "presets", "ratings.yaml": "ratings",
          "midi_seen.yaml": "midi_seen",  # v12: MIDI Seen list groups / rules / tags
-         "outputs.yaml": "outputs"}  # v21: MIDI out gear and stored messages
+         "outputs.yaml": "outputs",  # v21: MIDI out gear and stored messages
+         "stands.yaml": "stands"}  # v22: copies of the stand presets this show's heads use
 FOLDERS = {"rigs": "rig", "looks": "look", "scenes": "scene", "shows": "show", "setlists": "setlist", "midi": "midi",
            "devices": "device", "profiles": "device_profile"}
 
