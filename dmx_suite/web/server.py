@@ -910,7 +910,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._dispatch(method, path, body)
 
         def _fx_settings(self, b: dict) -> dict[str, Any]:
-            """v8: one FX tile's settings. action: get | save | reset | priority | duplicate | delete | preview."""
+            """v8: one FX tile's settings. action: get | save | reset | priority | duplicate | delete | moods | preview."""
             a = str(b.get("action", "get"))
             item = str(b.get("item", ""))
             pal = b.get("palette")
@@ -930,10 +930,13 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return app.duplicate_fx(item, b.get("name"))
             if a == "delete":
                 return app.delete_fx(item)
+            if a == "moods":  # v22: the L / M / H letters on Move / Colour FX tiles (one or more FX)
+                items = b.get("items") or ([item] if item else [])
+                return app.set_fx_moods(items, b.get("moods") or [])
             if a == "preview":
                 msg = app.preview_fx(item or None, str(pal) if pal else None, float(b.get("seconds", 10)))
                 return {"ok": True, "message": msg}
-            raise ValueError("action: get, save, reset, priority, duplicate, delete or preview")
+            raise ValueError("action: get, save, reset, priority, duplicate, delete, moods or preview")
 
         def _dispatch(self, method: str, path: str, body: dict) -> None:
             if method == "POST" and path.startswith("/api/autopilot/"):  # v4 names for the Ride page's routes

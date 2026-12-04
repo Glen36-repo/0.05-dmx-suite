@@ -248,6 +248,8 @@ V12: palettes have moods (low / mid / high; set_palette_moods, save_palette_entr
   fall_ms, warm_dim} or false). PAR chase / PAR bump are whole-fixture Colour FX that prefer the par_* palettes.
   The MIDI Seen list (list_midi_seen, tag_midi_seen, clear_midi_seen, save_midi_group, delete_midi_group)
   shows every message heard; tag turns one into a named input (and a mapping) in one step.
+V22: Move FX and Colour FX have L / M / H letters on their tiles (set_fx_moods {fx, moods}; the same as save_fx
+  moods). A set with no Move FX (or Colour FX) on plays any of that bank and warns (autopilot_status warnings).
 NAMED INPUTS (v3, inputs.yaml): MIDI/OSC inputs defined once in devices (e.g. td25: kick, snare,
   crash; fcb1010: pedals) with roles (kick, snare, tom, cymbal, count_in, activity). MIDI maps
   name them: `{input: snare, action: flash, fixtures: [bars]}`. To change a note, change the input.
@@ -276,7 +278,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     preview_look, generate, save_preset, undo_last_change, restore_backup
   palettes: save_palette_entry, set_palette_moods, delete_palette_entry, play_palette, exclude_palette
   autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
-    save_fx, set_fx_priority, duplicate_fx, delete_fx
+    save_fx, set_fx_priority, set_fx_moods, duplicate_fx, delete_fx
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group
@@ -499,6 +501,15 @@ class DmxTools:
             moods = [m.strip() for m in moods.split(",") if m.strip()]
         r = self._live("POST", "/api/palettes/moods", {"palettes": palettes, "moods": list(moods or [])})
         each = "; ".join(f"{k}: {', '.join(v) or 'no mood'}" for k, v in r["palettes"].items())
+        return f"saved (backup {r['backup']}): {each}"
+
+    def set_fx_moods(self, fx: Any, moods: Any) -> str:
+        if isinstance(fx, str):
+            fx = [x.strip() for x in fx.split(",") if x.strip()]
+        if isinstance(moods, str):
+            moods = [m.strip() for m in moods.split(",") if m.strip()]
+        r = self._live("POST", "/api/autopilot/fx", {"action": "moods", "items": list(fx or []), "moods": list(moods or [])})
+        each = "; ".join(f"{k}: {', '.join(v) or 'no set (never picked)'}" for k, v in r["fx"].items())
         return f"saved (backup {r['backup']}): {each}"
 
     def list(self, kind: str) -> str:

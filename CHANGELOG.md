@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v22 Part A: L / M / H on FX tiles)
+
+### Added
+- **L M H on Move FX and Colour FX tiles**: every Move FX and Colour FX tile on the Autopilot page (and your duplicates) shows **L M H** like the palette tiles, lit for the sets it plays in. Tap a letter to switch that set on or off: saved at once, undoable, and it never plays the tile. It's the same setting as the Moods ticks in the FX settings panel.
+- Palette tile letters can be tapped the same way (they only showed the moods before).
+- Claude tool `set_fx_moods {fx, moods}` (refused under gig lock).
+
+### Changed
+- An FX can have no set at all (all letters off): the Autopilot never picks it, but tapping the tile still plays it.
+- If a set has no Move FX on, the Autopilot now plays any Move FX that isn't excluded (it used to play no movement), and warns on the Autopilot page. A set with no Colour FX on already fell back like this, and now warns too.
 
 ## Unreleased (v20.1: Stack with real frame timing)
 
