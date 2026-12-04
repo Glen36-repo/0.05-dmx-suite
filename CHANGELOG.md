@@ -2,6 +2,15 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v21 Part A: MIDI out gear and stored messages)
+
+### Added
+- **Gear** (`outputs.yaml`, per show, beside `inputs.yaml`): named MIDI out targets, each with a port, channel, device profile and colour, holding **named messages** (one or more parts, up to 16, with `delay_ms`). Override buttons and an input's Send MIDI can name a message as `{send: hx.blink}` instead of raw bytes. The message is looked up when it's sent, so editing it changes every button that uses it. Raw `midi:` blocks work as before.
+- **Device profiles**: how a piece of gear is addressed, as data. Each helper has a small form (e.g. bank 1-42, slot A/B/C) and a formula that works out the bytes (`(bank - 1) * 3 + slot`). Formulas are whole-number arithmetic only, never code. Gear with more than 128 presets can send a bank select (CC0 / CC32) first. Built-in profiles: Generic, Line 6 HX Stomp (confirmed on the unit: 02C → PC 5, 03A → PC 6), Helix / HX Effects, Kemper, Axe-FX III / FM3 / FM9, Quad Cortex, Boss GT / Katana and Strymon. Every built-in except HX Stomp and Generic says "check against your manual". User profiles live in the app data folder, and a show carries copies of the ones its gear uses, so it still works on another laptop.
+- Renaming a gear or message rewrites every reference to it. Deleting one that's still in use is refused, with a list of where it's used.
+- A gear whose MIDI out is missing shows as one alert per gear. Two gear on the same port and channel, or gear on 0.05 MIDI Out on a channel a MIDI node's input uses, gives a warning.
+- Show file format 18 (no upgrade step: older files open as they are).
+
 ## Unreleased (v20: Stack glitch fixes)
 
 ### Fixed

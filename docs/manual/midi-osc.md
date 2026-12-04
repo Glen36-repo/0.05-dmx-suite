@@ -113,6 +113,30 @@ Mappings written the old way (`{type: note, channel: 10, number: 38, ...}`) stil
 
 `follow_x` and `follow_y` move the Follow Move FX's target with a CC or OSC fader: `follow_x` across the stage (0 = the left edge, 127 = the right edge), `follow_y` back (0 = the front edge, 127 = the back). Each keeps the other where it is, e.g. `{input: pedal_2, action: follow_x}`. They need calibrated heads.
 
+## MIDI out gear (v21)
+
+Gear is anything the app sends MIDI to: an HX Stomp, a Kemper, a mixer. Each piece of gear has a name, a MIDI out (its alias in Setup, or **0.05 MIDI Out** for the nodes), a channel and a **device profile**, and holds **named messages** such as "02C Blink Bass". Buttons and inputs pick messages by name, so the channel and program numbers live in one place.
+
+```yaml
+# outputs.yaml
+gear:
+  hx:
+    name: HX Stomp
+    port: HX
+    channel: 4
+    profile: line6_hx_stomp
+    messages:
+      blink: {name: 02C Blink Bass, helper: preset, fields: {bank: 2, slot: C}}   # the profile works out PC 5
+      snap2: {name: Snapshot 2, parts: [{type: cc, number: 69, value: 1}]}        # or raw parts
+```
+
+- **Using a message:** an Override button's `midi:` or an input's Send MIDI part can be `{send: hx.blink}`. Edit the message once and every button that uses it sends the new bytes.
+- **Device profiles** turn a form into bytes: for example, the HX Stomp's Preset helper turns bank 2, slot C into PC 5. Built-in profiles cover Generic MIDI, Line 6 HX Stomp, Helix / HX Effects, Kemper, Axe-FX III / FM3 / FM9, Quad Cortex, Boss GT / Katana and Strymon. Only the HX Stomp's numbers have been checked on real gear; the others say **check against your manual**, so test them before a gig. Gear with more than 128 presets sends a bank select (CC0 / CC32) before the program change.
+- **Your own profiles** are kept on this laptop and work in every show. A show carries a copy of each one its gear uses, so it still works when opened on another laptop.
+- **Rename and delete:** renaming a gear or message updates everything that uses it. A message that's in use can't be deleted; the app lists where it's used.
+- **Warnings:** two gear on the same port and channel would each answer the other's messages. Gear on 0.05 MIDI Out on a channel that a MIDI node's input also uses would answer that node's traffic too. A gear whose MIDI out is missing shows one alert.
+- **Gig lock:** sending still works; editing doesn't.
+
 ## OSC
 
 Turn OSC on in the rig file:

@@ -439,6 +439,20 @@ Brief 03/12/2026 (`docs/v20-brief.md`), plan `docs/v20-plan.md`.
 | Preview (seen live) | `Engine.queue_under_preview`: an Autopilot (not hand-picked) look change during a preview replaces what plays after it. Decided 03/12/2026 |
 | Tap tempo, no BPM (seen live) | Expected: beat FX use 120 BPM until a second tap; `tap_tempo` already says "one more tap sets the tempo". No change. |
 
+## v21 (MIDI outputs: gear, device profiles, stored messages)
+
+Brief 04/12/2026 (`docs/v21-brief.md`), plan `docs/v21-plan.md`. Parts A–C (stacked branches).
+
+| v21 Part A | |
+|---|---|
+| Gear (A1) | `outputs.yaml` (per show): `gear: {id: {name, port, channel, profile, colour, messages}}`, parsed by `midi/gear.py`. Format 18, no upgrade step. Decided 04/12/2026 |
+| Profiles (B) | `midi/profiles.py`: profile YAML with helpers (fields: range or list (0-based index); `pc` / `cc`+`value` / `note`+`value`; optional `bank: {msb, lsb}` → CC0 / CC32 first). Formulas in `midi/expr.py`: an `ast` allow-list (whole numbers, field names, + - * / // %; `/` is whole-number division). Built-ins in `dmx_suite/profiles/` (read-only; only HX Stomp and Generic confirmed), user profiles in `data_dir()/profiles/`, show copies in `profiles/`. Lookup: built-in, this laptop, the show. Decided 04/12/2026 |
+| Stored bytes (B5) | A message keeps `parts` (what is sent) plus `helper` + `fields` for editing. Only helper + fields: worked out at load. A profile change keeps the bytes (the helper form drops if the new profile lacks it). Decided 04/12/2026 |
+| `{send:}` (D1, D2) | `busk_midi.parse_midi` takes `{send: gear.msg}` (`MidiPart.type == "send"`), plus `delay_ms` on an input. It is checked at load (`showfiles.send_ref_problems`) and expanded when sent (`Outputs.expand`), so an edit applies at once. Override parts with a delay go through the Send MIDI scheduler. Decided 04/12/2026 |
+| Rename / delete (D4) | `ShowStore.rename_midi_output` (gear or gear.msg) rewrites refs in every show file. Delete refused with the users (`midi_out_users`: file + widget / input / song label). Decided 04/12/2026 |
+| Warnings / alerts (A2, A3) | `gear.warnings`: same port + channel; on 0.05 MIDI Out on a channel an input on a "0.05 MIDI <node>" port uses while a MIDI node's DIN OUT takes the nodes. Status device `midi_gear` per gear whose port is missing. Decided 04/12/2026 |
+| Gig lock | `App.send_gear` is a live action (allowed); every store edit refused as before. Decided 04/12/2026 (decision 4) |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

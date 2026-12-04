@@ -104,8 +104,11 @@ class ShowStore:
             return self.root / "panels.yaml"
         if kind == "inputs":
             return self.root / "inputs.yaml"
-        if kind in ("quality", "presets", "ratings", "midi_seen"):
+        if kind in ("quality", "presets", "ratings", "midi_seen", "outputs"):
             return self.root / f"{kind}.yaml"
+        if kind == "device_profile":  # v21: a user profile copied into the show (travels in the .dms)
+            self._check_name(name)
+            return self.root / "profiles" / f"{name}.yaml"
         if kind not in FOLDERS:
             raise StoreError(f"unknown kind {kind!r}")
         self._check_name(name)
@@ -122,7 +125,7 @@ class ShowStore:
         """Current-format data, without `version:` (writes add it back)."""
         p = self.path(kind, name)
         if not p.exists():
-            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings", "midi_seen"):
+            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings", "midi_seen", "outputs"):
                 return {}
             raise StoreError(f"no {kind} {name!r}")
         try:
@@ -408,6 +411,159 @@ class ShowStore:
             if refs(d, old):
                 changes[f] = self.text_for(f, rename_refs(d, old, new))
         return self.apply(changes, f"rename input {old} -> {new}")
+
+    # ------------------------------------------------------------------ MIDI out gear (v21, outputs.yaml)
+
+    def _show_data(self) -> Iterator[tuple[Path, Any]]:
+        for f in show_files(self.root):
+            if f.name == "outputs.yaml" or f.parent.name == "profiles":
+                continue
+            try:
+                yield f, upgrade(yaml.safe_load(f.read_text(encoding="utf-8")), kind_of(f), f.name)
+            except (FormatError, ConfigError, OSError, yaml.YAMLError):
+                continue
+
+    def midi_out_users(self, ref: str) -> list[str]:
+        """Where gear message `gear.msg` (or every message of gear `gear`) is used: "panels.yaml (Intro)", ..."""
+        from .midi.gear import where_used
+
+        out = []
+        for f, data in self._show_data():
+            for label in where_used(data, ref):
+                out.append(f"{f.relative_to(self.root).as_posix()}" + (f" ({label})" if label else ""))
+        return out
+
+    def _gear_doc(self) -> dict:
+        data = self.read("outputs")
+        data.setdefault("gear", {})
+        if data["gear"] is None:
+            data["gear"] = {}
+        return data
+
+    def _with_profile(self, changes: dict[Path, str | None], gear: Any) -> None:
+        """A gear on a user profile carries a copy of it in the show's profiles/ folder (so the show still works
+        opened on another laptop)."""
+        from .midi.profiles import user_dir
+
+        pid = str((gear or {}).get("profile") or "") if isinstance(gear, dict) else ""
+        src = user_dir() / f"{pid}.yaml"
+        if pid and NAME.match(pid) and src.exists():
+            dst = self.path("device_profile", pid)
+            text = src.read_text(encoding="utf-8")
+            if not dst.exists() or dst.read_text(encoding="utf-8") != text:
+                changes[dst] = text
+
+    def put_gear(self, gid: str, value: Any) -> str:
+        """Add or replace a gear (name, port, channel, profile, colour, messages). `messages` left out keeps the
+        gear's stored messages."""
+        self._check_name(gid)
+        if not isinstance(value, dict):
+            raise StoreError("a gear is a mapping: {name, port, channel, profile, colour}")
+        with self._lock:
+            data = self._gear_doc()
+            old = data["gear"].get(gid) or {}
+            g = dict(value)
+            if "messages" not in g and old.get("messages"):
+                g["messages"] = old["messages"]
+            data["gear"][gid] = g
+            p = self.path("outputs", "")
+            changes: dict[Path, str | None] = {p: self.text_for(p, data)}
+            self._with_profile(changes, g)
+            return self.apply(changes, f"put gear {gid}")
+
+    def delete_gear(self, gid: str) -> str:
+        with self._lock:
+            data = self._gear_doc()
+            if gid not in data["gear"]:
+                raise StoreError(f"no gear {gid!r}")
+            users = self.midi_out_users(gid)
+            if users:
+                raise StoreError(f"gear {gid} is still used: {', '.join(users)}")
+            del data["gear"][gid]
+            p = self.path("outputs", "")
+            return self.apply({p: self.text_for(p, data)}, f"delete gear {gid}")
+
+    def put_midi_output(self, gid: str, mid: str, value: Any) -> str:
+        """Add or replace one stored message (`{name, parts}` or `{name, helper, fields}`) on a gear. A helper
+        message is stored with its bytes worked out (B5)."""
+        from .midi.gear import parse_outputs
+        from .midi.profiles import load_profiles
+
+        self._check_name(mid)
+        if not isinstance(value, dict):
+            raise StoreError("a message is a mapping: {name, parts} or {name, helper, fields}")
+        with self._lock:
+            data = self._gear_doc()
+            g = data["gear"].get(gid)
+            if not isinstance(g, dict):
+                raise StoreError(f"no gear {gid!r}")
+            msg = dict(value)
+            if msg.get("helper") and "parts" not in msg:
+                one = parse_outputs({"gear": {gid: {**g, "messages": {mid: msg}}}}, load_profiles(self.root))
+                msg["parts"] = one.gear[gid].messages[mid].parts
+            msgs = dict(g.get("messages") or {})
+            msgs[mid] = msg
+            g["messages"] = msgs
+            p = self.path("outputs", "")
+            return self.apply({p: self.text_for(p, data)}, f"put MIDI out {gid}.{mid}")
+
+    def delete_midi_output(self, gid: str, mid: str) -> str:
+        with self._lock:
+            data = self._gear_doc()
+            g = data["gear"].get(gid)
+            if not isinstance(g, dict) or mid not in (g.get("messages") or {}):
+                raise StoreError(f"no message {gid}.{mid}")
+            users = self.midi_out_users(f"{gid}.{mid}")
+            if users:
+                raise StoreError(f"{gid}.{mid} is still used: {', '.join(users)}")
+            del g["messages"][mid]
+            p = self.path("outputs", "")
+            return self.apply({p: self.text_for(p, data)}, f"delete MIDI out {gid}.{mid}")
+
+    def reorder_midi_outputs(self, gid: str, order: list[str]) -> str:
+        with self._lock:
+            data = self._gear_doc()
+            g = data["gear"].get(gid)
+            msgs = (g or {}).get("messages") or {}
+            if sorted(order) != sorted(msgs):
+                raise StoreError(f"give every message of {gid} once: {', '.join(msgs)}")
+            g["messages"] = {k: msgs[k] for k in order}
+            p = self.path("outputs", "")
+            return self.apply({p: self.text_for(p, data)}, f"reorder MIDI out {gid}")
+
+    def rename_midi_output(self, old: str, new: str) -> str:
+        """Rename a gear (`hx` -> `hx2`) or one message (`hx.blink` -> `hx.blink2`; the gear stays) and every
+        reference to it, in one change."""
+        from .midi.gear import rename_send_refs, send_refs
+
+        with self._lock:
+            data = self._gear_doc()
+            gear = data["gear"]
+            if "." in old:
+                gid, _, mid = old.partition(".")
+                ngid, _, nmid = new.partition(".")
+                if "." not in new or ngid != gid:
+                    raise StoreError("a message is renamed within its gear: hx.blink -> hx.new_name")
+                self._check_name(nmid)
+                msgs = (gear.get(gid) or {}).get("messages") or {}
+                if mid not in msgs:
+                    raise StoreError(f"no message {old}")
+                if nmid in msgs:
+                    raise StoreError(f"there's already a message {new}")
+                gear[gid]["messages"] = {(nmid if k == mid else k): v for k, v in msgs.items()}
+            else:
+                self._check_name(new)
+                if old not in gear:
+                    raise StoreError(f"no gear {old!r}")
+                if new in gear:
+                    raise StoreError(f"there's already a gear {new!r}")
+                data["gear"] = {(new if k == old else k): v for k, v in gear.items()}
+            p = self.path("outputs", "")
+            changes: dict[Path, str | None] = {p: self.text_for(p, data)}
+            for f, d in self._show_data():
+                if any(r == old or r.startswith(old + ".") for r in send_refs(d)):
+                    changes[f] = self.text_for(f, rename_send_refs(d, old, new))
+            return self.apply(changes, f"rename MIDI out {old} -> {new}")
 
     # ------------------------------------------------------------------ named colours and palettes (v3)
 

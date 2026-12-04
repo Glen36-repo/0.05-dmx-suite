@@ -1,0 +1,20 @@
+version: 18
+id: neural_quad_cortex
+name: Neural DSP Quad Cortex
+maker: Neural DSP
+channel: 1
+confirmed: ""
+helpers:
+  preset:
+    name: Preset
+    fields: {bank: 1-32, slot: [A, B, C, D, E, F, G, H]}
+    bank:
+      msb: "((bank - 1) * 8 + slot) / 128"
+    pc: "((bank - 1) * 8 + slot) % 128"
+    label: "{bank}{slot}"
+  scene:
+    name: Scene
+    fields: {scene: [A, B, C, D, E, F, G, H]}
+    cc: 43
+    value: scene
+    label: "Scene {scene}"

@@ -154,6 +154,12 @@ OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flas
   port: <MIDI out alias from Setup>, channel: 1-16, number: 0-127, value: velocity / cc on value,
   off: cc off value or none}; a fader's midi is cc only with min / max (default 0-127). Press = on,
   let go = off (Note off, cc off, nothing for pc); latching widgets send on when latched, off when released.
+MIDI OUT GEAR (v21, outputs.yaml): gear: {id: {name, port: <MIDI out alias>, channel, profile, colour,
+  messages: {id: {name, parts: [{type, number, value?, off?, delay_ms?, port?, channel?}] or helper + fields}}}}.
+  A part leaves out port / channel to use the gear's. Override `midi:` and an input's send_midi part may be
+  {send: gear.msg} (looked up when sent). Device profiles (built-in, the laptop's, the show's profiles/) give
+  helpers: a form (fields) + a formula for the bytes, e.g. HX Stomp preset {bank: 2, slot: C} -> PC 5. Only the
+  HX Stomp and Generic built-ins are confirmed on hardware; tell the user to check the others against the manual.
 SETLIST (setlists/<name>.yaml): songs: [{name, show, set} or {name, scene}, optional master: on/off].
 PALETTES: colours / gobos (DMX value, or per fixture type) / palettes (named colour sets with tags).
 HEAD POINTS (v3, per rig file `positions:`): named aim points, e.g. drum_kit, audience_l, each with a

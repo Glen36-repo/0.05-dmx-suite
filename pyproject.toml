@@ -28,7 +28,7 @@ version = {attr = "dmx_suite.__version__"}
 include = ["dmx_suite*"]
 
 [tool.setuptools.package-data]
-dmx_suite = ["web/static/**/*", "midi/devices/*.yaml"]
+dmx_suite = ["web/static/**/*", "midi/devices/*.yaml", "profiles/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

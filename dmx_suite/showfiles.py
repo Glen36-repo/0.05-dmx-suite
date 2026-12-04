@@ -10,8 +10,10 @@ from .busk import Panel, parse_panels
 from .fixtures import ConfigError, Patch, load_patch
 from .layout import layout_warnings
 from .look import INTENSITY_RULE1, Look, load_look
+from .midi.gear import Outputs, parse_outputs, send_refs
 from .midi.map import MidiMap, load_map, validate, where_of
 from .midi.named import Inputs, load_inputs
+from .midi.profiles import Profiles, load_profiles
 from .palettes import Palettes, load_palettes
 from .presets import load_presets, load_ratings, preset_scenes
 from .rig import Rig, load_rig, routing_problems
@@ -50,6 +52,8 @@ class ShowFiles:
     inputs: Inputs = field(default_factory=Inputs)  # named MIDI/OSC inputs (inputs.yaml, v3)
     presets: dict = field(default_factory=dict)  # presets.yaml + starters (v3.5)
     ratings: dict = field(default_factory=dict)  # ratings.yaml: look key -> 1 / -1 / -2 (v3.5)
+    outputs: Outputs = field(default_factory=Outputs)  # v21: MIDI out gear (outputs.yaml, optional)
+    profiles: Profiles = field(default_factory=Profiles)  # v21: device profiles (built-in, this laptop, the show)
 
 
 def _pick(folder: Path, name: str) -> Path:
@@ -136,6 +140,32 @@ def add_kit_flashes(mp: MidiMap, inputs: Inputs) -> None:
             mp.add(Mapping("input", 0, 0, "flash", params=params, input=z.input, from_kit=True))
 
 
+def load_outputs(root: Path, profiles: Profiles) -> Outputs:
+    """v21: outputs.yaml (missing = no gear)."""
+    p = Path(root) / "outputs.yaml"
+    return parse_outputs(read_doc(p, "outputs"), profiles) if p.exists() else Outputs()
+
+
+def send_ref_problems(root: Path, outputs: Outputs) -> list[str]:
+    """v21: every `{send: gear.msg}` (Override panels, MIDI maps) and setlist `send:` must name a stored message."""
+    root = Path(root)
+    files = [root / "panels.yaml"] + sorted((root / "midi").glob("*.yaml")) + sorted((root / "setlists").glob("*.yaml"))
+    out: list[str] = []
+    for f in files:
+        if not f.exists():
+            continue
+        try:
+            data = read_doc(f)
+        except FILE_ERRORS:
+            continue  # reported by its own loader
+        for ref in send_refs(data):
+            try:
+                outputs.message(ref)
+            except ConfigError as e:
+                out.append(f"{f.relative_to(root).as_posix()}: send {ref}: {e}")
+    return out
+
+
 def load_show(root: str | Path, rig: str = "full", look: str = "default", midi: str = "default") -> ShowFiles:
     root = Path(root)
     patch = _load("fixtures.yaml", load_patch, root / "fixtures.yaml")
@@ -174,7 +204,13 @@ def load_show(root: str | Path, rig: str = "full", look: str = "default", midi: 
     for m in mp.mappings:  # busk mappings must name a real widget
         if m.action == "override":
             _busk_target(m.params, panels)
+    profiles = load_profiles(root)
+    outputs = _load("outputs.yaml", load_outputs, root, profiles)
+    bad_refs = send_ref_problems(root, outputs)
+    if bad_refs:
+        raise ConfigError(bad_refs[0])
     sf = ShowFiles(root, patch, r, lk, mp, mp_path, pal, scenes, shows, setlists, panels, inputs)
+    sf.outputs, sf.profiles = outputs, profiles
     sf.presets = presets
     sf.ratings = _load("ratings.yaml", load_ratings, root)
     return sf
@@ -304,6 +340,17 @@ def check_all(root: str | Path) -> list[str]:
                             generate(st.auto, rig, pal, step, "check")
                     except FILE_ERRORS as e:
                         problems.append(f"shows/{sk}.yaml set {st.name} on rig {rk}: {e}")
+    profiles = load_profiles(root)
+    problems += [f"warning: {w}" for w in profiles.problems if not w.startswith("built-in")]
+    problems += [w for w in profiles.problems if w.startswith("built-in")]
+    try:
+        outputs = load_outputs(root, profiles)
+        problems += send_ref_problems(root, outputs)
+        from .midi.gear import warnings as gear_warnings
+
+        problems += [f"warning: outputs.yaml: {w}" for w in gear_warnings(outputs)]
+    except FILE_ERRORS as e:
+        problems.append(f"outputs.yaml: {e}")
     for p in sorted((root / "midi").glob("*.yaml")):
         try:
             mp = load_map(p)
