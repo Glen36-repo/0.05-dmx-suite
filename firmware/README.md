@@ -98,7 +98,7 @@ The node (CoreS3 or `node_atom`) needs firmware 0.3 too, and the app a build tha
 
 - **Button:** sends a test note (channel 16, note 127: on when pressed, off when released). Use it to check the link with no MIDI gear plugged in.
 - **USB serial (115200):** one line per message (`in  9F 7F 64`, `out ...`), for the bench.
-- **Pins:** G1 receive (DIN IN), G2 transmit (DIN OUT and the unit's synth chip), from M5Stack's pin map. Not yet confirmed on the bench.
+- **Pins:** G1 receive (DIN IN), G2 transmit (DIN OUT and the unit's synth chip), from M5Stack's pin map. Confirmed on the bench 04/12/2026 (switch SEPARATE for DIN OUT).
 - **BYPASS / SEPARATE switch on the unit:** it decides whether DIN IN reaches the Atom and whether the Atom reaches DIN OUT. M5Stack's pages disagree on which position does which. If the LED doesn't flash cyan when MIDI goes in, or nothing comes out of DIN OUT, move the switch.
 - Each message goes over the air 3 times; the repeats are dropped at the other end. Running status is expanded. SysEx, active sensing and MIDI clock are not sent (`-DMIDI_SEND_CLOCK=1` sends clock).
 - Name it like a receiver (`dmx-node-test assign`, or the Setup page). It has no universe.
@@ -108,9 +108,9 @@ The node (CoreS3 or `node_atom`) needs firmware 0.3 too, and the app a build tha
 The app's MIDI output **0.05 MIDI Out** goes laptop → USB → node → radio → every MIDI node whose **DIN OUT source** includes the laptop → its DIN OUT. Set the source per MIDI node on **Setup › Nodes** (DIN OUT: Laptop + MIDI nodes (default), Laptop, Other MIDI nodes, Off). Different gear is kept apart by MIDI channel. Flash **the node and every MIDI node** with 0.4 together (a 0.3 node drops a 0.4 MIDI node's heartbeats).
 
 Bench, before the gig (Glen):
-1. **OUT pin and switch:** with the MIDI node on a MIDI monitor (or the HX Stomp), press **Send test** on Setup › Devices › 0.05 MIDI Out. Nothing out: try the BYPASS / SEPARATE switch the other way, then G1 / G2 swapped (`-DMIDI_TX_PIN=1 -DMIDI_RX_PIN=2`). Record what worked here: pin ____, switch ____.
-2. **HX Stomp MIDI IN is a 3.5 mm TRS jack.** Use a TRS-to-DIN adapter of the type Line 6 specifies for the HX Stomp (check Line 6's manual for the TRS type before buying; TRS MIDI comes in two wirings). Adapter used: ____.
-3. **HX Stomp receive channel:** set it in the HX's Global Settings › MIDI so it only answers its own channel; use that channel in the app. Channel: ____.
+1. **OUT pin and switch:** with the MIDI node on a MIDI monitor (or the HX Stomp), press **Send test** on Setup › Devices › 0.05 MIDI Out. Nothing out: try the BYPASS / SEPARATE switch the other way, then G1 / G2 swapped (`-DMIDI_TX_PIN=1 -DMIDI_RX_PIN=2`). Record what worked here: pin G2 TX / G1 RX (the defaults), switch SEPARATE — confirmed 04/12/2026 by a DIN OUT → DIN IN loop on the Midi Rack node (the app logged the echo as "loop guard"). The swapped pins gave nothing. The SAM2695 headphone check stayed silent even on the working pins, so don't use it as a test.
+2. **HX Stomp MIDI IN:** Glen's unit has a 5-pin DIN MIDI IN (04/12/2026): a standard MIDI cable, no adapter.
+3. **HX Stomp receive channel:** set it in the HX's Global Settings › MIDI so it only answers its own channel; use that channel in the app. Channel: 4 (PC 5 = 02C, PC 6 = 03A).
 4. **Latency:** cable one MIDI node's DIN OUT to another MIDI node's DIN IN (set the second to Off so it doesn't loop). Send test shows the out line and, a moment later, the in line on Monitor › MIDI; half the gap is the one-way time. Target under 10 ms typical. Do 50 in a row and check none is missing. Result: ____ ms, ____ / 50.
 
 ## Flashing the CoreS3 SE a second time
