@@ -173,10 +173,12 @@ class Stack(Effect):
         return float(p.get("drop_s") or p["drop_beats"] * BEAT_S)
 
     @staticmethod
-    def cell_time(p: dict[str, Any], n: int, frame_s: float) -> float:
+    def cell_time(p: dict[str, Any], n: int, frame_s: float = 0.0) -> float:
         """v20: the time a falling block spends in each cell. Blocks fall at one even speed (`fall` cells per beat,
-        or, not set, the speed that fills `n` cells in `n` drops, as long as a full fill took before), never less
-        than 2.5 output frames a cell (so at least 2 frames whatever the jitter), so no cell flickers or is skipped."""
+        or, not set, the speed that fills `n` cells in `n` drops, as long as a full fill took before).
+        v20.1: render passes frame_s 0 - the cycle comes from the settings and tempo only, never the measured
+        frame time (it jitters every frame, which moved the whole pile); the 2-frame minimum is a fixed step
+        size in `render` (MIN_CELL_S)."""
         from ..tempo import BEAT_S
 
         if p.get("fall"):
@@ -204,6 +206,8 @@ class Stack(Effect):
             out.append((f"col:{x:g}", [un for un, _ in members]))
         return out
 
+    MIN_CELL_S = 2.5 * 0.04  # v20.1: 2.5 frames at the 25 fps floor (effect s): fixed, never the measured frame time
+
     def render(self, p: dict[str, Any], run: Run) -> None:
         from ..tempo import BEAT_S
 
@@ -216,7 +220,7 @@ class Stack(Effect):
         cols = p["colours"]
         for key, members in self.stacks(units, run.cells):
             n = len(members)
-            cell = self.cell_time(p, n, run.frame_s)
+            cell = self.cell_time(p, n)  # v20.1: from the settings only, never run.frame_s
             lit = min(run.lit_of(un.fid) for un in members)
             hold, gap = hold0, gap0
             fill = cell * n * (n + 1) / 2
@@ -238,6 +242,9 @@ class Stack(Effect):
                     landed += 1
                 if landed < n:
                     i = int(steps)
+                    if cell < self.MIN_CELL_S:  # v20.1: jump whole cells, each step lit >= 2 frames (never a blink)
+                        per = math.ceil(self.MIN_CELL_S / cell)
+                        i = min(n - landed - 1, (i // per) * per)
                     falling = n - 1 - i
                     frac = steps - i
                     behind = falling + 1 if i > 0 else None

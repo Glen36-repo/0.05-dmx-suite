@@ -13,6 +13,11 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - An FX can have no set at all (all letters off): the Autopilot never picks it, but tapping the tile still plays it.
 - If a set has no Move FX on, the Autopilot now plays any Move FX that isn't excluded (it used to play no movement), and warns on the Autopilot page. A set with no Colour FX on already fell back like this, and now warns too.
 
+## Unreleased (v20.1: Stack with real frame timing)
+
+### Fixed
+- **Stack** jumped and flickered on the live rig instead of piling up: its cycle followed the measured frame time, which jitters every frame on Windows, so with the effect clock in the thousands of seconds the pile landed somewhere new each frame. The cycle now comes from the settings and tempo only; a fast fall jumps whole cells (each lit at least 2 frames at 25 fps) instead of following the frame time.
+
 ## Unreleased (v21 Part C: setlist sends, Claude tools, USB MIDI node fix)
 
 ### Added
