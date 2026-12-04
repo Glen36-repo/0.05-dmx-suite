@@ -499,6 +499,7 @@ class Autopilot:
         self.rig_auto = rig_auto
         self.palettes = palettes  # key -> {name, tags, moods, resolved}
         self.palette_warning = ""  # v12: no palette enabled for the current mood (shown on the Autopilot page)
+        self.fx_warnings: dict[str, str] = {}  # v22: no Move / Colour FX on for the current set (bank -> warning)
         self.quality = quality
         self.bus = bus
         self.cfg = cfg or copy.deepcopy(DEFAULTS)
@@ -822,10 +823,27 @@ class Autopilot:
                                     "Tick the mood on a palette (long-press its tile, or the Palettes page).")
         return in_mood or list(usable)
 
+    def _fx_for(self, ar: Any, bank: str, mood: str) -> list[str]:
+        """v22: the bank's FX that play in this set; none -> every FX of the bank that isn't excluded, and a warning."""
+        from .fxbanks import available
+
+        ids = [i.id for i in available(ar, bank, mood, skip_excluded=True)]
+        if ids:
+            self.fx_warnings.pop(bank, None)
+            return ids
+        ids = [i.id for i in available(ar, bank, None, skip_excluded=True)]
+        if ids:
+            what = "Move FX" if bank == "move" else "Colour FX"
+            self.fx_warnings[bank] = (f"No {what} is set to play in {mood.title()}: playing any {what}. "
+                                      "Light its letter on a tile (L / M / H) or tick the mood in its settings.")
+        else:
+            self.fx_warnings.pop(bank, None)
+        return ids
+
     def choose(self, now: float, trigger: str, layers: tuple[str, ...] | None = None) -> tuple[Any, int, int, float]:
         """(pick, candidates looked at, rejected by the rules, score). `layers`: the pick layers to change
         (v7; None = all); the rest stay as playing. Every candidate still passes the quality rules."""
-        from .fxbanks import Pick, RideSettings, available
+        from .fxbanks import Pick, RideSettings
 
         mood = self.st.mood
         ar = self.rig_auto()
@@ -847,14 +865,15 @@ class Autopilot:
         prio: dict[str, dict[Any, int]] = {}
         weighted: list[str] = []
         if self.st.allowed:  # limited to presets
+            self.fx_warnings.clear()
             pres = self.presets()
             cands = [Pick.from_dict(pres[k]) for k in self.st.allowed if k in pres]
         else:
             # excluded types (auto: exclude_fx) are never picked; a bank with nothing left plays nothing
             # (move) or its least busy type that isn't excluded (colour). v11: no drum FX layer
-            moves: list[str | None] = [i.id for i in available(ar, "move", mood, skip_excluded=True)] or [None]
-            colours = ([i.id for i in available(ar, "colour", mood, skip_excluded=True)]
-                       or [i.id for i in available(ar, "colour", None, skip_excluded=True)] or ["static"])
+            # v22: a bank with nothing on for this set (L / M / H) plays any of its FX that aren't excluded, with a warning
+            moves: list[str | None] = [*self._fx_for(ar, "move", mood)] or [None]
+            colours = self._fx_for(ar, "colour", mood) or ["static"]
             pals = self._palettes_for(mood)
             # v8 priority: see _by_priority (after the quality rules)
             prio = {"move": {x: ar.item(x).priority if x else 3 for x in moves},
@@ -1045,7 +1064,8 @@ class Autopilot:
                 "between_on": bool(self.cfg["between"]["on"]),
                 "held_look": st.held_look, "held_name": st.held_name, "hold_mode": st.hold_mode,  # v15 Looks
                 "held_for_s": round(now - st.held_since, 1) if st.held_look is not None else None,
-                "warnings": [w for w in (getattr(self, "palette_warning", ""),) if w]}  # v12: e.g. no palette in a mood
+                "warnings": [w for w in (*getattr(self, "fx_warnings", {}).values(), getattr(self, "palette_warning", ""))
+                             if w]}  # v12: e.g. no palette in a mood
 
     def _layer_status(self, now: float) -> dict[str, Any]:
         st, out = self.st, {}
