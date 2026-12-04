@@ -55,6 +55,7 @@ export function install(view) {
     const p = new THREE.Vector3();
     return ray.ray.intersectPlane(floor, p) ? p : null;
   };
+  view.floorAt = floorAt; // v22.1: Points & zones draws room zones on the floor
 
   // ------------------------------------------------------------ selection (shared with the main window)
   const highlight = () => {
@@ -144,6 +145,7 @@ export function install(view) {
       if (!down || moved || wasDrag) { down = null; return; }
       if (v.match?.active() && !down.id) v.match.room(pickRoom(e)); // v14: a mark / test spot for the beam match
       else if (v.axis?.active() && v.axis.testing && !down.id) v.axis.room(pickRoom(e)); // v22: Axis set Test
+      else if (v.pz?.active() && !down.id) await v.pz.room(e); // v22.1: Points & zones: add a point / zone corner
       else if (S.aim && !down.id) await aimAt(e);
       else if (down.id) select([down.id], e.ctrlKey || e.metaKey || e.shiftKey);
       else if (!S.setup) select([]);

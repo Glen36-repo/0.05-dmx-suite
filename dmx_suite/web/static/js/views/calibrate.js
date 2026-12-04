@@ -18,7 +18,8 @@ let mark = null; // mark being aimed at
 let fine = false;
 let pos = {}; // head id -> [pan, tilt] as sent
 let draft = null; // marks being edited: [{name, x, y, z}]
-let raised = { of: null, up: "2", x: "0", h: "1.8", y: null }; // v10: the above-mark / back-wall boxes, kept across redraws
+let raised = { of: null, up: "2", x: "0", h: "1.8", y: null };
+let opened = false; // v22.1: the first open goes straight to Stage points when heads are already calibrated // v10: the above-mark / back-wall boxes, kept across redraws
 const STEPS = ["stage", "marks", "aim", "solve", "points", "zones", "quick"];
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -40,7 +41,11 @@ async function open() {
   draft = null;
   raised.y = null; // the back wall starts at the stage depth each time
   await call("status");
-  if (st && !Object.keys(st.marks).length) step = st.stage ? "marks" : "stage";
+  if (!st) return;
+  if (!opened && savedHeads().length && !Object.keys(st.aims || {}).length) step = "points"; // v22.1: Axis set / Beam match
+  else if (!Object.keys(st.marks).length && ["stage", "marks"].includes(step)) step = st.stage ? "marks" : "stage";
+  opened = true;
+  render();
 }
 
 async function close() {
@@ -55,10 +60,24 @@ function render() {
   $$steps();
   const parts = [];
   if (st.blocked) parts.push(el("p", { class: "warn", text: st.blocked }));
+  const saved = savedHeads();
+  if (saved.length && ["stage", "marks", "aim", "solve"].includes(step)) { // v22.1: no need for the wizard
+    const go = (s) => { step = s; render(); };
+    parts.push(el("div", { class: "row wrap cal-already", id: "cal-already" },
+      el("span", { class: "muted", text: t("cal.already", { heads: saved.map((h) => `${h.id} (${t("match.badge_" + badgeOf(h.saved))})`).join(", ") }) }),
+      el("button", { id: "cal-go-points", onclick: () => go("points") }, t("cal.go_points")),
+      el("button", { id: "cal-go-zones", onclick: () => go("zones") }, t("cal.go_zones"))));
+  }
   parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, points: pointsStep, zones: zonesStep, quick: quickStep }[step]());
   parts.push(stepNav());
   box.replaceChildren(...parts);
 }
+
+// v14 / v22: how a saved head was set (the badge): the wizard, a beam match, Axis set (or a stand + Axis set), or
+// approximate (a position edited by hand, or a Copy to pair)
+const BADGE = { match: "matched", edited: "approximate", approx: "approximate", axis: "axis", stand: "approximate" };
+const badgeOf = (saved) => BADGE[saved?.source] || "calibrated";
+const savedHeads = () => (st?.heads || []).filter((h) => h.saved);
 
 // v12 7.2: Back / Next on every step (the step tabs above still jump anywhere; a step's own Save / Solve
 // buttons still move on when they've done their work)
@@ -420,7 +439,7 @@ function solveStep() {
     // v14: how each saved head was set: the wizard (Calibrated), a beam match from the 3D window (Matched), or a
     // position edited by hand since (Approximate until matched again)
     el("div", { class: "row wrap", id: "cal-badges" }, ...st.heads.filter((h) => h.saved).map((h) => {
-      const b = { match: "matched", edited: "approximate" }[h.saved.source] || "calibrated";
+      const b = badgeOf(h.saved);
       return el("span", { class: "badge", "data-badge": b, "data-head": h.id, text: `${h.id}: ${t("match.badge_" + b)}` });
     })),
     mounts.length ? el("div", { class: "row wrap" }, ...mounts) : null,

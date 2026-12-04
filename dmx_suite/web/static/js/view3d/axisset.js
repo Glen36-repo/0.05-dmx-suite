@@ -125,9 +125,10 @@ export function install(view) {
   async function save() {
     try {
       await call("axis_set_save");
-      toast(t("axis.saved", { head: A.head }));
+      toast(t("axis.saved_next", { head: A.head }));
       close();
       await view.loadStatic();
+      view.pz?.nudge(); // v22.1: next, stage points and room zones
     } catch (e) { toast(e.message, true); }
   }
   async function copyPair(to) {

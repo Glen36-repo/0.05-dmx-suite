@@ -63,3 +63,9 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 .v3d-axis .dot.ok { background: var(--ok); }
 .v3d-axis .dot.warn { background: var(--warn, #e9a400); }
 .stand-row select { min-width: 120px; }
+/* v22.1 Points & zones: the panel, the add-mode hint, the toolbar nudge after an Axis set / Beam match save */
+.v3d-pz h3 { margin: 4px 0 0; font-size: var(--fs-meta); }
+.pz-list { display: grid; gap: 2px; }
+.pz-list .row { gap: 4px; align-items: center; font-size: var(--fs-meta); }
+.pz-help { padding: 4px 6px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+#v3d-pz.nudge { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }

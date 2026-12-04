@@ -139,9 +139,14 @@ export class StageScene {
       this.overlays.points.add(s, lab);
     }
     for (const z of data.room_zones || []) {
-      const [x0, x1] = z.x, [y0, y1] = z.y, [z0, z1] = z.z;
+      const [z0, z1] = z.z;
+      const round = z.shape === "circle"; // v10 upright cylinder (v22.1: drawn here too; it used to break the view)
+      const [x0, x1] = round ? [z.centre[0] - z.radius, z.centre[0] + z.radius] : z.x;
+      const [y0, y1] = round ? [z.centre[1] - z.radius, z.centre[1] + z.radius] : z.y;
       const audience = /audience/i.test(z.name || "") || y1 <= 0;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
+      const geo = round ? new THREE.CylinderGeometry(z.radius, z.radius, z1 - z0, 32).rotateX(Math.PI / 2)
+        : new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+      const box = new THREE.Mesh(geo,
         new THREE.MeshBasicMaterial({ color: audience ? 0xff4040 : 0xffa040, transparent: true, opacity: 0.12, depthWrite: false }));
       box.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       box.userData.zone = z.name;
