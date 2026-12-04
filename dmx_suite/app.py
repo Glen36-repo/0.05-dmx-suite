@@ -161,6 +161,7 @@ class App:
         soundbars.tempo_known = lambda: self.ctl.tempo.bpm is not None  # v10 Sound bars: beat-synced without drums
         self.ctl.on_setlist = self._setlist_walk
         self.ctl.on_song_auto = self._song_auto
+        self.ctl.on_song_send = self.song_send  # v21
         self.gig_lock = False
         self.cycle: Any = None  # v5 break-method cycle test (dmxcheck.MethodCycle)
         self.output_health: dict[int, dict[str, Any]] = {}  # v5: FTDI / port checks per Open DMX output
@@ -202,6 +203,7 @@ class App:
         self.node_setup: dict[str, Any] = {}  # last node set-up: when, firmware, what was pushed, problems
         self.found_nodes: dict[str, Any] = {}  # v19: MAC -> NodeSerialDriver found on USB (no outputs: entry needed)
         self.found_ports: dict[str, str] = {}  # v19: MAC -> the COM port it was found on
+        self.probe_failed: set[str] = set()  # v21: USB device ids that didn't answer a probe (until replugged)
         midi_bridge.enabled = lambda: bool(self.engine.rig.node_midi_out)  # v19: the laptop MIDI out switch
         from .midi.outputs import VIRTUAL
 
@@ -418,17 +420,20 @@ class App:
             return
         port = d["port"]
         if what == "removed":
+            self.probe_failed.discard(d["id"])  # plugged in again: worth another try
             for mac, at in list(self.found_ports.items()):
                 if at == port:
                     self._drop_found(mac)
             return
+        if d["id"] in self.probe_failed or finder.known_other(d, self.engine.rig.node_types):
+            return  # v21: didn't answer last time, or a MIDI node / receiver the rig knows: not opened (no reset)
         rig_ports = {str(o.get("port") or "") for o in self.engine.rig.outputs}
         rig_devs = {str(o.get("device") or "") for o in self.engine.rig.outputs}
         if port in rig_ports or d["id"] in rig_devs or port in self.found_ports.values():
             return  # the rig's own output (an old `driver: node` entry or an interface): not opened twice
-        threading.Thread(target=self._probe_node, args=(port,), name=f"node-probe {port}", daemon=True).start()
+        threading.Thread(target=self._probe_node, args=(port, d["id"]), name=f"node-probe {port}", daemon=True).start()
 
-    def _probe_node(self, port: str) -> None:
+    def _probe_node(self, port: str, dev_id: str = "") -> None:
         from .node import finder
 
         try:
@@ -439,6 +444,8 @@ class App:
         taken = {getattr(getattr(x, "link", None), "node_mac", None) for x in self.engine.drivers}
         if mac is None or mac in self.found_nodes or mac in taken:
             drv.close()  # not a 0.05 node (a receiver / MIDI node on USB, other firmware) or already in use
+            if mac is None and dev_id:
+                self.probe_failed.add(dev_id)  # v21: not again until it's replugged
             return
         self._hook_node(drv, self.engine.rig.nodes)
         self.found_nodes[mac] = drv
@@ -1296,6 +1303,34 @@ class App:
             t.start()
         warn = did[did.index("(") + 1:-1] if "(" in did else ""
         return f"{g.name}: {msg.name} sent" + (f" ({warn})" if warn else "")
+
+    def song_send(self, song: Any) -> list[str]:
+        """v21 (D3): a setlist song's gear messages when it starts, unless the setlist's "Send gear messages on song
+        change" switch is off (a note on Monitor then). Returns what happened per message."""
+        sl = self.ctl.setlist
+        sl = self.files.setlists.get(sl.key, sl) if sl is not None else None  # the switch as saved now
+        why = f"setlist: {song.name}"
+        if sl is not None and not sl.send_gear:
+            for ref in song.send:
+                self.midi_out_monitor.add(MonitorEntry(time.time(), "", 0, "gear", 0, 0,
+                                                       f"not sent: {ref} (setlist switch off, {why})", direction="out"))
+            return []
+        out = []
+        for ref in song.send:
+            try:
+                out.append(self.send_gear(ref, why))
+            except ConfigError as e:  # deleted since the setlist loaded: the rest still go
+                out.append(f"{ref}: {e}")
+        return out
+
+    def set_setlist_send(self, key: str, on: bool) -> str:
+        """v21: the setlist's "Send gear messages on song change" switch (saved in the setlist file)."""
+        with self.store.edit():
+            data = self.store.read("setlist", key)
+            data["send_gear"] = bool(on)
+            r = self.store.put("setlist", key, data, f"setlist {key}: send gear messages {'on' if on else 'off'}")
+        self.reload()
+        return r
 
     def gear_view(self) -> dict[str, Any]:
         """v21: the MIDI page's Outputs: each gear (online when its port is plugged in, or in the simulator), its
@@ -5060,7 +5095,8 @@ class App:
                            for k, s in f.scenes.items()},
             "generated": sorted([f"show:{k}" for k, s in f.shows.items() if s.generated]
                                 + [f"scene:{k}" for k, s in f.scenes.items() if s.generated]),
-            "setlists": {k: {"name": s.name, "songs": [x.name for x in s.songs]} for k, s in f.setlists.items()},
+            "setlists": {k: {"name": s.name, "songs": [x.name for x in s.songs], "send_gear": s.send_gear,  # v21
+                             "sends": any(x.send for x in s.songs)} for k, s in f.setlists.items()},
             "positions": sorted(f.palettes.positions),
             "fixtures": [{"id": fx.id, "kind": fx.kind.value, "type": fx.type.name, "colour_only": fx.type.colour_only,
                           "emitters": sorted(fx.type.emitters),

@@ -156,3 +156,28 @@ These need the real boards. Tick them off before the first gig on firmware 0.2:
 8. **AtomS3 Lite node (`node_atom`):** `dmx-node-test check` answers and says `board=AtomS3 Lite`; the LED follows LIVE / FALLBACK / BLACKOUT; the button flashes it white for 3 s; the frame rate holds at the show rate (40 fps, 512 channels) over the Atom's USB with no stutter on the rig.
 9. **Spare swap:** switch a receiver off, switch a spare on, and use Replace with spare. The spare takes the name and universe; the rig file has the new MAC.
 10. **Naming:** name a receiver; the app says it was confirmed. Name one that's out of range; the app says it wasn't.
+
+### MIDI node drops after about 15 s on its own power (v21 check)
+
+The app isn't the cause: it marks a board offline 3.5 s after its last 1 s heartbeat. Two firmware / power causes
+fit "about 15 s":
+
+- **The MIDI node starts scanning.** It counts itself linked only while it hears radio packets from the rig (the
+  node's DMX chunks, about every 100 ms while the laptop sends a universe). After 10 s with nothing heard
+  (`SCAN_AFTER_MS`) it hops channels every 300 ms looking for the node. While it hops, its heartbeats go out on the
+  wrong channel, so the app drops it at 10 s + 3.5 s.
+- **A USB power bank switches off.** Many banks cut power after 10 to 30 s when the draw is low. An AtomS3 Lite +
+  Unit MIDI can be under that threshold.
+
+Checks, in order:
+
+1. Plug the MIDI node into a wall USB charger (not a power bank). If it now stays up, it's the bank: use a bank with
+   an "always on" or low-current mode.
+2. Keep the app sending (DMX node screen shows LIVE and a frame count rising). Watch the MIDI node LED. Does it go
+   from linked to the purple scan blink at about 10 s? If so, the node isn't sending radio packets it can hear. Check
+   both are on the same channel and band key, and that the rig sends a universe through the node.
+3. With the node on USB (the app's Setup page shows its frame count), unplug the MIDI node's USB, power it from a
+   charger, and note the seconds until the app shows it offline. 13 to 15 s points to scanning; 3 to 4 s means its
+   heartbeats never got through at all.
+4. Note which one it was here, so the fix (a node keepalive to MIDI nodes, or a power note in the manual) goes in
+   the next firmware.

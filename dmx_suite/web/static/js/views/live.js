@@ -88,6 +88,13 @@ function render(s) {
   $("#step-info").textContent = info.join(" · ");
 
   const sl = s.now.setlist && cat.setlists[s.now.setlist];
+  const sendBtn = $("#setlist-send-live"); // v21: the setlist's gear messages on / off (only when its songs send any)
+  sendBtn.classList.toggle("hidden", !sl?.sends);
+  if (sl?.sends) {
+    sendBtn.textContent = t(sl.send_gear ? "live.send_gear_on" : "live.send_gear_off");
+    sendBtn.classList.toggle("sel", !!sl.send_gear);
+    sendBtn.onclick = () => cmd("setlist_send", { setlist: s.now.setlist, on: !sl.send_gear });
+  }
   $("#songs").replaceChildren(...(sl ? sl.songs.map((n, i) =>
     el("li", { class: i === s.now.song ? "cur" : "" }, el("button", { class: "link", onclick: () => cmd("song", { song: i }) }, n))) : []));
 

@@ -19,7 +19,7 @@ let profileEdit = null; // {id, text, examples?, error?}
 let timer = null;
 const counts = {}; // "gear.msg" -> count last drawn (a tile lights when it goes up)
 
-const locked = () => !!(live.state ? live.state.gig_lock : view.locked);
+const locked = () => !!(view.locked || live.state?.gig_lock); // either: the view is fetched fresh, the state may lag
 const gearOf = (id) => view.gear.find((g) => g.id === id);
 const profileOf = (id) => view.profiles.find((p) => p.id === (id || "generic"));
 const ago = (ts) => {

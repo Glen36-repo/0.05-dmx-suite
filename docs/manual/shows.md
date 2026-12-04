@@ -36,6 +36,8 @@ While a show runs, the Live page lists the set's steps with the current one high
 
 A setlist is the night's song order. Each song plays a show (and set) or a single scene, and can turn MASTER on or off when it starts. Edit setlists on the Shows page: add, reorder and remove songs, then save. On the Live page, tap a song to jump to it, or step through with a pedal.
 
+**Gear messages per song (v21).** A song can send stored MIDI out messages when it starts, e.g. the HX Stomp preset for that song. In the setlist builder, pick them under **Send** on the song (gear → message). The setlist's **Send gear messages on song change** switch (in the builder, and on the Live page beside the setlist) turns this off for the night without losing the picks. With it off, Monitor › MIDI out shows each message as "not sent". Going back to a song sends its messages again. In the file: `{name: Opener, show: band, set: high, send: [hx.opener]}` and `send_gear: false` on the setlist.
+
 ## Beat sync
 
 Pick where the tempo comes from in the rig file (`tempo: {source: ...}`):

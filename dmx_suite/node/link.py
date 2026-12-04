@@ -27,7 +27,14 @@ class SerialTransport:
     def __init__(self, port: str, timeout: float = 0.01) -> None:
         import serial  # imported here so sim/tests run without pyserial
 
-        self._s = serial.Serial(port, baudrate=115200, timeout=timeout, write_timeout=0.5)
+        # v21: DTR / RTS held low before the port opens. pyserial raises both on open by default, and an ESP32-S3's
+        # USB serial reads that toggle as "reset" (a MIDI node or receiver probed on USB rebooted every time).
+        s = serial.Serial(baudrate=115200, timeout=timeout, write_timeout=0.5)
+        s.port = port
+        s.dtr = False
+        s.rts = False
+        s.open()
+        self._s = s
 
     def write(self, data: bytes) -> None:
         self._s.write(data)

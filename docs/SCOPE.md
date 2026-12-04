@@ -461,6 +461,13 @@ Brief 04/12/2026 (`docs/v21-brief.md`), plan `docs/v21-plan.md`. Parts A–C (st
 | Convert (D5) | `gear.convert_plan`: Override `midi:` blocks (not faders) and `send_midi` messages whose parts all match one gear's port alias + channel (no `pass` values). Identical bytes share one message; one `store.apply` change. Only when the button is pressed. Decided 04/12/2026 (open item 3: yes) |
 | Profile editor (B4) | YAML editor with Check (`check_profile`: parse + each helper at its first values) and Save (`App.save_device_profile`: built-in ids refused; a show's copy is refreshed); export `GET /api/midi_out/profile/<id>`, import = save the file's text. Decided 04/12/2026 |
 
+| v21 Part C | |
+|---|---|
+| Setlist send (D3) | `Song.send: list[str]` (each `gear.msg`, checked at load like `{send:}`), `Setlist.send_gear: bool = True`. `ShowController.go_song` calls `on_song_send` → `App.song_send`. That honours the switch as saved now; off = a "not sent" line on Monitor › MIDI out. A deleted message is skipped and the rest still go. The switch: setlist builder and Live page (control `setlist_send`, a store edit; allowed under gig lock as a live switch). Decided 04/12/2026 |
+| Claude tools (F1-F3) | MCP `list_midi_outputs`, `save_midi_output`, `rename_midi_output`, `delete_midi_output` (engine or, with the app closed, the files), `list_device_profiles`, `save_device_profile` (engine only: this laptop's folder), `send_midi_output` (allowed under gig lock; `why` = "from Claude"), `get_panels`, `save_panel` (one panel into `panels.yaml`, checked by the normal load). `/api/midi_out` is in Claude's writes; the server marks Claude's edits `who: claude` for undo. Decided 04/12/2026 |
+| USB node probe | `SerialTransport` opens with DTR / RTS low (an unopened `serial.Serial`, then `open()`): the firmware's HWCDC (USB mode 1) sends regardless. `finder.known_other`: a USB serial number equal to a rig node's MAC whose `type` isn't `node` is never opened (`Rig.node_types`). `App.probe_failed` (USB device ids) until a `removed` event. Decided 04/12/2026 (open item 4: yes) |
+| 15 s drop | App side checked: `health.offline_after_s` 3.5 s vs the 1 s heartbeat; nothing at 15 s. Likely the MIDI node's channel scan (`SCAN_AFTER_MS` 10 s with no packet from the rig) or a power bank. Bench checklist in `firmware/README.md`; firmware unchanged. Decided 04/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:
