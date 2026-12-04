@@ -12,6 +12,7 @@ from dmx_suite.fixtures import ConfigError
 from dmx_suite.place3d import parse_place3d
 from dmx_suite.versions import FORMAT, upgrade
 
+from conftest import unpinned
 from rulecheck import PROFILES, build
 
 
@@ -36,7 +37,7 @@ def test_upgrade_13_to_14_copies_reverse_into_flip():
     assert up["place3d"]["bar_1"]["flip"] is True
     assert "flip" not in up["place3d"]["bar_2"] and "flip" not in up["place3d"]["bar_3"]
     assert up["layout"]["bar_1"]["reverse"] is True  # the layout flag (effects) is left alone
-    assert upgrade({"version": 13, "name": "y"}, "rig", "rigs/y.yaml") == {"name": "y"}  # nothing to do
+    assert unpinned(upgrade({"version": 13, "name": "y"}, "rig", "rigs/y.yaml")) == {"name": "y"}  # nothing to do
 
 
 def test_frames_identical_with_flip_both_profiles():

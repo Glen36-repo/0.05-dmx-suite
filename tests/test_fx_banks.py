@@ -184,7 +184,8 @@ def test_ride_settings_scale_the_look():
     f = {ly.get("effect"): ly for ly in fast["layers"]}
     assert s["colour_chase"]["period_s"] == 4 * f["colour_chase"]["period_s"]
     assert s["colour_chase"]["spread"] == 0 and f["colour_chase"]["spread"] == 1
-    assert s["move"]["size"] < f["move"]["size"] <= 0.5
+    assert s["move"]["size_k"] < f["move"]["size_k"]  # v22: Ride size scales the Master size (x0.4 ... x1.6)
+    assert f["move"]["size_k"] == pytest.approx(0.5 * 1.6) and s["move"]["size_k"] == pytest.approx(0.5 * 0.4)
     assert f["move"]["shift"] == 0.25
 
 
@@ -219,7 +220,12 @@ def frames_for(item_id: str, rig) -> list[str]:
         pick = Pick(move=item_id if it.bank == "move" else None, colour=item_id if it.bank == "colour" else "static",
                     palette="neon")
         pal = load_show(SHOWS).palettes if "mh_a" in rig.patch.fixtures else parse_palettes({}, rig.patch)
-        sc = parse_scene(compose(pick, auto_rig(rig), pal_colours("neon")), rig.patch, pal, "g")
+        ar = auto_rig(rig)
+        if it.bank == "move":  # v22: the golden frames are the pre-v22 ones: an old show's Move FX are "as before"
+            from dataclasses import replace
+
+            ar.items = {**ar.items, item_id: replace(ar.item(item_id), size="as_before")}
+        sc = parse_scene(compose(pick, ar, pal_colours("neon")), rig.patch, pal, "g")
         clock = Clock()
         e = Engine(rig, [LogDriver()], parse_look({}, rig.patch), clock=clock)
         e.set_source(ScenePlayer(sc, rig, clock()))

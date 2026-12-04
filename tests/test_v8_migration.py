@@ -16,6 +16,8 @@ from dmx_suite.showfiles import load_show
 from dmx_suite.store import ShowStore
 from dmx_suite.versions import FORMAT, FormatError, upgrade
 
+from conftest import unpinned
+
 SHOWS = Path(__file__).resolve().parents[1] / "shows"
 
 V7_RIG = ("\nauto:\n  exclude_fx: [static, police, sweep]   # too plain for us\n  exclude_palettes: [ice]\n"
@@ -45,13 +47,13 @@ def test_rig_exclude_lists_become_priority_0():
                                         "exclude_palettes": ["ice"]},
                  "autopilot": {"fx": {"static": {"darkness": "exempt"}}}}, "rig")
     assert d["auto"] == {"classes": {"uk_a": "wash"}}
-    assert d["autopilot"]["fx"] == {"static": {"darkness": "exempt", "priority": 0}, "dir_wave": {"priority": 0}}
+    assert unpinned(d)["autopilot"]["fx"] == {"static": {"darkness": "exempt", "priority": 0}, "dir_wave": {"priority": 0}}
     assert d["autopilot"]["palette_settings"] == {"ice": {"priority": 0}}
     parse_config(d["autopilot"])
 
 
 def test_rig_with_only_exclude_lists_loses_auto():
-    d = upgrade({"version": 7, "auto": {"exclude_fx": ["police"]}}, "rig")
+    d = unpinned(upgrade({"version": 7, "auto": {"exclude_fx": ["police"]}}, "rig"))
     assert "auto" not in d and d["autopilot"] == {"fx": {"police": {"priority": 0}}}
 
 
@@ -108,7 +110,7 @@ def test_v7_folder_upgrades_once_with_backup_and_comments(tmp_path):
     text = (root / "rigs" / "full.yaml").read_text(encoding="utf-8")
     rig = yaml.safe_load(text)
     assert rig["version"] == FORMAT and "auto" not in rig
-    assert rig["autopilot"]["fx"] == {"static": {"priority": 0}, "police": {"priority": 0}, "dir_wave": {"priority": 0}}
+    assert unpinned(rig)["autopilot"]["fx"] == {"static": {"priority": 0}, "police": {"priority": 0}, "dir_wave": {"priority": 0}}
     assert rig["autopilot"]["palette_settings"] == {"ice": {"priority": 0}}
     assert rig["autopilot"]["walk_on"]["colour"] == "dir_wave_dark"
     assert yaml.safe_load((root / "presets.yaml").read_text())["presets"]["waves"]["pick"]["colour"] == "dir_wave"

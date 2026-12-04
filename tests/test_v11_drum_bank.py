@@ -14,6 +14,8 @@ from dmx_suite.midi.map import parse_map
 from dmx_suite.presets import check_pick, look_key
 from dmx_suite.versions import FORMAT, upgrade
 
+from conftest import unpinned
+
 DRUM_FX = ("kick_pump", "snare_hit", "tom_roll", "cymbal_shimmer", "fill_build", "velocity_colour")
 EMITTERS = {"red", "green", "blue", "white", "amber", "uv"}
 
@@ -104,7 +106,7 @@ def test_rig_upgrade_drops_drum_settings(caplog):
         "between": {"look": {"colour": "static", "drum": "kick_pump", "palette": "white"}},
         "walk_on": {"colour": "colour_fade", "drum": "snare_hit", "bank_feel": {"drum": {"speed": 2}}}}}
     with caplog.at_level(logging.WARNING):
-        out = upgrade(rig, "rig")
+        out = unpinned(upgrade(rig, "rig"))
     ap = out["autopilot"]
     assert FORMAT >= 11  # v12: 12
     assert set(ap["fx"]) == {"fan"} and set(ap["variants"]) == {"fan_v1"}
