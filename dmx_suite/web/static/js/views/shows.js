@@ -200,6 +200,7 @@ async function saveShow() {
 async function openList(k) {
   if (list && JSON.stringify(list) !== listSaved && !confirm(t("setlists.discard"))) return renderList();
   const ticket = ++listTicket;
+  document.body.dataset.setlistReady = ""; // "1" once this pick is fetched and drawn (tests wait on it)
   if (!k) {
     list = { name: t("setlists.untitled"), songs: [] };
     listKey = null;
@@ -212,6 +213,7 @@ async function openList(k) {
   listSaved = JSON.stringify(list);
   $("#setlist-name").value = list.name || "";
   renderList();
+  document.body.dataset.setlistReady = "1";
 }
 
 function renderList() {
