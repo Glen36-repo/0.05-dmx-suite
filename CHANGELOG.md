@@ -2,6 +2,12 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+
+## Unreleased (v20.1: Stack with real frame timing)
+
+### Fixed
+- **Stack** jumped and flickered on the live rig instead of piling up: its cycle followed the measured frame time, which jitters every frame on Windows, so with the effect clock in the thousands of seconds the pile landed somewhere new each frame. The cycle now comes from the settings and tempo only; a fast fall jumps whole cells (each lit at least 2 frames at 25 fps) instead of following the frame time.
+
 ## Unreleased (v21 Part C: setlist sends, Claude tools, USB MIDI node fix)
 
 ### Added
