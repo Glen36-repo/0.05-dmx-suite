@@ -85,6 +85,7 @@ def test_unknown_setlist_send_refused_at_save(hx):
 
 
 def test_mcp_tools_registered():
+    pytest.importorskip("mcp")
     from dmx_suite.mcp_server import build_server
 
     server = build_server(DmxTools(shows=SHOWS, url="http://127.0.0.1:9", token=CLAUDE))
