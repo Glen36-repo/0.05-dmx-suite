@@ -224,6 +224,9 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   laptop (and a copy in the show, so the .dms carries it); apply_stand {head, stand} puts it on a head at the next
   gig (badged Approximate) - then axis_set_start {head, from_: stand} and touch Z + X to confirm. rename_stand,
   delete_stand (heads set from it keep their pose).
+  CLEAR (v22): clear_calibration {heads: [mh_a] | "all", keep_position: true, dry_run: true} first - it lists what
+  goes and what it affects (stage points, stage-space Move FX, Follow, head trim, and the room zones that stop
+  protecting those heads: say that one to the person). Then dry_run: false (backed up; undo restores it).
   Stage points: a point's `at: [x, y, z]`
   (save_point) is hit by every calibrated head; convert_point / point_from_beam make one; aim {fixture | group,
   x, y, z} points calibrated heads at a spot now. Move FX (v9): params space auto | head | stage (auto = stage on
@@ -300,7 +303,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
   beam_match_start, beam_match_set, beam_match_solve, beam_match_test, beam_match_save, beam_match_cancel,
     axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_save, axis_set_cancel, axis_set_copy_pair,
-    list_stands, save_stand, apply_stand, rename_stand, delete_stand,
+    list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
@@ -1136,6 +1139,15 @@ class DmxTools:
             head_line = (f"Axis set on {st['head']}: " + (f"touch {', '.join(todo)}" if todo else "all touched: solve")
                          + "\n")
         return head_line + _dump(st)
+
+    def clear_calibration(self, heads: Any = "all", keep_position: bool = True, dry_run: bool = False) -> str:
+        """v22: clear heads' poses through the running app (dry_run first says what it affects)."""
+        try:
+            r = self._call("POST", "/api/calibration", {"action": "clear_heads", "heads": heads,
+                                                         "keep_position": keep_position, "dry_run": dry_run})
+        except Offline:
+            return "the app isn't running: start it, then try again"
+        return _dump(r.get("result") or {})
 
     def stands(self, action: str, **kw: Any) -> str:
         """v22 stand presets, through the running app (this laptop's stands file is the app's)."""

@@ -804,6 +804,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         Approximate (source: approx) until the partner is touched itself."""
         return t.axis_set("axis_set_copy_pair", head, to=to)
 
+    @tool
+    def clear_calibration(heads: list[str] | None = None, keep_position: bool = True, dry_run: bool = True) -> str:
+        """Clear moving heads' poses (heads, or all when left out) so they go back to head angles. dry_run (the
+        default) only lists what goes and what is affected - including room zones that stop protecting those heads;
+        tell the person, then call again with dry_run false. keep_position false (all heads only) also clears 3D
+        places and mounts. Backed up; not under gig lock."""
+        return t.clear_calibration(heads or "all", keep_position, dry_run)
+
     # v22 stand presets
     @tool
     def list_stands() -> str:

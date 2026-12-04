@@ -4719,6 +4719,12 @@ class App:
 
     # ------------------------------------------------------------------ snapshot for the UI
 
+    def clear_calibration(self, heads: Any = "all", keep_position: bool = True, dry_run: bool = False) -> dict[str, Any]:
+        """v22: drop heads' poses (back to head angles); see clearcal.py."""
+        from .clearcal import clear_heads
+
+        return clear_heads(self, heads, keep_position=keep_position, dry_run=dry_run)
+
     def head_output(self, fid: str) -> dict[str, Any]:
         """v22 pad readout: where a moving head really points, from the last output frame (after the rule layer):
         out 0-1, dmx coarse / fine, degrees from centre (the type's ranges), limited (rule 8 held it back)."""

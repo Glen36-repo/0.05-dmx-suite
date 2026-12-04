@@ -161,6 +161,12 @@ class Calibrator:
 
             r = getattr(stands, a)(self.app, *[b.get(k) for k in STAND_ACTIONS[a]]) if a != "stands" else {}
             return {**self.status(), "stands": stands.status(self.app), "result": r}
+        if a == "clear_heads":  # v22: data only (lights don't move); the gig lock refuses it
+            from .clearcal import clear_heads
+
+            r = clear_heads(self.app, b.get("heads", b.get("fixture") or "all"), keep_position=b.get("keep_position", True)
+                            is not False, dry_run=bool(b.get("dry_run")))
+            return {**self.status(), "result": r}
         if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "beam_match_cancel", "axis_set_cancel"):
             self._guard()
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
