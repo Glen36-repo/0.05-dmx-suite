@@ -441,6 +441,14 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._send(200, logo.read_bytes(), TYPES.get(logo.suffix.lower(), "application/octet-stream"))
             if path == "/api/view3d":  # v13: the 3D window's static data (stage, room, places, types, props ...)
                 return self._json(200, app.view3d_static(q.get("rig") or None))
+            if path == "/api/midi_out":  # v21: MIDI out gear, messages, profiles (read-only)
+                return self._json(200, app.midi_out_view())
+            if path.startswith("/api/midi_out/profile/"):  # v21: export a profile file to share
+                pid = path.rsplit("/", 1)[-1]
+                prof = app.files.profiles.by_id.get(pid)
+                if prof is None or prof.path is None:
+                    raise ApiError(404, f"no profile {pid!r}")
+                return self._json(200, {"id": pid, "file": f"{pid}.yaml", "text": prof.path.read_text(encoding="utf-8")})
             if path == "/api/midi/seen":  # v12: the MIDI Seen list (read-only, also under gig lock)
                 ch = q.get("channel")
                 return self._json(200, app.seen_view(q.get("device", ""), int(ch) if ch else None, q.get("type", ""),
@@ -984,6 +992,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 bid = (app.save_layout(body.get("layout") or {}, body["centre"]) if "centre" in body
                        else app.save_layout(body.get("layout") or {}))
                 return self._json(200, {"ok": True, "backup": bid})
+            if path == "/api/midi_out" and method == "POST":  # v21: gear / messages / Learn / profiles (sends allowed
+                try:                                           # under gig lock; every edit refused)
+                    return self._json(200, app.midi_out_action(body))
+                except (ValueError, ConfigError) as e:
+                    raise ApiError(400, str(e)) from e
             if path == "/api/midi/send_test" and method == "POST":  # v18: Send MIDI editor Test (gig-locked)
                 try:
                     return self._json(200, {"ok": True, "warnings": app.midi_test_parts(body.get("messages"))})

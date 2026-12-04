@@ -196,6 +196,20 @@ def parse_outputs(d: Any, profiles: Profiles | None = None) -> Outputs:
     return Outputs(out)
 
 
+def parts_text(parts: list[dict[str, Any]]) -> str:
+    """A message's bytes in a few words: "CC0 2 · PC 44", "Note 36", "CC 69 = 1"."""
+    out = []
+    for p in parts:
+        t, n = p.get("type"), p.get("number", 0)
+        if t == "pc":
+            out.append(f"PC {n}")
+        elif t == "cc":
+            out.append(f"CC{n} {p.get('value', 127)}" if n in (0, 32) else f"CC {n} = {p.get('value', 127)}")
+        else:
+            out.append(f"Note {n}")
+    return " · ".join(out)
+
+
 # ---------------------------------------------------------------------------- references
 
 
@@ -293,3 +307,128 @@ def warnings(outputs: Outputs, node_channels: set[int] | None = None, node_port:
             out.append(f"{g.name} is on {g.port} channel {g.channel}, which a MIDI node's input also uses: it will "
                        f"answer that traffic too (set a different channel, or that node's DIN OUT to Laptop)")
     return out
+
+
+# ---------------------------------------------------------------------------- Learn (C2)
+
+
+class GearLearn:
+    """Learn one stored message: the next message on the gear's channel (from any MIDI input) is kept. A bank select
+    (CC0 / CC32) followed within 200 ms by a program change is one message (Axe-FX / Quad Cortex boards send them so);
+    a bank select with nothing after it is kept on its own. Anything on other channels is ignored."""
+
+    WINDOW_S = 10.0
+    BANK_S = 0.2
+
+    def __init__(self, gear: str, message: str, channel: int, now: float) -> None:
+        self.gear, self.message, self.channel = gear, message, channel
+        self.until = now + self.WINDOW_S
+        self._bank: list[dict[str, Any]] = []
+        self._bank_at = 0.0
+        self.parts: list[dict[str, Any]] | None = None  # set when learned
+
+    def feed(self, kind: str, channel: int, number: int, value: int, now: float) -> bool:
+        """One incoming message (`kind` note | control_change | program_change). True once learned."""
+        if self.parts is not None or channel != self.channel:
+            return False
+        if self._bank and now - self._bank_at > self.BANK_S:
+            self.parts = self._bank
+            return True
+        if kind == "control_change" and number in (0, 32):
+            self._bank = [b for b in self._bank if b["number"] != number] + [
+                {"type": "cc", "number": number, "value": value, "off": None}]
+            self._bank_at = now
+            return False
+        if kind == "program_change":
+            self.parts = self._bank + [{"type": "pc", "number": number}]
+        elif kind == "control_change":
+            self.parts = self._bank + [{"type": "cc", "number": number, "value": value, "off": None}]
+        elif kind == "note":
+            if not value:
+                return False  # a note off: wait for the note on
+            self.parts = self._bank + [{"type": "note", "number": number, "value": value}]
+        else:
+            return False
+        return True
+
+    def expire(self, now: float) -> bool:
+        """A lone bank select once its 200 ms are up (True: learned it)."""
+        if self.parts is None and self._bank and now - self._bank_at > self.BANK_S:
+            self.parts = self._bank
+            return True
+        return False
+
+
+def part_from_seen(row: dict[str, Any]) -> dict[str, Any]:
+    """A Seen list row as a stored message part (C2: "Save as output message")."""
+    kind, num = str(row.get("type")), int(row.get("number") or 0)
+    raw = row.get("value")
+    val = int(raw) if raw is not None else 100
+    if kind == "program_change":
+        return {"type": "pc", "number": num}
+    if kind == "control_change":
+        return {"type": "cc", "number": num, "value": val, "off": None}
+    if kind == "note":
+        return {"type": "note", "number": num, "value": val or 100}
+    raise ConfigError("only notes, CCs and program changes can be stored as a MIDI out message")
+
+
+# ---------------------------------------------------------------------------- Convert raw parts (D5)
+
+
+def _slug(text: str, taken: set[str]) -> str:
+    base = re.sub(r"[^a-z0-9_]+", "_", text.lower()).strip("_")[:36] or "message"
+    if not base[0].isalnum():
+        base = "m" + base
+    out, n = base, 2
+    while out in taken:
+        out, n = f"{base}_{n}", n + 1
+    taken.add(out)
+    return out
+
+
+def _matches(block: list[Any], g: Gear, alias_of: Any) -> bool:
+    return bool(block) and all(
+        isinstance(p, dict) and "send" not in p and p.get("value") != "pass" and p.get("type") in ("note", "cc", "pc")
+        and alias_of(str(p.get("port") or "")) == alias_of(g.port) and int(p.get("channel", 1) or 1) == g.channel
+        for p in block)
+
+
+def convert_plan(outputs: Outputs, panels: dict[str, Any], maps: dict[str, dict[str, Any]],
+                 alias_of: Any = lambda s: s.strip().lower()) -> list[dict[str, Any]]:
+    """Raw MIDI blocks that are all for one gear's port + channel: [{where, file, label, gear, parts, path}].
+    Override widget `midi:` blocks (not faders) and MIDI map `send_midi` messages."""
+    out: list[dict[str, Any]] = []
+    for pk, panel in ((panels or {}).get("panels") or {}).items():
+        for i, w in enumerate((panel or {}).get("widgets") or []):
+            if not isinstance(w, dict) or w.get("type") == "fader" or not w.get("midi"):
+                continue
+            block = w["midi"] if isinstance(w["midi"], list) else [w["midi"]]
+            for g in outputs.gear.values():
+                if _matches(block, g, alias_of):
+                    out.append({"file": "panels.yaml", "label": str(w.get("label") or w.get("id") or pk),
+                                "gear": g.id, "parts": block, "path": ["panels", pk, "widgets", i, "midi"]})
+                    break
+    for fname, doc in (maps or {}).items():
+        for i, m in enumerate((doc or {}).get("mappings") or []):
+            if not isinstance(m, dict) or m.get("action") != "send_midi":
+                continue
+            got = (m.get("params") or {}).get("messages") if isinstance(m.get("params"), dict) else m.get("messages")
+            if not isinstance(got, list):
+                continue
+            block = got
+            if not block:
+                continue
+            for g in outputs.gear.values():
+                if _matches(block, g, alias_of):
+                    key = (["mappings", i, "params", "messages"] if isinstance(m.get("params"), dict)
+                           else ["mappings", i, "messages"])
+                    out.append({"file": f"midi/{fname}", "label": str(m.get("input") or f"mapping {i + 1}"),
+                                "gear": g.id, "parts": block, "path": key})
+                    break
+    return out
+
+
+def strip_part(p: dict[str, Any]) -> dict[str, Any]:
+    """A raw part as a stored message part: port / channel come from the gear."""
+    return {k: v for k, v in p.items() if k not in ("port", "channel")}

@@ -2,6 +2,17 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v21 Part B: MIDI page Outputs)
+
+### Added
+- **MIDI page › Outputs**: one card per gear (name, profile, port, channel, online / offline, overlap warnings). Its messages are tiles that light when sent and show the count tonight and when last sent. Tap a tile to send it now.
+- The side panel edits the gear (port, channel, profile, colour, rename, delete) and its messages. A message is made through the profile's helper form, with a live preview ("02C → PC 5"), or from raw parts. It also shows where each message is used, and the tile order can be changed.
+- **Learn**: press Learn, then send the message from the gear's own controller. The next message on the gear's channel is stored, and a bank select followed by a program change is kept as one message. The MIDI Seen list has **→ Out** to save a heard message onto a gear.
+- **Pick by name**: the Override MIDI editor and the Send MIDI rows have **Gear message** (gear → message) beside note / CC / PC.
+- **Convert**: when raw Override or Send MIDI blocks all go to one gear's port and channel, a button turns them into gear messages named from the button or input (one backed-up change; faders stay raw).
+- **Profile editor**: copy a built-in or start blank, Check (each helper's first values → bytes), save on this laptop, export / import a profile file.
+- Gig lock: tiles still send; editing is refused.
+
 ## Unreleased (v21 Part A: MIDI out gear and stored messages)
 
 ### Added

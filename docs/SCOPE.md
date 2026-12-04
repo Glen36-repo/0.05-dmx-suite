@@ -453,6 +453,14 @@ Brief 04/12/2026 (`docs/v21-brief.md`), plan `docs/v21-plan.md`. Parts A–C (st
 | Warnings / alerts (A2, A3) | `gear.warnings`: same port + channel; on 0.05 MIDI Out on a channel an input on a "0.05 MIDI <node>" port uses while a MIDI node's DIN OUT takes the nodes. Status device `midi_gear` per gear whose port is missing. Decided 04/12/2026 |
 | Gig lock | `App.send_gear` is a live action (allowed); every store edit refused as before. Decided 04/12/2026 (decision 4) |
 
+| v21 Part B | |
+|---|---|
+| Outputs (E1-E3) | `views/midiout.js` (cards and tiles under the inputs, own side panel `#out-panel`); `GET /api/midi_out` (`App.midi_out_view`), `POST /api/midi_out` actions (`App.midi_out_action`: put / delete gear and message, reorder, rename, send, used, preview, learn, from_seen, convert, profiles). Tiles light when a message's count goes up (refreshed after any MIDI out line). Saving closes the panel (on a phone it covers the tiles). Decided 04/12/2026 |
+| Learn (C2) | `gear.GearLearn`, fed by `MidiRouter.raw_listeners` (every message before routing; routing carries on). 10 s window; the gear's channel only; CC0 / CC32 then a PC within 200 ms = one message; a lone bank select is kept after 200 ms. Decided 04/12/2026 (open item 2: yes) |
+| Pick by name (D1, D2) | `js/gearpick.js` (gear → message selects) in the Override MIDI editor and Send MIDI rows; a part `{send: gear.msg}`. Decided 04/12/2026 |
+| Convert (D5) | `gear.convert_plan`: Override `midi:` blocks (not faders) and `send_midi` messages whose parts all match one gear's port alias + channel (no `pass` values). Identical bytes share one message; one `store.apply` change. Only when the button is pressed. Decided 04/12/2026 (open item 3: yes) |
+| Profile editor (B4) | YAML editor with Check (`check_profile`: parse + each helper at its first values) and Save (`App.save_device_profile`: built-in ids refused; a show's copy is refreshed); export `GET /api/midi_out/profile/<id>`, import = save the file's text. Decided 04/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

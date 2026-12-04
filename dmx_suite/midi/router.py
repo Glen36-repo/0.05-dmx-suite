@@ -78,6 +78,7 @@ class MidiRouter:
         self._learn_input: tuple[str, Callable[[dict[str, Any]], None] | None] | None = None
         self.test_hit = False  # v11: a Drum page test hit is being routed (it never feeds the tempo)
         self.input_listeners: list[InputListener] = []  # every named input hit (auto show, step scenes, calibration)
+        self.raw_listeners: list[Callable[[Incoming, str], None]] = []  # v21: every message as it arrives (gear Learn)
         self.new_inputs: list[str] = []  # inputs MIDI learn made in memory, written when the map is saved
         self._lock = threading.Lock()
 
@@ -134,6 +135,11 @@ class MidiRouter:
                 and self.echo.is_echo(port, m.type, m.channel, m.number, m.value, m.pressed)):
             result, names = "ignored: our own MIDI out coming back (loop guard)", list[str]()
         else:
+            for fn in list(self.raw_listeners):
+                try:
+                    fn(m, port)
+                except Exception:  # noqa: BLE001 - a listener never stops the MIDI
+                    pass
             result, names = self._route(m, port)
         kind = f"osc {m.address}" if m.type == "osc" else m.raw_type
         seen = getattr(self, "seen", None)

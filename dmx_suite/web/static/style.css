@@ -1315,3 +1315,14 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .send-midi-row { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
 .send-midi-row .drag-handle { cursor: grab; color: var(--muted); }
 .send-midi-row input.num { width: 4.2em; }
+
+/* v21: MIDI page › Outputs (gear cards, message tiles: tap = send, ✎ edits) */
+.midi-outputs { margin-top: 16px; }
+#page-midi .out-tile { position: relative; cursor: pointer; }
+#page-midi .out-tile .out-edit { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; }
+#page-midi .out-card .card-head .dot { flex: none; }
+.out-order { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.out-order li { display: flex; gap: 6px; align-items: center; }
+.out-order li a { flex: 1; }
+#profile-text { width: 100%; font-family: ui-monospace, monospace; font-size: var(--fs-meta); }
+.gear-pick select { max-width: 12em; }
