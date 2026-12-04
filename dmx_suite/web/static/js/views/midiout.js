@@ -127,7 +127,7 @@ function gearPanel(box, g) {
     ...(portList.length ? portList.map((p) => el("option", { value: p, selected: p === g.port || undefined }, p)) : [el("option", { value: "" }, t("sendmidi.no_ports"))]));
   const ch = el("input", { id: "gear-channel", type: "number", min: 1, max: 16, value: g.channel, class: "narrow", disabled: ro || undefined });
   const prof = el("select", { id: "gear-profile", disabled: ro || undefined, onchange: () => drawProfile() },
-    ...view.profiles.map((p) => el("option", { value: p.id, selected: p.id === g.profile || undefined }, p.name + (p.source === "builtin" ? "" : ` (${t("midiout.src_" + p.source)})`))));
+    ...view.profiles.map((p) => el("option", { value: p.id, selected: p.id === g.profile || undefined }, p.name + (p.source === "builtin" ? "" : ` (${t(p.source === "user" ? "midiout.src_user" : "midiout.src_show")})`))));
   const colour = el("input", { id: "gear-colour", type: "color", value: g.colour || "#808080", disabled: ro || undefined });
   const profBox = el("div", { class: "field" });
   const drawProfile = () => {
