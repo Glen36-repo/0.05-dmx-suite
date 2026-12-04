@@ -1363,3 +1363,5 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .move-master input[type=range] { flex: 1; min-width: 120px; }
 .move-master input[type=number] { width: 4.5em; }
 .fxp-size .tag[data-kind=override] { color: var(--accent, #e0a020); }
+/* v22.1: Calibrate page, heads already calibrated (Axis set / Beam match): skip to Stage points / Room zones */
+.cal-already { gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); }

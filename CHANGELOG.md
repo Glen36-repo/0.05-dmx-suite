@@ -2,6 +2,20 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v22.1: stage points and room zones after Axis set)
+
+### Added
+- **Points & zones** in the 3D window toolbar: add a stage point by clicking the room, **Go** aims every calibrated head at it, add a **Box** or **Circle** room zone with two floor clicks and from / to heights, delete either. Lights up after an Axis set or Beam match save.
+
+### Changed
+- **Heads › Calibrate heads** opens on **Stage points** when heads are already calibrated (Axis set, Beam match), and the wizard steps offer **Stage points** / **Room zones** buttons instead of the tape marks.
+- **Axis set colours**: the tabs, the instruction and **Set** are red / green / blue like the gizmo's X / Y / Z arrows, the arrows are labelled X / Y / Z at their tips, and a hung head's Z arrow points down (the way its Z touch goes).
+- Calibrate page badges: **Axis set**, and **Approximate** for a stand or Copy to pair (they all showed Calibrated).
+
+### Fixed
+- The 3D window broke (nothing drawn) when the rig had a **circle** room zone, and its red "beam crosses a zone" check missed circles.
+- Beam match **Save** showed "Light curve saved…" (two strings had the same name).
+
 ## Unreleased (v22 Part C: Move FX master size)
 
 ### Added

@@ -78,7 +78,9 @@ export function hazeStep(h, machineLevel, dt) {
 // does the segment a -> b pass through a room zone (box or upright cylinder)? (stagegeo.segment_hits_box)
 export function segmentHitsZone(a, b, z) {
   if (z.shape === "circle") {
-    const cx = (z.x[0] + z.x[1]) / 2, cy = (z.y[0] + z.y[1]) / 2, r = (z.x[1] - z.x[0]) / 2;
+    // the rig's circle is {centre, radius} (room_zone_dict); x / y spans still work (older callers)
+    const cx = z.centre ? z.centre[0] : (z.x[0] + z.x[1]) / 2, cy = z.centre ? z.centre[1] : (z.y[0] + z.y[1]) / 2;
+    const r = z.radius ?? (z.x[1] - z.x[0]) / 2;
     for (let i = 0; i <= 64; i++) {
       const p = add(a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]], i / 64);
       if ((p[0] - cx) ** 2 + (p[1] - cy) ** 2 <= r * r && p[2] >= z.z[0] && p[2] <= z.z[1]) return true;

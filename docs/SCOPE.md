@@ -511,6 +511,18 @@ Deviations from the plan:
 4. The 3D outline is drawn for Master changes only, at mid-stage on the floor (not on the playing FX's own plane / centre point).
 5. The "approx size" note is in the FX settings panel, not a tile badge.
 
+## v22.1 (stage points and room zones after Axis set)
+
+Asked 04/12/2026 after a rig test: Axis set worked, but setting stage points and room zones meant going through the Calibrate wizard's marks. Branch `v22.1-points-zones-3d`. No show file change (format 20).
+
+| v22.1 | |
+|---|---|
+| 3D Points & zones | `view3d/pointszones.js`: toolbar toggle and panel. Point: one room click (floor / wall / prop) + name → `/api/store/point store {at}`. Go → `/api/aim` with every calibrated head. Zone: Box (opposite corners) or Circle (centre, edge) on the floor, from / to heights (default 0–2.2 m) → calibration `room_zone`. Delete → `delete` / `room_zone_delete`. Off under gig lock. Decided 04/12/2026 |
+| After a save | Axis set and Beam match Save nudge the Points & zones button (no automatic panel). Decided 04/12/2026 |
+| Calibrate page | First open goes to Stage points when a head is saved and there are no wizard aims; steps 1–4 show a skip row. Badges: axis → Axis set; stand, approx, edited → Approximate. Decided 04/12/2026 |
+| Axis colours | `extras.AXIS_COLOURS` (X #e5484d, Y #30a46c, Z / Down #3e63dd) on the gizmo arrows, their tip labels (`textSprite`), the Axis set tabs, instruction chip, Set and Solve rows. Hung head: Z arrow down (display only; the solver already took Z as down). Side mounts keep Z up for now. Decided 04/12/2026 |
+| Fixes | 3D scene and `segmentHitsZone` read circle zones as `{centre, radius}` (the rig's form). Beam match strings renamed `beammatch.*` (they shared names with the curve match). Decided 04/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

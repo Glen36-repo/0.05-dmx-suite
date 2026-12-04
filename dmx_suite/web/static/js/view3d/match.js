@@ -150,7 +150,7 @@ export function install(view) {
       } }));
     const marking = !r || n < 2;
     const body = [
-      el("div", { class: "row" }, el("strong", { class: "grow", text: t("match.title", { head: M.head }) }),
+      el("div", { class: "row" }, el("strong", { class: "grow", text: t("beammatch.title", { head: M.head }) }),
         el("button", { class: "mini", id: "v3d-match-cancel", onclick: cancel }, "✕")),
       el("p", { class: "muted", text: marking ? t("match.step_mark", { n: next }) : t("match.step_check") }),
       marking || n < 3 ? el("div", { class: "match-jog" }, pad(),
@@ -176,7 +176,7 @@ export function install(view) {
         el("button", { id: "v3d-match-redo", onclick: () => start(M.head) }, t("match.redo")),
         el("button", { id: "v3d-match-test", class: M.testing ? "on" : "", "aria-pressed": M.testing ? "true" : "false",
           onclick: () => { M.testing = !M.testing; render(); } }, t("match.test")),
-        el("button", { class: "primary", id: "v3d-match-save", onclick: save }, t("match.save"))));
+        el("button", { class: "primary", id: "v3d-match-save", onclick: save }, t("beammatch.save"))));
     }
     const at = box ? { left: box.style.left, top: box.style.top } : { left: "12px", top: "56px" };
     box?.remove();
@@ -188,10 +188,11 @@ export function install(view) {
   async function save() {
     try {
       await call("beam_match_save");
-      toast(t("match.saved", { head: M.head }));
+      toast(t("beammatch.saved", { head: M.head }));
       M.head = null; M.st = null; group.clear();
       document.getElementById("v3d-match-panel")?.remove();
       await view.loadStatic();
+      view.pz?.nudge(); // v22.1: next, stage points and room zones
     } catch (e) { toast(e.message, true); }
   }
 }

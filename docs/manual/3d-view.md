@@ -25,7 +25,9 @@ Honest limits: no gobos, prisms or colour-wheel optics yet (a colour wheel shows
 
 ## Axis set and stands (v22)
 
-A moving head's Setup panel has **Axis set** beside Match beam, a stand picker and **Clear**. While Axis set runs, a gizmo at the head shows X (red, stage right), Y (green) and Z (blue, up), the head's dashed floor lines and its height as a level line on the walls. See [Axis set](axis-set.md).
+A moving head's Setup panel has **Axis set** beside Match beam, a stand picker and **Clear**. While Axis set runs, a gizmo at the head shows X (red, stage right), Y (green) and Z (blue: up, or down for a hung head), each labelled at its tip, the head's dashed floor lines and its height as a level line on the walls. See [Axis set](axis-set.md).
+
+**Points & zones** (toolbar, v22.1) adds, aims at and deletes stage points and room zones in the room: click to place a point; two floor clicks for a box or circle zone with from / to heights. Off under gig lock. See [Axis set › Next](axis-set.md#next-stage-points-and-room-zones).
 
 ## Camera and display
 
@@ -64,7 +66,7 @@ Fixture types can carry their real size, beam angle, lens and travel time (Fixtu
 - **Select**: click a light; the Layout page's selection follows, and the other way round. Hover for its id, type, address, colour and pan / tilt.
 - **Aim** (calibrated heads, show stopped, not under gig lock): select heads, turn on **Aim**, click the floor, a wall or a prop - the heads point there. Shift-click saves the spot as a stage point.
 - **Follow**: with the Follow Move FX running, tick **Follow** and drag the target on the floor.
-- **Stage points** can be dragged on the floor (calibrated heads follow). Room zones are drawn here and edited in the calibration wizard / zone editor.
+- **Stage points** can be dragged on the floor (calibrated heads follow). Room zones (boxes and circles) are drawn here; add and delete them with **Points & zones**, and edit them in the calibration wizard / zone editor.
 - A beam drawn **red** with a warning crosses a room zone: rule 8 should never let that happen - report it.
 
 ## Claude

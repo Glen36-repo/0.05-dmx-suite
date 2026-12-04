@@ -13,9 +13,9 @@ Use Axis set when there's no time or room for marks. Use [Beam match](beam-match
 
 ## The touches
 
-Click **Axis set** in the head's Setup panel. The head lights white and holds still. The room shows a gizmo at the head: **X** red (stage right), **Y** green, **Z** blue (up), the head's two floor lines (dashed, through the point under it) and its height as a level line on the walls.
+Click **Axis set** in the head's Setup panel. The head lights white and holds still. The room shows a gizmo at the head: **X** red (stage right), **Y** green, **Z** blue (up; down for a hung head, the way its Z touch goes), each labelled at its tip, the head's two floor lines (dashed, through the point under it) and its height as a level line on the walls.
 
-The tabs show which touches are done. For each one, jog the beam with the pad (drag; **Fine** for small moves; arrow keys, Shift = finer) or type the DMX values in the readout, then press **Set**.
+The tabs, the instruction and **Set** are coloured like the arrow you point the beam along. The tabs show which touches are done. For each one, jog the beam with the pad (drag; **Fine** for small moves; arrow keys, Shift = finer) or type the DMX values in the readout, then press **Set**.
 
 | Touch | Hung / upright head | Side-mounted head |
 |---|---|---|
@@ -44,9 +44,23 @@ Other messages:
 
 **Test** then click anywhere in the room: the real head goes there with the unsaved result (limits and room zones still apply). **Save** badges the head **Axis set**.
 
+After **Save** the toolbar's **Points & zones** button lights up: that's the next step (below).
+
 **Copy to pair** mirrors the result about the stage centreline onto the other head (it picks the head of the same type nearest the mirrored place). The copy is badged **Approximate** until you touch that head itself.
 
 Moving a saved head's position marks it **Approximate**. Changing its mount clears it (you're asked first).
+
+## Next: stage points and room zones
+
+Once heads are calibrated (Axis set, Beam match or the wizard), set stage points and room zones in metres. Either:
+
+- **3D window › Points & zones** (toolbar), straight after Axis set:
+  - **Add point**: click the floor, a wall or a prop, then name it. Every calibrated head can aim there; **Go** aims them now.
+  - **Add zone**: pick **Box** or **Circle** and the **From / To** heights (m), then click two spots on the floor: opposite corners for a box, the centre then the edge for a circle. Name it. No calibrated head's beam passes through it (rule 8; head limits and exclusion zones still apply).
+  - **✕** deletes a point or zone (Undo in Files › Backups).
+- **Heads › Calibrate heads**: when heads are already calibrated it opens on **Stage points**; the wizard steps show **Stage points** / **Room zones** buttons to skip the marks.
+
+Both places edit the same points and zones. Off under gig lock.
 
 ## Stands
 

@@ -6,15 +6,23 @@ import { api, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { PRESETS } from "./camera.js";
+import { textSprite } from "./scene.js";
 
-// v22 Axis set gizmo at a head: X red (stage right), Y green (the way the Y touch asks), Z blue (up); the head's
-// floor X and Y lines (dashed, through the point under it); its height as a level line on the back and side walls.
-export function axisGizmo(pos, { yDir = -1, stage = { width: 6, depth: 4 } } = {}) {
+// v22 Axis set gizmo at a head: X red (stage right), Y green (the way the Y touch asks), Z blue (up; v22.1: down
+// for a hung head, the way its Z touch points), each tip labelled in its colour (the panel uses the same colours);
+// the head's floor X and Y lines (dashed, through the point under it); its height as a level line on the walls.
+export const AXIS_COLOURS = { x: "#e5484d", y: "#30a46c", z: "#3e63dd", down: "#3e63dd" };
+export function axisGizmo(pos, { yDir = -1, zDir = 1, stage = { width: 6, depth: 4 } } = {}) {
   const g = new THREE.Group();
   g.userData.gizmo = true;
   const o = new THREE.Vector3(...pos);
-  for (const [dir, col] of [[[1, 0, 0], 0xe5484d], [[0, yDir, 0], 0x30a46c], [[0, 0, 1], 0x3e63dd]]) {
+  for (const [axis, dir] of [["x", [1, 0, 0]], ["y", [0, yDir, 0]], ["z", [0, 0, zDir]]]) {
+    const col = new THREE.Color(AXIS_COLOURS[axis]).getHex();
     g.add(new THREE.ArrowHelper(new THREE.Vector3(...dir), o, 0.8, col, 0.18, 0.1));
+    const lab = textSprite(axis.toUpperCase(), AXIS_COLOURS[axis]);
+    lab.position.set(pos[0] + dir[0] * 1.0, pos[1] + dir[1] * 1.0, pos[2] + dir[2] * 1.0);
+    lab.userData.gizmoLabel = axis;
+    g.add(lab);
   }
   const dashed = (a, b, col) => {
     const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
