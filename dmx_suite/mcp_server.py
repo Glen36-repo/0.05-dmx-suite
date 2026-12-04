@@ -775,6 +775,84 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Stop a beam match and release the head."""
         return t.beam_match("beam_match_cancel", "")
 
+    # v22 Axis set
+    @tool
+    def axis_set_start(head: str, from_: str | None = None) -> str:
+        """Axis set: light this moving head (white) and hold it, to jog onto its axes. Needs its mount and measured
+        place (save_fixture {id, mount}, save_layout_position). from_ 'pose' (or 'stand') keeps the pan direction of
+        the head's current pose, so Z + one sideways touch is enough. Show stopped, Autopilot off, no gig lock."""
+        return t.axis_set("axis_set_start", head, **({"from": from_} if from_ else {}))
+
+    @tool
+    def axis_set_touch(head: str, axis: str, ref: str | None = None, pan: float | None = None,
+                       tilt: float | None = None) -> str:
+        """Set one axis from where the head points now (its output pan / tilt after head limits and zones; or move
+        it to pan / tilt 0-1 first): axis z, x, y (side mounts: z, y, down); ref wall or floor for x / y."""
+        return t.axis_set("axis_set_touch", head, axis=axis, ref=ref, pan=pan, tilt=tilt)
+
+    @tool
+    def axis_set_solve(head: str) -> str:
+        """Solve the head's facing, tilt zero and pan direction from its touches. Returns the error per touch in
+        degrees and cm (over 2 degrees = re-touch that axis) and any warnings."""
+        return t.axis_set("axis_set_solve", head)
+
+    @tool
+    def axis_set_test(head: str, at: list[float]) -> str:
+        """Point the head at a spot [x, y, z] m with the solved (unsaved) pose, to check it on the real light."""
+        return t.axis_set("axis_set_test", head, at=at)
+
+    @tool
+    def axis_set_save(head: str) -> str:
+        """Save the solved pose as the head's calibration (source: axis), backed up. Not under gig lock."""
+        return t.axis_set("axis_set_save", head)
+
+    @tool
+    def axis_set_copy_pair(head: str, to: str) -> str:
+        """Mirror this head's pose (solved, else saved) about the stage centreline onto its partner head, saved as
+        Approximate (source: approx) until the partner is touched itself."""
+        return t.axis_set("axis_set_copy_pair", head, to=to)
+
+    @tool
+    def clear_calibration(heads: list[str] | None = None, keep_position: bool = True, dry_run: bool = True) -> str:
+        """Clear moving heads' poses (heads, or all when left out) so they go back to head angles. dry_run (the
+        default) only lists what goes and what is affected - including room zones that stop protecting those heads;
+        tell the person, then call again with dry_run false. keep_position false (all heads only) also clears 3D
+        places and mounts. Backed up; not under gig lock."""
+        return t.clear_calibration(heads or "all", keep_position, dry_run)
+
+    # v22 stand presets
+    @tool
+    def list_stands() -> str:
+        """Stand presets on this laptop and in the show (type, mount, place, facing), and which heads use them."""
+        return t.stands("list")
+
+    @tool
+    def save_stand(name: str, head: str) -> str:
+        """Save a posed head's place, facing, mount and pose as a stand preset (this laptop, plus a copy in the
+        show). The head needs a pose (Axis set, Beam match or the wizard). Not under gig lock."""
+        return t.stands("save_stand", name=name, fixture=head)
+
+    @tool
+    def apply_stand(head: str, stand: str) -> str:
+        """Put a stand preset on a head: place, facing, mount and pose, badged Approximate until re-touched
+        (axis_set_start {head, from_: stand}, then touch Z and X). Not under gig lock."""
+        return t.stands("apply_stand", fixture=head, stand=stand)
+
+    @tool
+    def rename_stand(name: str, new_name: str) -> str:
+        """Rename a stand preset (heads set from it follow)."""
+        return t.stands("rename_stand", name=name, new_name=new_name)
+
+    @tool
+    def delete_stand(name: str) -> str:
+        """Delete a stand preset from this laptop and the show; heads set from it keep their pose."""
+        return t.stands("delete_stand", name=name)
+
+    @tool
+    def axis_set_cancel() -> str:
+        """Stop an Axis set, forget its touches and release the head."""
+        return t.axis_set("axis_set_cancel", "")
+
     @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:
         """Delete an exclusion zone from a head (scope type: from every head of its type; all: every head)."""

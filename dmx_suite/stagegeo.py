@@ -927,3 +927,203 @@ def match_pose(pos: Vec3, mount: str, face_deg: float, marks: Sequence[Vec3], ai
     rms = math.sqrt(sum(m * m for m in miss) / len(miss))
     turned = abs((facing - face_deg + 180.0) % 360.0 - 180.0) > 90.0
     return Match(pose, miss, rms, sign < 0, turned, facing, ambiguous)
+
+
+# --- v22 Axis set ----------------------------------------------------------------------------------------------
+#
+# Set a head's orientation the way a CNC work offset is touched off: the origin (position) is measured, the mount
+# picks the yoke axis (never guessed, as the beam match), then the beam is jogged along stage axes. Each touch is
+# the head's output pan / tilt when the beam was on the axis:
+#   z     the yoke axis: hung straight down, upright straight up, side_l / side_r straight across (+x / -x)
+#   x     stage right (+x); y toward the audience (-y) or upstage (+y), whichever the UI asked for
+#   down  straight down (side mounts, whose z is horizontal, use it in place of x)
+#   ref   wall: the beam along the axis (a spot at head height on the wall) - a direction (2 equations)
+#         floor: the spot on the floor line through the point under the head - the beam in the vertical plane through
+#         the head that holds the axis, on the side asked for (1 equation)
+# Unknowns: the turn about the yoke axis (facing) and tilt zero, with pan tried both ways round. The yoke is taken as
+# plumb / level from the mount (as the beam match): synthetic tests with 1 degree touch noise (04/12/2026) gave
+# 60-110 cm misses at 6 m when the level was solved as well (floor lines can't pin it down), 10 cm with it fixed.
+# A truss or stand off level shows as the Z touch out of square (amber over AXIS_SQUARE_DEG). Z and wall touches look
+# the same on a hung head and on an upright one turned round (an up / down mirror); a floor-line touch (the beam goes
+# down) tells them apart, so the mount check needs one - with walls only, a wrong mount shows when Z can't be reached.
+
+AXIS_SQUARE_DEG = 2.0  # a touch further off its axis than this (after the fit) is amber: re-touch it
+AXIS_DEFAULT_THROW = 6.0  # metres, for cm at a spot we can't place (no wall there)
+AXIS_NAMES = ("z", "x", "y", "down")
+AXIS_REFS = ("floor", "wall")
+_SIDE_W = 5.0  # floor-line touches: the spot must be on the side asked for
+NEED_Y = "Touch Y too: one sideways touch can't tell which way pan turns"
+NEED_WALLS = "Without Z, touch X and Y on a wall (floor lines alone can't fix tilt zero and which way pan turns)"
+AXIS_AMBIGUOUS = "Two ways round fit these touches: re-touch Y (check it's on the side asked for)"
+
+
+@dataclass
+class AxisFit:
+    pose: HeadPose
+    facing: float  # degrees (place3d face convention, as the beam match)
+    error_deg: dict[str, float]  # per touch, after the fit
+    error_cm: dict[str, float]  # the same at the spot
+    pan_invert: bool
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def square(self) -> dict[str, bool]:
+        return {k: v <= AXIS_SQUARE_DEG for k, v in self.error_deg.items()}
+
+
+def axis_steps(mount: str) -> tuple[str, ...]:
+    """The touches the UI asks for, in order: z (the yoke), then two stage axes across it."""
+    return ("z", "x", "y") if mount in ("upright", "hung") else ("z", "y", "down")
+
+
+def axis_target(axis: str, mount: str, y_dir: float = -1.0) -> Vec3:
+    if axis == "z":
+        return MATCH_AXES[mount]
+    if axis == "x":
+        return (1.0, 0.0, 0.0)
+    if axis == "y":
+        return (0.0, -1.0 if y_dir < 0 else 1.0, 0.0)
+    if axis == "down":
+        return (0.0, 0.0, -1.0)
+    raise CalibrationError(f"axis: one of {', '.join(AXIS_NAMES)}")
+
+
+def _axis_plane(axis: str, ref: str) -> bool:
+    return ref == "floor" and axis in ("x", "y")
+
+
+def _axis_residuals(pose: HeadPose, touches: Mapping[str, tuple[str, tuple[float, float]]], mount: str,
+                    y_dir: float) -> list[float]:
+    out: list[float] = []
+    for axis, (ref, (p, t)) in touches.items():
+        d = beam(pose, p, t)
+        a = axis_target(axis, mount, y_dir)
+        if _axis_plane(axis, ref):
+            out.append(dot(d, cross(a, (0.0, 0.0, 1.0))))
+            out.append(_SIDE_W * max(0.0, -dot(d, a)))
+            out.append(_SIDE_W * max(0.0, d[2]))  # the spot is on the floor: the beam goes down
+        else:
+            out.extend(sub(d, a))
+    return out
+
+
+def _axis_error_deg(pose: HeadPose, axis: str, ref: str, aim_: tuple[float, float], mount: str, y_dir: float) -> float:
+    d = beam(pose, *aim_)
+    a = axis_target(axis, mount, y_dir)
+    if _axis_plane(axis, ref):
+        e = math.asin(min(1.0, abs(dot(d, unit(cross(a, (0.0, 0.0, 1.0)))))))
+        if dot(d, a) < 0 or d[2] >= 0:  # the wrong side, or not down at the floor at all
+            e = math.pi - e
+        return math.degrees(e)
+    return math.degrees(angle(d, a))
+
+
+def _axis_throw(pose: HeadPose, axis: str, ref: str, aim_: tuple[float, float], room: Mapping[str, float] | None) -> float:
+    """Metres from the head to where this touch's spot is (the floor, a wall or the ceiling)."""
+    d = beam(pose, *aim_)
+    p = pose.pos
+    room = room or {}
+    lens: list[float] = []
+    if d[2] < -1e-6:
+        lens.append(p[2] / -d[2])
+    if d[2] > 1e-6 and room.get("ceiling"):
+        lens.append((float(room["ceiling"]) - p[2]) / d[2])
+    if room.get("width"):
+        w = float(room["width"]) / 2
+        if d[0] > 1e-6:
+            lens.append((w - p[0]) / d[0])
+        if d[0] < -1e-6:
+            lens.append((-w - p[0]) / d[0])
+    if room.get("depth") and d[1] > 1e-6:
+        lens.append((float(room["depth"]) - p[1]) / d[1])
+    good = [x for x in lens if x > 0.05]
+    return min(good) if good else AXIS_DEFAULT_THROW
+
+
+def axis_pose(pos: Vec3, mount: str, touches: Mapping[str, tuple[str, tuple[float, float]]], *,
+              pan_range: float = 540.0, tilt_range: float = 270.0, tilt_zero: float = 0.5, y_dir: float = -1.0,
+              pan_sign: float | None = None, face_deg: float = 0.0, room: Mapping[str, float] | None = None,
+              check_mount: bool = True) -> AxisFit:
+    """v22: a head's orientation from its measured position, its mount and axis touches {axis: (ref, (pan, tilt))}.
+    `pan_sign` (from a stand or an earlier pose) lets Z + one axis do; else two sideways touches are needed."""
+    if mount not in MATCH_AXES:
+        raise CalibrationError(f"mount: one of {', '.join(MATCH_AXES)}")
+    for axis, (ref, _) in touches.items():
+        if axis not in AXIS_NAMES:
+            raise CalibrationError(f"axis: one of {', '.join(AXIS_NAMES)}")
+        if ref not in AXIS_REFS and axis in ("x", "y"):
+            raise CalibrationError("ref: floor or wall")
+    side = [a for a in touches if a != "z"]
+    warnings: list[str] = []
+    if "z" not in touches:
+        if len(side) < 2 or any(_axis_plane(a, touches[a][0]) for a in side):
+            raise CalibrationError(NEED_WALLS)
+        warnings.append("Z skipped: tilt zero is fitted from the other touches")
+    if not side:
+        raise CalibrationError("touch X (or Y) as well as Z: Z alone can't say which way the head faces")
+    if pan_sign is None and len(side) < 2:
+        raise CalibrationError(NEED_Y)
+    pr = abs(pan_range)
+    t0 = touches["z"][1][1] if "z" in touches else tilt_zero
+    signs = (1.0, -1.0) if pan_sign is None else (1.0 if pan_sign >= 0 else -1.0,)
+    cands: list[tuple[float, list[float], float]] = []
+    for sign in signs:
+        def fn(x: list[float], s: float = sign) -> list[float]:
+            pose = match_pose_of(pos, mount, math.degrees(x[0]), x[1], s * pr, tilt_range)
+            r = _axis_residuals(pose, touches, mount, y_dir)
+            r.append(5.0 * max(0.0, abs(x[1] - 0.5) - 0.45))  # tilt zero stays inside the channel
+            return r
+
+        for k in range(12):
+            x, c = levenberg_marquardt(fn, [math.radians(face_deg + 30.0 * k), t0], iters=150)
+            cands.append((sign, x, c))
+    best = min(cands, key=lambda cd: cd[2])
+    sign, x, cost = best
+    facing = (math.degrees(x[0]) + 180.0) % 360.0 - 180.0
+    pose = match_pose_of(pos, mount, facing, x[1], sign * pr, tilt_range)
+    err = {a: _axis_error_deg(pose, a, ref, aim_, mount, y_dir) for a, (ref, aim_) in touches.items()}
+    off_channel = abs(x[1] - 0.5) > 0.46  # tilt zero outside the channel: a beam through the base
+    name = mount.replace("_", " ")
+    if off_channel or max(err.values()) > 10.0:  # nowhere near: is it the mount?
+        better = _better_mount(pos, mount, touches, err, pan_range=pan_range, tilt_range=tilt_range, tilt_zero=tilt_zero,
+                               y_dir=y_dir, pan_sign=pan_sign, face_deg=face_deg) if check_mount else None
+        if better or off_channel:
+            raise CalibrationError(f"These touches don't fit the {name} mount" + (
+                f": they fit {better.replace('_', ' ')} - check the mount" if better else ": re-touch Z"))
+    elif pan_sign is None:  # a good fit: does the other way round fit as well?
+        rival = min((cd for cd in cands if cd[0] != sign), key=lambda cd: cd[2])
+        if rival[2] <= max(4.0 * cost, cost + 1e-6):
+            other = match_pose_of(pos, mount, math.degrees(rival[1][0]), rival[1][1], rival[0] * pr, tilt_range)
+            samples = [(p / 4, t / 4) for p in range(5) for t in range(5)]
+            if max(norm(sub(beam(pose, p, t), beam(other, p, t))) for p, t in samples) * 6.0 > 0.10:
+                raise CalibrationError(AXIS_AMBIGUOUS)
+    cm = {a: math.radians(err[a]) * _axis_throw(pose, a, ref, aim_, room) * 100.0 for a, (ref, aim_) in touches.items()}
+    return AxisFit(pose, facing, {k: round(v, 2) for k, v in err.items()}, {k: round(v, 1) for k, v in cm.items()},
+                   sign < 0, warnings)
+
+
+def _better_mount(pos: Vec3, mount: str, touches: Mapping[str, tuple[str, tuple[float, float]]], err: Mapping[str, float],
+                  **kw: Any) -> str | None:
+    """Another mount (with the same steps) these touches fit 4x better, if any."""
+    fits = []
+    for m in MATCH_AXES:
+        if m == mount or axis_steps(m) != axis_steps(mount):
+            continue
+        try:
+            f2 = axis_pose(pos, m, touches, check_mount=False, **kw)
+        except CalibrationError:  # doesn't fit that one either
+            continue
+        fits.append((max(f2.error_deg.values()), m))
+    if fits and min(fits)[0] * 4.0 < max(err.values()):
+        return min(fits)[1]
+    return None
+
+
+def mirror_pose(pose: HeadPose) -> HeadPose:
+    """v22 Copy to pair: the pose mirrored about the stage centreline (x = 0) - a starting guess for the partner head.
+    S R S_h with S = diag(-1, 1, 1) (stage) and S_h = diag(1, -1, 1) (head) is a proper rotation, and pan runs the other
+    way: S . R . h(phi, theta) = (S R S_h) . h(-phi, theta)."""
+    m = pose.matrix
+    mm = tuple(tuple((-1.0 if i == 0 else 1.0) * m[i][j] * (-1.0 if j == 1 else 1.0) for j in range(3)) for i in range(3))
+    return HeadPose((-pose.pos[0], pose.pos[1], pose.pos[2]), rotvec(mm), pose.tilt_zero, -pose.pan_range,  # type: ignore[arg-type]
+                    pose.tilt_range)

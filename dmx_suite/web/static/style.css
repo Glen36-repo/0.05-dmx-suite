@@ -1335,3 +1335,24 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .out-order li a { flex: 1; }
 #profile-text { width: 100%; font-family: ui-monospace, monospace; font-size: var(--fs-meta); }
 .gear-pick select { max-width: 12em; }
+
+/* v22 pan / tilt readout beside a head pad (padreadout.js): DMX as sent + degrees, editable; "limited" in amber */
+.pad-readout { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.pad-readout .ro-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pad-readout .ro-label { min-width: 34px; color: var(--muted); font-weight: 600; }
+.pad-readout .ro-num { width: 58px; min-height: 32px; text-align: right; }
+.pad-readout .ro-step { min-width: 32px; min-height: 32px; padding: 0 6px; }
+.pad-readout .ro-fine { display: inline-flex; align-items: center; gap: 4px; padding-left: 6px; border-left: 1px solid var(--line); }
+.pad-readout .ro-fine[hidden] { display: none; }
+.pad-readout .ro-deg { min-width: 56px; color: var(--muted); }
+.pad-readout .ro-limited { color: var(--warn, #e9a400); font-weight: 600; }
+.pad-readout.limited .ro-num { border-color: var(--warn, #e9a400); }
+.pad-readout .ro-others { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pad-readout .ro-others li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.pad-readout .ro-copy { min-height: 32px; }
+/* v22 Clear calibration confirm */
+.clear-dialog { max-width: min(520px, calc(100vw - 32px)); }
+.clear-dialog ul { padding-left: 18px; }
+.clear-dialog li.warn { color: var(--warn, #e9a400); font-weight: 600; }
+.clear-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.toast #clear-undo { margin-left: 8px; }

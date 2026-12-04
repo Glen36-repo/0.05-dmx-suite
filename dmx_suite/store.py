@@ -104,7 +104,7 @@ class ShowStore:
             return self.root / "panels.yaml"
         if kind == "inputs":
             return self.root / "inputs.yaml"
-        if kind in ("quality", "presets", "ratings", "midi_seen", "outputs"):
+        if kind in ("quality", "presets", "ratings", "midi_seen", "outputs", "stands"):
             return self.root / f"{kind}.yaml"
         if kind == "device_profile":  # v21: a user profile copied into the show (travels in the .dms)
             self._check_name(name)
@@ -125,7 +125,7 @@ class ShowStore:
         """Current-format data, without `version:` (writes add it back)."""
         p = self.path(kind, name)
         if not p.exists():
-            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings", "midi_seen", "outputs"):
+            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings", "midi_seen", "outputs", "stands"):
                 return {}
             raise StoreError(f"no {kind} {name!r}")
         try:

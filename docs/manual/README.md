@@ -23,3 +23,4 @@ Pages are filled in as each release lands (v2, v3, v4). Where a page says "comin
 17. [Haze](haze.md): the HAZE button, Auto presets for the room, Less / More, the Haze tab's settings and machine protection (v12.1)
 18. [3D view](3d-view.md): the pop-out 3D window - where the lights are in the room, beams and pools, cameras, Setup, Aim (v13)
 19. [Beam match](beam-match.md): set a moving head's direction from two marks in the 3D window, in about a minute (v14)
+20. [Axis set](axis-set.md): set a moving head's direction from three axis touches, no tape marks; stand presets; clearing calibration; the pan / tilt readout (v22)

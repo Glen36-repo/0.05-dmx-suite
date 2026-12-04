@@ -480,6 +480,22 @@ Brief 04/12/2026 (`docs/v22-brief.md`), plan `docs/v22-plan.md`. Three branches 
 | No set | `moods: []` is allowed (was refused): never picked by the Autopilot or generator. The settings panel still needs one tick. Decided 04/12/2026 (open item 1) |
 | Fallback | A set with no Move FX on → every non-excluded Move FX (was no movement); Colour FX unchanged. Both warn (`autopilot_status.warnings`). The generator falls back the same way. Decided 04/12/2026 |
 
+## v22 Part B (Axis set, stands, pan / tilt readout, clear calibration)
+
+Brief `docs/v22-brief.md`, plan `docs/v22-plan.md` (Part B). Branch `v22-axis-set`.
+
+| v22 Part B | |
+|---|---|
+| Solver (B-solver) | `stagegeo.axis_pose`: unknowns facing ψ and tilt zero, for each pan sign; 12 starts per sign; per-touch error in degrees and cm (room size from the 3D room). **The level is not solved**: the yoke is assumed plumb from the mount, as Beam match does. With 1° touch noise a level fit was ill-conditioned (p95 20–35 cm at 6 m, worse than assuming level). Each degree off level costs up to ~25 cm at 6 m; the manual says to level the stand / truss. Plan deviation, decided 04/12/2026 |
+| Touch rules | Without Z, X and Y must both be wall touches (floor lines alone can't fix tilt zero and the pan sign). Side mounts touch Z, Y and down. A wrong mount is detected only with a floor-line touch (the up / down mirror fits walls exactly); tilt zero outside the channel or a 10° misfit runs the mount check, which names the better mount. Ambiguity (rival pan sign within 4× cost and > 10 cm apart at 6 m) refuses with "re-touch Y". Plan deviations, decided 04/12/2026 |
+| Noise target | Level heads, touch noise uniform 0–1°, 300 cases over the four mounts: 95 % of aims within 10 cm at 6 m, all within 15 cm (`test_v22_axisset`). Decided 04/12/2026 (open item 3) |
+| Session (B1) | `axisset.AxisSet` on the calibration session (guard, lighting, held position, backups). Actions `axis_set_start/touch/untouch/solve/test/save/cancel/copy_pair` on `/api/calibration`. A touch is the head's output (`App.head_output`, from the last frame after the rule layer, inverted channels undone); a head in `rules.clamped` is refused. Sources `axis`, `stand`, `approx` (the last two badged Approximate). Decided 04/12/2026 |
+| Stands (B3) | `stands.py`: `data_dir()/stands.yaml` and the show's `stands.yaml` (copies of stands its heads use; read when this laptop lacks one). Actions on `/api/calibration` (`stands`, `save_stand`, `apply_stand`, `rename_stand`, `delete_stand`), one `store.apply` per change. Decided 04/12/2026 |
+| Readout (B4) | `GET /api/heads/output` (every moving head: out 0–1, dmx coarse / fine, degrees, limited, invert); `js/padreadout.js` polls it at 4 Hz while on screen, on all four pads. A typed value is sent as `(c·256+f)/65535` (16-bit) or `c/255` (8-bit) through the `position` override, which puts out exactly those bytes. Decided 04/12/2026 |
+| Clear (B5) | `clearcal.py`, action `clear_heads {heads, keep_position, dry_run}`; dry run lists unaimable stage points, stage-space Move FX that won't play, Follow, head trim and room zones no longer protecting the heads. One backup; Undo toast. Never touches stands, points, room zones, limits, exclusion zones or types. Decided 04/12/2026 |
+| Gizmo | `view3d/extras.js` `axisGizmo`, shown while an Axis set runs. Decided 04/12/2026 |
+| Format | 19 (no upgrade step). Decided 04/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

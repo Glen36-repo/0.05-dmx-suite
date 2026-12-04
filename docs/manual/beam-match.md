@@ -2,7 +2,7 @@
 
 Get a moving head's beam direction right at load-in in about a minute per head, without the full calibration wizard. The head's **position** comes from Setup in the 3D window (x / y / height). The beam match works out **which way it faces**: the turn about its base, tilt zero, and whether pan or tilt runs the other way.
 
-Use the full wizard (Heads › Calibrate heads) when accuracy matters more than time. The beam match and the wizard write the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams all use a matched head straight away.
+Use the full wizard (Heads › Calibrate heads) when accuracy matters more than time. No room for marks? [Axis set](axis-set.md) (v22) needs no marks: three touches along the head's axes from its measured place. The beam match and the wizard write the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams all use a matched head straight away.
 
 ## 1. Mount first
 
@@ -23,6 +23,8 @@ Changing the mount of a head that's already calibrated or matched clears that ca
    - Still over 15 cm with three marks: check the head's measured position (x / y / height in Setup). The match doesn't move the position.
 5. **Test: click anywhere**: the real head goes to the spot you click (head limits and room zones still apply).
 6. **Save**. The head is badged **Matched** in the 3D window and on the Calibrate page.
+
+The pad has the v22 **readout** beside it: the head's DMX pan / tilt as sent, editable (type, − / +, wheel), with **limited** when a limit or zone holds it back, and the other heads' values with **Copy from**.
 
 After a save, the head's place in the Setup panel can still be edited. Moving it marks the head **Approximate** until you **Re-match** it.
 

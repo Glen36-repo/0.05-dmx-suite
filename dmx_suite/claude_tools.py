@@ -212,6 +212,21 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   z]}; the same for mark 2 (1.5 m+ apart, the head turned and tilted between them); beam_match_solve -> miss per mark
   (15 cm or under = good; `ambiguous` or over 15 cm: add mark 3; still over with 3: check the measured position);
   beam_match_test {head, at}; beam_match_save (calibration pose with source: match). Changing the mount clears it.
+  AXIS SET (v22): no tape marks - from the head's measured place and mount: axis_set_start {head} (lit, held); jog
+  the beam onto each axis and axis_set_touch {head, axis, ref}: z (straight down for hung, the ceiling for upright,
+  along the base for a side mount), then x (stage right) and y (toward the audience or upstage, whichever wall is
+  further; `y_dir` in the status), ref wall or floor (the head's floor line); side mounts touch z, y, down. A touch
+  takes the head's output pan / tilt (refused if a limit / zone holds it back). axis_set_solve -> error per touch in
+  degrees and cm (over 2 degrees = re-touch it); axis_set_test {head, at}; axis_set_save (source: axis);
+  axis_set_copy_pair {head, to} mirrors the pose about x = 0 onto the partner (badged Approximate until touched).
+  The yoke must hang plumb: level the stand / truss first (1 degree off level costs up to ~25 cm at 6 m).
+  STANDS (v22): list_stands; save_stand {name, head} keeps a posed head's place, facing, mount and pose on this
+  laptop (and a copy in the show, so the .dms carries it); apply_stand {head, stand} puts it on a head at the next
+  gig (badged Approximate) - then axis_set_start {head, from_: stand} and touch Z + X to confirm. rename_stand,
+  delete_stand (heads set from it keep their pose).
+  CLEAR (v22): clear_calibration {heads: [mh_a] | "all", keep_position: true, dry_run: true} first - it lists what
+  goes and what it affects (stage points, stage-space Move FX, Follow, head trim, and the room zones that stop
+  protecting those heads: say that one to the person). Then dry_run: false (backed up; undo restores it).
   Stage points: a point's `at: [x, y, z]`
   (save_point) is hit by every calibrated head; convert_point / point_from_beam make one; aim {fixture | group,
   x, y, z} points calibrated heads at a spot now. Move FX (v9): params space auto | head | stage (auto = stage on
@@ -289,6 +304,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     delete_head_zone, set_head_limits
   heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
   beam_match_start, beam_match_set, beam_match_solve, beam_match_test, beam_match_save, beam_match_cancel,
+    axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_save, axis_set_cancel, axis_set_copy_pair,
+    list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
@@ -1117,6 +1134,47 @@ class DmxTools:
         except Offline:
             return "the app isn't running: a beam match needs the head (start the app, then try again)"
         return _dump(r.get("beam_match") or {})
+
+    def axis_set(self, action: str, head: str, **kw: Any) -> str:
+        """v22 Axis set, on the running app only (it lights and moves the head)."""
+        body = {"action": action, "fixture": head or None, **{k: v for k, v in kw.items() if v is not None}}
+        try:
+            r = self._call("POST", "/api/calibration", {k: v for k, v in body.items() if v is not None})
+        except Offline:
+            return "the app isn't running: an Axis set needs the head (start the app, then try again)"
+        st = r.get("axis_set") or {}
+        head_line = ""
+        if st.get("head"):
+            done = set((st.get("touches") or {}).get(st["head"], {}))
+            todo = [a.upper() for a in st.get("steps", []) if a not in done]
+            head_line = (f"Axis set on {st['head']}: " + (f"touch {', '.join(todo)}" if todo else "all touched: solve")
+                         + "\n")
+        return head_line + _dump(st)
+
+    def clear_calibration(self, heads: Any = "all", keep_position: bool = True, dry_run: bool = False) -> str:
+        """v22: clear heads' poses through the running app (dry_run first says what it affects)."""
+        try:
+            r = self._call("POST", "/api/calibration", {"action": "clear_heads", "heads": heads,
+                                                         "keep_position": keep_position, "dry_run": dry_run})
+        except Offline:
+            return "the app isn't running: start it, then try again"
+        return _dump(r.get("result") or {})
+
+    def stands(self, action: str, **kw: Any) -> str:
+        """v22 stand presets, through the running app (this laptop's stands file is the app's)."""
+        body = {"action": "stands" if action == "list" else action, **{k: v for k, v in kw.items() if v is not None}}
+        try:
+            r = self._call("POST", "/api/calibration", body)
+        except Offline:
+            return "the app isn't running: stands need it (start the app, then try again)"
+        st = r.get("stands") or {}
+        if action == "list":
+            if not st.get("stands"):
+                return "no stands yet: save one from a head with a pose (save_stand {name, head})"
+            return _dump({k: {x: v[x] for x in ("type", "mount", "at", "face", "where", "date")}
+                          for k, v in st["stands"].items()} | {"used by heads": st.get("used") or {}})
+        res = r.get("result") or {}
+        return _dump(res)
 
     def aim(self, fixture: str, x: float, y: float, z: float = 0.0) -> str:
         try:

@@ -6,6 +6,10 @@ Each head needs different pan/tilt values to hit the same spot, so aim points ar
 
 On the **Heads** page, drag on a head's pad to hold it at a spot. **Fine** makes a drag move the head a tenth as far, for small adjustments. Where a head type has its pan/tilt range set, the pad shows degrees. **Release** hands the head back to the show.
 
+Beside each pad (v22) the **readout** shows the head's pan and tilt as actually sent: DMX coarse / fine and degrees from centre, with **limited** in amber when a limit or zone is holding it back. Type a value and press Enter, use − / +, or the mouse wheel over a number (Shift = the fine byte). **Other heads** lists the other moving heads live, with **Copy from**. The Heads page readout works under gig lock, like the pad.
+
+**Clear** on a pad (v22) drops that head's calibration (any kind) so it goes back to head angles. The confirm lists what changes, including any room zones that stop protecting it; **Undo** puts it back. See [Axis set › Clear](axis-set.md#clear).
+
 The pads are big (v8): full width on a phone, two across on a wide screen. On each pad, from the bottom up: the area outside the head's limits (shaded), exclusion zones (red hatch), your saved points (crosshairs) and the head itself (the dot).
 
 ## Head limits (v8)

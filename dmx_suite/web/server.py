@@ -494,6 +494,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root),
                                         "colours": app.input_colours(),  # v12.1: Seen list group colours
                                         "does_items": does_items()})  # v15: everything an input can do
+            if path == "/api/heads/output":  # v22 pad readout: every moving head's output (after the rule layer)
+                return self._json(200, {"heads": {f.id: app.head_output(f.id) for f in app.calibration.heads()}})
             if path == "/api/calibration":  # v9: the calibration wizard's state
                 return self._json(200, app.calibration.status())
             if path == "/api/curves/match":  # v10: the match wizard's state

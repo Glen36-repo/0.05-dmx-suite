@@ -143,6 +143,7 @@ export function install(view) {
       drag = null;
       if (!down || moved || wasDrag) { down = null; return; }
       if (v.match?.active() && !down.id) v.match.room(pickRoom(e)); // v14: a mark / test spot for the beam match
+      else if (v.axis?.active() && v.axis.testing && !down.id) v.axis.room(pickRoom(e)); // v22: Axis set Test
       else if (S.aim && !down.id) await aimAt(e);
       else if (down.id) select([down.id], e.ctrlKey || e.metaKey || e.shiftKey);
       else if (!S.setup) select([]);
@@ -355,6 +356,7 @@ export function install(view) {
       ] : []),
       ...flipBox(),
       ...(sel && view.match ? view.match.panel(sel) : []),
+      ...(sel && view.axis ? view.axis.panel(sel) : []), // v22: Axis set, stands, Clear
       el("div", { class: "row wrap" }, ...Object.keys(helpers).map((k) => el("button", { class: "mini", "data-helper": k, onclick: () => { helpers[k](); renderPanel(); } }, t("v3d.helper_" + k)))));
     const props = el("div", { class: "hz-block", "data-block": "props" }, el("h3", { text: t("v3d.props") }),
       ...(view.data.props || []).map((pr) => el("div", { class: "row" }, el("span", { class: "grow", text: `${pr.name} (${t("v3d.prop_" + pr.kind)})` }),

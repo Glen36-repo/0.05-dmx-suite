@@ -54,6 +54,7 @@ class ShowFiles:
     ratings: dict = field(default_factory=dict)  # ratings.yaml: look key -> 1 / -1 / -2 (v3.5)
     outputs: Outputs = field(default_factory=Outputs)  # v21: MIDI out gear (outputs.yaml, optional)
     profiles: Profiles = field(default_factory=Profiles)  # v21: device profiles (built-in, this laptop, the show)
+    stands: dict = field(default_factory=dict)  # v22: stands.yaml (copies of the stands this show's heads use)
 
 
 def _pick(folder: Path, name: str) -> Path:
@@ -213,6 +214,9 @@ def load_show(root: str | Path, rig: str = "full", look: str = "default", midi: 
     sf.outputs, sf.profiles = outputs, profiles
     sf.presets = presets
     sf.ratings = _load("ratings.yaml", load_ratings, root)
+    from .stands import read_file as _read_stands
+
+    sf.stands = _load("stands.yaml", _read_stands, root / "stands.yaml")  # v22: the show's stand copies (checked)
     return sf
 
 
