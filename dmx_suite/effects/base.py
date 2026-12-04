@@ -426,7 +426,9 @@ class Run:
     lit_by: dict[str, float] = field(default_factory=dict)  # v8: lights with their own share of the darkness
     edge: float = 0.0  # soft black edges, 0 = hard cut (the look's fade)
     shift: float = 0.0  # the layer's shift, 0-1 (static black patterns move with it)
-    frame_s: float = 1 / 40  # v20: effect time per output frame (the real fps and tempo), for a minimum lit time
+    # v20: effect time between the last two output frames (measured: real fps x tempo). v20.1: diagnostics only -
+    # it jitters every frame, so never use it for anything that sets an effect's timing or phase (Stack did).
+    frame_s: float = 1 / 40
     auto_gate: bool = False  # the effect doesn't shape its own black: Run puts a static pattern on it
     unlit: set[tuple[str, int | None]] = field(default_factory=set)  # units blacked by lit (drum flash skips them)
     # v10: fixture id -> its cells on the layout grid (raw grid cells, rot / reverse / shape applied), so an

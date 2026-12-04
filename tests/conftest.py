@@ -82,6 +82,21 @@ class Clock:
         self.t += s
 
 
+class JitterClock(Clock):
+    """v20.1: real-world frame timing - each tick advances 1/fps plus a seeded uniform jitter (+-jitter s), never
+    backwards. Use `step(fps)` per frame; `advance` still moves by exactly what's asked."""
+
+    def __init__(self, jitter: float = 0.007, seed: int = 1) -> None:
+        import random
+
+        super().__init__()
+        self.jitter = jitter
+        self.rng = random.Random(seed)
+
+    def step(self, fps: float) -> None:
+        self.t += max(0.001, 1 / fps + self.rng.uniform(-self.jitter, self.jitter))
+
+
 @pytest.fixture(autouse=True)
 def _app_data(monkeypatch, tmp_path):
     """Resume state and logs go to a scratch app-data folder, never the real one; cli.main doesn't
