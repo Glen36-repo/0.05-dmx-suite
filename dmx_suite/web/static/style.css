@@ -888,7 +888,9 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .ride-pal-tile .pal-sw i { flex: 1; }
 /* v15: L M H, lit for the sets it plays in, dim for the rest. v22: on Move / Colour FX tiles too, each letter its own
    touch target (a tap toggles the set; never plays the tile) */
-button.ride-fx:has(> .fx-moods) { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; }
+button.ride-fx:has(> .fx-moods) { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between;
+  gap: 2px; text-align: left; }
+button.ride-fx:has(> .fx-moods) > .lbl, button.ride-fx:has(> .fx-moods) > .pal-name { min-height: 20px; } /* a tap on the tile centre plays it, not a letter */
 .ride-fx .fx-moods { display: flex; gap: 2px; margin: 0 0 -3px -5px; font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
 .ride-fx .fx-moods span { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; min-height: 22px;
   border-radius: 3px; cursor: pointer; }

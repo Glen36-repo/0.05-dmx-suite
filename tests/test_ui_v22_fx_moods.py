@@ -112,4 +112,9 @@ def test_letters_fit_and_are_touch_targets(ui, width):
         assert b["w"] >= 22 and b["h"] >= 22, b  # their own touch targets
         assert b["l"] >= b["tl"] - 0.5 and b["r"] <= b["pl"] + 0.5 and b["b"] <= b["tb"] + 0.5, b  # inside, clear of the badge
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+    # a tap on the middle of a tile plays it: the centre is never on a letter
+    on_letter = page.evaluate("""() => [...document.querySelectorAll('#page-autopilot .ride-fx:has(> .fx-moods)')]
+      .filter((b) => b.offsetParent).filter((b) => { const r = b.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.fx-moods'); }).length""")
+    assert on_letter == 0
     assert not errors
