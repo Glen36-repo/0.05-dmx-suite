@@ -1,0 +1,24 @@
+version: 18
+id: line6_helix
+name: Line 6 Helix / HX Effects
+maker: Line 6
+channel: 1
+confirmed: ""
+helpers:
+  preset:
+    name: Preset
+    fields: {bank: 1-32, slot: [A, B, C, D]}
+    pc: "(bank - 1) * 4 + slot"
+    label: "{bank:02}{slot}"
+  setlist:
+    name: Setlist
+    fields: {setlist: 1-8}
+    cc: 32
+    value: "setlist - 1"
+    label: "Setlist {setlist}"
+  snapshot:
+    name: Snapshot
+    fields: {snapshot: 1-8}
+    cc: 69
+    value: "snapshot - 1"
+    label: "Snapshot {snapshot}"

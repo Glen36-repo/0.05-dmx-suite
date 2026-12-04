@@ -12,6 +12,7 @@ ICON = str(ROOT / "installer" / "icon.ico")
 datas = [
     (str(ROOT / "dmx_suite" / "web" / "static"), "dmx_suite/web/static"),
     (str(ROOT / "dmx_suite" / "midi" / "devices"), "dmx_suite/midi/devices"),
+    (str(ROOT / "dmx_suite" / "profiles"), "dmx_suite/profiles"),  # v21: built-in device profiles
     (str(ROOT / "shows"), "shows"),
     (str(ROOT / "docs" / "manual"), "docs/manual"),  # the in-app manual (v4.1)
     (str(ROOT / "installer" / "THIRD-PARTY-NOTICES.txt"), "."),  # v13: three.js (MIT) and its licence

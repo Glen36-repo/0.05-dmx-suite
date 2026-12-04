@@ -1,0 +1,20 @@
+version: 18
+id: strymon
+name: Strymon (Timeline, BigSky, Mobius)
+maker: Strymon
+channel: 1
+confirmed: ""
+helpers:
+  preset:
+    name: Preset
+    fields: {preset: 0-299}
+    bank:
+      msb: "preset / 128"
+    pc: "preset % 128"
+    label: "Preset {preset}"
+  control:
+    name: Control change
+    fields: {controller: 0-127, value: 0-127}
+    cc: controller
+    value: value
+    label: "CC {controller} = {value}"

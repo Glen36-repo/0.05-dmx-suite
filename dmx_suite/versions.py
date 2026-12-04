@@ -25,14 +25,15 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 17  # v18: the MIDI map action `send_midi` (no upgrade step: older files open as they are)
+FORMAT = 18  # v21: outputs.yaml (MIDI out gear), `{send: gear.msg}` parts, setlist `send:` (no upgrade step)
 
 # show folder layout: single files, then one folder per kind
 FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml": "panels", "inputs.yaml": "inputs",
          "quality.yaml": "quality", "presets.yaml": "presets", "ratings.yaml": "ratings",
-         "midi_seen.yaml": "midi_seen"}  # v12: MIDI Seen list groups / rules / tags
+         "midi_seen.yaml": "midi_seen",  # v12: MIDI Seen list groups / rules / tags
+         "outputs.yaml": "outputs"}  # v21: MIDI out gear and stored messages
 FOLDERS = {"rigs": "rig", "looks": "look", "scenes": "scene", "shows": "show", "setlists": "setlist", "midi": "midi",
-           "devices": "device"}
+           "devices": "device", "profiles": "device_profile"}
 
 
 class FormatError(ConfigError):

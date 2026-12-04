@@ -1,0 +1,14 @@
+version: 18
+id: kemper_profiler
+name: Kemper Profiler
+maker: Kemper
+channel: 1
+confirmed: ""
+helpers:
+  performance:
+    name: Performance
+    fields: {performance: 1-125, slot: 1-5}
+    bank:
+      lsb: "((performance - 1) * 5 + slot - 1) / 128"
+    pc: "((performance - 1) * 5 + slot - 1) % 128"
+    label: "Perf {performance} slot {slot}"

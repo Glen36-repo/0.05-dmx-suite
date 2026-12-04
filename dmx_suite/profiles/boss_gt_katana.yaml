@@ -1,0 +1,19 @@
+version: 18
+id: boss_gt_katana
+name: Boss GT / Katana
+maker: Boss
+channel: 1
+confirmed: ""
+helpers:
+  patch:
+    name: Patch
+    fields: {patch: 1-500}
+    bank:
+      msb: "(patch - 1) / 128"
+    pc: "(patch - 1) % 128"
+    label: "Patch {patch}"
+  channel:
+    name: Katana channel
+    fields: {channel: [Panel, A1, A2, A3, A4, B1, B2, B3, B4]}
+    pc: channel
+    label: "{channel}"

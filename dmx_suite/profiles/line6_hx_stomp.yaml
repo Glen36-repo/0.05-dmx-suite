@@ -1,0 +1,18 @@
+version: 18
+id: line6_hx_stomp
+name: Line 6 HX Stomp
+maker: Line 6
+channel: 1
+confirmed: "04/12/2026 on Glen's unit: 02C -> PC 5, 03A -> PC 6"
+helpers:
+  preset:
+    name: Preset
+    fields: {bank: 1-42, slot: [A, B, C]}
+    pc: "(bank - 1) * 3 + slot"
+    label: "{bank:02}{slot}"
+  snapshot:
+    name: Snapshot
+    fields: {snapshot: 1-3}
+    cc: 69
+    value: "snapshot - 1"
+    label: "Snapshot {snapshot}"

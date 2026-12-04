@@ -52,6 +52,7 @@ class MidiPart:
     max: int = 127
     pass_value: bool = False  # v18 Send MIDI (`value: pass`): the incoming velocity / CC value instead of `value`
     delay_ms: int = 0  # v18 Send MIDI: sent this long after the press
+    send: str = ""  # v21: type "send": a stored gear message (gear.msg, outputs.yaml), expanded when sent
 
 
 def _int(d: dict[str, Any], key: str, default: int, lo: int, hi: int, what: str) -> int:
@@ -80,6 +81,9 @@ def parse_midi(d: Any, what: str, fader: bool = False, input_part: bool = False)
         w = f"{what} midi {i + 1}" if isinstance(d, list) else f"{what} midi"
         if not isinstance(x, dict):
             raise ConfigError(f"{w}: needs type, port, channel and number")
+        if "send" in x:  # v21: a stored gear message
+            out.append(_send_part(x, w, fader, input_part))
+            continue
         typ = x.get("type")
         if typ not in KINDS:
             raise ConfigError(f"{w}: type must be note, cc or pc")
@@ -108,10 +112,30 @@ def parse_midi(d: Any, what: str, fader: bool = False, input_part: bool = False)
     return out
 
 
+SEND_REF = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}\.[a-z0-9][a-z0-9_-]{0,39}$")
+
+
+def _send_part(x: dict[str, Any], w: str, fader: bool, input_part: bool) -> MidiPart:
+    """v21: `{send: gear.msg}` (+ `delay_ms` on an input). Checked against outputs.yaml when the show loads."""
+    if fader:
+        raise ConfigError(f"{w}: a fader sends a cc; it can't send a stored message")
+    bad = set(x) - ({"send", "delay_ms"} if input_part else {"send"})
+    if bad:
+        raise ConfigError(f"{w}: a stored message part takes only send{' and delay_ms' if input_part else ''} "
+                          f"(not {sorted(bad)})")
+    ref = x.get("send")
+    if not isinstance(ref, str) or not SEND_REF.match(ref):
+        raise ConfigError(f"{w}: send names a gear message as gear.message (e.g. hx.blink)")
+    delay = _int(x, "delay_ms", 0, 0, MAX_DELAY_MS, w) if input_part else 0
+    return MidiPart("send", "", 1, 0, 0, None, 0, 127, False, delay, ref)
+
+
 def on_messages(parts: list[MidiPart]) -> list[tuple[MidiPart, str, int]]:
     """What a press (or latching on) sends, in order: (part, mido type, value)."""
     out: list[tuple[MidiPart, str, int]] = []
     for p in parts:
+        if p.type == "send":
+            continue  # v21: expanded by the app (Outputs.expand) before it gets here
         if p.type == "note":
             out.append((p, "note_on", p.value))
         elif p.type == "cc":

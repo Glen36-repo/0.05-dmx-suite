@@ -94,6 +94,7 @@ class App:
         self.router.open_3d = self.open_3d  # v13: MIDI open_3d
         self.router.send_midi = self.input_send_midi  # v18: Send MIDI from an input
         self.input_midi = InputSender(self._send_midi)
+        self.gear_sent: dict[str, tuple[int, float]] = {}  # v21: gear.msg -> (count tonight, last sent)
         from .web.frames3d import Frames3D
 
         self.frames3d = Frames3D(self.engine)  # v13: the 3D windows' frame feed (attached only while one is open)
@@ -1252,11 +1253,90 @@ class App:
         """v10: this thread's last Override press's MIDI warning (a port not plugged in), for the page."""
         return str(getattr(self._busk_warn, "text", ""))
 
+    # ------------------------------------------------------------------ v21 MIDI out gear (outputs.yaml)
+
+    def _expand(self, parts: list[MidiPart], count: bool = False) -> list[MidiPart]:
+        """Parts with `{send: gear.msg}` replaced by the stored message (looked up now, so an edited message is
+        what goes). `count`: a press, so each message's count tonight / last sent goes up."""
+        if not any(p.type == "send" for p in parts):
+            return parts
+        if count:
+            now = time.time()
+            for p in parts:
+                if p.type == "send":
+                    n, _ = self.gear_sent.get(p.send, (0, 0.0))
+                    self.gear_sent[p.send] = (n + 1, now)
+        return self.files.outputs.expand(parts)
+
+    def _send_parts(self, key: str, parts: list[MidiPart], down: bool, why: str) -> list[str]:
+        """Override MIDI press / release: stored messages expanded; parts with a delay go through the Send MIDI
+        scheduler (an off never overtakes its on), the rest at once as before."""
+        parts = self._expand(parts, count=down)
+        if any(p.delay_ms for p in parts):
+            did = self.input_midi.handle(f"override:{key}", parts, "note", 100, down, why)
+            return [did[did.index("(") + 1:-1]] if "(" in did else []
+        return self._send_midi((on_messages if down else off_messages)(parts), why)
+
+    def send_gear(self, ref: str, why: str = "Test send") -> str:
+        """v21: send one stored message now (a tile's Test send, Claude's send_midi_output). A live action like an
+        Override press: allowed under gig lock. A note is let go 0.3 s after its last part."""
+        parts = self.files.outputs.resolve(ref)
+        g, msg = self.files.outputs.message(ref)
+        n, _ = self.gear_sent.get(ref, (0, 0.0))
+        self.gear_sent[ref] = (n + 1, time.time())
+        key = f"gear:{ref}:{time.monotonic()}"
+        did = self.input_midi.handle(key, parts, "note", 100, True, why)
+        if any(p.type == "note" for p in parts):
+            last = max(p.delay_ms for p in parts) / 1000
+            t = threading.Timer(last + 0.3, lambda: self.input_midi.handle(key, parts, "note", 0, False, why))
+            t.daemon = True
+            t.start()
+        warn = did[did.index("(") + 1:-1] if "(" in did else ""
+        return f"{g.name}: {msg.name} sent" + (f" ({warn})" if warn else "")
+
+    def gear_view(self) -> dict[str, Any]:
+        """v21: the MIDI page's Outputs: each gear (online when its port is plugged in, or in the simulator), its
+        messages with count tonight and last sent, overlap warnings."""
+        from .midi.gear import warnings
+
+        out = []
+        for g in self.files.outputs.gear.values():
+            frag = self._midi_port(g.port)
+            online = self.midi_outputs is None or self._midi_plugged(frag)
+            msgs = []
+            for m in g.messages.values():
+                n, last = self.gear_sent.get(f"{g.id}.{m.id}", (0, 0.0))
+                msgs.append({**m.info(), "count": n, "last": last or None})
+            out.append({"id": g.id, "name": g.name, "port": g.port, "channel": g.channel, "profile": g.profile,
+                        "colour": g.colour, "online": online, "messages": msgs})
+        node_ch = self._node_input_channels()
+        return {"gear": out, "warnings": warnings(self.files.outputs, node_ch, midi_bridge.OUT_PORT)}
+
+    def _node_input_channels(self) -> set[int]:
+        """Channels inputs use on radio MIDI nodes ("0.05 MIDI <name>"), when some MIDI node's DIN OUT takes the
+        other nodes' MIDI (all-to-all), for the overlap warning (A2)."""
+        din = self.engine.rig.node_din
+        try:
+            midi_nodes = [str(n.get("mac") or "").upper() for n in self.nodes() if str(n.get("type")).upper() == "MIDI"]
+        except Exception:  # noqa: BLE001 - no node link (simulator without nodes)
+            midi_nodes = []
+        if not any(din.get(mac, "both") in ("nodes", "both") for mac in midi_nodes):
+            return set()
+        ins = self.files.inputs
+        dev_port = {i: d.port for d in ins.devices.values() for i in d.inputs}
+        out: set[int] = set()
+        for iid, i in ins.inputs.items():
+            port = str(i.port or dev_port.get(iid) or "")
+            if port.startswith(midi_bridge.PORT_PREFIX + " ") and port != midi_bridge.OUT_PORT and i.channel:
+                out.add(int(i.channel))
+        return out
+
     def input_send_midi(self, mp: Any, m: Any, inp: Any) -> str:
         """v18: an input's `send_midi` (MIDI map entry): its parts out, by press / release / pass. Works under gig
         lock (it's playing, not editing). Monitor > MIDI out shows "from <input>"."""
         try:
-            parts = parse_midi(mp.params.get("messages"), "send_midi", input_part=True)
+            parts = self._expand(parse_midi(mp.params.get("messages"), "send_midi", input_part=True),
+                                 count=bool(m.pressed or m.type in ("program_change", "control_change")))
         except Exception as e:  # noqa: BLE001 - a map that loaded is valid; this is belt and braces
             return f"send_midi: {e}"
         who = inp.name if inp is not None else f"{m.type} {m.number}"
@@ -1268,7 +1348,7 @@ class App:
         """v18: the Send MIDI editor's Test: the parts once (a `pass` value as 100), then the release 0.3 s after the
         last delayed part. Refused under gig lock (as the Override editor's Test)."""
         self.require_unlocked("a MIDI test send")
-        parts = parse_midi(messages, "test", input_part=True)
+        parts = self._expand(parse_midi(messages, "test", input_part=True))
         if not parts:
             raise ValueError("no messages to test")
         key = f"test:{time.monotonic()}"
@@ -1284,6 +1364,8 @@ class App:
         a fader's cc goes at its top value)."""
         self.require_unlocked("a MIDI test send")
         p = parse_midi(part, "test", fader=fader)[0]
+        if p.type == "send":  # v21: a stored gear message
+            return self.send_gear(p.send, "Override test")
         msgs = [(p, "control_change", p.max)] if fader else on_messages([p])
         frag = self._midi_port(p.port)
         if not self._midi_plugged(frag):
@@ -1598,6 +1680,11 @@ class App:
         if nout is not None and nout.undelivered and not nout.players():
             out.append({"kind": "midi_out", "name": OUT_PORT, "state": "warn",
                         "detail": "No MIDI node is playing laptop MIDI: MIDI out not delivered"})
+        if self.midi_outputs is not None:  # v21: a gear whose MIDI out isn't there: one alert per gear (A3)
+            for g in self.files.outputs.gear.values():
+                if not self._midi_plugged(self._midi_port(g.port)):
+                    out.append({"kind": "midi_gear", "name": g.name, "state": "warn",
+                                "detail": f"{g.name}: MIDI out {g.port} isn't there (unplugged or node offline)"})
         if self.midi_inputs is not None:
             aliases = self.engine.rig.midi_aliases
             for m in self.midi_inputs.status():
@@ -4164,11 +4251,9 @@ class App:
                 self._fader_midi.move(key, w.midi, level)
         elif w.latching:
             if down:
-                self._busk_warn.text = "; ".join(self._send_midi((off_messages if was_on else on_messages)(w.midi),
-                                                              f"Override {w.label}"))
+                self._busk_warn.text = "; ".join(self._send_parts(key, w.midi, not was_on, f"Override {w.label}"))
         else:
-            self._busk_warn.text = "; ".join(self._send_midi((on_messages if down else off_messages)(w.midi),
-                                                          f"Override {w.label}"))
+            self._busk_warn.text = "; ".join(self._send_parts(key, w.midi, down, f"Override {w.label}"))
         return f"{result} ({self.busk_warning})" if self.busk_warning else result
 
     def _busk_midi_only(self, w: Widget, key: str, down: bool, was_on: bool) -> str:
@@ -4190,7 +4275,7 @@ class App:
             panel = self.files.panels.get(panel_key)
             if panel is not None and any(x.id == wid for x in panel.widgets):
                 w = panel.widget(wid)
-                self._send_midi(off_messages(w.midi), f"Override {w.label}")
+                self._send_parts(key, w.midi, False, f"Override {w.label}")
         self._midi_latched.clear()
 
     def _busk_light(self, panel: Any, w: Widget, key: str, down: bool, level: float | None) -> str:

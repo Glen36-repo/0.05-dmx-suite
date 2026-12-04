@@ -36,7 +36,7 @@ def test_parse_pass_delay_and_limits():
         parse_midi({"type": "note", "port": "HX", "delay_ms": 5}, "button")
     with pytest.raises(ConfigError, match="send_midi needs messages"):
         validate(Mapping("input", 0, 0, "send_midi", {"messages": []}, input="snare"))
-    assert FORMAT == 17
+    assert FORMAT >= 17
 
 
 # ------------------------------------------------------------------ press / release / pass
