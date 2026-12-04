@@ -159,8 +159,8 @@ def check(item: Any, d: Any, where: str, keys: tuple[str, ...] = KEYS) -> dict[s
         out["darkness"] = v
     if "moods" in d:
         m = d["moods"]
-        if not isinstance(m, list) or not m or set(m) - set(MOODS):
-            raise ConfigError(f"{where} moods: one or more of low, mid, high")
+        if not isinstance(m, list) or set(m) - set(MOODS):  # v22: none = never picked (L / M / H all off)
+            raise ConfigError(f"{where} moods: a list of low, mid, high")
         out["moods"] = [x for x in MOODS if x in m]
     for k in ("min_s", "max_s"):
         if k in d and d[k] is not None:
@@ -208,7 +208,7 @@ def apply(item: Any, ov: dict[str, Any], *, id_: str | None = None, label: str |
         else:
             layer["filament"] = copy.deepcopy(ov["filament"])
     return replace(item, id=id_ or item.id, label=label or item.label, layer=layer,
-                   moods=tuple(ov.get("moods") or item.moods),
+                   moods=tuple(ov["moods"] if "moods" in ov else item.moods),
                    priority=int(ov.get("priority", DEFAULT_PRIORITY)), darkness=ov.get("darkness", "follow"),
                    min_s=ov.get("min_s"), max_s=ov.get("max_s"), of=of or item.of,
                    overridden=bool(ov) or of is not None, palette_cycle=ov.get("palette_cycle"),

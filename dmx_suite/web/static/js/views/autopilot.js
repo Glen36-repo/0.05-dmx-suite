@@ -62,9 +62,49 @@ function badge(item, b, key) {
 }
 
 // a type button: tap plays it (or, in Exclude mode, leaves it out / puts it back); hold or right-click for its settings
+// v22 item 6: L / M / H on Move FX, Colour FX and palette tiles - which Autopilot sets it plays in (lit = on). Each
+// letter is its own touch target (like the priority badge): a tap toggles that set and saves at once, never plays the
+// tile. Same setting as the Moods ticks in the settings panel. Shown read-only under gig lock.
+function moodRow(item, save) {
+  const row = el("span", { class: "tags fx-moods" });
+  const draw = () => row.replaceChildren(...MOODS.map((m) => {
+    const on = (item.moods || []).includes(m);
+    const name = t("autopilot.mood_" + m);
+    const s = el("span", { class: on ? "lit" : "", "data-mood": m, role: "button", tabindex: 0,
+      "aria-pressed": on ? "true" : "false", "aria-disabled": live.state?.gig_lock ? "true" : "false",
+      "aria-label": t(on ? "autopilot.mood_tap_off" : "autopilot.mood_tap_on", { mood: name }),
+      title: t(on ? "autopilot.mood_tap_off" : "autopilot.mood_tap_on", { mood: name }), text: name.charAt(0) });
+    const tap = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (live.state?.gig_lock) return toast(t("fxp.locked"), true);
+      const was = [...(item.moods || [])];
+      const want = MOODS.filter((x) => (x === m ? !on : was.includes(x)));
+      item.moods = want; // shown at once; put back if the laptop says no
+      draw();
+      try {
+        await save(want);
+        toast(t("autopilot.moods_saved", { name: item.label || item.name, moods: want.map((x) => t("autopilot.mood_" + x)).join(" ") || t("autopilot.moods_none") }));
+      } catch (err) {
+        item.moods = was;
+        draw();
+        toast(err.message, true);
+      }
+    };
+    for (const ev of ["pointerdown", "pointerup"]) s.addEventListener(ev, (e) => e.stopPropagation()); // no long-press, no play
+    s.addEventListener("click", tap);
+    s.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") tap(e); });
+    return s;
+  }));
+  draw();
+  return row;
+}
+
 function fxButton(item, onClick, b = null, toggle = toggleExcluded, key = { item: item.id }) {
   b = b || el("button", { class: "ride-fx" + (item.excluded ? " excluded" : ""), "data-fx": item.id, title: fxTitle(item) },
-    el("span", { class: "lbl", text: item.label }));
+    el("span", { class: "lbl", text: item.label }),
+    item.bank === "move" || item.bank === "colour"
+      ? moodRow(item, (moods) => api("POST", "/api/autopilot/fx", { action: "moods", items: [item.id], moods })) : null);
   badge(item, b, key);
   let timer = null, held = false;
   const cancel = () => { clearTimeout(timer); timer = null; };
@@ -390,13 +430,11 @@ function palTitle(p) {
 }
 function palTile(key, p) {
   // v15: Colour FX tile width; swatch strip, the name on one line (full name in the tooltip), then L M H lit for the
-  // sets it plays in
-  const moods = p.moods || [];
+  // sets it plays in (v22: each letter toggles its set)
   const b = el("button", { class: "ride-fx ride-pal-tile" + (p.excluded ? " excluded" : ""), "data-palette": key, title: palTitle(p) },
     el("span", { class: "pal-sw" }, ...p.swatches.map((c) => el("i", { style: `background:${c}` }))),
     el("span", { class: "pal-name", text: p.name }),
-    el("span", { class: "tags" }, ...MOODS.map((m) => el("span", { class: moods.includes(m) ? "lit" : "", "data-mood": m,
-      text: t("autopilot.mood_" + m).charAt(0) }))));
+    moodRow(p, (ms) => api("POST", "/api/palettes/moods", { palettes: [key], moods: ms })));
   return fxButton(p, () => act("autopilot_palette", { palette: key }), b, (item, btn) => togglePalette(key, item, btn), { palette: key });
 }
 async function togglePalette(key, p, b) {
@@ -904,6 +942,8 @@ function update(s) {
       : ap.next_change_s != null ? t("autopilot.next_in", { s: Math.round(ap.next_change_s) }) : "",
     ap.crossfade?.running ? t("autopilot.crossfading", { s: ap.crossfade.left_s.toFixed(1) }) : "", // v10
     t("autopilot.priority_" + s.priority.top)].filter(Boolean).join(" · ");
+  const lockedNow = s.gig_lock ? "true" : "false"; // v22: L / M / H read-only under gig lock
+  document.querySelectorAll("#page-autopilot .fx-moods [data-mood]").forEach((x) => x.setAttribute("aria-disabled", lockedNow));
   const warn = (ap.warnings || []).join(" "); // v12: e.g. no palette set to play in this mood
   $("#ap-warn").textContent = warn;
   $("#ap-warn").classList.toggle("hidden", !warn);

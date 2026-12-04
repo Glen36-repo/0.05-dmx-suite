@@ -2883,24 +2883,29 @@ class App:
     def _edit_fx(self, key: str, fn: Any, note: str, *, recovery: bool = False, block: str | None = None) -> dict[str, Any]:
         """Change one entry of the rig's `autopilot: fx / variants / palette_settings` (v8), checked and backed
         up. `fn` gets the entry's overrides (a copy) and returns the new ones ({} = back to defaults)."""
+        return self._edit_fx_many({key: fn}, note, recovery=recovery, block=block)
+
+    def _edit_fx_many(self, fns: dict[str, Any], note: str, *, recovery: bool = False,
+                      block: str | None = None) -> dict[str, Any]:
+        """_edit_fx for several entries at once: one check, one backup, one undo step (v22: moods on several FX)."""
         from .autopilot import parse_config
         from .fixtures import ConfigError
 
         rig_name = self.names[0]
         data = self.store.read("rig", rig_name)
         ap = dict(data.get("autopilot") or {})
-        if block is None:
-            block = "variants" if key in (ap.get("variants") or {}) else "fx"
-        entries = dict(ap.get(block) or {})
-        new = fn(dict(entries.get(key) or {}))
-        if new is None or (not new and block != "variants"):
-            entries.pop(key, None)
-        else:
-            entries[key] = new
-        if entries:
-            ap[block] = entries
-        else:
-            ap.pop(block, None)
+        for key, fn in fns.items():
+            blk = block or ("variants" if key in (ap.get("variants") or {}) else "fx")
+            entries = dict(ap.get(blk) or {})
+            new = fn(dict(entries.get(key) or {}))
+            if new is None or (not new and blk != "variants"):
+                entries.pop(key, None)
+            else:
+                entries[key] = new
+            if entries:
+                ap[blk] = entries
+            else:
+                ap.pop(blk, None)
         try:
             parse_config(ap)
         except ConfigError as e:
@@ -2916,6 +2921,45 @@ class App:
             bid = self.store.put("rig", rig_name, data, f"{note} on rig {rig_name}")
         self.reload()
         return {"ok": True, "backup": bid}
+
+    def set_fx_moods(self, fx: str | list[str], moods: str | list[str]) -> dict[str, Any]:
+        """v22 item 6: which Autopilot sets (low / mid / high) one or more Move / Colour FX (or variants) play in - the
+        L / M / H letters on their tiles, the same setting as the settings panel's Moods ticks. Stored as the FX's
+        `moods` override only when it differs from the FX's default. None ticked = never picked. Backed up; gig-locked."""
+        from .autopilot import MOODS
+        from .fxbanks import BY_ID
+
+        keys = [fx] if isinstance(fx, str) else list(fx)
+        if not keys:
+            raise ValueError("name at least one FX")
+        if isinstance(moods, str):
+            moods = [m.strip() for m in moods.split(",") if m.strip()]
+        if any(m not in MOODS for m in moods):
+            raise ValueError("moods are low, mid and high")
+        want = [m for m in MOODS if m in moods]
+        ar = self.rig_auto()
+        labels = []
+        for k in keys:
+            it = ar.item(k)
+            if it is None or it.bank not in ("move", "colour"):
+                raise ValueError(f"no Move or Colour FX {k!r}")
+            labels.append(it.label)
+        fns: dict[str, Any] = {}
+        for k in keys:
+            it = ar.item(k)
+            default = list(BY_ID[it.of or it.id].moods)
+
+            def fn(ov: dict[str, Any], d: list[str] = default) -> dict[str, Any]:
+                if want == d:
+                    ov.pop("moods", None)
+                else:
+                    ov["moods"] = list(want)
+                return ov
+
+            fns[k] = fn
+        out = self._edit_fx_many(fns, f"autopilot: {', '.join(labels)} moods -> {', '.join(want) or 'none'}")
+        ar = self.rig_auto()
+        return {**out, "fx": {k: list(ar.item(k).moods) for k in keys}}
 
     def fx_item(self, item: str) -> dict[str, Any]:
         """One FX tile for the settings panel (v8): its settings now, the defaults and the editable params."""

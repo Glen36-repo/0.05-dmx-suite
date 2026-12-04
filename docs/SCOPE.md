@@ -468,6 +468,18 @@ Brief 04/12/2026 (`docs/v21-brief.md`), plan `docs/v21-plan.md`. Parts A–C (st
 | USB node probe | `SerialTransport` opens with DTR / RTS low (an unopened `serial.Serial`, then `open()`): the firmware's HWCDC (USB mode 1) sends regardless. `finder.known_other`: a USB serial number equal to a rig node's MAC whose `type` isn't `node` is never opened (`Rig.node_types`). `App.probe_failed` (USB device ids) until a `removed` event. Decided 04/12/2026 (open item 4: yes) |
 | 15 s drop | App side checked: `health.offline_after_s` 3.5 s vs the 1 s heartbeat; nothing at 15 s. Likely the MIDI node's channel scan (`SCAN_AFTER_MS` 10 s with no packet from the rig) or a power bank. Bench checklist in `firmware/README.md`; firmware unchanged. Decided 04/12/2026 |
 
+## v22 (Axis set, stands, pad readout, clear calibration, Move FX master size, L / M / H on FX tiles)
+
+Brief 04/12/2026 (`docs/v22-brief.md`), plan `docs/v22-plan.md`. Three branches off `main`: A `v22-fx-moods`, B `v22-axis-set`, C `v22-move-master`.
+
+| v22 Part A | |
+|---|---|
+| v16 item 7 | Never built: v16 had six MIDI-page items, no item 7, no `v16-fx-moods` branch. Built here. Decided 04/12/2026 |
+| L / M / H on tiles (item 6) | `moodRow` in `views/autopilot.js` on Move FX, Colour FX and palette tiles: one `role=button` span per set (own touch target, at least 22 × 22 px; stops pointer events so a tap never plays, long-presses or excludes). Writes the existing `autopilot: fx / variants: <id>: moods` override, only when it differs from the FX's default; palettes write `palettes.yaml` as before. Read-only under gig lock (`aria-disabled`). Decided 04/12/2026 |
+| Route / tool | `POST /api/autopilot/fx {action: moods, items, moods}` → `App.set_fx_moods` (several FX in one backup, `_edit_fx_many`). MCP `set_fx_moods`. Decided 04/12/2026 |
+| No set | `moods: []` is allowed (was refused): never picked by the Autopilot or generator. The settings panel still needs one tick. Decided 04/12/2026 (open item 1) |
+| Fallback | A set with no Move FX on → every non-excluded Move FX (was no movement); Colour FX unchanged. Both warn (`autopilot_status.warnings`). The generator falls back the same way. Decided 04/12/2026 |
+
 ## v22 Part B (Axis set, stands, pan / tilt readout, clear calibration)
 
 Brief `docs/v22-brief.md`, plan `docs/v22-plan.md` (Part B). Branch `v22-axis-set`.

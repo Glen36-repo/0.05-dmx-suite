@@ -65,6 +65,8 @@ class Generator:
 
     def _items(self, bank: str, mood: str, style: dict[str, Any] | None) -> list[str | None]:
         ok: list[str | None] = [i.id for i in available(self.ctx.ar, bank, mood, skip_excluded=self.autopilot)]
+        if not ok:  # v22: nothing on for this set (L / M / H): any FX of the bank, as the Autopilot does
+            ok = [i.id for i in available(self.ctx.ar, bank, None, skip_excluded=self.autopilot)]
         allow = (style or {}).get(bank)
         if allow is not None:
             ok = [x for x in ok if x in allow] or ok

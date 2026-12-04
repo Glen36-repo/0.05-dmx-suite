@@ -528,6 +528,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_palette_moods(palettes, moods)
 
     @tool
+    def set_fx_moods(fx: list[str], moods: list[str]) -> str:
+        """v22: which Autopilot sets (low, mid, high) Move FX / Colour FX (and their variants) play in - the L / M / H
+        letters on their tiles, the same setting as save_fx moods. e.g. fx ["ballyhoo"], moods ["mid"]. moods [] =
+        never picked. If a set ends up with no Move FX (or Colour FX) on, the Autopilot plays any of that bank and
+        warns. Refused under gig lock."""
+        return t.set_fx_moods(fx, moods)
+
+    @tool
     def delete_palette_entry(section: str, name: str) -> str:
         """Remove a palette entry (refused if a scene or show still uses it)."""
         return t.save_entry("palettes", section, name, None)
