@@ -46,7 +46,7 @@ def test_config_checks():
     assert c["variants"]["fan_v1"] == {"of": "fan", "name": "Fan slow", "params": {"period_s": 12}}
     bad = [({"fx": {"fan": {"priority": 6}}}, "0-5"),
            ({"fx": {"fan": {"darkness": "half"}}}, "follow, exempt or 0-1"),
-           ({"fx": {"fan": {"moods": []}}}, "low, mid, high"),
+           ({"fx": {"fan": {"moods": ["loud"]}}}, "low, mid, high"),  # v22: [] is allowed (never picked)
            ({"fx": {"fan": {"min_s": 50, "max_s": 20}}}, "min_s is more than max_s"),
            ({"fx": {"fan": {"params": {"nope": 1}}}}, "has no setting 'nope'"),
            ({"fx": {"fan": {"params": {"colour": "red"}}}}, "has no setting 'colour'"),  # colours come from the palette
