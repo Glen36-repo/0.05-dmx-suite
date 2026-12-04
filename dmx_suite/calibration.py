@@ -26,6 +26,8 @@ from .stagecal import room_zone_dict
 STANDARD = {"M1": (-1.0, 1.0, 0.0), "M2": (1.0, 1.0, 0.0), "M3": (1.0, 3.0, 0.0), "M4": (-1.0, 3.0, 0.0)}
 STANDARD_M5 = (0.0, 3.5, 0.0)
 WHITE = {e: 1.0 for e in ("red", "green", "blue", "white")}
+STAND_ACTIONS = {"stands": (), "save_stand": ("name", "fixture"), "apply_stand": ("fixture", "stand"),
+                 "rename_stand": ("name", "new_name"), "delete_stand": ("name",)}  # v22 (stands.py)
 
 
 class Calibrator:
@@ -154,6 +156,11 @@ class Calibrator:
             self.close()
             return self.status()
         # rig edits (the store's gig lock still refuses them; a show may run) and letting go of a beam match
+        if a in STAND_ACTIONS:  # v22 stand presets: data only (no lights move); gig lock refuses the changes
+            from . import stands
+
+            r = getattr(stands, a)(self.app, *[b.get(k) for k in STAND_ACTIONS[a]]) if a != "stands" else {}
+            return {**self.status(), "stands": stands.status(self.app), "result": r}
         if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "beam_match_cancel", "axis_set_cancel"):
             self._guard()
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,

@@ -220,6 +220,10 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   degrees and cm (over 2 degrees = re-touch it); axis_set_test {head, at}; axis_set_save (source: axis);
   axis_set_copy_pair {head, to} mirrors the pose about x = 0 onto the partner (badged Approximate until touched).
   The yoke must hang plumb: level the stand / truss first (1 degree off level costs up to ~25 cm at 6 m).
+  STANDS (v22): list_stands; save_stand {name, head} keeps a posed head's place, facing, mount and pose on this
+  laptop (and a copy in the show, so the .dms carries it); apply_stand {head, stand} puts it on a head at the next
+  gig (badged Approximate) - then axis_set_start {head, from_: stand} and touch Z + X to confirm. rename_stand,
+  delete_stand (heads set from it keep their pose).
   Stage points: a point's `at: [x, y, z]`
   (save_point) is hit by every calibrated head; convert_point / point_from_beam make one; aim {fixture | group,
   x, y, z} points calibrated heads at a spot now. Move FX (v9): params space auto | head | stage (auto = stage on
@@ -296,6 +300,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
   beam_match_start, beam_match_set, beam_match_solve, beam_match_test, beam_match_save, beam_match_cancel,
     axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_save, axis_set_cancel, axis_set_copy_pair,
+    list_stands, save_stand, apply_stand, rename_stand, delete_stand,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
@@ -1131,6 +1136,22 @@ class DmxTools:
             head_line = (f"Axis set on {st['head']}: " + (f"touch {', '.join(todo)}" if todo else "all touched: solve")
                          + "\n")
         return head_line + _dump(st)
+
+    def stands(self, action: str, **kw: Any) -> str:
+        """v22 stand presets, through the running app (this laptop's stands file is the app's)."""
+        body = {"action": "stands" if action == "list" else action, **{k: v for k, v in kw.items() if v is not None}}
+        try:
+            r = self._call("POST", "/api/calibration", body)
+        except Offline:
+            return "the app isn't running: stands need it (start the app, then try again)"
+        st = r.get("stands") or {}
+        if action == "list":
+            if not st.get("stands"):
+                return "no stands yet: save one from a head with a pose (save_stand {name, head})"
+            return _dump({k: {x: v[x] for x in ("type", "mount", "at", "face", "where", "date")}
+                          for k, v in st["stands"].items()} | {"used by heads": st.get("used") or {}})
+        res = r.get("result") or {}
+        return _dump(res)
 
     def aim(self, fixture: str, x: float, y: float, z: float = 0.0) -> str:
         try:

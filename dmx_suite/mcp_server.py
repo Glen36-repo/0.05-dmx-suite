@@ -804,6 +804,34 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         Approximate (source: approx) until the partner is touched itself."""
         return t.axis_set("axis_set_copy_pair", head, to=to)
 
+    # v22 stand presets
+    @tool
+    def list_stands() -> str:
+        """Stand presets on this laptop and in the show (type, mount, place, facing), and which heads use them."""
+        return t.stands("list")
+
+    @tool
+    def save_stand(name: str, head: str) -> str:
+        """Save a posed head's place, facing, mount and pose as a stand preset (this laptop, plus a copy in the
+        show). The head needs a pose (Axis set, Beam match or the wizard). Not under gig lock."""
+        return t.stands("save_stand", name=name, fixture=head)
+
+    @tool
+    def apply_stand(head: str, stand: str) -> str:
+        """Put a stand preset on a head: place, facing, mount and pose, badged Approximate until re-touched
+        (axis_set_start {head, from_: stand}, then touch Z and X). Not under gig lock."""
+        return t.stands("apply_stand", fixture=head, stand=stand)
+
+    @tool
+    def rename_stand(name: str, new_name: str) -> str:
+        """Rename a stand preset (heads set from it follow)."""
+        return t.stands("rename_stand", name=name, new_name=new_name)
+
+    @tool
+    def delete_stand(name: str) -> str:
+        """Delete a stand preset from this laptop and the show; heads set from it keep their pose."""
+        return t.stands("delete_stand", name=name)
+
     @tool
     def axis_set_cancel() -> str:
         """Stop an Axis set, forget its touches and release the head."""
