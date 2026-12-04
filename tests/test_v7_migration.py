@@ -14,6 +14,8 @@ from dmx_suite.showfiles import load_show
 from dmx_suite.store import ShowStore
 from dmx_suite.versions import FORMAT, upgrade
 
+from conftest import unpinned
+
 SHOWS = Path(__file__).resolve().parents[1] / "shows"
 
 V6_AUTOPILOT = ("\nautopilot:\n  gap_s: 6   # long talks\n  count_in: 3\n"
@@ -35,15 +37,15 @@ def test_format_is_7_or_later():
 
 
 def test_rig_step_moves_between_keys():
-    out = upgrade({"version": 6, "autopilot": {"gap_s": 6, "count_in": 3, "talking": {"colour": "static"},
-                                               "moods": {"low": 70}}}, "rig")
+    out = unpinned(upgrade({"version": 6, "autopilot": {"gap_s": 6, "count_in": 3, "talking": {"colour": "static"},
+                                               "moods": {"low": 70}}}, "rig"))
     assert out["autopilot"] == {"moods": {"low": 70},
                                 "between": {"gap_s": 6, "count_in": 3, "look": {"colour": "static"}}}
 
 
 def test_rig_step_leaves_other_rigs_alone():
-    assert upgrade({"version": 6, "profile": "generic"}, "rig") == {"profile": "generic"}
-    assert upgrade({"version": 6, "autopilot": {"moods": {"low": 70}}}, "rig") == {"autopilot": {"moods": {"low": 70}}}
+    assert unpinned(upgrade({"version": 6, "profile": "generic"}, "rig")) == {"profile": "generic"}
+    assert unpinned(upgrade({"version": 6, "autopilot": {"moods": {"low": 70}}}, "rig")) == {"autopilot": {"moods": {"low": 70}}}
 
 
 def test_fold_between_keeps_a_value_already_in_between():
@@ -88,7 +90,7 @@ def test_v6_folder_loads_and_upgrades_with_comments(tmp_path):
     assert rig["autopilot"]["between"] == {"gap_s": 6, "count_in": 3, "look": {"colour": "static", "palette": "warm",
                                                                                 "move": "kit"}}
     assert "gap_s" not in rig["autopilot"] or "between" in rig["autopilot"]
-    assert set(rig["autopilot"]) == {"between", "moods"}
+    assert set(unpinned(rig)["autopilot"]) == {"between", "moods"}
     assert load_show(root).rig.autopilot["between"]["count_in"] == 3
 
 

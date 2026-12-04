@@ -16,7 +16,7 @@ from dmx_suite.rig import parse_rig
 from dmx_suite.stagecal import room_zone_dict
 from dmx_suite.versions import FORMAT, FormatError, upgrade
 
-from conftest import PATCH, RIG
+from conftest import PATCH, RIG, unpinned
 
 MARKS = {"M1": [-1.0, 1.0, 0], "M2": [1.0, 1.0, 0], "M3": [1.0, 3.0, 0], "M4": [-1.0, 3.0, 0]}
 POSE = g.HeadPose((-2.1, 0.4, 3.0), (3.1, 0.0, 0.05))  # hung
@@ -136,7 +136,7 @@ def test_format_is_9():
 
 def test_a_format_8_rig_loads_unchanged():
     d = {"version": 8, "name": "old", "head_limits": {"mh_a": {"pan": [10, 90]}}, "positions": {"kit": {"heads": {}}}}
-    out = upgrade(copy.deepcopy(d), "rig")
+    out = unpinned(upgrade(copy.deepcopy(d), "rig"))
     assert out == {k: v for k, v in d.items() if k != "version"}
 
 

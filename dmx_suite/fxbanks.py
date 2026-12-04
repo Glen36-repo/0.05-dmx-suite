@@ -46,6 +46,7 @@ class Item:
     of: str | None = None  # a variant: the item it copies (shares no-repeat with it)
     overridden: bool = False
     palette_cycle: dict[str, Any] | None = None  # v12: this FX's own palette cycle settings (over the rig default)
+    size: Any = None  # v22 Move FX: None / master (follows Master), metres (override) or as_before (movemaster.py)
 
     def to_json(self) -> dict[str, Any]:
         return {"id": self.id, "bank": self.bank, "label": self.label, "needs": self.needs, "busy": self.busy,
@@ -53,7 +54,7 @@ class Item:
                 "effect": self.layer.get("effect"), "flash_type": self.layer.get("type"),
                 "priority": self.priority, "darkness": self.darkness,
                 "min_s": self.min_s, "max_s": self.max_s, "of": self.of, "overridden": self.overridden,
-                "palette_cycle": self.palette_cycle}
+                "palette_cycle": self.palette_cycle, "size": size_kind(self)}
 
 
 def _m(id_: str, label: str, pattern: str, busy: float, speed: str, moods: tuple[str, ...], period: float,
@@ -364,6 +365,12 @@ def _timing(out: dict[str, Any], speed: float) -> None:
             out[k] = round(min(hi if hi is not None else v, max(lo if lo is not None else v, v)), 4)
 
 
+def size_kind(item: Item) -> str:
+    from .movemaster import kind
+
+    return kind(item)
+
+
 def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[str, Any]:
     out = dict(layer)
     if item.bank == "colour":
@@ -379,6 +386,14 @@ def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[s
         for k in ("hold_s", "travel_s"):
             if k in out:
                 out[k] = round(max(0.0, float(out[k]) / ride.speed), 3)
+    elif item.bank == "move" and size_kind(item) not in ("none", "as_before"):  # v22: Master size, in metres
+        from .movemaster import FACTOR
+
+        s = size_kind(item)
+        out["size_master"] = s
+        out["size_k"] = round(FACTOR[out["pattern"]] * (0.4 + 1.2 * ride.size), 6)
+        if "spread" not in out:
+            out["spread"] = round(ride.fan, 3)
     elif item.bank == "move":
         out["size"] = round(min(0.5, float(out.get("size", 0.2)) * (0.4 + 1.2 * ride.size)), 4)
         if "spread" not in out:

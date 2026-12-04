@@ -1356,3 +1356,10 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .clear-dialog li.warn { color: var(--warn, #e9a400); font-weight: 600; }
 .clear-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .toast #clear-undo { margin-left: 8px; }
+
+/* v22 Move FX master size (Autopilot, under the Move FX heading) */
+.move-master { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
+.move-master .mm-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.move-master input[type=range] { flex: 1; min-width: 120px; }
+.move-master input[type=number] { width: 4.5em; }
+.fxp-size .tag[data-kind=override] { color: var(--accent, #e0a020); }

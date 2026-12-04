@@ -25,7 +25,8 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 19  # v22: calibration sources axis / stand / approx, head `stand:` / `touches:`, stands.yaml (no upgrade step)
+FORMAT = 20  # v22 Part C: Move FX master size (`autopilot: move_master`, per-FX `size`); old rigs pinned "as before"
+# 19 v22 Part B: calibration sources axis / stand / approx, head `stand:` / `touches:`, stands.yaml (no upgrade step)
 # 18 v21: outputs.yaml (MIDI out gear), `{send: gear.msg}` parts, setlist `send:` (no upgrade step)
 
 # show folder layout: single files, then one folder per kind
@@ -488,9 +489,41 @@ def _midi_14_to_15(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _rig_19_to_20(d: dict[str, Any]) -> dict[str, Any]:
+    """v22 Part C: Autopilot Move FX follow one Master size in metres. An older rig keeps exactly what it drew:
+    every Move FX that draws a shape (built-ins and variants) gets `size: as_before` (its old size / size_m params,
+    no Ride scaling in stage space), unless it already has a size. Master starts at 3 m. Every rig, with or
+    without an `autopilot:` block, since any rig can run the Autopilot. Use master / a size moves an FX on."""
+    from .fxbanks import BY_ID
+    from .movemaster import DEFAULTS, has_size
+
+    ap = d.get("autopilot")
+    if ap is None:
+        ap = d["autopilot"] = {}
+    if not isinstance(ap, dict):
+        return d
+    fx = ap.get("fx")
+    fx = ap["fx"] = dict(fx) if isinstance(fx, dict) else {}
+    for it in BY_ID.values():
+        if it.bank == "move" and has_size(it.layer):
+            cur = fx.get(it.id)
+            cur = dict(cur) if isinstance(cur, dict) else {}
+            cur.setdefault("size", "as_before")
+            fx[it.id] = cur
+    var = ap.get("variants")
+    if isinstance(var, dict):
+        for v in var.values():
+            of = BY_ID.get(str(v.get("of"))) if isinstance(v, dict) else None
+            if of is not None and of.bank == "move" and has_size(of.layer):
+                v.setdefault("size", "as_before")
+    if not isinstance(ap.get("move_master"), dict):
+        ap["move_master"] = {"size_m": DEFAULTS["size_m"]}
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
-            10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15},
+            10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15, 19: _rig_19_to_20},
     "fixtures": {3: _fixtures_3_to_4},
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},

@@ -256,6 +256,39 @@ Each item says what it needs (heads, colour lights, pixels). Only what the rig c
 - each can be set for everything and per bank (move, colour) on top
 - a **palette** (Warm, Cool, Fire, Ice, Neon, White, Band colours or your own) is picked from the palette bank; lock the Palette layer to keep it
 
+## Move FX master size (v22)
+
+One size in metres for every Autopilot Move FX, so they all draw the same size in the room. It sits under the **Move FX** heading on the Autopilot page.
+
+- **Master size** (0.5–10 m, default 3 m): slider or type it. Double-click the slider for 3 m.
+- What the size means, per FX:
+
+| Move FX | Size is |
+|---|---|
+| Pan sweep, Mirror sweep, Audience sweep | the sweep's length across |
+| Tilt sweep | the sweep's length up / down stage |
+| Circle, Spiral | the diameter (Spiral: its widest ring) |
+| Figure 8, Ballyhoo | the width (Figure 8 is half as high; Ballyhoo 0.8 as deep) |
+| Fan out / in | the spread of the heads at full |
+| Swim, Float | the width of the area it wanders in (Float is as wide as Swim, only slower) |
+| Crossfire | the width the crossing beams cover |
+| Pendulum | the swing |
+| Square / triangle / star | the width across the points |
+| Lissajous search | the width of the box it searches |
+| Tilt nod | the drift (the dip is a quarter of it) |
+| Contrast | the circle's diameter / the figure 8's width |
+| Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Point tour, Follow, Position, Sky scan | no size (they go to points; Sky scan sweeps the ceiling) |
+
+- **Feel size** scales it on top (×1 at the middle, ×0.4 to ×1.6), then the head trim. Head limits and room zones always win (**limited**).
+- Calibrated heads draw it exactly in the room. Other heads turn metres into pan / tilt from how far the head is from mid-stage: its 3D place (3D window, Setup) if it's set, else **Default throw** (5 m). The FX settings say **approx size** then.
+- A change glides in over about a second, never a jump while lit. The 3D window shows a faint circle of the new size for 2 s.
+- **Per FX** (long-press a tile, **Size**): greyed with **Master** while it follows. Type a size to make it an **Override** (the tile gets the override dot); **Use master** puts it back. **no size** on the point FX.
+- **As before**: a show from before v22 keeps every Move FX exactly as it was (its old size settings), shown as "As before (≈ X m)". **Use master** or a size moves it onto the new model.
+- **Set all to Master** lists the overrides and As before FX, asks, then puts them all on Master.
+- Under gig lock the Master row works (a performance control, saved a second after the last change); per-FX sizes and Set all can't be changed.
+- MIDI: `move_size_master` on a CC, across the rig's MIDI range (1–6 m).
+- Rig file: `autopilot: move_master: {size_m: 3.0, default_throw_m: 5.0, midi_range_m: [1.0, 6.0]}`; per FX `autopilot: fx: <id>: size: 4.0` or `as_before`. Show file format 20.
+
 ## Head trim (v14)
 
 Fit what the Autopilot's Move FX do to the room without editing any FX. A small stage needs them narrower; a deep room needs them thrown further out to the crowd. **Head trim** sits on the Autopilot page under Darkness, with one setting for the whole rig:

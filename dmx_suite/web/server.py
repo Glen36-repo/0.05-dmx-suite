@@ -60,6 +60,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/look",  # v15 Looks: hold / exit a saved look (Claude: refused under gig lock)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
+                 "/api/autopilot/move_master",  # v22 Move FX master size (a live control, like the head trim)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
                  "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
@@ -539,6 +540,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"status": app.autopilot.status(app.engine.clock()), "log": app.autopilot.log_since(n),
                                         "priority": app.priority(), "config": app.autopilot.cfg,
                                         "head_trim": app.trim_status(),  # v14
+                                        "move_master": app.master_status(),  # v22
                                         "defaults": {k: AP_DEFAULTS[k] for k in ("walk_on", "walk_off")}
                                         | {"look": AP_DEFAULTS["between"]["look"]},
                                         "darkness": app.darkness.status(),
@@ -928,6 +930,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if a == "priority":
                 p = b.get("priority")
                 return app.set_fx_priority(str(pal) if pal else item, None if p is None else int(p), palette=bool(pal))
+            if a == "size":  # v22: master (Use master) or metres; items: several (Set all to Master)
+                return app.set_fx_size(b.get("items") or item, b.get("size"))
             if a == "duplicate":
                 return app.duplicate_fx(item, b.get("name"))
             if a == "delete":
@@ -938,7 +942,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if a == "preview":
                 msg = app.preview_fx(item or None, str(pal) if pal else None, float(b.get("seconds", 10)))
                 return {"ok": True, "message": msg}
-            raise ValueError("action: get, save, reset, priority, duplicate, delete, moods or preview")
+            raise ValueError("action: get, save, reset, priority, size, duplicate, delete, moods or preview")
 
         def _dispatch(self, method: str, path: str, body: dict) -> None:
             if method == "POST" and path.startswith("/api/autopilot/"):  # v4 names for the Ride page's routes
@@ -1079,6 +1083,12 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                         res = f"hold until {hold}"
                     return self._json(200, {"ok": True, "result": res})
                 except ValueError as e:
+                    raise ApiError(400, str(e)) from e
+            if path == "/api/ride/move_master" and method == "POST":  # v22 /api/autopilot/move_master (works under gig lock)
+                try:
+                    return self._json(200, app.set_move_master(body.get("size_m"), body.get("default_throw_m"),
+                                                               body.get("midi_range_m")))
+                except ConfigError as e:
                     raise ApiError(400, str(e)) from e
             if path == "/api/ride/trim" and method == "POST":  # v14 /api/autopilot/trim: head trim (works under gig lock)
                 num = lambda k: None if body.get(k) is None else float(body[k])  # noqa: E731

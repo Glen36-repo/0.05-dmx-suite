@@ -164,3 +164,30 @@ class View:
 @pytest.fixture
 def view(engine):
     return View(engine)
+
+
+def unpinned(d):
+    """A rig upgraded to the current format without the v22 Part C pins (format 20: every shape Move FX
+    `size: as_before`, `move_master: {size_m: 3.0}`), so older migration tests compare what they tested."""
+    import copy
+
+    d = copy.deepcopy(d)
+    ap = d.get("autopilot")
+    if not isinstance(ap, dict):
+        return d
+    for block in ("fx", "variants"):
+        b = ap.get(block)
+        if not isinstance(b, dict):
+            continue
+        for k in list(b):
+            if isinstance(b[k], dict) and b[k].get("size") == "as_before":
+                b[k].pop("size")
+                if not b[k] and block == "fx":
+                    del b[k]
+        if not b:
+            del ap[block]
+    if ap.get("move_master") == {"size_m": 3.0}:
+        del ap["move_master"]
+    if not ap:
+        del d["autopilot"]
+    return d

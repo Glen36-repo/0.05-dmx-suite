@@ -17,6 +17,8 @@ from dmx_suite.place3d import KIND_DEFAULTS, parse_place3d, parse_props, parse_r
 from dmx_suite.showfiles import load_show
 from dmx_suite.versions import FORMAT, FormatError, upgrade
 
+from conftest import unpinned
+
 
 def _rig():
     return load_show(SHOWS).rig
@@ -104,7 +106,7 @@ def test_type_figures_defaults_and_own():
 
 def test_format_13():
     assert FORMAT >= 13
-    up = upgrade({"version": 12, "name": "x", "fixtures": ["all"]}, "rig", "rigs/x.yaml")
+    up = unpinned(upgrade({"version": 12, "name": "x", "fixtures": ["all"]}, "rig", "rigs/x.yaml"))
     assert up == {"name": "x", "fixtures": ["all"]}  # 12 -> 13 is a no-op
     with pytest.raises(FormatError, match="newer"):
         upgrade({"version": FORMAT + 1}, "rig", "rigs/x.yaml")

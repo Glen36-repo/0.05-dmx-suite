@@ -70,6 +70,23 @@ export function capture(view, { camera = "", width = 0, height = 0, caption = fa
   return url;
 }
 
+// v22: a faint circle of diameter d (m) on the floor at the shape's centre while the Master size is moved
+let outline = null, outlineTimer = null;
+function sizeOutline(v, c) {
+  const scene = v.stageScene?.scene;
+  if (!scene) return;
+  if (outline) { scene.remove(outline); outline.geometry.dispose(); }
+  const r = Math.max(0.05, +c.d / 2), [x, y, z] = c.centre || [0, 2, 0];
+  const pts = [];
+  for (let i = 0; i < 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(x + r * Math.cos(a), y + r * Math.sin(a), z + 0.01)); }
+  outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
+  outline.userData.sizeOutline = +c.d;
+  scene.add(outline);
+  clearTimeout(outlineTimer);
+  outlineTimer = setTimeout(() => { if (outline) { scene.remove(outline); outline.geometry.dispose(); outline = null; } }, (c.s || 2) * 1000);
+}
+
 export function install(view) {
   view.state.orbit ??= false;
   view.hooks.frame.push(async (v, d) => {
@@ -80,6 +97,7 @@ export function install(view) {
           await api("POST", "/api/view3d/snapshot_result", { id: c.id, png });
         } catch (e) { console.warn("snapshot failed", e); }
       } else if (c.cmd === "camera" && (c.view || "1") === VIEW && PRESETS.includes(c.camera)) v.camera.go(c.camera);
+      else if (c.cmd === "size_outline") sizeOutline(v, c); // v22: the Move FX Master size, for 2 s
     }
   });
   view.hooks.state.push((v) => {

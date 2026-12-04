@@ -2,6 +2,18 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v22 Part C: Move FX master size)
+
+### Added
+- **Move FX master size** (Autopilot page, under Move FX): one size in metres (0.5–10 m, default 3 m) for every Autopilot Move FX that draws a shape: a circle's diameter, a sweep's length, a figure 8's width. Calibrated heads draw it exactly in the room; other heads use their 3D place, else the **Default throw** (approx size). Feel size scales it on top, then the head trim; limits and room zones still win. Glides in; the 3D window shows the new size for 2 s. Works under gig lock.
+- Per-FX size in the FX settings: Master (greyed), **Override** in metres, **Use master**; "no size" for the point FX and Sky scan. **Set all to Master** with a confirm.
+- MIDI `move_size_master` (a CC across 1–6 m).
+- Claude: `set_fx_size`; `save_autopilot_settings move_master` (live, works under gig lock); `list_fx` / `get_fx` show each FX's size.
+
+### Changed
+- Show file format 20. Rigs from before v22 are pinned: every shape Move FX gets `size: as_before` (exactly the old output, shown as "As before (≈ X m)") and Master 3 m. New rigs start on Master.
+- Feel size now scales Move FX on calibrated heads too (it used to change only head-space moves), for FX on Master.
+
 ## Unreleased (v22 Part B: Axis set, stands, pan / tilt readout, clear calibration)
 
 ### Added

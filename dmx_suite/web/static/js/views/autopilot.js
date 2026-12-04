@@ -283,8 +283,31 @@ async function openPanel(key) {
     rise: el("input", { id: "fxp-rise", type: "number", min: 0, max: 10000, step: 10, value: fil?.rise_ms ?? 120, class: "num" }),
     fall: el("input", { id: "fxp-fall", type: "number", min: 0, max: 10000, step: 10, value: fil?.fall_ms ?? 450, class: "num" }),
   } : null;
+  // v22 Move FX size: Master (greyed, follows the Master size), Override (metres), As before (old shows), no size
+  const si = it.size_info;
+  let sizeKind = si?.kind;
+  const sizeIn = si && si.kind !== "none" ? el("input", { id: "fxp-size", type: "number", min: 0.5, max: 10, step: 0.1, class: "num",
+    placeholder: si.master_m, value: si.kind === "override" ? si.size_m : "" }) : null;
+  const sizeTag = si ? el("span", { id: "fxp-size-tag", class: "tag" }) : null;
+  const useMaster = sizeIn ? btn("fxp-use-master", t("master.use"), () => { sizeKind = "master"; sizeIn.value = ""; drawSize(); }) : null;
+  const drawSize = () => {
+    if (!si) return;
+    if (si.kind === "none") { sizeTag.textContent = t("master.no_size"); return; }
+    if (sizeIn.value !== "") sizeKind = "override";
+    else if (sizeKind === "override") sizeKind = "master";
+    sizeTag.textContent = sizeKind === "as_before" ? t("master.as_before", { m: si.as_before_m })
+      : sizeKind === "override" ? t("master.override") : t("master.master_tag", { m: si.master_m });
+    sizeTag.dataset.kind = sizeKind;
+    sizeIn.classList.toggle("muted", sizeKind !== "override");
+    useMaster.classList.toggle("hidden", sizeKind === "master");
+  };
+  if (sizeIn) sizeIn.addEventListener("input", drawSize);
   const save = async () => {
     const ov = {};
+    if (sizeIn) { // only an override or "as before" is stored; Master is the default
+      if (sizeKind === "override" && sizeIn.value !== "") ov.size = Math.min(10, Math.max(0.5, +sizeIn.value));
+      else if (sizeKind === "as_before") ov.size = "as_before";
+    }
     const p = +prio.value;
     if (p !== 3) ov.priority = p;
     if (dkSel.value === "exempt") ov.darkness = "exempt";
@@ -340,6 +363,9 @@ async function openPanel(key) {
       el("label", { class: "fxp-field" }, el("span", { text: t("fxp.rise") }), lamp.rise),
       el("label", { class: "fxp-field" }, el("span", { text: t("fxp.fall") }), lamp.fall),
       el("label", { class: "check" }, lamp.warm, el("span", { text: t("fxp.warm_dim") }))) : null,
+    si ? el("h4", { text: t("master.size_heading") }, infoButton("autopilot.master")) : null,
+    si ? el("div", { class: "fxp-row fxp-size" }, sizeIn ? el("label", { class: "fxp-field" }, el("span", { text: t("master.size_m") }), sizeIn) : null,
+      sizeTag, useMaster, si.approx && sizeIn ? el("span", { class: "muted", text: t("master.approx") }) : null) : null,
     params.length ? el("h4", { text: t("fxp.params") }) : null,
     params.length ? el("div", { class: "fxp-params fxp-row" }, ...params) : el("div", { class: "fxp-params" }),
     el("h4", { text: t("fxp.autopilot") }),
@@ -365,6 +391,7 @@ async function openPanel(key) {
   ].filter(Boolean);
   d.replaceChildren(...children);
   showVal();
+  drawSize();
   if (locked) { // gig lock: read-only, no Preview
     d.querySelectorAll("input, select, .fxp-plist button").forEach((x) => (x.disabled = true));
     for (const id of ["fxp-save", "fxp-preview", "fxp-reset", "fxp-dup", "fxp-delete"]) { const b = d.querySelector("#" + id); if (b) b.disabled = true; }
@@ -776,6 +803,44 @@ function initTrim() {
   $("#trim-reset").onclick = () => { for (const k of ["width", "throw"]) $(`#trim-${k}`).value = 0; trimSend({ width: 0, throw: 0 }); };
 }
 
+// v22 Move FX master size: one size in metres for every shape Move FX on Master (live, works under gig lock;
+// saved by the app a second after the last change). Same quiet-feed pattern as the head trim.
+let mmTimer = null, mmHeld = false, mmSentAt = 0;
+function mmSend(change) {
+  mmSentAt = performance.now();
+  clearTimeout(mmTimer);
+  mmTimer = setTimeout(() => api("POST", "/api/autopilot/move_master", change).then((mm) => drawMaster(mm, true))
+    .catch((e) => toast(e.message, true)), 60);
+}
+function drawMaster(mm, reply = false) {
+  if (!mm || !$("#mm-size")) return;
+  const quiet = !reply && (mmHeld || performance.now() - mmSentAt < TRIM_QUIET_MS);
+  if (!quiet) {
+    $("#mm-size").value = mm.size_m;
+    if (document.activeElement !== $("#mm-size-n")) $("#mm-size-n").value = mm.size_m;
+    if (document.activeElement !== $("#mm-throw")) $("#mm-throw").value = mm.default_throw_m;
+  }
+}
+async function setAllToMaster() {
+  const moved = (fx.items || []).filter((i) => i.bank === "move" && i.size && !["master", "none"].includes(i.size));
+  if (!moved.length) { toast(t("master.all_already")); return; }
+  const list = moved.map((i) => `${i.label}: ${i.size === "as_before" ? t("master.as_before_short") : i.size + " m"}`).join("\n");
+  if (!confirm(t("master.set_all_confirm", { n: moved.length }) + "\n\n" + list)) return;
+  await attempt(() => api("POST", "/api/autopilot/fx", { action: "size", items: moved.map((i) => i.id), size: "master" }));
+  await load();
+}
+function initMaster() {
+  const sz = $("#mm-size"), num = $("#mm-size-n"), thr = $("#mm-throw");
+  if (!sz) return;
+  sz.addEventListener("pointerdown", () => { mmHeld = true; });
+  sz.addEventListener("pointerup", () => { mmHeld = false; });
+  sz.addEventListener("input", () => { num.value = sz.value; mmSend({ size_m: +sz.value }); });
+  sz.addEventListener("dblclick", () => { sz.value = num.value = 3; mmSend({ size_m: 3 }); });
+  num.addEventListener("change", () => { const v = Math.min(10, Math.max(0.5, +num.value || 3)); num.value = sz.value = v; mmSend({ size_m: v }); });
+  thr.addEventListener("change", () => { const v = Math.min(30, Math.max(0.5, +thr.value || 5)); thr.value = v; mmSend({ default_throw_m: v }); });
+  $("#mm-all").onclick = setAllToMaster;
+}
+
 function readLayers() {
   const out = {};
   for (const k of LAYERS) {
@@ -859,6 +924,7 @@ function update(s) {
   const ap = s.autopilot, pick = s.ride.pick;
   drawDarkness(ap.darkness);
   drawTrim(ap.head_trim); // v14
+  drawMaster(ap.move_master); // v22
   $("#ap-toggle").classList.toggle("on", ap.on);
   $("#ap-toggle").textContent = t(ap.on ? "autopilot.autopilot_on" : "autopilot.autopilot_off");
   $("#ap-hold").classList.toggle("on", ap.hold);
@@ -911,6 +977,7 @@ export function init() {
   });
   onState(update);
   initTrim(); // v14
+  initMaster(); // v22
   const dk = $("#dk-slider");
   dk.addEventListener("pointerdown", (e) => { if (learning) { e.preventDefault(); act("darkness", {}); return; } dkHeld = true; });
   dk.addEventListener("pointerup", () => { dkHeld = false; });

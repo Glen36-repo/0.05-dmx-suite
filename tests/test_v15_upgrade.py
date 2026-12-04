@@ -15,6 +15,8 @@ from dmx_suite.showfiles import load_show
 from dmx_suite.store import ShowStore
 from dmx_suite.versions import FORMAT, upgrade
 
+from conftest import unpinned
+
 SHOWS = Path(__file__).resolve().parents[1] / "shows"
 
 
@@ -43,7 +45,7 @@ def test_per_head_trim_different_uses_the_mean(caplog):
 
 def test_whole_rig_trim_and_missing_unchanged():
     assert _trim({"width": 12, "throw": -3})["head_trim"] == {"width": 12, "throw": -3}
-    assert upgrade({"version": 14, "name": "x"}, "rig", "rigs/x.yaml") == {"name": "x"}
+    assert unpinned(upgrade({"version": 14, "name": "x"}, "rig", "rigs/x.yaml")) == {"name": "x"}
 
 
 def test_midi_duplicates_keep_the_last(caplog):

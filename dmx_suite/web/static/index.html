@@ -521,7 +521,18 @@
         <button type="button" class="info" data-info="autopilot.layers" aria-expanded="false">ⓘ</button></div>
       <div class="grid-host strip stageview" id="ride-grid"></div>
       <div class="ride-banks">
-        <div><h2><span data-i18n="autopilot.move_fx"></span> <button type="button" class="info" data-info="autopilot.fx" aria-expanded="false">ⓘ</button></h2><div class="ride-col" id="ride-move"></div></div>
+        <div><h2><span data-i18n="autopilot.move_fx"></span> <button type="button" class="info" data-info="autopilot.fx" aria-expanded="false">ⓘ</button></h2>
+          <!-- v22: Move FX master size (metres) for every shape Move FX on Master; live, works under gig lock -->
+          <div class="move-master" id="move-master">
+            <label class="mm-row"><span data-i18n="master.size"></span>
+              <input type="range" id="mm-size" min="0.5" max="10" step="0.1" value="3" data-i18n-title="master.size_tip">
+              <input type="number" id="mm-size-n" min="0.5" max="10" step="0.1" value="3"><span class="muted" data-i18n="master.m"></span></label>
+            <label class="mm-row"><span data-i18n="master.throw"></span>
+              <input type="number" id="mm-throw" min="0.5" max="30" step="0.5" value="5"><span class="muted" data-i18n="master.m"></span>
+              <button type="button" class="info" data-info="autopilot.master" aria-expanded="false">ⓘ</button>
+              <button type="button" class="mini" id="mm-all" data-i18n="master.set_all"></button></label>
+          </div>
+          <div class="ride-col" id="ride-move"></div></div>
         <div><h2 data-i18n="autopilot.colour_fx"></h2><div class="ride-col" id="ride-colour"></div></div>
         <div class="ride-pal-bank"><h2><span data-i18n="autopilot.palette"></span> <button type="button" class="info" data-info="autopilot.palette" aria-expanded="false">ⓘ</button></h2>
           <div class="ride-col ride-pals" id="ride-palettes"></div></div>
