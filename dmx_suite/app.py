@@ -4741,6 +4741,10 @@ class App:
             c = frame[fx.slot(chans[name])]
             f = frame[fx.slot(chans[name + "_fine"])] if name + "_fine" in chans else None
             v = ((c << 8) | f) / 65535 if f is not None else c / 255
+            inv = fx.type.invert(name)
+            out.setdefault("invert", {})[name] = inv
+            if inv:  # the bytes are inverted on the wire; out / degrees are the head's own direction
+                v = 1.0 - v
             out["out"][name] = v
             out["dmx"][name] = [c, f] if f is not None else [c]
             out["deg"][name] = round((v - 0.5) * abs(rng), 1)

@@ -1,10 +1,35 @@
 // 3D view extras (v13 Part F): more windows (/3d?view=2 ...; each keeps its own camera), Always on top (desktop app),
 // Reopen with the app, slow auto-orbit, Reduce flashing, feed rate, Screenshot (PNG of the view as shown, with an
 // optional rig / look caption), and the window's side of Claude's snapshot_3d / open_3d (requests on the feed).
+import * as THREE from "../vendor/three.module.min.js";
 import { api, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { PRESETS } from "./camera.js";
+
+// v22 Axis set gizmo at a head: X red (stage right), Y green (the way the Y touch asks), Z blue (up); the head's
+// floor X and Y lines (dashed, through the point under it); its height as a level line on the back and side walls.
+export function axisGizmo(pos, { yDir = -1, stage = { width: 6, depth: 4 } } = {}) {
+  const g = new THREE.Group();
+  g.userData.gizmo = true;
+  const o = new THREE.Vector3(...pos);
+  for (const [dir, col] of [[[1, 0, 0], 0xe5484d], [[0, yDir, 0], 0x30a46c], [[0, 0, 1], 0x3e63dd]]) {
+    g.add(new THREE.ArrowHelper(new THREE.Vector3(...dir), o, 0.8, col, 0.18, 0.1));
+  }
+  const dashed = (a, b, col) => {
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
+    const line = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: col, dashSize: 0.15, gapSize: 0.1 }));
+    line.computeLineDistances();
+    g.add(line);
+  };
+  const w = stage.width / 2, d = stage.depth;
+  dashed([-w, pos[1], 0.005], [w, pos[1], 0.005], 0xe5484d); // floor X line through the point under the head
+  dashed([pos[0], -1.5, 0.005], [pos[0], d, 0.005], 0x30a46c); // floor Y line
+  dashed([-w, d - 0.005, pos[2]], [w, d - 0.005, pos[2]], 0xcccccc); // level line: back wall
+  dashed([w - 0.005, 0, pos[2]], [w - 0.005, d, pos[2]], 0xcccccc); // and the side walls
+  dashed([-w + 0.005, 0, pos[2]], [-w + 0.005, d, pos[2]], 0xcccccc);
+  return g;
+}
 
 const VIEW = new URLSearchParams(location.search).get("view") || "1";
 

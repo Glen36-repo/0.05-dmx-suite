@@ -7,9 +7,11 @@
 // live dot (v9 adds its own layers above).
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
+import { clearCalibration } from "../clearcal.js";
 import { applyFlip, flipped, miniView, up, updateMini } from "../headmount.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
+import { padReadout } from "../padreadout.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
 import { createZoneEditor, inside as zoneInside } from "../zoneedit.js";
 
@@ -59,8 +61,11 @@ function buildCatalogue(cat) {
     const side = el("div", { class: "zone-side", "data-zone-side": fx.id }); // v10: the head's zone list beside the pad
     heads.append(el("div", { class: "pad", "data-pad": fx.id },
       el("div", { class: "head-row" }, el("b", { text: fx.id }), status, miniView(fx.id), // v9: top / side view
-        el("button", { onclick: () => cmd("position", { fixture: fx.id, release: true }) }, t("heads.release"))),
-      el("div", { class: "pad-body" }, el("div", { class: "pad-main" }, area, rangeSlider(fx, "pan"), rangeSlider(fx, "tilt")), side)));
+        el("button", { onclick: () => cmd("position", { fixture: fx.id, release: true }) }, t("heads.release")),
+        el("button", { class: "clear-pose", "data-clear": fx.id, title: t("clear.tip"), // v22: back to head angles
+          onclick: () => (locked() ? toast(t("clear.gig_lock"), true) : clearCalibration([fx.id], refreshCatalogue)) }, t("clear.button"))),
+      el("div", { class: "pad-body" }, el("div", { class: "pad-main" }, area, rangeSlider(fx, "pan"), rangeSlider(fx, "tilt"),
+        padReadout({ fid: fx.id })), side))); // v22: pan / tilt as sent, editable (works under gig lock, like the pad)
     zoneSurface(fx, area, zsvg, side);
     applyFlip(area, fx.id); // v9: a hung head's pad is upside down, so up on the pad is up as for the others
     let dragging = false, last = 0, start = null;

@@ -117,6 +117,12 @@ Tick **Safe park** (step 7) and, on **BLACKOUT**, each calibrated head points at
 - **Heads**: a small top / side view per calibrated head, and a hung head's pad turned the right way up.
 - **Follow** by dragging on the floor in the 3D window (tick **Follow** in its toolbar), or from a CC (`follow_x` / `follow_y`, see [MIDI and OSC](midi-osc.md)).
 
+## Readout and Clear all (v22)
+
+The aim pad has the pan / tilt **readout** beside it (DMX coarse / fine and degrees as sent, editable; see [Axis set › The readout](axis-set.md#the-readout)).
+
+**Clear all calibration** (top of the wizard) drops every head's pose and the marks and aims; tick **Also clear positions and mounts** to clear the 3D places too. The confirm lists what's affected, including room zones that stop protecting the heads. Stands, stage points, room zones and limits are kept. **Undo** puts it back.
+
 ## Mount without calibration
 
 For a head that isn't calibrated, the **Solve** step has a **Mount** setting (Floor, Hung, Side-mounted left or right). It's kept in the rig. A calibrated head's mount comes from the calibration instead.

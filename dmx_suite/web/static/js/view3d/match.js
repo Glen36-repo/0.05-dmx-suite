@@ -9,6 +9,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { api, cmd, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
+import { padReadout } from "../padreadout.js";
 
 const MOUNTS = ["upright", "hung", "side_l", "side_r"];
 const SNAP_M = 0.15;
@@ -101,37 +102,7 @@ export function install(view) {
     const o = document.getElementById("v3d-match-pt");
     if (o) o.textContent = `${(M.pos[0] * 100).toFixed(2)} % / ${(M.pos[1] * 100).toFixed(2)} %`;
   }
-  function pad() {
-    const dot = el("span", { class: "cal-dot" });
-    const area = el("div", { class: "match-pad", tabindex: 0, role: "slider", "aria-label": t("match.pad") }, dot);
-    const place = () => { dot.style.left = `${M.pos[0] * 100}%`; dot.style.top = `${(1 - M.pos[1]) * 100}%`; };
-    let start = null;
-    const at = (ev) => {
-      const r = area.getBoundingClientRect();
-      let pan = (ev.clientX - r.left) / r.width, tilt = 1 - (ev.clientY - r.top) / r.height;
-      if (M.fine && start) { pan = start.p[0] + (pan - start.x) / 10; tilt = start.p[1] + (tilt - start.y) / 10; }
-      return [clamp01(pan), clamp01(tilt)];
-    };
-    area.addEventListener("pointerdown", (ev) => {
-      area.setPointerCapture(ev.pointerId);
-      const r = area.getBoundingClientRect();
-      start = { x: (ev.clientX - r.left) / r.width, y: 1 - (ev.clientY - r.top) / r.height, p: [...M.pos] };
-      if (!M.fine) { M.pos = at(ev); place(); send(); }
-    });
-    area.addEventListener("pointermove", (ev) => { if (start) { M.pos = at(ev); place(); send(); } });
-    area.addEventListener("pointerup", (ev) => { if (start) { M.pos = at(ev); place(); send(true); } start = null; });
-    area.addEventListener("keydown", (ev) => { // arrow keys nudge (Shift = finer)
-      const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
-      if (!k) return;
-      ev.preventDefault();
-      const s = ev.shiftKey ? 4 / 65535 : (M.fine ? 0.0005 : 0.003);
-      M.pos = [clamp01(M.pos[0] + k[0] * s), clamp01(M.pos[1] + k[1] * s)];
-      place();
-      send(true);
-    });
-    place();
-    return area;
-  }
+  const pad = () => jogPad(M, send);
 
   function suggestions() {
     const out = [["front", [0, 0, 0]]];
@@ -184,7 +155,9 @@ export function install(view) {
       el("p", { class: "muted", text: marking ? t("match.step_mark", { n: next }) : t("match.step_check") }),
       marking || n < 3 ? el("div", { class: "match-jog" }, pad(),
         el("div", {}, el("label", { class: "check" }, el("input", { type: "checkbox", checked: M.fine || undefined, onchange: (e) => { M.fine = e.target.checked; } }),
-          el("span", { text: t("match.fine") })), el("div", { class: "muted", id: "v3d-match-pt" }))) : null,
+          el("span", { text: t("match.fine") })), el("div", { class: "muted", id: "v3d-match-pt" }),
+        padReadout({ fid: M.head, send: (pan, tilt) => { M.pos = [pan, tilt]; send(true); document.querySelector("#v3d-match-panel .match-pad")?.place?.(); },
+          disabled: blocked }))) : null,
       marking || n < 3 ? el("div", { class: "row wrap" }, ...suggestions()) : null,
       marking || n < 3 ? el("div", { class: "row wrap match-xyz" }, el("span", { class: "muted", text: t("match.spot") }), ...xyz) : null,
       marking || n < 3 ? el("button", { id: "v3d-match-set", disabled: !M.spot || undefined,
@@ -221,6 +194,40 @@ export function install(view) {
       await view.loadStatic();
     } catch (e) { toast(e.message, true); }
   }
+}
+
+// v22: the jog pad, shared by Beam match and Axis set. S: {pos: [pan, tilt], fine}; send(force) sends S.pos.
+export function jogPad(S, send) {
+  const dot = el("span", { class: "cal-dot" });
+  const area = el("div", { class: "match-pad", tabindex: 0, role: "slider", "aria-label": t("match.pad") }, dot);
+  const place = () => { dot.style.left = `${S.pos[0] * 100}%`; dot.style.top = `${(1 - S.pos[1]) * 100}%`; };
+  let start = null;
+  const at = (ev) => {
+    const r = area.getBoundingClientRect();
+    let pan = (ev.clientX - r.left) / r.width, tilt = 1 - (ev.clientY - r.top) / r.height;
+    if (S.fine && start) { pan = start.p[0] + (pan - start.x) / 10; tilt = start.p[1] + (tilt - start.y) / 10; }
+    return [clamp01(pan), clamp01(tilt)];
+  };
+  area.addEventListener("pointerdown", (ev) => {
+    area.setPointerCapture(ev.pointerId);
+    const r = area.getBoundingClientRect();
+    start = { x: (ev.clientX - r.left) / r.width, y: 1 - (ev.clientY - r.top) / r.height, p: [...S.pos] };
+    if (!S.fine) { S.pos = at(ev); place(); send(); }
+  });
+  area.addEventListener("pointermove", (ev) => { if (start) { S.pos = at(ev); place(); send(); } });
+  area.addEventListener("pointerup", (ev) => { if (start) { S.pos = at(ev); place(); send(true); } start = null; });
+  area.addEventListener("keydown", (ev) => { // arrow keys nudge (Shift = finer)
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+    if (!k) return;
+    ev.preventDefault();
+    const s = ev.shiftKey ? 4 / 65535 : (S.fine ? 0.0005 : 0.003);
+    S.pos = [clamp01(S.pos[0] + k[0] * s), clamp01(S.pos[1] + k[1] * s)];
+    place();
+    send(true);
+  });
+  area.place = place;
+  place();
+  return area;
 }
 
 // the solved beam for a mark's pan / tilt, drawn as far as the mark (stagegeo.beam, head frame -> stage frame)

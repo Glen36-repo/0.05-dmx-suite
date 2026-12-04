@@ -5,10 +5,13 @@
 import { api, cmd, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
 import { t } from "../i18n.js";
+import { clearCalibration } from "../clearcal.js";
+import { padReadout } from "../padreadout.js";
 import { live } from "../state.js";
 import { createZoneEditor } from "../zoneedit.js";
 
 let st = null; // last status from the app
+let padSend = null; // v22: the aim pad's sender (the readout moves the same dot)
 let step = "stage"; // stage | marks | aim | solve | points | zones | quick
 let head = null; // head being aimed
 let mark = null; // mark being aimed at
@@ -306,7 +309,8 @@ function aimStep(action = "aim") {
     el("div", { class: "pad cal-pad" },
       el("div", { class: "head-row" }, el("b", { text: `${head} → ${mark}` }), fineBtn,
         el("span", { class: "muted", id: "cal-pos", text: `${(p[0] * 100).toFixed(2)} % / ${(p[1] * 100).toFixed(2)} %` })),
-      area),
+      area,
+      head ? padReadout({ fid: head, send: (pan, tilt) => padSend?.([pan, tilt], true), disabled: () => !!live.state?.gig_lock }) : null),
     el("div", { class: "row wrap" },
       el("button", { class: "primary", id: "cal-aim", onclick: async () => {
         if (await call(action, { fixture: head, mark })) next(heads, marks, aims, skipped, quick);
@@ -355,6 +359,7 @@ function padEvents(area, dot) {
     last = now;
     cmd("position", { fixture: head, pan: p[0], tilt: p[1] });
   };
+  padSend = send;
   const at = (ev) => {
     const r = area.getBoundingClientRect();
     let pan = (ev.clientX - r.left) / r.width, tilt = 1 - (ev.clientY - r.top) / r.height;
@@ -546,4 +551,5 @@ function quickStep() {
 export function init() {
   $("#cal-open")?.addEventListener("click", open);
   $("#cal-close")?.addEventListener("click", close);
+  $("#cal-clear-all")?.addEventListener("click", () => clearCalibration("all", () => call("status"))); // v22
 }

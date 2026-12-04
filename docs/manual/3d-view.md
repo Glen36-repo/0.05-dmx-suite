@@ -23,6 +23,10 @@ The 3D view is a **viewer**. It never changes a frame and never sends DMX; it wo
 
 Honest limits: no gobos, prisms or colour-wheel optics yet (a colour wheel shows as flat colour), no shadows between lights, and brightness is relative, not photometric.
 
+## Axis set and stands (v22)
+
+A moving head's Setup panel has **Axis set** beside Match beam, a stand picker and **Clear**. While Axis set runs, a gizmo at the head shows X (red, stage right), Y (green) and Z (blue, up), the head's dashed floor lines and its height as a level line on the walls. See [Axis set](axis-set.md).
+
 ## Camera and display
 
 - Drag to orbit, right-drag (or Shift-drag, or two fingers) to pan, wheel or pinch to zoom; double-click a light or point to centre on it. The camera never goes under the floor.

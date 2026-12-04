@@ -2,6 +2,19 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v22 Part B: Axis set, stands, pan / tilt readout, clear calibration)
+
+### Added
+- **Axis set** (3D window, a moving head's Setup panel): set a head's direction with no tape marks, from its measured place and mount and three touches: Z (straight down for a hung head, the ceiling for an upright one, along the base for a side mount), then X and Y, each on a wall or on the head's floor line (side mounts: Z, Y, down). A gizmo at the head shows the axes, floor lines and a level line. **Solve** shows each touch's error in degrees and cm (amber over 2°, with Re-touch), then **Test**, **Save** (badge **Axis set**) and **Copy to pair** (mirrored about the centreline, badged Approximate). Touches are kept per head until Save, Cancel or Clear.
+- **Stands**: save a posed head's place, facing, mount and pose as a stand (this laptop, plus a copy in the show so the `.dms` carries it). Apply it to a head at the next gig (badge Approximate), then touch Z and X to confirm. Rename, delete; a stand from another fixture type warns.
+- **Pan / tilt readout** beside every head pad (Heads, Calibrate, Beam match, Axis set): DMX coarse / fine and degrees as sent after head limits and zones, **limited** when held back, editable (type, − / +, wheel, Shift = fine), and the other heads live with **Copy from**.
+- **Clear calibration**: one head (Setup panel, each Heads pad) or all (Calibrate page, optionally with positions and mounts). The confirm lists what changes, including room zones that stop protecting the heads; Undo straight after.
+- Claude: `axis_set_*`, `list_stands`, `save_stand`, `apply_stand`, `rename_stand`, `delete_stand`, `clear_calibration` (dry run first). All refused under gig lock.
+
+### Changed
+- Show file format 19 (calibration sources `axis`, `stand`, `approx`; head `stand:` / `touches:` / `error_deg:`; `stands.yaml`). No upgrade step: older files load as they are.
+- `beam_match` status includes the head's readout (DMX as sent, limited).
+
 ## Unreleased (v21 Part C: setlist sends, Claude tools, USB MIDI node fix)
 
 ### Added
