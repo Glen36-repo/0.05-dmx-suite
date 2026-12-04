@@ -133,3 +133,22 @@ def test_calibrate_page_opens_on_points_for_an_axis_set_head(ui):
     page.click("#cal-go-zones")
     page.wait_for_selector("#cal-steps [data-step=zones][aria-pressed=true]")
     assert not errors
+
+
+def test_axis_set_colours_match_the_gizmo(ui):
+    from test_ui_v22_axisset import _open, _truth
+
+    page, app, root, errors = ui
+    _truth(app)  # mh_a hung
+    _open(page)
+    page.click("#v3d-axis")
+    page.wait_for_selector("#v3d-axis-panel [data-axis-chip=z]")
+    labels = page.evaluate("""() => { const g = window.__v3d.stageScene.scene.children.find((c) => c.userData.gizmo);
+      const labs = g.children.filter((c) => c.userData.gizmoLabel);
+      return Object.fromEntries(labs.map((c) => [c.userData.gizmoLabel, c.position.z])); }""")
+    head_z = page.evaluate("window.__v3d.axis.st.pos[2]")
+    assert set(labels) == {"x", "y", "z"} and labels["z"] < head_z  # hung: Z points down, the way its touch goes
+    col = lambda sel: page.eval_on_selector(sel, "(e) => getComputedStyle(e).getPropertyValue('--axis-col').trim()")  # noqa: E731
+    assert col("[data-axis-tab=z]") == col("[data-axis-chip=z]") == col("#v3d-axis-set") == "#3e63dd"
+    assert col("[data-axis-tab=x]") == "#e5484d" and col("[data-axis-tab=y]") == "#30a46c"
+    assert not errors

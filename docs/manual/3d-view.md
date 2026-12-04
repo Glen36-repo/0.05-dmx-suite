@@ -25,7 +25,7 @@ Honest limits: no gobos, prisms or colour-wheel optics yet (a colour wheel shows
 
 ## Axis set and stands (v22)
 
-A moving head's Setup panel has **Axis set** beside Match beam, a stand picker and **Clear**. While Axis set runs, a gizmo at the head shows X (red, stage right), Y (green) and Z (blue, up), the head's dashed floor lines and its height as a level line on the walls. See [Axis set](axis-set.md).
+A moving head's Setup panel has **Axis set** beside Match beam, a stand picker and **Clear**. While Axis set runs, a gizmo at the head shows X (red, stage right), Y (green) and Z (blue: up, or down for a hung head), each labelled at its tip, the head's dashed floor lines and its height as a level line on the walls. See [Axis set](axis-set.md).
 
 **Points & zones** (toolbar, v22.1) adds, aims at and deletes stage points and room zones in the room: click to place a point; two floor clicks for a box or circle zone with from / to heights. Off under gig lock. See [Axis set › Next](axis-set.md#next-stage-points-and-room-zones).
 

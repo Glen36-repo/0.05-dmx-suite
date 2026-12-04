@@ -12,7 +12,7 @@ const FLOOR = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 1 });
 const AUDIENCE = new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 1 });
 const WALL = new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 1, side: THREE.DoubleSide });
 
-function textSprite(text, colour = "#d8d8e0") {
+export function textSprite(text, colour = "#d8d8e0") {
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d");
   const px = 40;

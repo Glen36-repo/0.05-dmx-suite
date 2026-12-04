@@ -11,7 +11,7 @@ import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { clearCalibration } from "../clearcal.js";
 import { padReadout } from "../padreadout.js";
-import { axisGizmo } from "./extras.js";
+import { AXIS_COLOURS, axisGizmo } from "./extras.js";
 import { jogPad } from "./match.js";
 
 export function install(view) {
@@ -91,7 +91,7 @@ export function install(view) {
   function drawGizmo() {
     if (gizmo) view.stageScene.scene.remove(gizmo);
     if (!A.st?.pos) return;
-    gizmo = axisGizmo(A.st.pos, { yDir: A.st.y_dir, stage: view.data.stage || undefined });
+    gizmo = axisGizmo(A.st.pos, { yDir: A.st.y_dir, zDir: A.st.mount === "hung" ? -1 : 1, stage: view.data.stage || undefined });
     view.stageScene.scene.add(gizmo);
   }
 
@@ -147,7 +147,7 @@ export function install(view) {
     const st = A.st || { steps: [], touches: {} };
     const done = st.touches?.[A.head] || {};
     const tabs = el("div", { class: "row axis-tabs", role: "tablist" }, ...st.steps.map((s) => el("button", { role: "tab", class: "mini" + (A.step === s ? " on" : ""),
-      "data-axis-tab": s, "data-done": done[s] ? "1" : "0", "aria-selected": A.step === s ? "true" : "false", onclick: () => { A.step = s; render(); } },
+      "data-axis-tab": s, "data-done": done[s] ? "1" : "0", style: `--axis-col: ${AXIS_COLOURS[s]}`, "aria-selected": A.step === s ? "true" : "false", onclick: () => { A.step = s; render(); } },
     `${done[s] ? "✓ " : ""}${s === "down" ? t("axis.down") : s.toUpperCase()}`)));
     const body = [
       el("div", { class: "row" }, el("strong", { class: "grow", text: t("axis.title", { head: A.head }) }),
@@ -159,19 +159,21 @@ export function install(view) {
       const refRow = A.step === "x" || A.step === "y" ? el("div", { class: "row", role: "radiogroup" }, ...["floor", "wall"].map((r) => el("label", { class: "check" },
         el("input", { type: "radio", name: "axis-ref", value: r, "data-ref": r, checked: A.ref[A.step] === r || undefined, onchange: () => { A.ref[A.step] = r; render(); } }),
         el("span", { text: t("axis.ref_" + r) })))) : null;
-      body.push(el("p", { "data-axis-help": A.step, text: instruction(A.step) }), refRow,
+      const chip = el("span", { class: "axis-chip", "data-axis-chip": A.step, style: `--axis-col: ${AXIS_COLOURS[A.step]}`,
+        text: A.step === "down" ? t("axis.down") : A.step.toUpperCase() }); // v22.1: the gizmo arrow's colour
+      body.push(el("p", { "data-axis-help": A.step }, chip, " ", instruction(A.step)), refRow,
         el("div", { class: "match-jog" }, jogPad(A, send),
           el("div", {}, el("label", { class: "check" }, el("input", { type: "checkbox", checked: A.fine || undefined, onchange: (e) => { A.fine = e.target.checked; } }),
             el("span", { text: t("match.fine") })),
           padReadout({ fid: A.head, send: (pan, tilt) => { A.pos = [pan, tilt]; send(true); document.querySelector("#v3d-axis-panel .match-pad")?.place?.(); },
             disabled: blocked }))),
-        el("button", { class: "primary", id: "v3d-axis-set", onclick: touch }, t("axis.set", { axis: A.step === "down" ? t("axis.down") : A.step.toUpperCase() })));
+        el("button", { class: "primary axis-set", id: "v3d-axis-set", style: `--axis-col: ${AXIS_COLOURS[A.step]}`, onclick: touch }, t("axis.set", { axis: A.step === "down" ? t("axis.down") : A.step.toUpperCase() })));
     }
     if (st.steps.length && Object.keys(done).length >= 2) body.push(el("button", { id: "v3d-axis-solve", class: A.step ? "" : "primary", onclick: solve }, t("axis.solve")));
     const r = st.result;
     if (r) {
       body.push(el("div", { class: "match-result" + (r.good ? " good" : " warn"), "data-axis-good": r.good ? "1" : "0" },
-        ...Object.keys(r.error_deg).map((a) => el("div", { class: "row axis-err", "data-axis-row": a },
+        ...Object.keys(r.error_deg).map((a) => el("div", { class: "row axis-err", "data-axis-row": a, style: `--axis-col: ${AXIS_COLOURS[a]}` },
           el("span", { class: "dot " + (r.square[a] ? "ok" : "warn") }),
           el("span", { class: "grow", text: t("axis.err", { axis: a === "down" ? t("axis.down") : a.toUpperCase(), deg: r.error_deg[a], cm: r.error_cm[a] }) }),
           r.square[a] ? null : el("button", { class: "mini", "data-retouch": a, onclick: () => { A.step = a; render(); } }, t("axis.retouch")))),

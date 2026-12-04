@@ -9,6 +9,7 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ### Changed
 - **Heads › Calibrate heads** opens on **Stage points** when heads are already calibrated (Axis set, Beam match), and the wizard steps offer **Stage points** / **Room zones** buttons instead of the tape marks.
+- **Axis set colours**: the tabs, the instruction and **Set** are red / green / blue like the gizmo's X / Y / Z arrows, the arrows are labelled X / Y / Z at their tips, and a hung head's Z arrow points down (the way its Z touch goes).
 - Calibrate page badges: **Axis set**, and **Approximate** for a stand or Copy to pair (they all showed Calibrated).
 
 ### Fixed

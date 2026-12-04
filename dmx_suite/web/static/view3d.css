@@ -58,6 +58,13 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 .v3d-axis .axis-tabs { gap: 4px; }
 .v3d-axis .axis-tabs [data-done="1"] { border-color: var(--ok); }
 .v3d-axis .axis-tabs .on { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+/* v22.1: each axis in its gizmo arrow's colour (X red, Y green, Z blue) - tabs, the instruction chip, Set */
+.v3d-axis .axis-tabs [data-axis-tab] { color: var(--axis-col); font-weight: 600; border-bottom: 3px solid var(--axis-col); }
+.v3d-axis .axis-tabs [data-axis-tab].on { background: color-mix(in srgb, var(--axis-col) 30%, var(--panel)); color: var(--text); }
+.v3d-axis .axis-chip { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4px; text-align: center;
+  font-weight: 700; color: #fff; background: var(--axis-col); }
+.v3d-axis .axis-set { background: var(--axis-col); border-color: var(--axis-col); color: #fff; }
+.v3d-axis [data-axis-row] { border-left: 3px solid var(--axis-col, transparent); padding-left: 4px; }
 .v3d-axis .axis-err { align-items: center; gap: 6px; }
 .v3d-axis .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .v3d-axis .dot.ok { background: var(--ok); }
