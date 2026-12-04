@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v21 Part C: setlist sends, Claude tools, USB MIDI node fix)
+
+### Added
+- **Setlist sends**: a song can send gear messages when it starts (`send: [hx.blink]`), e.g. the right HX Stomp preset for each song. The setlist builder has a **Send** picker per song. A setlist switch, **Send gear messages on song change**, sits in the builder and on the Live page. With it off nothing is sent, and Monitor › MIDI out says "not sent". Going back to a song sends its messages again.
+- **Claude tools**: `list_midi_outputs`, `save_midi_output`, `rename_midi_output`, `delete_midi_output`, `list_device_profiles`, `save_device_profile`, `send_midi_output`, `get_panels`, `save_panel`. Edits are refused under gig lock. `send_midi_output` is a live action, so it still works under gig lock, and Monitor shows it as "from Claude".
+
+### Fixed
+- **USB MIDI node / receiver kept resetting**: the app looks for nodes on every Espressif USB port, and opening a port raised DTR / RTS, which resets an ESP32-S3. Ports now open with both held low. A board the rig knows is a MIDI node or receiver isn't opened at all, and a port that didn't answer isn't tried again until it's plugged in again.
+- The "MIDI node drops after about 15 s on its own power" report: the app isn't the cause (offline after 3.5 s without a heartbeat). `firmware/README.md` has a bench checklist for the two likely causes (the MIDI node scanning channels after 10 s without hearing the node, or a power bank switching off).
+
 ## Unreleased (v21 Part B: MIDI page Outputs)
 
 ### Added

@@ -246,6 +246,7 @@ class Rig:
     kick_colour_set: bool = False  # v10: the rig file sets kick_colour (else it's only the white fallback, kicklight.py)
     startup_master: bool = True
     nodes: list[tuple[str, str]] = field(default_factory=list)  # (mac, name)
+    node_types: dict[str, str] = field(default_factory=dict)  # v21: mac -> node / receiver / midi (rig file `type:`)
     node_din: dict[str, str] = field(default_factory=dict)  # v18: MIDI node mac -> DIN OUT source (missing = both)
     outputs: list[dict[str, Any]] = field(default_factory=list)  # v4: each has `universe` (0 when not given)
     output_warnings: list[str] = field(default_factory=list)  # e.g. "no universe: given, assumed 0"
@@ -458,6 +459,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         kick_colour_set=bool(data.get("kick_colour")),
         startup_master=bool((data.get("startup") or {}).get("master", True)),
         nodes=[(n["mac"].upper(), n.get("name", "")) for n in data.get("nodes") or []],
+        node_types={n["mac"].upper(): str(n["type"]) for n in data.get("nodes") or [] if n.get("type")},
         node_din=_node_din(data.get("nodes") or []),
         outputs=outputs,
         output_warnings=out_warn,

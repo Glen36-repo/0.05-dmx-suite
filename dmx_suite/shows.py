@@ -33,11 +33,14 @@ shows/setlists/gig.yaml:
       - {name: Ballad, show: band, set: low}
       - {name: Aria, show: opera}
       - {name: Intro cue, scene: blue_chase}
+      - {name: Blink, show: band, send: [hx.blink]}   # v21: gear messages when the song starts
+    send_gear: true      # v21: false = don't send them (a rehearsal); default true
 """
 
 from __future__ import annotations
 
 import random
+import re
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,6 +56,7 @@ from .scenes import Scene, ScenePlayer
 from .tempo import BEAT_S, TempoClock
 
 DEFAULT_STEP_S = 40.0
+_SEND = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}\.[a-z0-9][a-z0-9_-]{0,39}$")
 
 
 @dataclass
@@ -103,6 +107,7 @@ class Song:
     presets: list[str] | None = None  # v3.5: the autopilot plays only these presets for this song
     mood: str | None = None  # v3.5: low / mid / high (autopilot songs; the generator's starter shows)
     bpm: float | None = None  # v3.5: for the generator
+    send: list[str] = field(default_factory=list)  # v21: gear messages (gear.msg) sent when the song starts
 
 
 @dataclass
@@ -110,6 +115,7 @@ class Setlist:
     key: str
     name: str
     songs: list[Song]
+    send_gear: bool = True  # v21: "Send gear messages on song change" (off for a rehearsal)
 
 
 def parse_show(key: str, d: dict, pal: Palettes, scenes: dict[str, Scene]) -> Show:
@@ -196,7 +202,7 @@ def parse_setlist(key: str, d: dict, shows: dict[str, Show], scenes: dict[str, S
     songs = []
     for i, sd in enumerate(d.get("songs") or []):
         what = f"setlist {key} song {i + 1}"
-        bad = set(sd) - {"name", "show", "set", "scene", "master", "preset", "presets", "mood", "bpm"}
+        bad = set(sd) - {"name", "show", "set", "scene", "master", "preset", "presets", "mood", "bpm", "send"}
         if bad:
             raise ConfigError(f"{what}: unknown keys {sorted(bad)}")
         scene = f"preset:{sd['preset']}" if "preset" in sd else sd.get("scene")
@@ -207,6 +213,11 @@ def parse_setlist(key: str, d: dict, shows: dict[str, Show], scenes: dict[str, S
             song.mood = sd["mood"]
         if sd.get("bpm") is not None:
             song.bpm = _secs(sd["bpm"], f"{what} bpm", 20)
+        if sd.get("send") is not None:  # v21: gear messages on song start (checked against outputs.yaml at load)
+            refs = sd["send"] if isinstance(sd["send"], list) else [sd["send"]]
+            if len(refs) > 16 or not all(isinstance(r, str) and _SEND.match(r) for r in refs):
+                raise ConfigError(f"{what}: send is a list of gear messages (gear.message, e.g. hx.blink), up to 16")
+            song.send = [str(r) for r in refs]
         if sd.get("presets") is not None:
             if not isinstance(sd["presets"], list) or not sd["presets"]:
                 raise ConfigError(f"{what}: presets is a list of preset names")
@@ -230,7 +241,10 @@ def parse_setlist(key: str, d: dict, shows: dict[str, Show], scenes: dict[str, S
         songs.append(song)
     if not songs:
         raise ConfigError(f"setlist {key}: no songs")
-    return Setlist(key, d.get("name", key), songs)
+    sg = d.get("send_gear")
+    if sg is not None and not isinstance(sg, bool):
+        raise ConfigError(f"setlist {key}: send_gear is true or false")
+    return Setlist(key, d.get("name", key), songs, sg if sg is not None else True)
 
 
 def _load_dir(folder: Path) -> dict[str, dict]:

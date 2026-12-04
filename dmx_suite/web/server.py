@@ -68,6 +68,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/between_preview",  # v10: the Between songs builder's Preview (a preview)
                  "/api/palettes/moods",  # v12: palette moods (a store edit)
                  "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
+                 "/api/midi_out",  # v21: gear edits (refused under gig lock); send_midi_output (allowed)
                  "/api/midi/does",  # v15: what an input does (a store edit, refused under gig lock)
                  "/api/view3d/place", "/api/view3d/prop", "/api/view3d/room",  # v13: 3D places (store edits)
                  "/api/view3d/open", "/api/view3d/snapshot",  # v13 F: open_3d / snapshot_3d (camera only)
@@ -162,6 +163,8 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
         c.next_step()
     elif cmd == "setlist":
         c.load_setlist(a["setlist"], int(a.get("song", 0)))
+    elif cmd == "setlist_send":  # v21: the setlist's "Send gear messages on song change" (a store edit)
+        return {"ok": True, "backup": app.set_setlist_send(str(a["setlist"]), bool(a.get("on")))}
     elif cmd == "song":
         which = a.get("song", "next")
         {"next": c.next_song, "prev": c.prev_song}.get(which, lambda: c.go_song(int(which)))()
@@ -994,6 +997,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"ok": True, "backup": bid})
             if path == "/api/midi_out" and method == "POST":  # v21: gear / messages / Learn / profiles (sends allowed
                 try:                                           # under gig lock; every edit refused)
+                    if self._is_claude():  # undo and Monitor › MIDI out say it was Claude
+                        body = {**body, "who": "claude"}
+                        if body.get("action") == "send":
+                            body["why"] = "from Claude"
                     return self._json(200, app.midi_out_action(body))
                 except (ValueError, ConfigError) as e:
                     raise ApiError(400, str(e)) from e

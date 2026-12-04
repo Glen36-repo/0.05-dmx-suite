@@ -101,6 +101,7 @@
         <button id="setlist-go" data-i18n="live.start"></button>
         <button data-cmd="song" data-song="prev" data-i18n="live.prev_song"></button>
         <button data-cmd="song" data-song="next" data-i18n="live.next_song"></button>
+        <button id="setlist-send-live" class="hidden" data-i18n-title="setlists.send_switch_help"></button>
       </div>
       <ol class="songs" id="songs"></ol>
       <p class="row"><button type="button" class="link" id="grand-readout" data-i18n-title="live.grand_readout_tip"></button></p>
@@ -423,6 +424,7 @@
         <button id="setlist-save" data-i18n="setlists.save"></button>
         <span class="muted" id="setlist-state"></span>
       </div>
+      <label class="check hidden" id="setlist-send-row" data-i18n-title="setlists.send_switch_help"><input type="checkbox" id="setlist-send"> <span data-i18n="setlists.send_switch"></span></label>
       <ol class="songs-edit" id="songs-edit"></ol>
       <button id="song-add" data-i18n="setlists.add_song"></button>
     </section>

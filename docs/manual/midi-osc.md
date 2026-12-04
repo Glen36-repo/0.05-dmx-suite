@@ -149,6 +149,14 @@ On the MIDI page, below the inputs, **Outputs** shows one card per gear. Each me
 - If you already have buttons with raw MIDI for a gear, **Convert** turns them into gear messages. It only runs when you press it, and a backup is kept.
 - **Device profile › Copy to my profiles** opens the profile editor. Change the fields and formulas, press **Check** to see what each helper sends, then **Save**. **Export** saves a profile file to share with another band, and **Import** loads one.
 
+### Claude and gear (v21)
+
+Claude can list, add, rename and delete gear and messages, save device profiles and Override panels, and send a stored message (`send_midi_output`). Under gig lock Claude can still send, but can't edit; Monitor › MIDI out marks its sends "from Claude".
+
+### MIDI node on USB (v21)
+
+A MIDI node or receiver plugged into the laptop for power no longer resets. The app used to open every Espressif USB port to look for DMX nodes, and opening a port that way resets the board. Ports now open without the reset; a board the rig file knows is a MIDI node or receiver isn't opened at all; a port that didn't answer isn't tried again until it's replugged.
+
 ## OSC
 
 Turn OSC on in the rig file:

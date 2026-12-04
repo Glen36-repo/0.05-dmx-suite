@@ -99,3 +99,33 @@ def test_gig_lock_tiles_send_panel_read_only(hx):
     page.click(f"{tile} .out-edit")
     page.wait_for_selector("#msg-name")
     assert page.is_disabled("#msg-name") and page.locator("#msg-save").count() == 0
+
+
+def test_setlist_song_send_and_switch(hx):
+    page, app, port, errors = hx
+    app.store.put_gear("hx", {"name": "HX Stomp", "port": "HX", "channel": 4,
+                              "messages": {"blink": {"name": "02C Blink Bass", "parts": [{"type": "pc", "number": 5}]}}})
+    app.store.put("setlist", "gig", {"name": "Gig", "songs": [{"name": "One", "scene": "blue_chase"},
+                                                             {"name": "Two", "scene": "blue_chase"}]})
+    app.reload()
+    go(page, "shows")
+    page.wait_for_selector("body[data-shows-ready='1']")
+    page.select_option("#setlist-pick", "gig")
+    page.click("[data-song-send='2'] > summary")
+    page.click("[data-song-send='2'] [data-act=song-send-add]")
+    page.wait_for_selector("[data-song-send='2'] select[data-key=message]")
+    assert page.is_visible("#setlist-send-row") and page.is_checked("#setlist-send")
+    page.uncheck("#setlist-send")
+    page.click("#setlist-save")
+    saved = lambda: app.files.setlists["gig"]  # noqa: E731
+    assert _wait(page, lambda: saved().songs[1].send == ["hx.blink"] and not saved().send_gear)
+    app.ctl.load_setlist("gig", 1)
+    assert port.got == []  # switch off
+    go(page, "live")
+    btn = "#setlist-send-live"
+    page.wait_for_selector(f"{btn}:not(.hidden)")
+    page.click(btn)
+    assert _wait(page, lambda: app.files.setlists["gig"].send_gear)
+    app.ctl.go_song(1)
+    assert _wait(page, lambda: [m.program for m in port.got] == [5])
+    assert not errors

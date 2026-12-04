@@ -72,6 +72,7 @@ class ShowController:
         self.on_manual: Callable[[], None] | None = None
         self.on_setlist: Callable[[str], None] | None = None
         self.on_song_auto: Callable[[list[str] | None, str | None], None] | None = None  # v3.5: songs run by presets
+        self.on_song_send: Callable[[Any], Any] | None = None  # v21: the song's gear messages (App.song_send)
         # v10: after a rig edit, rebuild the Ride / Autopilot look playing (True = done); never a hand pick
         self.on_replay_ride: Callable[[], bool] | None = None
 
@@ -231,6 +232,8 @@ class ShowController:
         index = max(0, min(index, len(self.setlist.songs) - 1))
         self.song = index
         s = self.setlist.songs[index]
+        if s.send and self.on_song_send:  # v21: gear messages on song start (unless the setlist switch is off)
+            self.on_song_send(s)
         if s.master is not None:
             self.e.set_master(s.master)
         if s.presets is not None:  # the autopilot plays only these presets for this song

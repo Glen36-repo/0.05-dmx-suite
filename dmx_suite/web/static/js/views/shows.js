@@ -6,6 +6,7 @@ import { $, el } from "../dom.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { live, refreshCatalogue } from "../state.js";
+import { gearPicker, haveGear, loadGear, sendLabel } from "../gearpick.js";
 
 const HOLDS = ["repeats", "hold_s", "hold_beats", "hold_bars"];
 const ENERGIES = ["low", "mid", "high"];
@@ -223,6 +224,9 @@ function renderList() {
   $("#setlist-del").disabled = !listKey;
   $("#setlist-state").textContent = dirty ? t("shows.unsaved") : "";
   if (!list) return;
+  const anySend = list.songs.some((x) => x.send?.length);
+  $("#setlist-send-row").classList.toggle("hidden", !anySend);
+  $("#setlist-send").checked = list.send_gear !== false;
   $("#songs-edit").replaceChildren(...list.songs.map((sg, i) => {
     const isScene = "scene" in sg;
     const n = i + 1;
@@ -244,11 +248,40 @@ function renderList() {
       el("select", { title: t("setlists.master_help"), onchange: (e) => { setKey(sg, "master", e.target.value === "" ? undefined : e.target.value === "on"); renderList(); } },
         el("option", { value: "" }, t("setlists.master_keep")), el("option", { value: "on", selected: sg.master === true }, t("setlists.master_on")),
         el("option", { value: "off", selected: sg.master === false }, t("setlists.master_off"))),
+      ...(haveGear() || sg.send?.length ? [songSend(sg, n)] : []), // v21: gear messages when the song starts
       el("span", { class: "tools" },
         el("button", { disabled: i === 0, onclick: () => { list.songs.splice(i - 1, 0, ...list.songs.splice(i, 1)); renderList(); } }, "↑"),
         el("button", { disabled: i === list.songs.length - 1, onclick: () => { list.songs.splice(i + 1, 0, ...list.songs.splice(i, 1)); renderList(); } }, "↓"),
         el("button", { class: "danger-text", onclick: () => { list.songs.splice(i, 1); renderList(); } }, "✕")));
   }));
+}
+
+// v21: a song's "Send" (gear messages sent when it starts): a fold-out of gear → message pickers
+function songSend(sg, n) {
+  const refs = sg.send || [];
+  const d = el("details", { class: "picker song-send", "data-song-send": n },
+    el("summary", { class: "picker-summary", title: t("setlists.send_help") },
+      refs.length ? t("setlists.send_n", { n: refs.length }) : t("setlists.send_none")),
+    el("div", { class: "picker-body" },
+      ...refs.map((ref, j) => {
+        const part = { send: ref };
+        return el("div", { class: "row" }, gearPicker(part, () => { sg.send[j] = part.send; renderListState(); }),
+          el("button", { class: "mini danger-text", "aria-label": t("midi.remove"), onclick: () => {
+            sg.send.splice(j, 1);
+            if (!sg.send.length) delete sg.send;
+            renderList();
+          } }, "✕"));
+      }),
+      el("button", { class: "mini", "data-act": "song-send-add", disabled: refs.length >= 16 || !haveGear() || undefined, onclick: () => {
+        const part = { send: "" };
+        gearPicker(part);
+        if (!part.send) return;
+        (sg.send ||= []).push(part.send);
+        renderList();
+        document.querySelector(`[data-song-send="${n}"]`)?.setAttribute("open", "");
+      } }, t("setlists.send_add")),
+      el("p", { class: "muted", text: refs.map(sendLabel).join(" · ") })));
+  return d;
 }
 
 function renderListState() {
@@ -302,6 +335,7 @@ export function init() {
   $("#setlist-new").onclick = () => openList("");
   $("#setlist-save").onclick = saveList;
   $("#setlist-name").oninput = (e) => { list.name = e.target.value; renderListState(); };
+  $("#setlist-send").onchange = (e) => { if (e.target.checked) delete list.send_gear; else list.send_gear = false; renderListState(); };
   $("#setlist-del").onclick = async () => {
     if (!confirm(t("setlists.confirm_delete", { name: list.name }))) return;
     if (await attempt(() => api("DELETE", `/api/store/setlist/${listKey}`), t("setlists.deleted", { name: list.name }))) {
@@ -321,6 +355,7 @@ export function init() {
     document.body.dataset.showsReady = "";
     if (!show) await openShow(live.state?.now.show || Object.keys(live.cat.shows)[0] || "");
     else renderShow();
+    await loadGear(true); // v21: gear messages for the songs' Send pickers (fresh: gear may have changed)
     if (!list) await openList(live.state?.now.setlist || Object.keys(live.cat.setlists)[0] || "");
     else renderList();
     document.body.dataset.showsReady = "1";

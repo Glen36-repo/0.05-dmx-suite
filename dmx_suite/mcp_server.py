@@ -191,6 +191,61 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.delete_midi_group(name)
 
     @tool
+    def list_midi_outputs() -> str:
+        """MIDI out gear (outputs.yaml): each gear's port, channel, device profile and stored messages (id, name,
+        the helper label e.g. "02C", parts), and overlap warnings. Messages are named `gear.message`."""
+        return t.list_midi_outputs()
+
+    @tool
+    def save_midi_output(gear: str, message: str = "", value_yaml: str = "{}") -> str:
+        """Add or replace MIDI out gear (message empty: {name, port, channel, profile, colour}; leaving out messages
+        keeps them) or one stored message on it ({name, parts: [{type: pc|cc|note, number, value?}]} or
+        {name, helper, fields} from the gear's profile, e.g. {name: 02C Blink, helper: preset, fields: {bank: 2,
+        slot: C}}). Checked like the Outputs panel; backed up. Refused under gig lock."""
+        return t.save_midi_output(gear, message, value_yaml)
+
+    @tool
+    def rename_midi_output(old: str, new: str) -> str:
+        """Rename a gear (hx -> hx2) or a message (hx.blink -> hx.blink2); every Override, Send MIDI and setlist
+        reference follows in the same change. Refused under gig lock."""
+        return t.rename_midi_output(old, new)
+
+    @tool
+    def delete_midi_output(gear: str, message: str = "") -> str:
+        """Delete a stored message (or the whole gear when message is empty). Refused while anything still sends
+        it, and under gig lock."""
+        return t.delete_midi_output(gear, message)
+
+    @tool
+    def list_device_profiles() -> str:
+        """Device profiles (built-in, this laptop's, the show's): helpers with their fields, and whether each is
+        confirmed on hardware. Only Generic and Line 6 HX Stomp are confirmed: tell the user to check others."""
+        return t.list_device_profiles()
+
+    @tool
+    def save_device_profile(value_yaml: str) -> str:
+        """Save a user device profile to this laptop ({id, name, maker, helpers: {id: {name, fields, pc | cc+value
+        | note+value, bank?, label?}}}). Built-in ids are refused (copy under a new id). Refused under gig lock."""
+        return t.save_device_profile(value_yaml)
+
+    @tool
+    def send_midi_output(ref: str) -> str:
+        """Send a stored message now (ref = gear.message, e.g. hx.blink). A live action: allowed under gig lock;
+        Monitor › MIDI out shows it as from Claude."""
+        return t.send_midi_output(ref)
+
+    @tool
+    def get_panels() -> str:
+        """The Override panels (panels.yaml): each panel's widgets, including MIDI buttons ({send: gear.msg})."""
+        return t.get_panels()
+
+    @tool
+    def save_panel(id: str, value_yaml: str) -> str:  # noqa: A002
+        """Add or replace one Override panel ({name, widgets: [...], release_fade_s?}); checked like the Override
+        editor (fixtures, scenes, gear messages must exist); backed up. Refused under gig lock."""
+        return t.save_panel(id, value_yaml)
+
+    @tool
     def set_drum_exclude(fixtures: list[str]) -> str:
         """Lights left out of DRUM mode (fixture ids, groups or kinds, e.g. ["kick"] to keep the kick logo light
         lit under DRUM, or ["movers"]); they keep playing the look and ignore drum hits. [] = none left out.

@@ -2572,5 +2572,13 @@
  "seen.save_out_no_gear": "Add a gear first (MIDI page › Outputs › + Gear)",
  "seen.save_out_pick": "Which gear? Type its number:\n{list}",
  "seen.save_out_name": "Name the message",
- "seen.save_out_done": "Saved {name} on {gear}"
+ "seen.save_out_done": "Saved {name} on {gear}",
+ "setlists.send_help": "MIDI out gear messages sent when this song starts (e.g. the HX preset)",
+ "setlists.send_n": "Send ×{n}",
+ "setlists.send_none": "Send…",
+ "setlists.send_add": "+ Gear message",
+ "setlists.send_switch": "Send gear messages on song change",
+ "setlists.send_switch_help": "Untick for a rehearsal: songs then change without sending their gear messages",
+ "live.send_gear_on": "Gear messages: on",
+ "live.send_gear_off": "Gear messages: off"
 }

@@ -160,7 +160,8 @@ MIDI OUT GEAR (v21, outputs.yaml): gear: {id: {name, port: <MIDI out alias>, cha
   {send: gear.msg} (looked up when sent). Device profiles (built-in, the laptop's, the show's profiles/) give
   helpers: a form (fields) + a formula for the bytes, e.g. HX Stomp preset {bank: 2, slot: C} -> PC 5. Only the
   HX Stomp and Generic built-ins are confirmed on hardware; tell the user to check the others against the manual.
-SETLIST (setlists/<name>.yaml): songs: [{name, show, set} or {name, scene}, optional master: on/off].
+SETLIST (setlists/<name>.yaml): songs: [{name, show, set} or {name, scene}, optional master: on/off,
+  optional send: [gear.msg] (v21: sent when the song starts)]; send_gear: false turns the sends off.
 PALETTES: colours / gobos (DMX value, or per fixture type) / palettes (named colour sets with tags).
 HEAD POINTS (v3, per rig file `positions:`): named aim points, e.g. drum_kit, audience_l, each with a
   description, tags (band, audience, safe, floor, ceiling...), a rough stage place {x, y, z} and
@@ -279,6 +280,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group
+  MIDI out gear (v21): list_midi_outputs, save_midi_output, rename_midi_output, delete_midi_output,
+    list_device_profiles, save_device_profile, send_midi_output (allowed under gig lock), get_panels, save_panel
   fixtures / rig: save_fixture_type, save_fixture, delete_fixture, set_layout, save_layout_position,
     set_fixture_look, set_curve, set_min_on, fade_test, match_start, match_set, match_save, save_head_zone,
     delete_head_zone, set_head_limits
@@ -648,6 +651,64 @@ class DmxTools:
     def delete_midi_group(self, name: str) -> str:
         r = self._live("POST", "/api/midi/seen", {"action": "delete_group", "group": name})
         return f"deleted group {name} (backup {r['backup']}); its rows go back to the rules"
+
+    # v21: MIDI out gear, stored messages, device profiles, Override panels
+    def list_midi_outputs(self) -> str:
+        try:
+            v = self._call("GET", "/api/midi_out")
+        except Offline:
+            return self.local.read_text("outputs", "") if self.local.path("outputs", "").exists() else "no MIDI out gear"
+        keep = ("id", "name", "port", "channel", "profile", "online")
+        gear = [{**{k: g[k] for k in keep if g.get(k) not in (None, "")},
+                 "messages": [{k: m[k] for k in ("id", "name", "label", "parts", "count") if m.get(k)} for m in g["messages"]]}
+                for g in v["gear"]]
+        return _dump({"gear": gear, "warnings": v.get("warnings") or []})
+
+    def save_midi_output(self, gear: str, message: str = "", value_yaml: str = "{}") -> str:
+        value = _yaml(value_yaml, "gear" if not message else "message")
+        if message:
+            body = {"action": "put_message", "gear": gear, "message": message, "value": value}
+            local = lambda: self.local.put_midi_output(gear, message, value)  # noqa: E731
+        else:
+            body = {"action": "put_gear", "gear": gear, "value": value}
+            local = lambda: self.local.put_gear(gear, value)  # noqa: E731
+        return self._write("POST", "/api/midi_out", body, local)
+
+    def rename_midi_output(self, old: str, new: str) -> str:
+        return self._write("POST", "/api/midi_out", {"action": "rename", "old": old, "new": new},
+                           lambda: self.local.rename_midi_output(old, new))
+
+    def delete_midi_output(self, gear: str, message: str = "") -> str:
+        if message:
+            return self._write("POST", "/api/midi_out", {"action": "delete_message", "gear": gear, "message": message},
+                               lambda: self.local.delete_midi_output(gear, message))
+        return self._write("POST", "/api/midi_out", {"action": "delete_gear", "gear": gear},
+                           lambda: self.local.delete_gear(gear))
+
+    def list_device_profiles(self) -> str:
+        v = self._live("GET", "/api/midi_out")
+        return _dump({"profiles": v["profiles"]})
+
+    def save_device_profile(self, value_yaml: str) -> str:
+        value = _yaml(value_yaml, "device profile")
+        r = self._live("POST", "/api/midi_out", {"action": "save_profile", "value": value})
+        return f"saved profile {r.get('profile', value.get('id', ''))} to this laptop's profiles"
+
+    def send_midi_output(self, ref: str) -> str:
+        r = self._live("POST", "/api/midi_out", {"action": "send", "gear": ref})
+        return f"sent {ref}: {r['result']}"
+
+    def get_panels(self) -> str:
+        p = self.local.path("panels", "")
+        return p.read_text(encoding="utf-8") if p.exists() else "no Override panels (panels.yaml)"
+
+    def save_panel(self, id: str, value_yaml: str) -> str:  # noqa: A002 - the API's word
+        value = _yaml(value_yaml, "panel")
+        p = self.local.path("panels", "")
+        data = (yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else None) or {}
+        data.setdefault("panels", {})
+        data["panels"][id] = value
+        return self._write("PUT", "/api/store/panels", {"data": data}, lambda: self.local.put("panels", "", data))
 
     def set_drum_exclude(self, fixtures: Any) -> str:
         """v12 8: lights left out of DRUM mode (fixture ids / groups / kinds); [] = none."""
