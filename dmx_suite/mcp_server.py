@@ -313,7 +313,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def get_fx(item: str = "", palette: str = "") -> str:
         """One Autopilot FX type's settings (v8 settings panel): priority 0-5 (0 = excluded), darkness (follow,
         exempt or 0-1 Reduced), moods, min_s / max_s, its overrides, and every editable param of its effect
-        with the default and current value. Give `palette` instead for a palette tile (priority, darkness)."""
+        with the default and current value; Move FX (v22) size_info {kind master | override | as_before | none,
+        master_m, size_m, as_before_m, approx}. Give `palette` instead for a palette tile (priority, darkness)."""
         return t.get_fx(item, palette)
 
     @tool
@@ -332,6 +333,12 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Set an FX type's (or palette's) priority 0-5: how often the Autopilot picks it (a 5 about 5x a 1;
         0 = excluded, still playable by hand). No priority = the next one 1 -> 5 -> 1 (the tile's badge)."""
         return t.set_fx_priority(item, priority, palette)
+
+    @tool
+    def set_fx_size(fx: str | list[str], size: str | float = "master") -> str:
+        """v22: a Move FX's size: `master` (follows the Move FX master size; also how to undo `as_before`) or metres
+        0.5-10 (an override, e.g. Ballyhoo at 4 m). Several ids at once (Set all to Master). Not during gig lock."""
+        return t.set_fx_size(fx, size)
 
     @tool
     def duplicate_fx(item: str, name: str = "") -> str:
@@ -357,7 +364,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         v14 head trim: yaml_text '{head_trim: {width: -40, throw: 30}}' - one pair for every moving head:
         width -100 (narrower, x0.5) ... 100 (wider, x2) and throw -100 (toward the stage) ... 100 (out to the crowd,
         3 m on a calibrated head), on the Autopilot's shape Move FX only; head limits and room
-        zones still win. Refused under gig lock (the band can still trim from the app and MIDI)."""
+        zones still win. Refused under gig lock (the band can still trim from the app and MIDI).
+        v22 Move FX master size: yaml_text '{move_master: {size_m: 2.5, default_throw_m: 5, midi_range_m: [1, 6]}}'
+        - every Autopilot Move FX on Master draws S metres (circle diameter, sweep length); on its own this one
+        works under gig lock (a live control)."""
         return t.save_autopilot_settings(rig, yaml_text, timing, layers, between)
 
     @tool

@@ -140,7 +140,11 @@ class App:
         from .headtrim import TRIM
 
         TRIM.reset()  # v14: this app's head trim (from the rig's autopilot settings)
+        from .movemaster import MASTER
+
+        MASTER.reset()  # v22: this app's Move FX master size (from the rig's autopilot settings)
         self._trim_pending: Any = None
+        self._master_pending: Any = None  # v22
         self._load_trim()
         # v12.1 haze linking (all off by default; the haze controller only reads this, it never drives scenes)
         self.engine.haze.context = lambda: {"mood": self.autopilot.st.mood, "between": bool(self.autopilot.st.between),
@@ -2935,6 +2939,8 @@ class App:
             params.append(j)
         out = {**it.to_json(), "overrides": ov, "params": params, "variant": it.of is not None,
                "default_moods": list(base.moods)}
+        if it.bank == "move":  # v22: the size field (Master / Override / As before / no size)
+            out["size_info"] = self._size_info(it)
         if it.bank == "colour":  # v12: palette cycling - this FX's settings over the rig's default
             from .fxbanks import slots_of
             from .palcycle import settings
@@ -3506,6 +3512,137 @@ class App:
             TRIM.load(cfg, poses)
         else:
             TRIM.poses = poses
+        self._load_master()
+
+    # ------------------------------------------------------------------ v22 Move FX master size
+
+    def _load_master(self) -> None:
+        """The rig's `move_master` into the live Master (unless a live change is waiting to be saved), with each
+        head's saved 3D place and the mid-stage floor (head space turns metres into pan / tilt from these)."""
+        from .movemaster import MASTER
+
+        rig = self.engine.rig
+        saved = getattr(rig, "place3d", None) or {}
+        places = {f: tuple(saved[f]["at"]) for f in self.trim_heads() if f in saved and saved[f].get("at")}
+        cal = rig.calibration
+        depth = cal.stage[1] if cal is not None and cal.stage else 4.0
+        cfg = (rig.autopilot or {}).get("move_master") or {}
+        if getattr(self, "_master_pending", None) is None:
+            MASTER.load(cfg, places, (0.0, depth / 2, 0.0))
+        else:
+            MASTER.places, MASTER.centre = places, (0.0, depth / 2, 0.0)
+
+    def set_move_master(self, size_m: float | None = None, default_throw_m: float | None = None,
+                        midi_range_m: list[float] | None = None, save: bool = True) -> dict[str, Any]:
+        """v22: the Move FX master size (metres) for every Autopilot Move FX on Master, at once (gliding in), saved a
+        second after the last change. A performance control like the head trim: works under gig lock (only this
+        change is let through)."""
+        import time
+
+        from .movemaster import MASTER, parse
+
+        chk = parse({k: v for k, v in (("size_m", size_m), ("default_throw_m", default_throw_m),
+                                       ("midi_range_m", midi_range_m)) if v is not None})
+        if "size_m" in chk:
+            MASTER.set(chk["size_m"], time.time())
+            hub = getattr(self, "frames3d", None)
+            if hub is not None:  # the 3D window draws a faint circle of the new size for 2 s
+                hub.command({"cmd": "size_outline", "centre": list(MASTER.centre), "d": MASTER.target, "s": 2.0})
+        if "default_throw_m" in chk:
+            MASTER.throw = chk["default_throw_m"]
+        if "midi_range_m" in chk:
+            MASTER.midi = list(chk["midi_range_m"])
+        if save:
+            self._master_save_soon()
+        return self.master_status()
+
+    def _master_save_soon(self) -> None:
+        import threading
+
+        old = getattr(self, "_master_pending", None)
+        if old is not None:
+            old.cancel()
+        t = threading.Timer(1.0, self._master_save)
+        t.daemon = True
+        self._master_pending = t
+        t.start()
+
+    def _master_save(self) -> None:
+        from .movemaster import MASTER
+
+        self._master_pending = None
+        cfg = {"size_m": round(MASTER.target, 3), "default_throw_m": MASTER.throw, "midi_range_m": list(MASTER.midi)}
+        try:
+            with self.store.recovery():
+                self.save_autopilot({"move_master": cfg})
+        except Exception as e:  # the Master stays live, unsaved
+            log.warning("move master not saved: %s", e)
+            self._master_unsaved = str(e)
+        else:
+            self._master_unsaved = ""
+
+    def master_status(self) -> dict[str, Any]:
+        from .movemaster import MASTER, SIZE_RANGE
+
+        heads = self.trim_heads()
+        return {"size_m": round(MASTER.target, 3), "default_throw_m": MASTER.throw, "midi_range_m": list(MASTER.midi),
+                "range_m": list(SIZE_RANGE), "unsaved": getattr(self, "_master_unsaved", ""),
+                "approx": sorted(h for h in heads if self.engine.rig.pose(h) is None),
+                "placed": sorted(MASTER.places)}
+
+    def _size_info(self, it: Any) -> dict[str, Any]:
+        from .movemaster import MASTER, as_before_m, kind
+
+        k = kind(it)
+        heads = self.trim_heads()
+        rig = self.engine.rig
+        pr = rig.patch.fixtures[heads[0]].type.pan_range if heads else 540.0
+        out: dict[str, Any] = {"kind": k if k in ("master", "none", "as_before") else "override",
+                               "master_m": round(MASTER.target, 3),
+                               "approx": any(rig.pose(h) is None for h in heads)}
+        if k not in ("master", "none", "as_before"):
+            out["size_m"] = float(k)
+        if k == "as_before":
+            out["as_before_m"] = as_before_m(it.layer, MASTER.throw, pr)
+        return out
+
+    def set_fx_size(self, fx: str | list[str], size: Any) -> dict[str, Any]:
+        """v22: a Move FX's size: master (Use master), metres (an override). Several ids at once (Set all to Master
+        passes every overridden one). Backed up, one undo step; refused under gig lock (store)."""
+        from .fixtures import ConfigError
+        from .fxoverrides import check, rig_items
+
+        ids = [fx] if isinstance(fx, str) else list(fx)
+        rig_name = self.names[0]
+        data = self.store.read("rig", rig_name)
+        ap = dict(data.get("autopilot") or {})
+        items = rig_items(self.autopilot.cfg)
+        fxo, var = dict(ap.get("fx") or {}), dict(ap.get("variants") or {})
+        for i in ids:
+            it = items.get(i)
+            if it is None or it.bank != "move":
+                raise ValueError(f"no Move FX {i!r}")
+            block = var if i in var else fxo
+            cur = dict(block.get(i) or {})
+            cur.pop("size", None)
+            try:
+                if size not in (None, "master"):
+                    cur["size"] = check(it, {"size": size}, f"autopilot fx {i}")["size"]
+                else:
+                    check(it, {"size": "master"}, f"autopilot fx {i}")
+            except ConfigError as e:
+                raise ValueError(str(e)) from e
+            if block is fxo and not cur:
+                fxo.pop(i, None)
+            else:
+                block[i] = cur
+        ap["fx"], ap["variants"] = fxo, var
+        if not ap["variants"]:
+            ap.pop("variants")
+        data["autopilot"] = ap
+        bid = self.store.put("rig", rig_name, data, f"Move FX size {size} on {', '.join(ids)}")
+        self.reload()
+        return {"fx": ids, "size": size or "master", "backup": bid}
 
     def set_head_trim(self, width: float | None = None, throw: float | None = None, save: bool = True) -> dict[str, Any]:
         """v14: the rig's Width / Throw (-100 ... 100, every moving head) for the Autopilot's Move FX. Applied at once
@@ -3648,6 +3785,12 @@ class App:
             else:
                 self.set_head_trim(throw=val)
             return f"head trim {action[5:]} {val:+g}"
+        if action == "move_size_master":  # v22: the Move FX master size on a CC (works under gig lock)
+            from .movemaster import MASTER
+
+            v = level if level is not None else float(p.get("value", 50)) / 100
+            got = self.set_move_master(size_m=round(MASTER.from_midi(v), 2))["size_m"]
+            return f"move size {got:g} m"
         if action in ("follow_x", "follow_y"):  # v9: a CC / fader moves the Follow target across / back
             return self.follow_axis(action[-1], level if level is not None else float(p.get("value", 50)) / 100)
         if action == "darkness":  # v6: live, eased; the look carries on (no re-play)
@@ -4847,7 +4990,8 @@ class App:
             "alerts": self.alerts[-5:],
             "alert_center": self.alerts_view(),
             "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock()),
-                          "crossfade": self.crossfade_status(now), "head_trim": self.trim_status()},
+                          "crossfade": self.crossfade_status(now), "head_trim": self.trim_status(),
+                          "move_master": self.master_status()},
             "ride": {"pick": self.ride_pick.to_dict(), "palette_lock": self.autopilot.locked("palette")},
             "priority": self.priority(),
             "learning": self.router.learning,

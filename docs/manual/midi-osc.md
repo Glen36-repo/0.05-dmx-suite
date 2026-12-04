@@ -113,6 +113,8 @@ Mappings written the old way (`{type: note, channel: 10, number: 38, ...}`) stil
 
 `follow_x` and `follow_y` move the Follow Move FX's target with a CC or OSC fader: `follow_x` across the stage (0 = the left edge, 127 = the right edge), `follow_y` back (0 = the front edge, 127 = the back). Each keeps the other where it is, e.g. `{input: pedal_2, action: follow_x}`. They need calibrated heads.
 
+`move_size_master` (v22) sets the Autopilot's Move FX master size from a CC or OSC fader, across the rig's `autopilot: move_master: midi_range_m` (default 0 = 1 m, 127 = 6 m), e.g. `{input: pedal_2, action: move_size_master}`. It works under gig lock and glides in.
+
 ## MIDI out gear (v21)
 
 Gear is anything the app sends MIDI to: an HX Stomp, a Kemper, a mixer. Each piece of gear has a name, a MIDI out (its alias in Setup, or **0.05 MIDI Out** for the nodes), a channel and a **device profile**, and holds **named messages** such as "02C Blink Bass". Buttons and inputs pick messages by name, so the channel and program numbers live in one place.

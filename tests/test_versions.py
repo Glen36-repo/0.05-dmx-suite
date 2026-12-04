@@ -98,8 +98,11 @@ def test_bad_version_values(bad):
 
 def test_upgrade_strips_version_and_applies_steps():
     assert upgrade({"version": FORMAT, "name": "x"}, "scene") == {"name": "x"}
-    assert upgrade({"name": "r"}, "rig") == {"name": "r", "profile": "0.05_band"}  # format 1 rig
-    assert upgrade({"name": "r", "profile": "generic"}, "rig") == {"name": "r", "profile": "generic"}
+    def bare(d):  # v22: the format 20 step pins the Move FX sizes (autopilot:, tested in test_v22_move_master)
+        return {k: v for k, v in d.items() if k != "autopilot"}
+
+    assert bare(upgrade({"name": "r"}, "rig")) == {"name": "r", "profile": "0.05_band"}  # format 1 rig
+    assert bare(upgrade({"name": "r", "profile": "generic"}, "rig")) == {"name": "r", "profile": "generic"}
     assert list(stamped({"name": "x", "version": 1})) == ["version", "name"]
     with pytest.raises(ConfigError, match="mapping"):
         upgrade(["a"], "scene")

@@ -93,6 +93,7 @@ DEFAULTS: dict[str, Any] = {
     "walk_off": {"colour": "static", "palette": "warm", "feel": {"fade": 1.0}},
     "palettes": [],
     "palette_cycle": {},  # v12: default palette cycling for every Colour FX (palcycle.py; empty = its defaults)
+    "move_master": {},  # v22: {size_m, default_throw_m, midi_range_m} - the Move FX master size (movemaster.py)
     "head_trim": {},  # v14: {head: {width, throw}, link} - the Move FX per head (headtrim.py; empty = as written)
     "seed": "",
     "darkness": 0,  # v6: % black put into the Autopilot's effects (not a dimmer)
@@ -211,6 +212,9 @@ def parse_config(d: Any) -> dict[str, Any]:
     from .headtrim import parse as parse_trim
 
     out["head_trim"] = parse_trim(out.get("head_trim"))  # v14
+    from .movemaster import parse as parse_master
+
+    out["move_master"] = parse_master(out.get("move_master"))  # v22
     if out["timing"] not in TIMINGS:
         raise ConfigError("autopilot timing: together or staggered")
     for k, v in out["layers"].items():
@@ -286,7 +290,8 @@ def _check_look_pick(p: dict[str, Any], where: str) -> None:
 
 
 HOLD_MODES = ("exit", "song", "look")  # v15: a held look ends when exited / at the next between-songs gap / after a look
-MERGED = ("between", "set_darkness", "darkness_auto", "head_trim")  # blocks that merge one level down (v14: head_trim)
+# blocks that merge one level down (v14: head_trim, v22: move_master)
+MERGED = ("between", "set_darkness", "darkness_auto", "head_trim", "move_master")
 
 
 def merge_settings(cur: dict[str, Any] | None, changes: dict[str, Any]) -> dict[str, Any]:

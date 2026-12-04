@@ -189,6 +189,12 @@ AUTOPILOT (v3.4): changes looks on a timer per mood (rig `autopilot:` moods {low
   100 (x2) and throw -100 (toward the stage) ... 100 (out to the crowd, 3 m on a calibrated head), on the
   Autopilot's shape Move FX only (not points, Follow, Position, manual aim); limits and room zones still win.
   autopilot_status shows it with `clamping` (heads held back). The band trims live from the app / MIDI.
+  MOVE FX MASTER SIZE (v22): every Autopilot Move FX that draws a shape is S metres on Master (a circle's diameter,
+  a sweep's length, a figure 8's width); save_autopilot_settings move_master {size_m 0.5-10, default_throw_m,
+  midi_range_m} (works under gig lock, live). Per FX: set_fx_size {fx, size: master | metres} or save_fx size;
+  `as_before` (old shows) keeps the pre-v22 size params; list_fx / get_fx show size master | <m> | as_before | none
+  (point FX, Sky scan, Position). Ride size scales on top (x1 at 0.5), then head trim; limits and zones still win.
+  Uncalibrated heads use their 3D place, else default_throw_m ("approx size").
 HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the Heads page sliders). Points can have a
   "*" entry for every head. Move FX fly_out, converge, beat_stabs, pendulum, spiral, shape, lissajous, tilt_nod,
   sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
@@ -291,7 +297,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     preview_look, generate, save_preset, undo_last_change, restore_backup
   palettes: save_palette_entry, set_palette_moods, delete_palette_entry, play_palette, exclude_palette
   autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
-    save_fx, set_fx_priority, duplicate_fx, delete_fx
+    save_fx, set_fx_priority, set_fx_size, duplicate_fx, delete_fx
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group
@@ -538,7 +544,9 @@ class DmxTools:
 
     def list_fx(self) -> str:
         r = self._live("GET", "/api/fx")
-        items = [{k: i[k] for k in ("id", "bank", "label", "busy", "speed", "moods", "available")} for i in r["items"]]
+        items = [{k: i[k] for k in ("id", "bank", "label", "busy", "speed", "moods", "available", "size") if k in i}
+                 for i in r["items"]]
+        items = [{k: v for k, v in i.items() if not (k == "size" and v == "none")} for i in items]
         return _dump({"rig": r["rig"], "items": items, "palettes": r["palettes"]})
 
     def quality_rules(self) -> str:
@@ -790,6 +798,12 @@ class DmxTools:
                                                      "priority": priority})
         return f"{palette or item}: priority {r['priority']}{' (excluded)' if r['priority'] == 0 else ''} (backup {r['backup']})"
 
+    def set_fx_size(self, fx: Any, size: str | float = "master") -> str:
+        r = self._live("POST", "/api/autopilot/fx", {"action": "size", "items": fx if isinstance(fx, list) else [fx],
+                                                     "size": size})
+        what = "Master" if r["size"] == "master" else f"{float(r['size']):g} m"
+        return f"{', '.join(r['fx'])}: size {what} (backup {r['backup']})"
+
     def duplicate_fx(self, item: str, name: str = "") -> str:
         r = self._live("POST", "/api/autopilot/fx", {"action": "duplicate", "item": item, "name": name or None})
         return f"made {r['id']} ({r['item']['label']}), a copy of {item} with its settings (backup {r['backup']})"
@@ -813,6 +827,9 @@ class DmxTools:
                 data[k] = v
         if not data:
             raise StoreError("no autopilot settings given")
+        if set(data) == {"move_master"} and isinstance(data["move_master"], dict):  # v22: live, works under gig lock
+            r = self._live("POST", "/api/autopilot/move_master", data["move_master"])
+            return f"Move FX master size {r['size_m']:g} m (default throw {r['default_throw_m']:g} m)"
         if rig not in self.local.names("rig"):
             raise StoreError(f"no rig {rig!r} (rigs: {', '.join(self.local.names('rig'))})")
         cur = self.local.read("rig", rig)

@@ -484,6 +484,21 @@ Brief `docs/v22-brief.md`, plan `docs/v22-plan.md` (Part B). Branch `v22-axis-se
 | Gizmo | `view3d/extras.js` `axisGizmo`, shown while an Axis set runs. Decided 04/12/2026 |
 | Format | 19 (no upgrade step). Decided 04/12/2026 |
 
+## v22 Part C (Move FX master size)
+
+Plan: `docs/v22-plan.md` section C. Show file format 20.
+
+- `movemaster.py`: `autopilot: move_master: {size_m, default_throw_m, midi_range_m}`, the C1 factor table (r = S x factor; Float / 0.35, Audience / 4), `MASTER` (live, glides over GLIDE_S like the head trim), head-space metres -> pan / tilt (`head_amp`, distance from the head's saved 3D place to mid-stage, else the default throw).
+- Per FX `size`: none / `master` (follows), metres (override) or `as_before` (pre-v22 params). `fxbanks._apply_ride` marks the Autopilot's Move layer with `size_master` / `size_k` (factor x Ride); `Move.render` turns that into `size_m` (stage space) or per-head pan / tilt amplitudes (head space). Order: S -> Ride size -> head trim -> rule 8.
+- Master and MIDI `move_size_master` are live controls (gig lock lifted for that change only); per-FX sizes are store edits (refused under gig lock).
+
+Deviations from the plan:
+1. The format 20 step pins **every** rig, with or without an `autopilot:` block (any rig can run the Autopilot with the defaults), and every shape FX that has no size yet, whatever its params (output byte-identical).
+2. The glide is on the Master (one value, like the head trim), not per layer and head. An override change or a new look starts at its size.
+3. Position stays "no size" (its drift is a share of pan / tilt, and is edited in its own panel).
+4. The 3D outline is drawn for Master changes only, at mid-stage on the floor (not on the playing FX's own plane / centre point).
+5. The "approx size" note is in the FX settings panel, not a tile badge.
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

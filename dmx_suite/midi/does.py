@@ -52,6 +52,7 @@ _ITEMS: list[tuple[str, str, str | None, dict[str, Any], str | None]] = [
     ("feel_shift", "autopilot", "feel_shift", {}, None), ("darkness", "autopilot", "darkness", {}, None),
     ("follow_x", "autopilot", "follow_x", {}, None), ("follow_y", "autopilot", "follow_y", {}, None),
     ("trim_width", "autopilot", "trim_width", {}, None), ("trim_throw", "autopilot", "trim_throw", {}, None),
+    ("move_size_master", "autopilot", "move_size_master", {}, None),
     ("flash", "drums", "flash", {}, "fixtures"), ("tempo", "drums", None, {}, "drum"),
     ("count_in", "drums", None, {}, None), ("tap", "drums", None, {}, None),
     ("flash_fx", "other", "flash_fx", {}, "flash_fx"), ("override", "other", "override", {}, "params"),

@@ -169,11 +169,17 @@ class Move(Effect):
         Param("points", "points", [], help="follow: the stage points it travels between (default: all of them)"),
         # v14: set by the Autopilot on its own Move layer only: the per-head Width / Throw trim applies (headtrim.py)
         Param("trim", "bool", None, help="Autopilot only: apply the head trim (Width / Throw)"),
+        # v22: set by the Autopilot only: the Move FX master size (movemaster.py) - master or metres, and r / S
+        Param("size_master", "text", None, help="Autopilot only: master, or the size in metres"),
+        Param("size_k", "number", None, lo=0, hi=10, help="Autopilot only: radius per metre of size (Ride on top)"),
         *SPREAD_PARAMS,
     ]
 
     def check(self, p: dict[str, Any], ctx: ParseCtx) -> None:
         p["_geo"] = getattr(ctx.pal, "stage", None)  # v9: calibrated heads (None = head space only)
+        if p.get("size_k") is not None:  # v22: head space needs each head's ranges to turn metres into pan / tilt
+            fx = ctx.patch.fixtures
+            p["_ranges"] = {f: (fx[f].type.pan_range, fx[f].type.tilt_range) for f in ctx.targets if f in fx}
         tags = [x.strip() for x in str(p.get("tags") or "").split(",") if x.strip()]
         p["_points"] = {}
         if p["pattern"] in ROLE_PATTERNS:  # v8: kit / singer / audience sides
@@ -200,7 +206,18 @@ class Move(Effect):
         n = max(1, len(units))
         right = _right_side(units)
         trim = TRIM if p.get("trim") and pat in TRIMMED_PATTERNS else None  # v14: Autopilot head trim
+        r_m = None
+        if p.get("size_k") is not None:  # v22: Master size (metres) x r / S x Ride
+            from ..movemaster import MASTER
+
+            r_m = MASTER.size_of(p.get("size_master"), run.now) * p["size_k"]
+            p["size_m"] = r_m
         for un in units:
+            rp = rt = r
+            if r_m is not None:  # head space: metres -> pan / tilt from this head's distance to the shape
+                from ..movemaster import MASTER, head_amp
+
+                rp, rt = head_amp(r_m, MASTER.distance(un.fid)[0], *p.get("_ranges", {}).get(un.fid, (540.0, 270.0)))
             ph = run.t / period + p["spread"] * un.u
             a = 2 * math.pi * ph
             cp, ct = self._centre(p, un.fid)
@@ -241,13 +258,13 @@ class Move(Effect):
                 self._points(p, run, un)
                 continue
             elif pat in V8_MOVES:
-                aim = self._v8(p, run, un, ph, a, n, un.fid in right)
+                aim = self._v8(p, run, un, ph, a, n, un.fid in right, rp, rt)
                 if aim is not None:
                     if trim is not None:
                         aim = trim.apply_head(un.fid, aim[0], aim[1], cp, ct, run.now)
                     run.aim(un, *aim)
                 continue
-            pan, tilt = cp + side * r * dp, ct + r * dt
+            pan, tilt = cp + side * rp * dp, ct + rt * dt
             if trim is not None:
                 pan, tilt = trim.apply_head(un.fid, pan, tilt, cp, ct, run.now)
             run.aim(un, pan, tilt)
@@ -258,9 +275,12 @@ class Move(Effect):
         return p["beats"] * BEAT_S if p["beats"] else p["period_s"]
 
     def _v8(self, p: dict[str, Any], run: Run, un: Unit, ph: float, a: float, n: int,
-            right: bool) -> tuple[float, float] | None:
-        """The v8 Move FX (item 11): where this head points now. Pan / tilt 0-1; limits and zones after (rule 8)."""
+            right: bool, rp: float | None = None, rt: float | None = None) -> tuple[float, float] | None:
+        """The v8 Move FX (item 11): where this head points now. Pan / tilt 0-1; limits and zones after (rule 8).
+        rp / rt: the size as a share of pan and of tilt (v22 Master size; else both the `size` param)."""
         pat, r = p["pattern"], p["size"]
+        rp = r if rp is None else rp
+        rt = r if rt is None else rt
         cp, ct = self._centre(p, un.fid)
         roles = p.get("_roles") or {}
         frac = ph % 1.0
@@ -284,29 +304,29 @@ class Move(Effect):
             return rng.choice(spots)
         if pat == "pendulum":  # pan swings, the beam rises at each end, fastest through the middle; mirrored
             sw = math.sin(a)
-            return cp + (-1.0 if right else 1.0) * r * sw, ct + r * 0.6 * sw * sw
+            return cp + (-1.0 if right else 1.0) * rp * sw, ct + rt * 0.6 * sw * sw
         if pat == "spiral":  # a circle growing from the centre to full size and back
             k = 0.5 - 0.5 * math.cos(a)
             b = 2 * math.pi * ph * 4
-            return cp + r * k * math.cos(b), ct + r * k * math.sin(b)
+            return cp + rp * k * math.cos(b), ct + rt * k * math.sin(b)
         if pat == "shape":
             x, y = _polygon(p["shape"], ph)
-            return cp + r * x, ct + r * y
+            return cp + rp * x, ct + rt * y
         if pat == "lissajous":  # a slow wander that never quite repeats
             d = 2 * math.pi * ph * 0.137
-            return cp + r * math.sin(3 * a + d), ct + r * math.sin(2 * a)
+            return cp + rp * math.sin(3 * a + d), ct + rt * math.sin(2 * a)
         if pat == "tilt_nod":  # small quick tilt dips on the beat while pan drifts slowly
             beat = self._beat_s(p)
             f = (run.t / beat) % 1.0 if beat > 0 else 0.0
             dip = max(0.0, 1 - f / 0.3)
-            return cp + r * math.sin(a / 8), ct - r * 0.5 * dip
+            return cp + rp * math.sin(a / 8), ct - rt * 0.5 * dip
         if pat == "sky_scan":  # heads up into the ceiling, sweeping wide and crossing
             return 0.5 + (-1.0 if right else 1.0) * max(r, 0.35) * math.sin(a), min(1.0, max(ct, 0.85))
         if pat == "contrast":  # one head a circle, the next a figure 8 at another speed
             if un.index % 2 == 0:
-                return cp + r * math.cos(a), ct + r * math.sin(a)
+                return cp + rp * math.cos(a), ct + rt * math.sin(a)
             b = a / 1.5
-            return cp + r * math.sin(b), ct + r * math.sin(2 * b) / 2
+            return cp + rp * math.sin(b), ct + rt * math.sin(2 * b) / 2
         return None
 
     def _points(self, p: dict[str, Any], run: Run, un: Unit) -> None:

@@ -57,6 +57,8 @@ def _arc(p: dict[str, Any], pat: str) -> tuple[Any, float]:
     """(map 0-1 of the path's length -> 0-1 of the shape, the path's length in metres)."""
     key = (pat, p.get("shape"), p.get("size_m"))
     cache = p.setdefault("_arc", {})
+    if key not in cache and len(cache) > 16:  # v22: a gliding Master size makes a new key each frame
+        cache.clear()
     if key not in cache:
         r = p.get("size_m", 1.5)
 
