@@ -280,8 +280,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group
-  MIDI out gear (v21): list_midi_outputs, save_midi_output, rename_midi_output, delete_midi_output,
-    list_device_profiles, save_device_profile, send_midi_output (allowed under gig lock), get_panels, save_panel
+  MIDI out gear v21: list_midi_outputs, save_midi_output, rename_midi_output, delete_midi_output,
+    list_device_profiles, save_device_profile, send_midi_output, get_panels, save_panel
   fixtures / rig: save_fixture_type, save_fixture, delete_fixture, set_layout, save_layout_position,
     set_fixture_look, set_curve, set_min_on, fade_test, match_start, match_set, match_save, save_head_zone,
     delete_head_zone, set_head_limits
