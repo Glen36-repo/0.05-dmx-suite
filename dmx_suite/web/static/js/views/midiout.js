@@ -195,13 +195,20 @@ function messagePanel(box, g) {
     el("option", { value: "", selected: !draft.helper || undefined }, t("midiout.raw")));
   const form = el("div", { class: "msg-form" });
   const preview = el("div", { class: "muted", id: "msg-preview" });
+  let ticket = 0; // only the latest preview is shown (an older answer can arrive after a newer one)
   const showPreview = async () => {
+    const mine = ++ticket;
     if (!draft.helper) return preview.replaceChildren();
     try {
-      const r = await api("POST", "/api/midi_out", { action: "preview", profile: g.profile, helper: draft.helper, fields: draft.fields });
+      const r = await api("POST", "/api/midi_out", { action: "preview", profile: g.profile, helper: draft.helper, fields: { ...draft.fields } });
+      if (mine !== ticket) return;
       preview.textContent = t("midiout.preview", { label: r.label, bytes: r.parts.map(partText).join(" · ") });
       preview.classList.remove("warn-text");
-    } catch (e) { preview.textContent = String(e.message || e); preview.classList.add("warn-text"); }
+    } catch (e) {
+      if (mine !== ticket) return;
+      preview.textContent = String(e.message || e);
+      preview.classList.add("warn-text");
+    }
   };
   const drawForm = () => {
     const h = prof.helpers.find((x) => x.id === draft.helper);
