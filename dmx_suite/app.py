@@ -4779,7 +4779,8 @@ class App:
                 item["override"] = fx.id in self.engine.position_override
                 if not fx.type.colour_only:  # v22 pad readout
                     ro = self.head_output(fx.id)
-                    item.update(dmx=ro["dmx"], deg=ro["deg"], limited=ro["limited"], fine=ro["fine"])
+                    item.update(dmx=ro["dmx"], deg=ro["deg"], limited=ro["limited"], fine=ro["fine"], out=ro["out"],
+                                invert=ro["invert"])
             if fx.id in drum:
                 item["drum"] = True
             out.append(item)

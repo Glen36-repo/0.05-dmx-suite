@@ -91,6 +91,8 @@ def test_readout_on_the_calibrate_pad(ui):
     page.click("#cal-open")
     page.click("#cal-steps button:nth-child(3)")  # the aim step
     page.click(".cal-cell >> nth=0")
+    page.wait_for_selector(".cal-cell.on")  # the app has moved the head: the step is redrawn by then
+    page.wait_for_timeout(300)
     page.wait_for_selector("#calibrate [data-readout] .ro-num")
     fid = page.get_attribute("#calibrate [data-readout]", "data-readout")
     _type(page, fid, "pan", "coarse", 140, "#calibrate")

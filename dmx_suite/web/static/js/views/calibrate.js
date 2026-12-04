@@ -7,7 +7,7 @@ import { $, el, svg } from "../dom.js";
 import { t } from "../i18n.js";
 import { clearCalibration } from "../clearcal.js";
 import { padReadout } from "../padreadout.js";
-import { live } from "../state.js";
+import { live, onState } from "../state.js";
 import { createZoneEditor } from "../zoneedit.js";
 
 let st = null; // last status from the app
@@ -310,7 +310,7 @@ function aimStep(action = "aim") {
       el("div", { class: "head-row" }, el("b", { text: `${head} → ${mark}` }), fineBtn,
         el("span", { class: "muted", id: "cal-pos", text: `${(p[0] * 100).toFixed(2)} % / ${(p[1] * 100).toFixed(2)} %` })),
       area,
-      head ? padReadout({ fid: head, send: (pan, tilt) => padSend?.([pan, tilt], true), disabled: () => !!live.state?.gig_lock }) : null),
+      head ? padReadout({ fid: head, send: (pan, tilt) => padSend?.([pan, tilt], true), disabled: () => !!live.state?.gig_lock, onState }) : null),
     el("div", { class: "row wrap" },
       el("button", { class: "primary", id: "cal-aim", onclick: async () => {
         if (await call(action, { fixture: head, mark })) next(heads, marks, aims, skipped, quick);

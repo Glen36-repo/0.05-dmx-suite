@@ -65,7 +65,7 @@ function buildCatalogue(cat) {
         el("button", { class: "clear-pose", "data-clear": fx.id, title: t("clear.tip"), // v22: back to head angles
           onclick: () => (locked() ? toast(t("clear.gig_lock"), true) : clearCalibration([fx.id], refreshCatalogue)) }, t("clear.button"))),
       el("div", { class: "pad-body" }, el("div", { class: "pad-main" }, area, rangeSlider(fx, "pan"), rangeSlider(fx, "tilt"),
-        padReadout({ fid: fx.id })), side))); // v22: pan / tilt as sent, editable (works under gig lock, like the pad)
+        padReadout({ fid: fx.id, onState })), side))); // v22: pan / tilt as sent, editable (works under gig lock, like the pad)
     zoneSurface(fx, area, zsvg, side);
     applyFlip(area, fx.id); // v9: a hung head's pad is upside down, so up on the pad is up as for the others
     let dragging = false, last = 0, start = null;
