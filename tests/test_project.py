@@ -124,7 +124,11 @@ def test_every_ui_text_key_exists():
     # Part E (view3d/setup.js)
     used |= {f"v3d.helper_{k}" for k in ("row", "mirror", "height", "bars", "flip")}
     used |= {f"match.mount_{m}{tip}" for m in ("upright", "hung", "side_l", "side_r") for tip in ("", "_tip")}  # v14
-    used |= {f"match.badge_{b}" for b in ("matched", "calibrated", "approximate")}
+    used |= {f"match.badge_{b}" for b in ("matched", "calibrated", "approximate", "axis")}
+    # v22 Part B: Axis set steps / refs / stand buttons, readout field names (view3d/axisset.js, padreadout.js)
+    used |= {f"axis.do_z_{m}" for m in ("hung", "upright", "side")} | {f"axis.ref_{r}" for r in ("floor", "wall")}
+    used |= {f"axis.stand_{a}" for a in ("apply", "save", "delete")}
+    used |= {f"readout.{a}_{b}" for a in ("pan", "tilt") for b in ("coarse", "fine")}
     used |= {f"trim.{k}{e}" for k in ("width", "throw") for e in ("", "_lo", "_hi")}
     from dmx_suite.midi.does import items as does_items  # v15: the MIDI page's Does labels, one per item
 
