@@ -95,6 +95,9 @@ class App:
         self.router.send_midi = self.input_send_midi  # v18: Send MIDI from an input
         self.input_midi = InputSender(self._send_midi)
         self.gear_sent: dict[str, tuple[int, float]] = {}  # v21: gear.msg -> (count tonight, last sent)
+        self._gear_learn: Any = None  # v21: midi.gear.GearLearn while a stored message is being learned
+        self.midi_out_learned = ""  # v21: the last Learn's result (gear.msg, or "error: ...")
+        self.router.raw_listeners.append(self._gear_learn_feed)
         from .web.frames3d import Frames3D
 
         self.frames3d = Frames3D(self.engine)  # v13: the 3D windows' frame feed (attached only while one is open)
@@ -1297,7 +1300,7 @@ class App:
     def gear_view(self) -> dict[str, Any]:
         """v21: the MIDI page's Outputs: each gear (online when its port is plugged in, or in the simulator), its
         messages with count tonight and last sent, overlap warnings."""
-        from .midi.gear import warnings
+        from .midi.gear import parts_text, warnings
 
         out = []
         for g in self.files.outputs.gear.values():
@@ -1306,11 +1309,237 @@ class App:
             msgs = []
             for m in g.messages.values():
                 n, last = self.gear_sent.get(f"{g.id}.{m.id}", (0, 0.0))
-                msgs.append({**m.info(), "count": n, "last": last or None})
+                label = parts_text(m.parts)
+                prof = self.files.profiles.by_id.get(g.profile)
+                if m.helper and prof is not None and m.helper in prof.helpers:
+                    label = f"{prof.helpers[m.helper].describe(m.fields or {})} · {label}"
+                msgs.append({**m.info(), "label": label, "count": n, "last": last or None})
             out.append({"id": g.id, "name": g.name, "port": g.port, "channel": g.channel, "profile": g.profile,
                         "colour": g.colour, "online": online, "messages": msgs})
         node_ch = self._node_input_channels()
         return {"gear": out, "warnings": warnings(self.files.outputs, node_ch, midi_bridge.OUT_PORT)}
+
+    # v21 Part B: the MIDI page's Outputs (edit gear and messages, Learn, Seen -> message, Convert, profiles)
+
+    def midi_out_view(self) -> dict[str, Any]:
+        v = self.gear_view()
+        v["profiles"] = [p.info() for p in self.files.profiles.by_id.values()]
+        v["learning"] = None if self._gear_learn is None else {"gear": self._gear_learn.gear,
+                                                               "message": self._gear_learn.message}
+        v["convert"] = len(self.midi_out_convert(apply=False)["found"]) if self.files.outputs.gear else 0
+        v["locked"] = self.gig_lock
+        return v
+
+    def midi_out_action(self, body: dict[str, Any]) -> dict[str, Any]:
+        act = str(body.get("action", ""))
+        gid, mid = str(body.get("gear", "")), str(body.get("message", ""))
+        if act == "send":  # a live action: allowed under gig lock
+            return {"ok": True, "result": self.send_gear(f"{gid}.{mid}" if mid else gid, str(body.get("why") or "Test send"))}
+        if act == "used":
+            return {"used": self.store.midi_out_users(f"{gid}.{mid}" if mid else gid)}
+        if act == "check_profile":  # the profile editor's Check: parse it, and each helper at its first values
+            import yaml as _yaml
+
+            from .midi.profiles import parse_profile
+
+            value = body.get("value")
+            if isinstance(value, str):
+                value = _yaml.safe_load(value)
+            prof = parse_profile({k: v for k, v in (value or {}).items() if k != "version"}, "profile")
+            ex = []
+            for h in prof.helpers.values():
+                fields = {f.name: (f.choices[0] if f.choices else f.lo) for f in h.fields}
+                try:
+                    ex.append({"helper": h.id, "name": h.name, "fields": fields, "label": h.describe(fields),
+                               "parts": h.make(fields)})
+                except ConfigError as e:
+                    ex.append({"helper": h.id, "name": h.name, "fields": fields, "error": str(e)})
+            return {"ok": True, "profile": prof.info(), "examples": ex}
+        if act == "preview":  # the helper form's live preview (read-only)
+            prof = self.files.profiles.get(str(body.get("profile") or "generic"))
+            h = prof.helper(str(body.get("helper", "")))
+            parts = h.make(body.get("fields") or {})
+            return {"label": h.describe(body.get("fields") or {}), "parts": parts}
+        self.require_unlocked("editing MIDI out gear")
+        with self.store.acting(str(body.get("who") or "ui")):
+            if act == "put_gear":
+                r: Any = self.store.put_gear(gid, body.get("value"))
+            elif act == "delete_gear":
+                r = self.store.delete_gear(gid)
+            elif act == "put_message":
+                r = self.store.put_midi_output(gid, mid, body.get("value"))
+            elif act == "delete_message":
+                r = self.store.delete_midi_output(gid, mid)
+            elif act == "reorder":
+                r = self.store.reorder_midi_outputs(gid, list(body.get("order") or []))
+            elif act == "rename":
+                r = self.store.rename_midi_output(str(body.get("old", "")), str(body.get("new", "")))
+            elif act == "learn":
+                return self.midi_out_learn(gid, mid)
+            elif act == "learn_cancel":
+                self._gear_learn = None
+                return {"ok": True}
+            elif act == "from_seen":
+                r = self.midi_out_from_seen(str(body.get("id", "")), gid, mid, str(body.get("name") or ""))
+            elif act == "convert":
+                return self.midi_out_convert(apply=True)
+            elif act == "convert_list":
+                return self.midi_out_convert(apply=False)
+            elif act == "save_profile":
+                return self.save_device_profile(body.get("value"))
+            elif act == "delete_profile":
+                return self.delete_device_profile(str(body.get("profile", "")))
+            else:
+                raise ValueError(f"unknown action {act!r}")
+        self.reload()
+        return {"ok": True, "backup": r}
+
+    def midi_out_learn(self, gid: str, mid: str) -> dict[str, Any]:
+        """Arm Learn for gear message `gid.mid` (a new one if it doesn't exist): the next message on the gear's
+        channel within 10 s is stored."""
+        from .midi.gear import ID, GearLearn
+
+        g = self.files.outputs.gear.get(gid)
+        if g is None:
+            raise ValueError(f"no gear {gid!r}")
+        if not ID.match(mid):
+            raise ValueError("a message id is lower case letters, digits, _ or -")
+        self._gear_learn = GearLearn(gid, mid, g.channel, time.monotonic())
+        return {"ok": True, "message": f"Send the message from {g.name}'s controller (channel {g.channel}) within 10 s"}
+
+    def _gear_learn_feed(self, m: Any, port: str) -> None:
+        """Every incoming message (router hook): Learn takes the next one on the gear's channel."""
+        gl = self._gear_learn
+        if gl is None:
+            return
+        now = time.monotonic()
+        if now > gl.until:
+            self._gear_learn = None
+            return
+        kind = m.type
+        if kind not in ("note", "program_change", "control_change"):
+            return
+        if gl.feed(kind, m.channel, m.number, m.value if m.pressed or kind != "note" else 0, now):
+            self._gear_learned(gl)
+        elif gl._bank:
+            def lone_bank() -> None:
+                if gl.expire(time.monotonic()):
+                    self._gear_learned(gl)
+
+            t = threading.Timer(gl.BANK_S + 0.02, lone_bank)
+            t.daemon = True
+            t.start()
+
+    def _gear_learned(self, gl: Any) -> None:
+        if self._gear_learn is not gl or gl.parts is None:
+            return
+        self._gear_learn = None
+        g = self.files.outputs.gear.get(gl.gear)
+        old = g.messages.get(gl.message) if g else None
+        try:
+            with self.store.acting("ui"):
+                self.store.put_midi_output(gl.gear, gl.message, {"name": old.name if old else gl.message, "parts": gl.parts})
+            self.reload()
+            self.midi_out_learned = f"{gl.gear}.{gl.message}"
+        except Exception as e:  # noqa: BLE001 - shown on the page, never stops the MIDI
+            self.midi_out_learned = f"error: {e}"
+
+    def midi_out_from_seen(self, rid: str, gid: str, mid: str, name: str) -> str:
+        """The MIDI Seen list's "Save as output message": the row's message stored on gear `gid`."""
+        from .midi.gear import part_from_seen
+
+        r = self.seen.rows.get(rid)
+        if r is None:
+            raise ValueError(f"no row {rid!r} in the Seen list")
+        part = part_from_seen(r)
+        g = self.files.outputs.gear.get(gid)
+        if g is None:
+            raise ValueError(f"no gear {gid!r}")
+        if int(r.get("channel") or 0) != g.channel:
+            part["channel"] = int(r["channel"])  # heard on another channel: kept as an override
+        return self.store.put_midi_output(gid, mid, {"name": name or mid, "parts": [part]})
+
+    def midi_out_convert(self, apply: bool) -> dict[str, Any]:
+        """D5: raw Override / Send MIDI blocks that are all for one gear's port + channel become gear messages
+        (named from the widget label / input), rewritten as {send: gear.msg}. One checked, backed-up change."""
+        import copy
+
+        from .midi.gear import _slug, convert_plan, strip_part
+
+        def alias_of(port: str) -> str:
+            return self._midi_port(port).strip().lower()
+
+        panels = self.store.read("panels")
+        maps = {n + ".yaml": self.store.read("midi", n) for n in self.store.names("midi")}
+        found = convert_plan(self.files.outputs, panels, maps, alias_of)
+        if not apply or not found:
+            return {"ok": True, "found": [{k: v for k, v in f.items() if k != "path"} for f in found]}
+        out_doc = self.store.read("outputs")
+        gear = out_doc.setdefault("gear", {})
+        docs: dict[str, Any] = {"panels.yaml": copy.deepcopy(panels), **{f"midi/{k}": copy.deepcopy(v) for k, v in maps.items()}}
+        made: dict[tuple[str, str], str] = {}
+        for f in found:
+            g = gear[f["gear"]]
+            msgs = g.setdefault("messages", {}) or {}
+            g["messages"] = msgs
+            parts = [strip_part(p) for p in f["parts"]]
+            key = (f["gear"], repr(parts))
+            if key not in made:
+                same = next((k for k, v in msgs.items() if (v or {}).get("parts") == parts), None)
+                mid = same or _slug(f["label"], set(msgs))
+                if not same:
+                    msgs[mid] = {"name": f["label"], "parts": parts}
+                made[key] = mid
+            ref = f"{f['gear']}.{made[key]}"
+            node = docs[f["file"]]
+            for k in f["path"][:-1]:
+                node = node[k]
+            node[f["path"][-1]] = {"send": ref} if f["file"] == "panels.yaml" else [{"send": ref}]
+        out_path = self.store.path("outputs", "")
+        changes: dict[Path, str | None] = {out_path: self.store.text_for(out_path, out_doc)}
+        for name, d in docs.items():
+            if any(f["file"] == name for f in found):
+                pth = self.store.root / name
+                changes[pth] = self.store.text_for(pth, d)
+        bid = self.store.apply(changes, f"convert {len(found)} raw MIDI blocks to gear messages")
+        self.reload()
+        return {"ok": True, "converted": len(found), "messages": len(made), "backup": bid}
+
+    def save_device_profile(self, value: Any) -> dict[str, Any]:
+        """B4: save a user profile (this laptop's profiles folder, every show). A built-in id is refused (copy it
+        under a new id). A show that carries a copy of it gets the new copy too."""
+        import yaml as _yaml
+
+        from .midi.profiles import BUILTIN_DIR, parse_profile, user_dir
+        from .versions import stamped
+
+        if isinstance(value, str):
+            value = _yaml.safe_load(value)
+        prof = parse_profile({k: v for k, v in (value or {}).items() if k != "version"}, "profile", "user")
+        if (BUILTIN_DIR / f"{prof.id}.yaml").exists():
+            raise ValueError(f"{prof.id} is a built-in profile: save your copy under a new id")
+        folder = user_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        text = _yaml.safe_dump(stamped({k: v for k, v in value.items() if k != "version"}), sort_keys=False, allow_unicode=True)
+        (folder / f"{prof.id}.yaml").write_text(text, encoding="utf-8")
+        show_copy = self.store.path("device_profile", prof.id)
+        if show_copy.exists() and show_copy.read_text(encoding="utf-8") != text:
+            self.store.apply({show_copy: text}, f"update device profile {prof.id}")
+        self.reload()
+        return {"ok": True, "profile": prof.id}
+
+    def delete_device_profile(self, pid: str) -> dict[str, Any]:
+        from .midi.profiles import user_dir
+
+        used = [g.name for g in self.files.outputs.gear.values() if g.profile == pid]
+        if used:
+            raise ValueError(f"profile {pid} is used by {', '.join(used)}")
+        p = user_dir() / f"{pid}.yaml"
+        if not p.exists():
+            raise ValueError(f"no profile {pid!r} on this laptop (built-in profiles can't be deleted)")
+        p.unlink()
+        self.reload()
+        return {"ok": True}
 
     def _node_input_channels(self) -> set[int]:
         """Channels inputs use on radio MIDI nodes ("0.05 MIDI <name>"), when some MIDI node's DIN OUT takes the
@@ -4553,6 +4782,8 @@ class App:
             "priority": self.priority(),
             "learning": self.router.learning,
             "midi_listening": self.listening(), "midi_counts_since": self.seen.tonight_since,  # v16 MIDI page
+            "midi_out_learning": None if self._gear_learn is None else f"{self._gear_learn.gear}.{self._gear_learn.message}",
+            "midi_out_learned": self.midi_out_learned,  # v21
             "rig": e.rig.name,
             "midi_inputs": self.midi_inputs.status() if self.midi_inputs is not None else [],
             "devices": self.devices(),

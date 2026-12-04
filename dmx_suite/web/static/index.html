@@ -668,6 +668,21 @@
         <div id="inputs"></div>
         <aside class="ap-card inp-panel" id="inp-panel"></aside>
       </div>
+      <!-- v21: MIDI out gear and their stored messages -->
+      <section class="midi-outputs" id="midi-outputs">
+        <div class="row wrap midi-head">
+          <h2><span data-i18n="midiout.title"></span> <button type="button" class="info" data-info="midiout" aria-expanded="false">ⓘ</button></h2>
+          <span id="out-learn" class="muted"></span>
+          <span class="grow"></span>
+          <button id="out-convert" class="hidden"></button>
+          <button id="gear-new" data-i18n="midiout.add_gear"></button>
+        </div>
+        <div id="out-warn"></div>
+        <div class="midi-body">
+          <div id="outputs"></div>
+          <aside class="ap-card inp-panel" id="out-panel"></aside>
+        </div>
+      </section>
       <p class="muted" data-i18n="midi.kit_moved"></p>
       <p class="muted hidden" id="heard-locked" data-i18n="seen.locked"></p>
       <section class="ap-card heard" id="heard">

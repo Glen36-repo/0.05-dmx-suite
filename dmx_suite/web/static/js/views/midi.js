@@ -8,6 +8,7 @@ import { bankOf, countText, drumKit, grid, light, pedalBoard } from "../miditile
 import { loadPorts } from "../sendmidi.js";
 import { t } from "../i18n.js";
 import { init as initKit } from "./kit.js";
+import { init as initOutputs } from "./midiout.js";
 import { onMidi, onState } from "../state.js";
 import { onLeave, onShow } from "../nav.js";
 import { live } from "../state.js";
@@ -397,6 +398,7 @@ async function calibrate(i) {
 
 export function init() {
   initKit(); // v6: Drum Kit section
+  initOutputs(); // v21: MIDI out gear
   const filter = $("#midi-filter");
   filter.replaceChildren(el("option", { value: "" }, t("midi.all_channels")),
     ...[...Array(16)].map((_, i) => el("option", { value: i + 1 }, t("midi.channel", { n: i + 1 }))));

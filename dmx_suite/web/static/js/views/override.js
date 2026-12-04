@@ -4,6 +4,7 @@
 import { openWheel } from "../colourwheel.js";
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
+import { gearPicker, loadGear } from "../gearpick.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
@@ -133,7 +134,7 @@ function renderEditor() {
 // ---------------------------------------------------------------- MIDI part (v10)
 
 async function loadPorts() {
-  const st = await get("/api/monitor/status").catch(() => null);
+  const [st] = await Promise.all([get("/api/monitor/status").catch(() => null), loadGear(true)]);
   ports = st?.midi_out_ports || [];
 }
 
@@ -169,12 +170,25 @@ function midiEditor(w) {
   const fader = w.type === "fader";
   const locked = !!live.state?.gig_lock;
   const rows = list.map((m, i) => {
+    if (!fader && m.send !== undefined) { // v21: a stored gear message, picked by name
+      return el("div", { class: "midi-msg", "data-index": i },
+        select(MIDI_KINDS.concat("send").map((k) => [k, t(k === "send" ? "override.midi_send" : "override.midi_" + k)]), "send", (v) => {
+          if (v === "send") return;
+          for (const k of Object.keys(m)) delete m[k];
+          Object.assign(m, { type: v, port: ports[0]?.alias || "", channel: 1, number: v === "pc" ? 0 : 60 }, v === "pc" ? {} : { value: v === "note" ? 100 : 127 });
+        }),
+        gearPicker(m, dirty),
+        el("button", { type: "button", class: "midi-test", disabled: locked || undefined, title: locked ? t("override.midi_test_locked") : "",
+          onclick: () => attempt(() => api("POST", "/api/override/midi_test", { midi: m, fader }), (r) => r.port) }, t("override.midi_test")),
+        el("button", { type: "button", class: "danger-text", onclick: () => { list.splice(i, 1); if (!list.length && w.type !== "midi") delete w.midi; renderEditor(); } }, "✕"));
+    }
     const info = portInfo(m.port);
     const portOpts = ports.map((p) => [p.alias, p.alias + (p.connected ? "" : " " + t("override.midi_unplugged_tag"))]);
     if (m.port && !info) portOpts.push([m.port, m.port]);
-    const kinds = fader ? ["cc"] : MIDI_KINDS;
+    const kinds = fader ? ["cc"] : MIDI_KINDS.concat("send");
     const fields = [
-      select(kinds.map((k) => [k, t("override.midi_" + k)]), m.type, (v) => {
+      select(kinds.map((k) => [k, t(k === "send" ? "override.midi_send" : "override.midi_" + k)]), m.type, (v) => {
+        if (v === "send") { for (const k of Object.keys(m)) delete m[k]; m.send = ""; return; } // v21: pick a gear message
         m.type = v;
         if (v === "pc") { delete m.value; delete m.off; }
         if (v === "note") { delete m.off; m.value ??= 100; }

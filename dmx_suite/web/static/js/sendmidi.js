@@ -3,20 +3,21 @@
 // Edits entry.params.messages in place; the Does picker saves when it closes.
 import { api, attempt, get } from "./api.js";
 import { el } from "./dom.js";
+import { gearPicker, loadGear, sendLabel } from "./gearpick.js";
 import { t } from "./i18n.js";
 import { live } from "./state.js";
 
 let ports = []; // [{alias, name, connected}] from the rig's MIDI outputs
 
 export async function loadPorts() {
-  const st = await get("/api/monitor/status").catch(() => null);
+  const [st] = await Promise.all([get("/api/monitor/status").catch(() => null), loadGear(true)]);
   ports = st?.midi_out_ports || [];
 }
 
 // the tile's "does" line: Send MIDI ×3 → HX
 export function sendMidiSummary(params) {
   const msgs = params?.messages || [];
-  const names = [...new Set(msgs.map((m) => m.port).filter(Boolean))];
+  const names = [...new Set(msgs.map((m) => (m.send ? sendLabel(m.send).split(":")[0] : m.port)).filter(Boolean))]; // v21: gear name
   return t("does.send_midi_summary", { n: msgs.length, ports: names.join(", ") || "—" });
 }
 
@@ -30,7 +31,23 @@ export function sendMidiRows(entry) {
     "aria-label": label, title: label, "data-key": key, onchange: (e) => { if (e.target.value === "") delete m[key]; else m[key] = Math.round(+e.target.value); } });
   const draw = () => {
     const list = entry.params.messages;
+    const typeSel = (m) => el("select", { "data-key": "type", "aria-label": t("sendmidi.type"), onchange: (e) => {
+      const v = e.target.value;
+      if (v === "send") { for (const k of Object.keys(m)) if (k !== "delay_ms") delete m[k]; m.send = ""; draw(); return; }
+      if (m.send !== undefined) { delete m.send; Object.assign(m, { port: ports[0]?.alias || "", channel: 1, number: 0 }); }
+      m.type = v;
+      if (m.type === "pc") { delete m.value; delete m.off; } else if (m.value === undefined) m.value = m.type === "note" ? 100 : 127;
+      if (m.type !== "cc") delete m.off;
+      draw();
+    } }, ...["note", "cc", "pc", "send"].map((k) => el("option", { value: k, selected: (m.send !== undefined ? "send" : m.type) === k || undefined },
+      t(k === "send" ? "override.midi_send" : "override.midi_" + k))));
     box.replaceChildren(...list.map((m, i) => {
+      if (m.send !== undefined) { // v21: a stored gear message (+ its delay)
+        return el("div", { class: "send-midi-row", "data-row": i },
+          el("span", { class: "drag-handle", text: "⋮⋮" }), typeSel(m), gearPicker(m),
+          el("label", { class: "field-inline" }, el("span", { class: "muted", text: t("sendmidi.delay") }), num(m, "delay_ms", 0, 2000, t("sendmidi.delay"))),
+          el("button", { type: "button", class: "mini danger-text", "aria-label": t("midi.remove"), onclick: () => { list.splice(i, 1); draw(); } }, "✕"));
+      }
       const portOpts = ports.map((p) => p.alias);
       if (m.port && !portOpts.includes(m.port)) portOpts.push(m.port);
       const value = m.type === "pc" ? "" : el("span", { class: "row" },
@@ -39,12 +56,7 @@ export function sendMidiRows(entry) {
           onchange: (e) => { m.value = e.target.checked ? "pass" : m.type === "note" ? 100 : 127; draw(); } }), t("sendmidi.pass")));
       const row = el("div", { class: "send-midi-row", "data-row": i, draggable: "true" },
         el("span", { class: "drag-handle", title: t("sendmidi.drag"), text: "⋮⋮" }),
-        el("select", { "data-key": "type", "aria-label": t("sendmidi.type"), onchange: (e) => {
-          m.type = e.target.value;
-          if (m.type === "pc") { delete m.value; delete m.off; } else if (m.value === undefined) m.value = m.type === "note" ? 100 : 127;
-          if (m.type !== "cc") delete m.off;
-          draw();
-        } }, ...["note", "cc", "pc"].map((k) => el("option", { value: k, selected: k === m.type || undefined }, t("override.midi_" + k)))),
+        typeSel(m),
         el("select", { "data-key": "port", "aria-label": t("override.midi_port"), onchange: (e) => { m.port = e.target.value; } },
           ...(portOpts.length ? [] : [el("option", { value: "" }, t("sendmidi.no_ports"))]),
           ...portOpts.map((p) => el("option", { value: p, selected: p === m.port || undefined }, p))),
@@ -69,7 +81,7 @@ export function sendMidiRows(entry) {
       el("button", { type: "button", class: "mini", "data-act": "test-msgs", disabled: live.state?.gig_lock || undefined,
         onclick: () => attempt(() => api("POST", "/api/midi/send_test", { messages: list }), t("sendmidi.test_sent")) }, t("sendmidi.test"))));
   };
-  const fill = () => { for (const m of entry.params.messages) if (!m.port && ports[0]) m.port = ports[0].alias; draw(); };
+  const fill = () => { for (const m of entry.params.messages) if (m.send === undefined && !m.port && ports[0]) m.port = ports[0].alias; draw(); };
   if (!ports.length) loadPorts().then(fill);
   fill();
   return box;

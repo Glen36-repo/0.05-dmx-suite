@@ -137,6 +137,18 @@ gear:
 - **Warnings:** two gear on the same port and channel would each answer the other's messages. Gear on 0.05 MIDI Out on a channel that a MIDI node's input also uses would answer that node's traffic too. A gear whose MIDI out is missing shows one alert.
 - **Gig lock:** sending still works; editing doesn't.
 
+### The Outputs section
+
+On the MIDI page, below the inputs, **Outputs** shows one card per gear. Each message is a tile: tap it to send it now. A tile lights when its message goes out and shows how many times it was sent tonight.
+
+- **+ Gear** adds a gear: name, MIDI out, channel, device profile, colour.
+- **+ Message** on a card, or ✎ on a tile, opens the message. Choose a helper (for example Preset), fill in the form and check the preview ("02C → PC 5"), or choose **Raw MIDI** and enter the parts yourself. Save.
+- **Learn** stores whatever the gear's own controller sends next on the gear's channel (for example, press the FCB1010 switch that changes the HX preset). A bank select followed by a program change is stored as one message.
+- **→ Out** on a MIDI Seen list row saves that heard message onto a gear.
+- On an Override button or in Send MIDI, choose **Gear message** and pick the gear and the message.
+- If you already have buttons with raw MIDI for a gear, **Convert** turns them into gear messages. It only runs when you press it, and a backup is kept.
+- **Device profile › Copy to my profiles** opens the profile editor. Change the fields and formulas, press **Check** to see what each helper sends, then **Save**. **Export** saves a profile file to share with another band, and **Import** loads one.
+
 ## OSC
 
 Turn OSC on in the rig file:

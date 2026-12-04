@@ -63,6 +63,19 @@ function tagForm(r) {
     el("button", { onclick: () => { tagging = null; draw(); } }, t("seen.cancel")));
 }
 
+// v21: "Save as output message": the row's message stored on a MIDI out gear (picked by number from a prompt)
+async function saveAsOutput(r) {
+  const v = await get("/api/midi_out").catch(() => null);
+  const gear = v?.gear || [];
+  if (!gear.length) return toast(t("seen.save_out_no_gear"), true);
+  const pick = gear.length === 1 ? gear[0] : gear[(+prompt(t("seen.save_out_pick", { list: gear.map((g, i) => `${i + 1}. ${g.name}`).join("\n") })) || 0) - 1];
+  if (!pick) return;
+  const name = (prompt(t("seen.save_out_name"), r.tag?.name || what(r)) || "").trim();
+  if (!name) return;
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "message";
+  await attempt(() => api("POST", "/api/midi_out", { action: "from_seen", id: r.id, gear: pick.id, message: id, name }), t("seen.save_out_done", { gear: pick.name, name }));
+}
+
 function rowEl(r, locked) {
   const flash = lastSeen[r.id] !== undefined && lastSeen[r.id] !== r.last;
   lastSeen[r.id] = r.last;
@@ -76,6 +89,8 @@ function rowEl(r, locked) {
     el("span", { class: "muted seen-num", text: t("seen.hits", { n: r.count, v: r.value }) }),
     el("span", { class: "muted", text: t("seen.last", { ago: ago(r.last) }), title: t("seen.first", { at: new Date(r.first * 1000).toLocaleString("en-AU") }) }),
     el("button", { class: "mini", "data-tag": r.id, disabled: locked || undefined, onclick: () => { tagging = r.id; draw(); } }, t("seen.tag")),
+    ...(["note", "control_change", "program_change"].includes(r.type) ? [el("button", { class: "mini", "data-save-out": r.id, disabled: locked || undefined,
+      title: t("seen.save_out_tip"), onclick: () => saveAsOutput(r) }, t("seen.save_out"))] : []),
     el("button", { class: "mini", "data-clear": r.id, disabled: locked || undefined, title: t("seen.clear_tip"),
       onclick: () => act({ action: "clear", what: "row", id: r.id }) }, "✕"));
   return tagging === r.id ? el("div", {}, tr, tagForm(r)) : tr;
