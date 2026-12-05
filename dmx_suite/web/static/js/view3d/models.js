@@ -3,11 +3,12 @@
 // Each light is a THREE.Group with `userData` = {id, kind, lenses: [Mesh], pan: Object3D, tilt: Object3D, ...}.
 // Lenses start dark; decode.js / main.js colour them every frame (emissive), so nothing glows that shouldn't (rule 4).
 import * as THREE from "../vendor/three.module.min.js";
+import { keep } from "./dispose.js";
 
 const DEG = Math.PI / 180;
-const BODY = new THREE.MeshStandardMaterial({ color: 0x24242c, roughness: 0.8, metalness: 0.2 });
-const DARK = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.9 });
-const PROP = new THREE.MeshStandardMaterial({ color: 0x3a3a42, roughness: 0.95 });
+const BODY = keep(new THREE.MeshStandardMaterial({ color: 0x24242c, roughness: 0.8, metalness: 0.2 }));
+const DARK = keep(new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.9 }));
+const PROP = keep(new THREE.MeshStandardMaterial({ color: 0x3a3a42, roughness: 0.95 }));
 
 export function lensMaterial() {
   return new THREE.MeshStandardMaterial({ color: 0x050505, emissive: 0x000000, roughness: 0.4, metalness: 0 });

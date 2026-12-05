@@ -2,7 +2,10 @@
 
 There is no browser harness here: source checks, and Node for the 3D disposal helper."""
 
+import json
+import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -86,3 +89,68 @@ def test_quick_menus_signature_checked(rel, box):
 def test_haze_status_and_devices_signature_checked():
     assert "status.dataset.key !== statusKey" in src("views/haze.js")
     assert "devices.dataset.key !== devKey" in src("views/setup.js")
+
+
+# ---------------------------------------------------------------- B2 3D disposal
+
+
+def test_shared_3d_resources_are_tagged():
+    v = JS / "view3d"
+    for rel, names in (("beams.js", ["CONE", "DISC"]), ("live.js", ["SPILL"]), ("models.js", ["BODY", "DARK", "PROP"]),
+                       ("scene.js", ["FLOOR", "AUDIENCE", "WALL"])):
+        text = (v / rel).read_text(encoding="utf-8")
+        for n in names:
+            assert re.search(rf"const {n} = (keep\(|\(\(\) => \{{)", text), f"{rel}: {n}"
+    assert "return keep(g);" in (v / "beams.js").read_text(encoding="utf-8")
+    assert "s.geometry.userData.shared = true" in (v / "scene.js").read_text(encoding="utf-8")  # sprites share one quad
+    assert "arrow.cone.geometry.userData.shared = true" in (v / "extras.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("rel,call", [("scene.js", "disposeTree(g)"), ("beams.js", "disposeTree(m)"),
+                                      ("live.js", "disposeTree(m)"),
+                                      ("match.js", "disposeTree(group)"), ("headsetup.js", "disposeTree(gizmo)"),
+                                      ("pointszones.js", "disposeTree(marker)")])
+def test_dispose_before_clear(rel, call):
+    text = (JS / "view3d" / rel).read_text(encoding="utf-8")
+    assert call in text
+    if rel == "match.js":
+        assert "group.clear()" in text and text.count("clearGroup()") >= 3  # every clear goes through the dispose
+
+
+def test_beams_frame_loop_allocates_nothing():
+    text = (JS / "view3d" / "beams.js").read_text(encoding="utf-8")
+    tick = block_after(text, "view.hooks.tick.push(")
+    assert "new THREE.Vector3" not in tick and "new THREE.Quaternion" not in tick and ".clone()" not in tick
+
+
+@pytest.mark.skipif(NODE is None, reason="no Node")
+def test_dispose_tree_skips_shared(tmp_path):
+    check = tmp_path / "check.mjs"
+    check.write_text(f'''
+import {{ disposeTree, keep }} from {json.dumps((JS / "view3d" / "dispose.js").as_uri())};
+const made = [];
+const res = (name, extra = {{}}) => {{
+  const r = {{ name, userData: {{}}, disposed: false, dispose() {{ this.disposed = true; }}, ...extra }};
+  made.push(r);
+  return r;
+}};
+const node = (geometry, material, children = []) => ({{ geometry, material, children,
+  traverse(fn) {{ fn(this); for (const c of this.children) c.traverse(fn); }} }});
+const sharedGeo = keep(res("sharedGeo"));
+const sharedMat = keep(res("sharedMat"));
+const tex = res("tex");
+const tex2 = res("emissive");
+const root = node(null, null, [
+  node(sharedGeo, sharedMat),
+  node(res("geo"), res("mat", {{ map: tex, emissiveMap: tex2 }})),
+  node(res("geo2"), [res("matA"), sharedMat]),
+]);
+disposeTree(root);
+disposeTree(null);
+console.log(JSON.stringify(Object.fromEntries(made.map((r) => [r.name, r.disposed]))));
+''', encoding="utf-8")
+    r = subprocess.run([NODE, str(check)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    got = json.loads(r.stdout)
+    assert got == {"sharedGeo": False, "sharedMat": False, "tex": True, "emissive": True, "geo": True, "mat": True,
+                   "geo2": True, "matA": True}
