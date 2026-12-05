@@ -112,6 +112,14 @@ Merge `fw-longer-dmx-break` (fw 0.4.1) first, then build this on top as **0.4.2*
 - Version is still `0.1.0` with no tags or releases, so every installer is `0.05-DMX-Suite-Setup-0.1.0.exe`. Bump `dmx_suite/__version__` per release (this one → 0.23.0) and tag it, so the installer, the app's About screen and the firmware check can tell builds apart.
 - The installer is built by the Windows installer workflow on every push to any branch (artifact `dmx-suite-installer`). Download the one from a **main** run.
 
+## A5. Palette cycling fixes (`dmx_suite/palcycle.py`), added 05/12 21:56
+
+Both reproduced on main (73e4399):
+- `Cycler._order(k)` recurses back to 0 every frame when `random_pct > 0` (palette-list effects: Rainbow, Sparkle...): 2.8 ms per call at k=100, 14 ms at k=900, `RecursionError` at k≈1500. `colours(k)` runs every frame (twice during a crossfade), so a held look with Random % starves the 25 ms frame long before it crashes (4 s cycle: ~1 h). Make it iterative with a memo of recent orders (bounded window + base offset) so steady-state calls are O(1).
+- `Cycler.indices(k)`: past 4096 entries the list is trimmed to 2048 and the loop breaks; every later call then rebuilds ~2000 entries (19 ms per call) and the returned set no longer lines up with k. Keep a `_sets_base` offset when trimming so the index is `k - base`.
+
+**Tests:** k = 5000 with `random_pct = 50`: no RecursionError, each call under 1 ms after warm-up, same result as an untrimmed reference for k < 4096.
+
 ## Temporary state on the rig (05/12), undo after A1 / A2
 - `random_points` saved with `priority: 0` (excluded from Autopilot) and `params: {size: 0.5}` until fixed. Backups 2026-12-05_085829 / _085849 / _085857 / _085935.
 - Autopilot move layer was **locked** to random_points. Unlock or lock to another move.
