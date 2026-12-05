@@ -110,11 +110,10 @@ def test_setlist_song_send_and_switch(hx):
     app.reload()
     go(page, "shows")
     page.wait_for_selector("body[data-shows-ready='1']")
-    with page.expect_response(lambda r: "/api/store/setlist/gig" in r.url):  # the pick re-fetches and redraws
-        page.select_option("#setlist-pick", "gig")
-    page.wait_for_selector("[data-song-send='2'] > summary")
-    page.wait_for_timeout(100)
+    page.select_option("#setlist-pick", "gig")  # the pick re-fetches and redraws: wait until it's drawn
+    page.wait_for_selector("body[data-setlist-ready='1'] [data-song-send='2'] > summary")
     page.click("[data-song-send='2'] > summary")
+    page.wait_for_selector("[data-song-send='2'][open] [data-act=song-send-add]")
     page.click("[data-song-send='2'] [data-act=song-send-add]")
     page.wait_for_selector("[data-song-send='2'] select[data-key=message]")
     assert page.is_visible("#setlist-send-row") and page.is_checked("#setlist-send")
