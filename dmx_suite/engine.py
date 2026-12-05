@@ -19,7 +19,7 @@ from .busk import Override, apply_with_releases
 from .fade import Crossfade
 from .faders import Masters
 from .fixtures import DMX_CHANNELS, Kind
-from .haze import Haze, HazeMode
+from .haze import Haze, HazeMode, HazeStatus
 from .look import Colour, FixtureLook, Look
 from .output import NodeSerialDriver, OutputDriver
 from .output.timer import high_res
@@ -198,7 +198,7 @@ class Engine:
                     self.driver_errors += 1
                     self._log_once(f"output driver {drv.name} failed", exc=True)
         self.frames_sent += 1
-        for fn in self.on_frame:
+        for fn in tuple(self.on_frame):
             try:
                 fn(frames)
             except Exception:
@@ -654,3 +654,19 @@ class Engine:
         with self.lock:
             self.haze.stop(self.clock())
         self._changed()
+
+    def haze_status(self) -> HazeStatus:
+        """The haze state for the UI, read under the engine lock (the engine thread changes it)."""
+        with self.lock:
+            return self.haze.status(self.clock())
+
+    def add_frame_listener(self, fn: Callable[[dict[int, bytearray]], None]) -> None:
+        """Call `fn(frames)` after every frame sent. Safe from any thread."""
+        with self.lock:
+            if fn not in self.on_frame:
+                self.on_frame.append(fn)
+
+    def remove_frame_listener(self, fn: Callable[[dict[int, bytearray]], None]) -> None:
+        with self.lock:
+            if fn in self.on_frame:
+                self.on_frame.remove(fn)

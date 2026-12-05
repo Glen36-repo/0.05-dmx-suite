@@ -22,6 +22,7 @@ class Frames3D:
         self.engine = engine
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
+        self._attach_lock = threading.Lock()
         self.frames: dict[int, bytes] = {}
         self.seq = 0
         self.urgent_seq = 0  # the last frame where a drum flash started
@@ -47,18 +48,22 @@ class Frames3D:
 
     # ---------------------------------------------------------------- clients
 
+    # The engine calls on_frame holding engine.lock, then takes _cond: so the listener list is changed
+    # through the engine (engine.lock) with _cond released. _attach_lock keeps attach / detach in order.
     def attach(self) -> None:
-        with self._cond:
-            self.clients += 1
-            if self.on_frame not in self.engine.on_frame:
-                self.engine.on_frame.append(self.on_frame)
+        with self._attach_lock:
+            with self._cond:
+                self.clients += 1
+            self.engine.add_frame_listener(self.on_frame)
 
     def detach(self) -> None:
-        with self._cond:
-            self.clients = max(0, self.clients - 1)
-            if not self.clients and self.on_frame in self.engine.on_frame:
-                self.engine.on_frame.remove(self.on_frame)
-            self._cond.notify_all()
+        with self._attach_lock:
+            with self._cond:
+                self.clients = max(0, self.clients - 1)
+                last = not self.clients
+                self._cond.notify_all()
+            if last:
+                self.engine.remove_frame_listener(self.on_frame)
 
     def wait(self, seen: int, timeout: float) -> tuple[int, int, dict[int, bytes], float]:
         """(seq, urgent seq, frames, time) once there's a frame newer than `seen`, or the latest after `timeout`."""

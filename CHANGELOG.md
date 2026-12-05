@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (reliability hardening)
+
+### Fixed
+- **Crashes and races (batch 1)**: a malformed OSC packet (zero / negative bundle sizes, bad blob lengths, bundles nested more than 8 deep) is refused instead of hanging the OSC listener or overflowing the stack. The 3D window's frame feed, the haze status, latched Override MIDI buttons, USB node discovery, MIDI out Learn, node alerts, Listen for new, the head trim / Move FX save timers and the autopilot's Ride page picks are now safe when the MIDI, OSC, web, engine and autopilot threads touch them at once.
+
 ## Unreleased (v22.2: Set up head, reworked and simplified)
 
 ### Changed
