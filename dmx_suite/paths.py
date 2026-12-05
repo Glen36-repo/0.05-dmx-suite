@@ -21,6 +21,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from .atomicio import TEMP_PATTERN
+
 APP_DIR_NAME = "0.05 DMX Suite"
 ENV_VAR = "DMX_SUITE_SHOWS"
 DATA_ENV_VAR = "DMX_SUITE_DATA"
@@ -62,7 +64,7 @@ def seed_shows(target: Path, source: Path | None = None) -> bool:
         return False
     src = source or bundled_shows()
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(src, target, ignore=shutil.ignore_patterns(".backups", ".state.json", ".giglock"))
+    shutil.copytree(src, target, ignore=shutil.ignore_patterns(".backups", ".state.json", ".giglock", TEMP_PATTERN))
     return True
 
 

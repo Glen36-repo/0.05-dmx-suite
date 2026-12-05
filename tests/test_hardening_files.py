@@ -55,6 +55,29 @@ def test_store_commit_survives_a_held_file(tmp_path, held_once):
     assert not list((root / "scenes").glob("*.tmp"))
 
 
+@pytest.mark.skipif(not hasattr(Path, "symlink_to") or __import__("os").name == "nt", reason="POSIX symlink")
+def test_store_validation_skips_atomic_temp_files(tmp_path):
+    """A save elsewhere (haze-today, alerts) leaves its temp file in the show folder for a moment; the store's scratch
+    copy listed it, then failed when it was gone. A dangling link stands in for a temp file replaced mid-copy."""
+    root = tmp_path / "shows"
+    shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups", ".state.json"))
+    (root / "..state.haze_time.json.abc123.tmp").symlink_to(tmp_path / "gone")
+    store = ShowStore(root)
+    store.put("scene", "teal", GOOD)
+    assert "Teal" in (root / "scenes" / "teal.yaml").read_text(encoding="utf-8")
+
+
+def test_seed_shows_skips_atomic_temp_files(tmp_path):
+    from dmx_suite.paths import seed_shows
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.yaml").write_text("version: 1\n", encoding="utf-8")
+    (src / ".a.yaml.xyz.tmp").write_text("half", encoding="utf-8")
+    assert seed_shows(tmp_path / "dst", src)
+    assert sorted(p.name for p in (tmp_path / "dst").iterdir()) == ["a.yaml"]
+
+
 def test_alerts_state_survives_a_held_file(tmp_path, held_once):
     ac = AlertCenter(tmp_path / "alerts.json", None, Clock(), rig="full")
     ac.set_quiet(True)

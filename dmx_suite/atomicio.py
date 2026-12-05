@@ -12,7 +12,11 @@ import tempfile
 import time
 from pathlib import Path
 
-__all__ = ["replace_retry", "write_atomic"]
+__all__ = ["TEMP_PATTERN", "replace_retry", "write_atomic"]
+
+# The temp files write_atomic leaves beside a target for a moment: folder copies (store validation, first-run copy)
+# skip them, or a copy that lists one just before its replace fails on the missing file.
+TEMP_PATTERN = ".*.tmp"
 
 
 def replace_retry(src: str | os.PathLike[str], dst: str | os.PathLike[str], tries: int = 8) -> None:
