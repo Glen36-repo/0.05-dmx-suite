@@ -138,7 +138,8 @@ function render(s) {
         n.old_fw ? chip("warn", t("setup.update_fw"), t("setup.update_fw_tip")) : ""),
       el("td", { text: type ? t("setup.type_" + type) : "-" }),
       el("td", { text: n.fw || "-" }),
-      el("td", {}, el("span", { class: "dot inline " + (n.state === "offline" ? "bad" : n.state === "weak" ? "warn" : "ok") }), n.state),
+      el("td", n.state === "late" ? { title: t("setup.node_late_tip") } : {}, // v23: late = 3 missed beats, amber
+        el("span", { class: "dot inline " + (n.state === "offline" ? "bad" : ["weak", "late"].includes(n.state) ? "warn" : "ok") }), n.state),
       el("td", { text: (n.rssi != null ? n.rssi + " dBm" : "-") + (n.loss_pct != null ? ` · ${n.loss_pct}%` : "") }),
       el("td", {}, type === "dmx_rx" ? receiverUniverse(n) : type === "midi" ? dinOut(n) : type === "dmx_tx" ? `U${n.universe ?? 0}` : ""),
       el("td", { class: "tools" },

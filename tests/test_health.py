@@ -33,7 +33,39 @@ def test_states():
     assert h.nodes["01:02:03:04:05:06"].state == State.ONLINE
     t[0] = 3.6
     h.tick()
-    assert h.nodes["01:02:03:04:05:06"].state == State.OFFLINE
+    assert h.nodes["01:02:03:04:05:06"].state == State.LATE  # v23: 3 missed beats
+    t[0] = 5.4
+    h.tick()
+    assert h.nodes["01:02:03:04:05:06"].state == State.LATE
+    t[0] = 5.6
+    h.tick()
+    assert h.nodes["01:02:03:04:05:06"].state == State.OFFLINE  # 5 missed
+    assert h.update(hb()).state == State.ONLINE  # heard again: straight back
+
+
+def test_late_is_amber_not_an_alert_and_beats_weak():
+    t, h = make()
+    rec = h.update(hb(rssi=-90))
+    assert rec.state == State.WEAK and rec in h.alerts()
+    t[0] = 4.0
+    h.tick()
+    assert rec.state == State.LATE and rec not in h.alerts()  # late wins over weak, and raises no alert
+    t[0] = 6.0
+    h.tick()
+    assert rec.state == State.OFFLINE and rec in h.alerts()
+    assert [(e.old, e.new) for e in h.log] == [(None, State.WEAK), (State.WEAK, State.LATE), (State.LATE, State.OFFLINE)]
+
+
+def test_late_thresholds_are_settings():
+    from dmx_suite.node.health import Thresholds
+
+    t = [0.0]
+    h = HealthTracker(Thresholds(late_after_s=1.0, offline_after_s=2.0), clock=lambda: t[0])
+    rec = h.update(hb())
+    for at, want in ((0.9, State.ONLINE), (1.5, State.LATE), (2.5, State.OFFLINE)):
+        t[0] = at
+        h.tick()
+        assert rec.state == want, at
 
 
 def test_log_and_listeners_only_on_change():

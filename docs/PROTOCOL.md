@@ -100,7 +100,8 @@ Laptop health states (`dmx_suite/node/health.py`):
 
 - **online**: heartbeat within 3.5 s, signal OK
 - **weak**: online but RSSI < −80 dBm or packet loss > 10 %
-- **offline**: 3 missed heartbeats (none for 3.5 s), or expected by the rig config and never seen
+- **late** (v23): 3 missed heartbeats (none for 3.5 s); amber, still counted as connected, no alert
+- **offline**: 5 missed heartbeats (none for 5.5 s; 3 before v23), or expected by the rig config and never seen
 - **new**: heard, but name is empty (needs naming and assigning)
 
 ## 3. Fallback look

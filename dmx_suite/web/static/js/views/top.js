@@ -79,7 +79,7 @@ function render(s) {
   const short = (d) => (d.kind === "output" || d.kind === "midi" ? d.detail.split(" · ")[0] : d.detail);
   // phones: one summary chip first (worst state, how many need attention); tapping it shows every tile
   const states = [...s.devices.map((d) => d.state), ...nodes.map((n) => n.state)];
-  const problems = states.filter((x) => ["bad", "warn", "offline", "weak"].includes(x)).length;
+  const problems = states.filter((x) => ["bad", "warn", "offline", "weak", "late"].includes(x)).length;
   const worst = states.some((x) => x === "bad" || x === "offline") ? "bad" : problems ? "warn" : "ok";
   const open = $("#health").classList.contains("open");
   // v23: rebuilt only when a tile changes (10 times a second swapped the tiles and the phone chip out under a finger)
@@ -110,7 +110,8 @@ function render(s) {
         el("span", { class: d.kind === "engine" || !["ok", "sim", "off", "idle"].includes(d.state) ? "muted" : "muted detail",
           text: d.state === "ok" && d.kind !== "claude" ? short(d) : d.detail }))),
     ...nodes.map((n, i) =>
-      el("div", { class: "tile" + (i === 0 ? " sep" : ""), title: n.mac, "data-key": `node:${n.name || n.mac}` },
+      el("div", { class: "tile" + (i === 0 ? " sep" : ""), title: n.state === "late" ? `${n.mac}: ${t("setup.node_late_tip")}` : n.mac,
+        "data-key": `node:${n.name || n.mac}` },
         el("span", { class: "dot " + n.state, "aria-label": n.state }), el("span", { text: n.name || n.mac }),
         el("span", { class: ["online", "ok"].includes(n.state) ? "muted detail" : "muted", text: n.rssi != null ? `${n.rssi} dBm` : n.state }))));
   bannersTop = null; // the strip was rebuilt: its height may have changed

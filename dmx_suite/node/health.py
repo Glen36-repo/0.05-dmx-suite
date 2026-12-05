@@ -14,12 +14,14 @@ from .protocol import Heartbeat, mac_str
 class State(str, Enum):
     ONLINE = "online"
     WEAK = "weak"
+    LATE = "late"  # v23: 3 heartbeats missed; amber, still counted as connected, no alert
     OFFLINE = "offline"
 
 
 @dataclass
 class Thresholds:
-    offline_after_s: float = 3.5  # 3 missed 1 s heartbeats
+    late_after_s: float = 3.5  # 3 missed 1 s heartbeats: late (amber)
+    offline_after_s: float = 5.5  # v23: 5 missed: offline (a busy radio loses a few beats; 3 flapped receivers)
     weak_rssi_dbm: int = -80
     weak_loss_pct: int = 10
 
@@ -105,8 +107,13 @@ class HealthTracker:
                 self._set(rec, self._classify(rec))
 
     def _classify(self, rec: NodeRecord) -> State:
-        if rec.last_seen is None or self._clock() - rec.last_seen > self.t.offline_after_s:
+        if rec.last_seen is None:
             return State.OFFLINE
+        age = self._clock() - rec.last_seen
+        if age > self.t.offline_after_s:
+            return State.OFFLINE
+        if age > self.t.late_after_s:
+            return State.LATE  # before WEAK: how long it's been quiet is the newer news
         hb = rec.heartbeat
         assert hb is not None  # v19: an unnamed board is just online (its name defaults to its MAC end)
         if (hb.rssi is not None and hb.rssi < self.t.weak_rssi_dbm) or (
@@ -128,7 +135,7 @@ class HealthTracker:
             fn(ev)
 
     def alerts(self) -> list[NodeRecord]:
-        """Nodes needing attention: expected but offline, or weak."""
+        """Nodes needing attention: expected but offline, or weak. Late isn't one (v23: it only turns amber)."""
         return [
             r
             for r in self.records()

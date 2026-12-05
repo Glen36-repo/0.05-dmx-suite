@@ -50,7 +50,7 @@ body.offline main { opacity: .55; pointer-events: none; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
 .dot.inline { display: inline-block; margin-right: 6px; }
 .dot.ok, .dot.online, .dot.connected { background: var(--ok); }
-.dot.warn, .dot.weak, .dot.new { background: var(--warn); }
+.dot.warn, .dot.weak, .dot.late, .dot.new { background: var(--warn); }
 .dot.bad, .dot.offline { background: var(--bad); }
 .dot.sim { background: #5b8cff; }
 .dot.idle { background: var(--line); }
@@ -623,7 +623,7 @@ table.lp-fixtures tr.sel td { background: color-mix(in srgb, var(--accent) 22%, 
 table.lp-fixtures tr.error td { color: var(--bad-text, var(--bad)); }
 table.lp-routing tr.on td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .st-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; background: var(--muted); }
-.st-dot.ok { background: var(--ok); } .st-dot.warn, .st-dot.weak { background: var(--warn); } .st-dot.bad, .st-dot.lost { background: var(--bad); }
+.st-dot.ok { background: var(--ok); } .st-dot.warn, .st-dot.weak, .st-dot.late { background: var(--warn); } .st-dot.bad, .st-dot.lost { background: var(--bad); }
 .st-dot.sim { background: var(--accent); }
 .addr-map { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line);
   border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
