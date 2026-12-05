@@ -218,12 +218,14 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   z]}; the same for mark 2 (1.5 m+ apart, the head turned and tilted between them); beam_match_solve -> miss per mark
   (15 cm or under = good; `ambiguous` or over 15 cm: add mark 3; still over with 3: check the measured position);
   beam_match_test {head, at}; beam_match_save (calibration pose with source: match). Changing the mount clears it.
-  AXIS SET (v22): no tape marks - from the head's measured place and mount: axis_set_start {head} (lit, held); jog
-  the beam onto each axis and axis_set_touch {head, axis, ref}: z (straight down for hung, the ceiling for upright,
-  along the base for a side mount), then x (stage right) and y (toward the audience or upstage, whichever wall is
-  further; `y_dir` in the status), ref wall or floor (the head's floor line); side mounts touch z, y, down. A touch
+  AXIS SET (v22; v22.2 the 3D window's Set up head): no tape marks - from the head's measured place and mount (set
+  them first): axis_set_start {head} (lit, held); jog the beam onto each axis and axis_set_touch {head, axis}:
+  z (straight down for hung, the ceiling for upright, along the base for a side mount), then x (+x = STAGE LEFT, the
+  audience's right) and y (toward the audience or upstage, whichever wall is further; `y_dir` in the status), each
+  anywhere along the axis's line (the wall ahead or the floor line under it); side mounts touch z, y, down. A touch
   takes the head's output pan / tilt (refused if a limit / zone holds it back). axis_set_solve -> error per touch in
-  degrees and cm (over 2 degrees = re-touch it); axis_set_test {head, at}; axis_set_save (source: axis);
+  degrees and cm (over 2 degrees = re-touch it; over 10 the solve names the touch); axis_set_check_front {head}
+  aims at front centre (0, 0, 0) with the unsaved pose; axis_set_test {head, at}; axis_set_save (source: axis);
   axis_set_copy_pair {head, to} mirrors the pose about x = 0 onto the partner (badged Approximate until touched).
   The yoke must hang plumb: level the stand / truss first (1 degree off level costs up to ~25 cm at 6 m).
   STANDS (v22): list_stands; save_stand {name, head} keeps a posed head's place, facing, mount and pose on this
@@ -310,7 +312,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     delete_head_zone, set_head_limits
   heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
   beam_match_start, beam_match_set, beam_match_solve, beam_match_test, beam_match_save, beam_match_cancel,
-    axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_save, axis_set_cancel, axis_set_copy_pair,
+    axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel,
+    axis_set_copy_pair,
     list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
   haze: set_haze, save_haze_settings

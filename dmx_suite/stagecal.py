@@ -48,7 +48,7 @@ class HeadCal:
     date: str = ""  # DD/MM/YYYY
     source: str = "wizard"  # v14: wizard | match | quick | edited (position changed by hand since); v22 axis | stand | approx
     stand: str | None = None  # v22: the stand preset it was set from
-    touches: dict[str, str] | None = None  # v22 Axis set: {axis: floor | wall | z | down}
+    touches: dict[str, str] | None = None  # v22 Axis set: {axis: line | floor | wall | z | down}
     error_deg: list[float] | None = None  # v22 Axis set: per touch, after the fit
 
     @property
@@ -156,7 +156,7 @@ def _date(v: Any, what: str) -> str:
 
 CAL_KEYS = {"stage", "marks", "aims", "heads", "safe_park"}
 HEAD_KEYS = {"pos", "rot", "tilt_zero", "pan_range", "tilt_range", "mount", "error_cm", "marks_used", "date", "source",
-             "stand", "touches", "error_deg"}  # v22: stand it came from, Axis set touches {axis: floor | wall}
+             "stand", "touches", "error_deg"}  # v22: stand it came from, Axis set touches {axis: line (v22.2) | floor | wall}
 SOURCES = ("wizard", "match", "quick", "edited", "axis", "stand", "approx")  # v14: how the pose was made (no key = the
 # wizard); v22: axis = Axis set, stand = from a stand preset, approx = Copy to pair (both badged Approximate)
 APPROXIMATE = ("edited", "stand", "approx")
@@ -234,8 +234,8 @@ def parse_head_cal(h: Any, what: str) -> HeadCal:
         raise ConfigError(f"{what} stand: the stand's name")
     touches = h.get("touches")
     if touches is not None and (not isinstance(touches, dict) or any(
-            k not in ("z", "x", "y", "down") or v not in ("floor", "wall", "z", "down") for k, v in touches.items())):
-        raise ConfigError(f"{what} touches: {{axis: floor | wall}} for z, x, y, down")
+            k not in ("z", "x", "y", "down") or v not in ("line", "floor", "wall", "z", "down") for k, v in touches.items())):
+        raise ConfigError(f"{what} touches: {{axis: line | floor | wall}} for z, x, y, down")
     ed = h.get("error_deg")
     if ed is not None and (not isinstance(ed, list) or not all(isinstance(x, int | float) for x in ed)):
         raise ConfigError(f"{what} error_deg: a list of degrees")

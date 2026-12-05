@@ -4,17 +4,20 @@ picked by the person first and never guessed.
 
 Steps: start (the head lit white, held through the engine's position override so head limits, exclusion zones and
 room zones still apply - rule 8), jog the beam onto each axis and Set it: Z (the yoke: straight down for a hung head,
-the ceiling for an upright one, along the base for a side mount), then X (stage right) and Y (toward the audience or
-upstage, whichever wall is further away), each on a wall or on the head's floor line; side mounts touch Z, Y and
-straight down. Solve (`stagegeo.axis_pose`: degrees and cm per touch, amber over 2 degrees), Test (click anywhere:
-the head goes there with the unsaved pose), Save (`calibration: heads: <head>` with `source: axis`, the facing written
+the ceiling for an upright one, along the base for a side mount), then X (+x: stage left, the audience's right) and Y
+(toward the audience or upstage, whichever wall is further away), each anywhere along the axis's line - the wall
+ahead or the floor line under it (v22.2: line touches, no wall / floor choice); side mounts touch Z, Y and straight
+down. Solve (`stagegeo.axis_pose`: degrees and cm per touch, amber over 2 degrees), Check front (v22.2: the head
+aims at front centre, stage floor, with the unsaved pose - the only way to see a mirrored X or a wrong mount, which
+fit the touches perfectly), Test (click anywhere: the head goes there with the unsaved pose), Save
+(`calibration: heads: <head>` with `source: axis`, the facing written
 to place3d), Copy to pair (the pose mirrored about x = 0 for the partner head, `source: approx`).
 
 A touch is the head's output pan / tilt when Set is pressed (after rule 8, 16-bit where the type has fine channels);
 a head held back by rule 8 at Set is refused. Touches are kept per head until Save, Cancel or Clear, so switching
 heads and closing the panel keeps them. Refused without a mount, while a show or the Autopilot runs, and under gig
 lock (the calibration session's guard). Actions ride on the calibration session: axis_set_start, axis_set_touch,
-axis_set_solve, axis_set_test, axis_set_save, axis_set_cancel, axis_set_copy_pair.
+axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel, axis_set_copy_pair.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from . import stagegeo as g
 
 NO_MOUNT = "Set how this light is mounted first"
 LIMITED = "This head is limited here: move the limit or pick another spot"
+FRONT_CENTRE = (0.0, 0.0, 0.0)  # v22.2 Check: front edge of the stage, centre, on the floor
 
 
 class AxisSet:
@@ -131,9 +135,9 @@ class AxisSet:
         steps = g.axis_steps(str(self.rig.mount[fid]))
         if axis not in steps:
             raise ValueError(f"axis: {', '.join(steps)}")
-        ref = str(b.get("ref") or ("floor" if axis in ("x", "y") else axis))
+        ref = str(b.get("ref") or ("line" if axis in ("x", "y") else axis))
         if axis in ("x", "y") and ref not in g.AXIS_REFS:
-            raise ValueError("ref: floor or wall")
+            raise ValueError("ref: line")
         if "pan" in b and "tilt" in b:
             self.app.engine.override_position(fid, float(b["pan"]), float(b["tilt"]))
             self.app.engine.tick()
@@ -171,6 +175,10 @@ class AxisSet:
         a = g.aim(r.pose, (float(at[0]), float(at[1]), float(at[2])), self.app.engine.position_override.get(fid),
                   (lim.pan, lim.tilt))
         self.app.engine.override_position(fid, a.pan, a.tilt)
+
+    def check_front(self, b: dict[str, Any]) -> None:
+        """v22.2: aim at front centre, stage floor, with the unsaved pose - the spot should land on the centre mark."""
+        self.test({**b, "at": list(FRONT_CENTRE)})
 
     def _write_pose(self, data: dict[str, Any], fid: str, entry: dict[str, Any], facing: float | None) -> None:
         cal = dict(data.get("calibration") or {})
