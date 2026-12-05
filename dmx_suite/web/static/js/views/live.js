@@ -6,7 +6,7 @@ import { sceneTile } from "../scenetile.js";
 import { sim } from "../grid.js";
 import { StageView } from "../stageview.js";
 import { t } from "../i18n.js";
-import { go } from "../nav.js";
+import { go, onShow } from "../nav.js";
 import { live, onCatalogue, onState } from "../state.js";
 
 let grid;
@@ -59,7 +59,7 @@ function buildCatalogue(cat) {
 
 function render(s) {
   const cat = live.cat;
-  if (!cat) return;
+  if (!cat || !$("#page-live").classList.contains("on")) return; // v23: no DOM work while another page shows
   $("#preview").textContent = s.preview_s != null ? t("live.previewing", { s: Math.ceil(s.preview_s) }) : "";
   $$("#page-live [data-show]").forEach((b) => b.classList.toggle("sel", s.now.show === b.dataset.show));
   $$("#page-live [data-scene]").forEach((b) => b.classList.toggle("sel", s.now.mode === "scene" && s.now.scene === b.dataset.scene));
@@ -95,8 +95,14 @@ function render(s) {
     sendBtn.classList.toggle("sel", !!sl.send_gear);
     sendBtn.onclick = () => cmd("setlist_send", { setlist: s.now.setlist, on: !sl.send_gear });
   }
-  $("#songs").replaceChildren(...(sl ? sl.songs.map((n, i) =>
-    el("li", { class: i === s.now.song ? "cur" : "" }, el("button", { class: "link", onclick: () => cmd("song", { song: i }) }, n))) : []));
+  const songs = $("#songs");
+  const songsKey = JSON.stringify([s.now.setlist, sl ? sl.songs : null]);
+  if (songs.dataset.key !== songsKey) { // v23: rebuilt only when the setlist changes; the current song moves in place
+    songs.dataset.key = songsKey;
+    songs.replaceChildren(...(sl ? sl.songs.map((n, i) =>
+      el("li", {}, el("button", { class: "link", onclick: () => cmd("song", { song: i }) }, n))) : []));
+  }
+  [...songs.children].forEach((li, i) => li.classList.toggle("cur", i === s.now.song));
 
   if (s.grand !== undefined) $("#grand-readout").textContent = t("live.grand_readout", { n: Math.round(s.grand * 100) }); // v12
 
@@ -113,4 +119,5 @@ export function init() {
   $("#setlist-go").onclick = () => cmd("setlist", { setlist: $("#setlist").value });
   onCatalogue(buildCatalogue);
   onState(render);
+  onShow("live", () => live.state && render(live.state));
 }

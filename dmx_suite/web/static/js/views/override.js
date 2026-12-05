@@ -85,6 +85,7 @@ function renderPlay() {
 }
 
 function renderHeld(s) {
+  if (!$("#page-override").classList.contains("on")) return; // v23: no DOM work for a hidden page
   const held = new Set(s.override?.held || []);
   for (const b of document.querySelectorAll("#override [data-widget]")) b.classList.toggle("on", held.has(`${panelKey}/${b.dataset.widget}`));
 }
@@ -339,4 +340,5 @@ export function init() {
   });
   onState(renderHeld);
   onShow("override", renderPlay);
+  onShow("override", () => live.state && renderHeld(live.state));
 }

@@ -32,7 +32,12 @@ function render(a) {
   if (menu?.isOpen()) renderMenu(a);
 }
 
-function renderMenu(a) {
+let menuSig = "";
+function renderMenu(a, force = false) {
+  // v23: rebuilt only when what it shows changes (an open menu was rebuilt 10 times a second under a finger)
+  const sig = JSON.stringify([a?.mood, !!a?.mood_manual, !!a?.hold]);
+  if (!force && sig === menuSig && $("#ap-menu").childElementCount) return;
+  menuSig = sig;
   const mood = (m) => el("button", { role: "menuitem", class: a?.mood === m && a?.mood_manual ? "sel" : "", "data-ap-menu": m,
     onclick: () => act("mood", { mood: m }) }, t(`autopilot.mood_${m}`));
   $("#ap-menu").replaceChildren(
@@ -47,6 +52,6 @@ function renderMenu(a) {
 
 export function init() {
   menu = keyMenu("#ap-btn", "#ap-menu", () => act(live.state?.autopilot?.held_look ? "look_exit" : "autopilot",
-    live.state?.autopilot?.held_look ? {} : { state: "toggle" }), () => renderMenu(live.state?.autopilot));
+    live.state?.autopilot?.held_look ? {} : { state: "toggle" }), () => renderMenu(live.state?.autopilot, true));
   onState((s) => render(s.autopilot));
 }

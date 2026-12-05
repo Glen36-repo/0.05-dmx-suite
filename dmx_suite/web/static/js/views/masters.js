@@ -8,7 +8,8 @@
 import { cmd } from "../api.js";
 import { $, el } from "../dom.js";
 import { t } from "../i18n.js";
-import { onCatalogue, onState } from "../state.js";
+import { onShow } from "../nav.js";
+import { live, onCatalogue, onState } from "../state.js";
 
 const RESET = { grand: 1, flash_level: 1, speed: 0.5 }; // speed: the middle of the fader = as set (x1)
 let subs = [];
@@ -62,6 +63,7 @@ function build(cat) {
 }
 
 function render(s) {
+  if (!$("#page-masters").classList.contains("on")) return; // v23: no DOM work for a hidden page
   document.querySelectorAll("#faders input").forEach((inp) => {
     if (inp.dataset.busy || document.activeElement === inp) return; // don't fight the finger
     const k = inp.dataset.key;
@@ -81,4 +83,5 @@ export function init() {
   };
   onCatalogue(build);
   onState(render);
+  onShow("masters", () => live.state && render(live.state));
 }

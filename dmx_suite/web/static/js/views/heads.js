@@ -458,6 +458,7 @@ function next() {
 }
 
 function render(s) {
+  if (!$("#page-heads").classList.contains("on")) return; // v23: no DOM work for a hidden page
   const cat = live.cat;
   if (locked() !== lastLock) { lastLock = locked(); drawLimits(); zed?.draw(); } // gig lock: sliders off, zones read-only
   const held = s.zones_held || {};
@@ -487,7 +488,7 @@ export function init() {
   }
   onCatalogue((cat) => { buildCatalogue(cat); loadZones(); });
   onState(render);
-  onShow("heads", () => { loadPoints(); loadZones(); });
+  onShow("heads", () => { loadPoints(); loadZones(); if (live.state) render(live.state); });
   $("#zones-mode").onclick = () => setZoning(!zoning);
   window.addEventListener("resize", () => zed?.draw()); // the zones are drawn in px
 }

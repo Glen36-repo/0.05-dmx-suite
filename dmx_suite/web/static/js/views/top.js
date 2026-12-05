@@ -82,8 +82,14 @@ function render(s) {
   const problems = states.filter((x) => ["bad", "warn", "offline", "weak"].includes(x)).length;
   const worst = states.some((x) => x === "bad" || x === "offline") ? "bad" : problems ? "warn" : "ok";
   const open = $("#health").classList.contains("open");
+  // v23: rebuilt only when a tile changes (10 times a second swapped the tiles and the phone chip out under a finger)
+  const healthKey = JSON.stringify([open, s.devices.map((d) => [d.kind, d.name, d.state, d.detail, d.model, !!d.active]),
+    nodes.map((n) => [n.mac, n.name, n.state, n.rssi])]);
+  const health = $("#health");
+  if (health.dataset.key === healthKey) return renderAlerts(s.alert_center);
+  health.dataset.key = healthKey;
   const sum = el("button", { type: "button", class: "tile health-sum", "aria-expanded": String(open),
-    onclick: () => { const h = $("#health"); h.classList.toggle("open"); sum.setAttribute("aria-expanded", String(h.classList.contains("open"))); } },
+    onclick: () => { const h = $("#health"); h.classList.toggle("open"); sum.setAttribute("aria-expanded", String(h.classList.contains("open"))); bannersTop = null; } },
     el("span", { class: `dot ${worst}`, "aria-hidden": "true" }),
     el("span", { text: problems ? t("top.health_problems", { n: problems }) : t("top.health_ok") }),
     el("span", { "aria-hidden": "true", text: open ? "▴" : "▾" }));
@@ -107,6 +113,7 @@ function render(s) {
       el("div", { class: "tile" + (i === 0 ? " sep" : ""), title: n.mac, "data-key": `node:${n.name || n.mac}` },
         el("span", { class: "dot " + n.state, "aria-label": n.state }), el("span", { text: n.name || n.mac }),
         el("span", { class: ["online", "ok"].includes(n.state) ? "muted detail" : "muted", text: n.rssi != null ? `${n.rssi} dBm` : n.state }))));
+  bannersTop = null; // the strip was rebuilt: its height may have changed
 
   renderAlerts(s.alert_center);
 }
@@ -119,6 +126,9 @@ const ago = (sec) => (sec < 90 ? t("alerts.secs", { n: Math.round(sec) }) : t("a
 // times a second, and redrawing every time swapped the button out from under a press, so ✕ never
 // fired. A press acts at once on the server's reply rather than the next state push.
 let bannerSig = "";
+// v23: where the banners sit (just under the status strip), measured only when the strip changes or the window resizes
+let bannersTop = null;
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { bannersTop = null; }).observe(document.documentElement);
 let listSig = "";
 let shown = null; // the alerts view last drawn
 
@@ -134,7 +144,10 @@ function renderAlerts(ac) {
   if (!ac) return;
   shown = ac;
   // banners overlay the top of the page, just under the status strip: controls never move under a finger
-  $("#banners").style.top = Math.round($("#health").getBoundingClientRect().bottom) + "px";
+  if (bannersTop === null) {
+    bannersTop = Math.round($("#health").getBoundingClientRect().bottom);
+    $("#banners").style.top = bannersTop + "px";
+  }
   const bSig = JSON.stringify(ac.banners.map((b) => [b.id, b.severity, b.device, b.message]));
   if (bSig !== bannerSig) {
     bannerSig = bSig;
