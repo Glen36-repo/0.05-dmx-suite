@@ -6,7 +6,7 @@ What it's for: later in v9, points, movement effects and "never into the audienc
 
 A calibration is saved in the rig, so it belongs to the venue. The previous one is kept in the backups (Files > Backups) whenever you save a new one.
 
-Already set heads with [Axis set](axis-set.md) or Beam match? You don't need the tape marks: the page opens on **Stage points**, and the first four steps show **Stage points** / **Room zones** buttons. The 3D window's **Points & zones** does the same in the room.
+Already set heads with [Set up head](axis-set.md) (Axis set) or Beam match? You don't need the tape marks: the page opens on **Stage points**, and the first four steps show **Stage points** / **Room zones** buttons. The 3D window's **Points & zones** does the same in the room.
 
 ## Before you start
 

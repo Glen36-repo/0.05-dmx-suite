@@ -182,14 +182,15 @@ class Calibrator:
               # v22 Axis set (axisset.py)
               "axis_set_start": self.axis.start, "axis_set_touch": self.axis.touch,
               "axis_set_untouch": self.axis.untouch, "axis_set_solve": self.axis.solve,
-              "axis_set_test": self.axis.test, "axis_set_save": self.axis.save,
+              "axis_set_test": self.axis.test, "axis_set_check_front": self.axis.check_front, "axis_set_save": self.axis.save,
               "axis_set_cancel": self.axis.cancel, "axis_set_copy_pair": self.axis.copy_pair}.get(a)
         if fn is None:
             raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
                              "quick_aim, quick_solve, quick_save, clear, mount, room_zone, room_zone_delete, room_zones, "
                              "safe_park, beam_match_start, beam_match_set, beam_match_solve, beam_match_test, "
                              "beam_match_save, beam_match_cancel, axis_set_start, axis_set_touch, axis_set_untouch, "
-                             "axis_set_solve, axis_set_test, axis_set_save, axis_set_cancel, axis_set_copy_pair or close")
+                             "axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel, "
+                             "axis_set_copy_pair or close")
         fn(b)
         return self.status()
 

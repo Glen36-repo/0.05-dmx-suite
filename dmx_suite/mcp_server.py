@@ -797,7 +797,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def axis_set_touch(head: str, axis: str, ref: str | None = None, pan: float | None = None,
                        tilt: float | None = None) -> str:
         """Set one axis from where the head points now (its output pan / tilt after head limits and zones; or move
-        it to pan / tilt 0-1 first): axis z, x, y (side mounts: z, y, down); ref wall or floor for x / y."""
+        it to pan / tilt 0-1 first): axis z, x, y (side mounts: z, y, down). x is stage LEFT (the audience's right);
+        x / y can be anywhere along the axis's line (wall or floor line), so ref can be left out."""
         return t.axis_set("axis_set_touch", head, axis=axis, ref=ref, pan=pan, tilt=tilt)
 
     @tool
@@ -810,6 +811,12 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def axis_set_test(head: str, at: list[float]) -> str:
         """Point the head at a spot [x, y, z] m with the solved (unsaved) pose, to check it on the real light."""
         return t.axis_set("axis_set_test", head, at=at)
+
+    @tool
+    def axis_set_check_front(head: str) -> str:
+        """Point the head at front centre, stage floor (0, 0, 0) with the solved (unsaved) pose: the spot should land
+        on the centre mark. Then axis_set_save."""
+        return t.axis_set("axis_set_check_front", head)
 
     @tool
     def axis_set_save(head: str) -> str:

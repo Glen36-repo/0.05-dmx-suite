@@ -111,10 +111,16 @@ def test_readout_on_the_3d_pads(ui, which):
     page.click("#v3d-setup")
     page.wait_for_selector("#v3d-side:not(.hidden)")
     page.evaluate("window.__v3d.select(['mh_a'])")
-    page.click(f"#v3d-{which}")
-    panel = f"#v3d-{which}-panel"
+    if which == "match":  # Beam match: under Other methods
+        page.click("#v3d-hs-other summary")
+        page.click("#v3d-match")
+        panel, cancel = "#v3d-match-panel", "#v3d-match-cancel"
+    else:  # Set up head, step 4
+        page.click("#v3d-hs-open")
+        page.click("[data-hs-step=point]")
+        panel, cancel = "#v3d-hs-panel", "#v3d-hs-cancel"
     page.wait_for_selector(f"{panel} [data-readout=mh_a] .ro-num")
     _type(page, "mh_a", "tilt", "coarse", 90, panel)
     assert _wait(page, lambda: _ro(app)["dmx"]["tilt"][0] == 90)
-    page.click(f"#v3d-{which}-cancel")
+    page.click(cancel)
     assert not errors

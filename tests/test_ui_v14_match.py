@@ -1,7 +1,7 @@
 # ruff: noqa: F811 - pytest fixtures imported from other tests are used as arguments
-"""v14 Part C in the browser (3D window Setup): no mount -> Match beam disabled with the reason; the mount buttons
-write the rig's mount and turn the model; the front arrow follows Facing; a whole match on the simulator (mark 1,
-mark 2 typed / picked, Solve, Save) writes a matched pose; gig lock -> no match."""
+"""v14 Part C in the browser (3D window Setup): no mount -> Match beam disabled with the reason; a whole match on the
+simulator (mark 1, mark 2 typed / picked, Solve, Save) writes a matched pose; gig lock -> no match. From v22.2 Beam
+match sits under Other methods in the head's Set up head block, and the mount is set in Set up head step 3."""
 
 import yaml
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
@@ -20,37 +20,18 @@ def _setup(page):
     page.click("#v3d-setup")
     page.wait_for_selector("#v3d-side:not(.hidden)")
     page.evaluate("window.__v3d.select(['mh_a'])")
-    page.wait_for_selector("[data-block=match]")
+    page.wait_for_selector("[data-block=headsetup]")
+    page.click("#v3d-hs-other summary")  # v22.2: Beam match is under Other methods
 
 
-def _arrow_dir(page):
-    """Where the model's front arrow points in the room (x, y), from its world matrix."""
-    return page.evaluate("""() => { const g = window.__v3d.stageScene.lights.get('mh_a'); let a = null;
-      g.traverse((c) => { if (c.userData.front) a = c; });
-      const e = a.matrixWorld.elements; return [e[0], e[1], e[2]]; }""")
-
-
-def test_mount_buttons_facing_and_disabled_reason(ui):
+def test_no_mount_disables_match_with_the_reason(ui):
     page, app, root, errors = ui
     _setup(page)
     assert page.is_disabled("#v3d-match")
-    assert "mounted first" in page.inner_text("[data-match-why]")
-    up = _arrow_dir(page)
-    assert up[1] < -0.9  # facing 0: the front arrow points at the audience (-y)
-    page.click("[data-mount=hung]")
-    assert _wait(page, lambda: (_rig(app, root).get("mount") or {}).get("mh_a") == "hung")
-    page.evaluate("window.__v3d.select(['mh_a'])")
-    page.wait_for_selector("[data-mount=hung].on")
-    assert not page.is_disabled("#v3d-match")
-    zaxis = page.evaluate("() => window.__v3d.stageScene.lights.get('mh_a').matrixWorld.elements[10]")
-    assert zaxis < -0.9  # the model hangs: its yoke axis points down
-    page.fill("[data-f=face]", "90")
-    page.dispatch_event("[data-f=face]", "change")
-    page.click("#v3d-save")
-    assert _wait(page, lambda: (_rig(app, root).get("place3d") or {}).get("mh_a", {}).get("face") == 90)
-    page.wait_for_function("window.__v3d.data.fixtures.find(f => f.id === 'mh_a').place.face === 90")
-    d = _arrow_dir(page)
-    assert d[0] < -0.9  # 90 = turned to stage right (-x)
+    assert "mounted first" in page.get_attribute("#v3d-match", "title")
+    app.calibration.set_mount({"fixture": "mh_a", "mount": "hung"})
+    page.evaluate("window.__v3d.loadStatic().then(() => window.__v3d.select(['mh_a']))")
+    page.wait_for_function("document.querySelector('#v3d-match') && !document.querySelector('#v3d-match').disabled")
     assert not errors
 
 

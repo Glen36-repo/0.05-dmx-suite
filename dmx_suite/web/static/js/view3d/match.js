@@ -75,6 +75,7 @@ export function install(view) {
     document.getElementById("v3d-match-panel")?.remove();
   }
   M.active = () => !!M.head;
+  M.start = start; // v22.2: from Set up head's Other methods
 
   function snap(p) { // to stage points, calibration marks and the centreline (x = 0) within 15 cm
     const cands = [...Object.values(view.data.points || {}), ...Object.values(view.data.marks || {})];

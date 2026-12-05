@@ -2,14 +2,13 @@
 
 Get a moving head's beam direction right at load-in in about a minute per head, without the full calibration wizard. The head's **position** comes from Setup in the 3D window (x / y / height). The beam match works out **which way it faces**: the turn about its base, tilt zero, and whether pan or tilt runs the other way.
 
-Use the full wizard (Heads › Calibrate heads) when accuracy matters more than time. No room for marks? [Axis set](axis-set.md) (v22) needs no marks: three touches along the head's axes from its measured place. The beam match and the wizard write the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams all use a matched head straight away.
+Use the full wizard (Heads › Calibrate heads) when accuracy matters more than time. No room for marks? [Set up a moving head](axis-set.md) (v22.2) needs no marks: three touches along the head's axes from its measured place. In the 3D window Beam match is under the head's **Other methods ▸**. The beam match and the wizard write the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams all use a matched head straight away.
 
 ## 1. Mount first
 
-Open the 3D window, press **Setup** and click the head. At the top of its panel:
+Open the 3D window, press **Setup** and click the head. Set its mount in **Set up head** step 3 (v22.2): **Upright** (base down: floor, case, stand), **Hung** (base up: under a truss), **Side left** or **Side right** (base on a vertical face). The beam match can't tell a hung head from an upright one from two marks, so it never guesses: until a mount is set, **Match beam** (under **Other methods ▸**) stays off and says "Set how this light is mounted first".
 
-- **Mount**: **Upright** (base down: floor, case, stand), **Hung** (base up: under a truss), **Side, left** or **Side, right** (base on a vertical face). The beam match can't tell a hung head from an upright one from two marks, so it never guesses: until a mount is set, **Match beam** stays off and says "Set how this light is mounted first".
-- **Facing**: which way the front of the base (its display) points, 0 = toward the audience, + = turned to stage right. Rough is fine; the match refines it. The amber arrow and the small blue "display" face on the model's base show it, so you can check the picture against the real light by eye.
+Facing isn't asked for: the match works it out. The amber arrow and the small blue "display" face on the model's base show the result, so you can check the picture against the real light by eye.
 
 Changing the mount of a head that's already calibrated or matched clears that calibration (you're asked first; it stays in the backups).
 
