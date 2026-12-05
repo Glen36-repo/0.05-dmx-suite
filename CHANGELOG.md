@@ -6,6 +6,7 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ### Fixed
 - **Random positions** moves the heads: a new random spot per head every period (or beats), staggered by spread, round the centre inside the Move master size (metres on calibrated heads, pan / tilt on the others), dark while moving (glides lit at dark move 0). It no longer needs saved head points; set **points** to jump between those only. Its size follows the Move master (was size 0 / no size).
+- **Palette cycling with Random %** on a long held look: whole-palette effects (Rainbow, Sparkle...) slowed every frame and crashed after about an hour (RecursionError at ~1500 change points), and two-colour effects slowed and lost their place after 4096 change points. Both now cost the same every frame however long the look runs.
 
 ## Unreleased (v22.2: Set up head, reworked and simplified)
 
