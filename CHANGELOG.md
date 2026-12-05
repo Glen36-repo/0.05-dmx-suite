@@ -8,6 +8,9 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Random positions** moves the heads: a new random spot per head every period (or beats), staggered by spread, round the centre inside the Move master size (metres on calibrated heads, pan / tilt on the others), dark while moving (glides lit at dark move 0). It no longer needs saved head points; set **points** to jump between those only. Its size follows the Move master (was size 0 / no size).
 - **Palette cycling with Random %** on a long held look: whole-palette effects (Rainbow, Sparkle...) slowed every frame and crashed after about an hour (RecursionError at ~1500 change points), and two-colour effects slowed and lost their place after 4096 change points. Both now cost the same every frame however long the look runs.
 
+### Changed
+- **Version 0.23.0** (was 0.1.0 for every build): the installer (`0.05-DMX-Suite-Setup-0.23.0.exe`), About and the update check now tell builds apart. Not tagged until Parts A and B are merged.
+
 ## Unreleased (v22.2: Set up head, reworked and simplified)
 
 ### Changed
