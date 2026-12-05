@@ -21,7 +21,7 @@ from dmx_suite.fxoverrides import parse as parse_fx
 from dmx_suite.fxoverrides import rig_items
 from dmx_suite.headtrim import TRIM
 from dmx_suite.movemaster import MASTER
-from dmx_suite.versions import FORMAT, upgrade
+from dmx_suite.versions import AFTER_20, FORMAT, upgrade
 
 from rulecheck import PROFILES, build
 
@@ -55,7 +55,7 @@ SIZED = [i.id for i in ITEMS if i.bank == "move" and mm.has_size(i.layer)]
 def test_c1_table_every_shape_fx_follows_master_and_the_rest_have_no_size():
     assert set(SIZED) == {"pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", "float", "crossfire",
                           "audience", "ballyhoo", "mirror", "pendulum", "spiral", "shape", "lissajous", "tilt_nod",
-                          "contrast"}
+                          "contrast", "random_points"}  # v23 A1: Random positions' footprint follows Master
     for i in ITEMS:
         if i.bank != "move":
             continue
@@ -199,14 +199,16 @@ def test_format_20_upgrade_pins_old_rigs_as_before_and_their_layers_are_unchange
     ap = new["autopilot"]
     assert ap["fx"]["circle"] == {"priority": 4, "size": "as_before"}
     assert ap["fx"]["ballyhoo"] == {"size": 4.0}  # a size already set is kept
-    assert all(ap["fx"][i]["size"] in ("as_before", 4.0) for i in SIZED)
+    assert all(ap["fx"][i]["size"] in ("as_before", 4.0) for i in SIZED if i not in AFTER_20)
+    assert not any(i in ap["fx"] for i in AFTER_20)  # v23 A1: sized after format 20, nothing to keep
     assert "kit" not in ap["fx"] and ap["variants"]["fan_v1"]["size"] == "as_before"
     assert "size" not in ap["variants"]["kit_v1"]
     assert ap["move_master"] == {"size_m": 3.0}
     assert upgrade({"version": 19, "name": "r"}, "rig")["autopilot"]["fx"]["circle"] == {"size": "as_before"}
     cfg = parse_config(ap)
     items = rig_items(cfg)
-    for i in (x for x in SIZED if x != "ballyhoo"):  # "as before" = the v21 layer: old size scaling, no Master keys
+    # "as before" = the v21 layer: old size scaling, no Master keys
+    for i in (x for x in SIZED if x != "ballyhoo" and x not in AFTER_20):
         for ride in (RideSettings(), RideSettings(size=0.9)):
             it = items[i]
             lay = _apply_ride(copy.deepcopy(it.layer), it, ride)

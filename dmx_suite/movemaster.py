@@ -37,8 +37,9 @@ GLIDE_S = 1.0  # the whole size range takes this long; a small change is quicker
 FACTOR: dict[str, float] = {
     "pan_sweep": 0.5, "tilt_sweep": 0.5, "circle": 0.5, "figure8": 0.5, "fan": 0.5, "swim": 0.5,
     "float": 0.5 / 0.35, "ballyhoo": 0.5, "audience": 0.25, "crossfire": 0.5, "pendulum": 0.5, "spiral": 0.5,
-    "shape": 0.5, "lissajous": 0.5, "tilt_nod": 0.5, "contrast": 0.5}
-NO_SIZE = ("point", "random_points", "fly_out", "converge", "beat_stabs", "follow", "sky_scan")
+    "shape": 0.5, "lissajous": 0.5, "tilt_nod": 0.5, "contrast": 0.5,
+    "random_points": 0.5}  # v23 A1: the footprint the random spots fall in (radius S / 2 round the centre)
+NO_SIZE = ("point", "fly_out", "converge", "beat_stabs", "follow", "sky_scan")
 
 
 def _num(v: Any, lo: float, hi: float, what: str) -> float:

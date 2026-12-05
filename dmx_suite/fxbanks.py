@@ -83,8 +83,8 @@ ITEMS: list[Item] = [
     _m("swim", "Swim", "swim", 0.3, "slow", ("low", "mid"), 14, 0.15),
     _m("float", "Float", "float", 0.15, "slow", ("low",), 24, 0.12),
     _m("kit", "Centre / kit", "point", 0.05, "still", MOODS, 8, 0.0, tags="band"),
-    _m("random_points", "Random positions", "random_points", 0.5, "mid", ("mid", "high"), 6, 0.0, spread=1.0,
-       tags="safe"),
+    # v23 A1: random spots round the centre (Master size footprint); `points` / `tags` to jump between points
+    _m("random_points", "Random positions", "random_points", 0.5, "mid", ("mid", "high"), 6, 0.25, spread=1.0),
     _m("crossfire", "Crossfire", "crossfire", 0.6, "mid", ("mid", "high"), 5, 0.25, {"heads": 2}),
     _m("audience", "Audience sweep", "audience", 0.6, "mid", ("high",), 6, 0.3),
     _m("ballyhoo", "Ballyhoo", "ballyhoo", 0.95, "fast", ("high",), 3, 0.4),

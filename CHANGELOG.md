@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v23: live fixes from 05/12)
+
+### Fixed
+- **Random positions** moves the heads: a new random spot per head every period (or beats), staggered by spread, round the centre inside the Move master size (metres on calibrated heads, pan / tilt on the others), dark while moving (glides lit at dark move 0). It no longer needs saved head points; set **points** to jump between those only. Its size follows the Move master (was size 0 / no size).
+
 ## Unreleased (v22.2: Set up head, reworked and simplified)
 
 ### Changed
