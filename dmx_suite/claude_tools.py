@@ -412,14 +412,14 @@ class DmxTools:
                 self._token = ""
         return self._token
 
-    def _call(self, method: str, path: str, body: Any = None) -> Any:
+    def _call(self, method: str, path: str, body: Any = None, timeout: float = 10.0) -> Any:
         data = None if body is None else json.dumps(body).encode()
         headers = {"Content-Type": "application/json", "X-DMX-Token": self.token, "X-DMX-Client": "claude"}
         if self.call_label:
             headers["X-DMX-Call"] = self.call_label
         req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=10) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read() or b"null")
         except urllib.error.HTTPError as e:
             try:
@@ -441,9 +441,9 @@ class DmxTools:
         finally:
             self.call_label = saved
 
-    def _live(self, method: str, path: str, body: Any = None) -> Any:
+    def _live(self, method: str, path: str, body: Any = None, timeout: float = 10.0) -> Any:
         try:
-            return self._call(method, path, body)
+            return self._call(method, path, body, timeout)
         except Offline:
             raise StoreError("the engine isn't running (start `dmx-suite run`), so this live action isn't available") from None
 
@@ -1457,7 +1457,8 @@ class DmxTools:
     def snapshot_3d(self, camera: str = "", width: int = 1280, height: int = 720) -> bytes:
         import base64
 
-        r = self._live("POST", "/api/view3d/snapshot", {"camera": camera, "width": width, "height": height})
+        # longer than the engine's 10 s wait for the 3D window, so its "didn't send a picture" message gets through
+        r = self._live("POST", "/api/view3d/snapshot", {"camera": camera, "width": width, "height": height}, timeout=15)
         return base64.b64decode(r["png"])
 
     def set_haze(self, action: str, preset: str = "") -> str:

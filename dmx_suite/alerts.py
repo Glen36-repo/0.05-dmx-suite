@@ -22,10 +22,13 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from .atomicio import write_atomic
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +87,9 @@ class AlertCenter:
         self.rig = rig
         self.muted: set[str] = set()
         self._lock = threading.RLock()
+        self._depth = 0  # how deep this thread is in _locked() (only one thread can be)
+        self._log_queue: list[str] = []  # log lines made under the lock, written once it's released
+        self._log_io_lock = threading.Lock()  # keeps the lines in order; never held with _lock waiting on it
         self.new_banner_at = 0.0  # last time a new banner appeared (the page beeps on it)
         self._load()
 
@@ -104,9 +110,7 @@ class AlertCenter:
         if self.state_file is None:
             return
         try:
-            self.state_file.parent.mkdir(parents=True, exist_ok=True)
-            self.state_file.write_text(json.dumps({"rig": self.rig, "muted": sorted(self.muted), "quiet": self.quiet}),
-                                       encoding="utf-8")
+            write_atomic(self.state_file, json.dumps({"rig": self.rig, "muted": sorted(self.muted), "quiet": self.quiet}))
         except OSError:
             log.exception("alerts state save failed")
 
@@ -115,20 +119,46 @@ class AlertCenter:
         del a.history[:-20]
         if self.log_dir is None:
             return
+        # queued: written by _flush_log() once the lock is released, so a slow disk never holds up snapshot()
+        self._log_queue.append(json.dumps({"time": self.clock(), "device": a.device, "kind": a.kind,
+                                           "severity": a.severity, "message": a.message, "event": what,
+                                           "episode": a.episode}) + "\n")
+
+    def _flush_log(self) -> None:
+        if self.log_dir is None:
+            return
+        with self._log_io_lock:
+            with self._lock:
+                lines, self._log_queue = self._log_queue, []
+            if not lines:
+                return
+            try:
+                self.log_dir.mkdir(parents=True, exist_ok=True)
+                path = self.log_dir / f"alerts-{time.strftime('%Y-%m-%d')}.jsonl"
+                with path.open("a", encoding="utf-8") as f:
+                    f.write("".join(lines))
+            except OSError:
+                log.exception("alerts log write failed")
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """The state lock; the log lines made inside are written after it's released (outermost use only)."""
+        self._lock.acquire()
+        self._depth += 1
         try:
-            self.log_dir.mkdir(parents=True, exist_ok=True)
-            path = self.log_dir / f"alerts-{time.strftime('%Y-%m-%d')}.jsonl"
-            with path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"time": self.clock(), "device": a.device, "kind": a.kind, "severity": a.severity,
-                                    "message": a.message, "event": what, "episode": a.episode}) + "\n")
-        except OSError:
-            log.exception("alerts log write failed")
+            yield
+        finally:
+            self._depth -= 1
+            outer = self._depth == 0
+            self._lock.release()
+            if outer:
+                self._flush_log()
 
     # ------------------------------------------------------------------ feeding
 
     def set_rig(self, rig: str) -> None:
         """A different rig config: mutes were for the old one."""
-        with self._lock:
+        with self._locked():
             if rig != self.rig:
                 self.rig = rig
                 self.muted.clear()
@@ -140,7 +170,7 @@ class AlertCenter:
     def update(self, devices: list[dict[str, Any]]) -> None:
         """The status bar's devices now. New problems start an episode; fixed ones clear."""
         now = self.clock()
-        with self._lock:
+        with self._locked():
             bad: dict[str, tuple[dict[str, Any], str]] = {}
             outputs = [d for d in devices if d.get("kind") == "output"]
             for d in devices:
@@ -198,7 +228,7 @@ class AlertCenter:
         return a
 
     def dismiss(self, key: str) -> None:
-        with self._lock:
+        with self._locked():
             a = self._get(key)
             if a.severity == "critical" and a.state != "cleared":
                 raise ValueError("a critical alert can't be dismissed while the fault lasts: minimise it")
@@ -209,7 +239,7 @@ class AlertCenter:
                 self._log(a, "dismissed")
 
     def minimise(self, key: str) -> None:
-        with self._lock:
+        with self._locked():
             a = self._get(key)
             if a.state == "active":
                 a.state = "minimised"
@@ -220,7 +250,7 @@ class AlertCenter:
     def snooze(self, key: str, how: str) -> None:
         if how not in SNOOZES:
             raise ValueError(f"snooze for {', '.join(SNOOZES)}")
-        with self._lock:
+        with self._locked():
             a = self._get(key)
             if a.severity == "critical":
                 raise ValueError("critical alerts can't be snoozed")
@@ -232,7 +262,7 @@ class AlertCenter:
 
     def mute(self, key: str, on: bool = True) -> None:
         """'Not using this today': no alerts for this device until unmuted or the rig changes."""
-        with self._lock:
+        with self._locked():
             if on:
                 self.muted.add(key)
             else:
@@ -245,7 +275,7 @@ class AlertCenter:
             self._save()
 
     def set_quiet(self, on: bool) -> None:
-        with self._lock:
+        with self._locked():
             self.quiet = bool(on)
             self._save()
 

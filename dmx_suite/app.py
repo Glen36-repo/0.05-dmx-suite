@@ -15,6 +15,7 @@ from typing import Any
 
 from . import effects
 from .alerts import AlertCenter
+from .atomicio import write_atomic
 from .busk import Override, Widget
 from .busk_midi import EchoGuard, FaderLimiter, InputSender, MidiPart, fader_value, off_messages, on_messages, parse_midi
 from .engine import Engine
@@ -244,7 +245,10 @@ class App:
     def set_gig_lock(self, on: bool) -> None:
         self.gig_lock = on
         if self._lock_path:
-            self._lock_path.write_text("on" if on else "off")
+            try:
+                write_atomic(self._lock_path, "on" if on else "off")
+            except OSError:  # the lock still holds for this session; it just won't survive a restart
+                log.warning("couldn't save the gig lock state", exc_info=True)
         if on:
             self.engine.end_preview()
         else:
@@ -1098,7 +1102,7 @@ class App:
         if p is not None and now - self._haze_day_saved[0] > 30 and session_s != self._haze_day_saved[1]:
             self._haze_day = {day: total}  # only today is kept
             try:
-                p.write_text(_json.dumps(self._haze_day), encoding="utf-8")
+                write_atomic(p, _json.dumps(self._haze_day))
             except OSError:
                 pass
             self._haze_day_saved = (now, session_s)

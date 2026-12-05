@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .atomicio import replace_retry
+from .atomicio import replace_retry, write_atomic
 from .fixtures import ConfigError
 from .paths import data_dir
 from .versions import FORMAT
@@ -242,9 +242,7 @@ def take_lock(dms: Path) -> dict[str, Any] | None:
     other = lock_holder(dms)
     if other is not None:
         return other
-    tmp = lock_path(dms).with_suffix(".tmp")
-    tmp.write_text(json.dumps({"pid": os.getpid(), "host": _host(), "at": time.time()}), encoding="utf-8")
-    os.replace(tmp, lock_path(dms))
+    write_atomic(lock_path(dms), json.dumps({"pid": os.getpid(), "host": _host(), "at": time.time()}))
     return None
 
 
