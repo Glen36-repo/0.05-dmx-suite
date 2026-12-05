@@ -6,6 +6,7 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ### Fixed
 - **Crashes and races (batch 1)**: a malformed OSC packet (zero / negative bundle sizes, bad blob lengths, bundles nested more than 8 deep) is refused instead of hanging the OSC listener or overflowing the stack. The 3D window's frame feed, the haze status, latched Override MIDI buttons, USB node discovery, MIDI out Learn, node alerts, Listen for new, the head trim / Move FX save timers and the autopilot's Ride page picks are now safe when the MIDI, OSC, web, engine and autopilot threads touch them at once.
+- **MIDI and outputs (batch 2)**: switching USB DMX (Open) between COM and D2XX reopens the interface on its own thread, never mid-frame. The MIDI page's tile ids, MIDI clock rate and the MIDI Seen list save are safe across threads (Seen list saves no longer collide on Windows). A MIDI test send's note off can't crash its timer if the port goes. Art-Net / sACN outputs with a bad bind address, priority or TTL no longer leave a socket open. Show files, the Seen list and other app files are written atomically, retried while OneDrive or an antivirus holds them.
 
 ## Unreleased (v22.2: Set up head, reworked and simplified)
 

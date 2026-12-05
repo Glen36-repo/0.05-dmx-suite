@@ -72,10 +72,14 @@ class _UdpDriver(OutputDriver):
         self.map = {int(k): self._address(v) for k, v in universes.items()} if universes else None
         self._default = default
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        self.sock.setblocking(False)  # never wait on the network
-        if bind:
-            self.sock.bind((bind, 0))
+        try:
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            self.sock.setblocking(False)  # never wait on the network
+            if bind:
+                self.sock.bind((bind, 0))
+        except BaseException:  # a bad bind address: the socket isn't left open
+            self.sock.close()
+            raise
         self.seq: dict[int, int] = {}
         self.packets = 0
         self.errors = 0
@@ -133,8 +137,9 @@ class ArtNetDriver(_UdpDriver):
 
     def __init__(self, host: str = "255.255.255.255", port: int = ARTNET_PORT, universes: dict[Any, Any] | None = None,
                  bind: str | None = None) -> None:
+        port = int(port)  # checked before the socket opens
         super().__init__(universes, lambda u: u, bind)
-        self.dest = (host, int(port))
+        self.dest = (host, port)
 
     def _address(self, v: Any) -> int:
         return artnet_address(v)
@@ -154,13 +159,18 @@ class SacnDriver(_UdpDriver):
 
     def __init__(self, host: str | None = None, port: int = SACN_PORT, universes: dict[Any, Any] | None = None,
                  priority: int = 100, source_name: str = "0.05 DMX Suite", ttl: int = 4, bind: str | None = None) -> None:
-        super().__init__(universes, lambda u: u + 1, bind)
-        if not 0 <= int(priority) <= 200:
+        if not 0 <= int(priority) <= 200:  # checked before the socket opens
             raise ValueError("sACN priority must be 0-200")
-        self.host, self.port, self.priority, self.source = host, int(port), int(priority), source_name
-        # the same sender id every time on this computer, so receivers see one source across restarts
-        self.cid = uuid.uuid5(uuid.NAMESPACE_DNS, f"dmx-suite.{socket.gethostname()}.{source_name}").bytes
-        self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, int(ttl))
+        port, ttl = int(port), int(ttl)
+        super().__init__(universes, lambda u: u + 1, bind)
+        try:
+            self.host, self.port, self.priority, self.source = host, port, int(priority), source_name
+            # the same sender id every time on this computer, so receivers see one source across restarts
+            self.cid = uuid.uuid5(uuid.NAMESPACE_DNS, f"dmx-suite.{socket.gethostname()}.{source_name}").bytes
+            self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, ttl)
+        except BaseException:
+            self.sock.close()
+            raise
 
     def _address(self, v: Any) -> int:
         u = int(v)

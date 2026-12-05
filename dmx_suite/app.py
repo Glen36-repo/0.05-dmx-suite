@@ -1203,7 +1203,15 @@ class App:
         self.require_unlocked("a MIDI test send")
         sent = self._midi_out(port, kind, channel, number, value, "test send")
         if kind == "note_on" and value:  # v18 Send test: the note off follows 300 ms later
-            threading.Timer(0.3, lambda: self._midi_out(port, "note_off", channel, number, 0, "test send")).start()
+            def note_off() -> None:
+                try:
+                    self._midi_out(port, "note_off", channel, number, 0, "test send")
+                except (ValueError, OSError) as e:  # the port went (or MIDI out was switched off) in those 300 ms
+                    log.warning("MIDI test send: note off not sent: %s", e)
+
+            t = threading.Timer(0.3, note_off)
+            t.daemon = True  # never keeps the app open on exit
+            t.start()
         return sent
 
     def _midi_out(self, port: str, kind: str, channel: int, number: int, value: int, why: str) -> str:

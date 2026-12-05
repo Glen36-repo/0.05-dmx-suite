@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .atomicio import replace_retry
 from .fixtures import ConfigError
 from .paths import data_dir
 from .versions import FORMAT
@@ -96,17 +97,7 @@ def pack(folder: Path, dms: Path) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def _replace(src: Path, dst: Path, tries: int = 8) -> None:
-    """os.replace, retried for a moment: on Windows something else (OneDrive syncing, the indexer, an
-    antivirus scan) can hold the show file for a fraction of a second, and the replace is then refused."""
-    for n in range(tries):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError:
-            if n == tries - 1:
-                raise
-            time.sleep(0.05 * (n + 1))
+_replace = replace_retry  # kept: the name the .dms save used
 
 
 def _safe_name(name: str) -> bool:

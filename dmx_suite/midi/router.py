@@ -133,14 +133,14 @@ class MidiRouter:
             return self._clock(m)
         if (self.echo is not None and m.type in ("note", "program_change", "control_change")
                 and self.echo.is_echo(port, m.type, m.channel, m.number, m.value, m.pressed)):
-            result, names = "ignored: our own MIDI out coming back (loop guard)", list[str]()
+            result, names, ids = "ignored: our own MIDI out coming back (loop guard)", list[str](), list[str]()
         else:
             for fn in list(self.raw_listeners):
                 try:
                     fn(m, port)
                 except Exception:  # noqa: BLE001 - a listener never stops the MIDI
                     pass
-            result, names = self._route(m, port)
+            result, names, ids = self._route(m, port)
         kind = f"osc {m.address}" if m.type == "osc" else m.raw_type
         seen = getattr(self, "seen", None)
         if seen is not None:  # v12: the MIDI Seen list (one row per distinct message)
@@ -154,7 +154,7 @@ class MidiRouter:
         self.monitor.add(
             MonitorEntry(time.time(), port, m.channel, kind, m.number, m.value, result, ", ".join(names),
                          note=note_name(m.number) if m.type == "note" else "", roles=", ".join(roles),
-                         ids=",".join(getattr(self, "_last_ids", []) if names else []))
+                         ids=",".join(ids if names else []))
         )
         return result
 
@@ -176,7 +176,14 @@ class MidiRouter:
             return []
         return self.inputs.match(m.type, m.channel, m.number, port, m.value, m.pressed)
 
-    def _route(self, m: Incoming, port: str = "") -> tuple[str, list[str]]:
+    def _route(self, m: Incoming, port: str = "") -> tuple[str, list[str], list[str]]:
+        """(result, input names, input ids): the ids are returned, not kept on the router, as MIDI, OSC and node
+        threads all route at once (v16: the MIDI page lights these inputs' tiles)."""
+        ids: list[str] = []
+        result, names = self._route_named(m, port, ids)
+        return result, names, ids
+
+    def _route_named(self, m: Incoming, port: str, ids: list[str]) -> tuple[str, list[str]]:
         if m.type == "other":
             return "ignored", []
         tempo = self.shows.tempo if self.shows is not None else None
@@ -185,7 +192,7 @@ class MidiRouter:
             tempo.hit(["kick"], m.value, self.engine.clock())  # no named kick: the rig's kick note (v3)
         named = self._named(m, port)
         names = [i.name for i in named]
-        self._last_ids = [i.id for i in named]  # v16: the MIDI page lights these inputs' tiles
+        ids[:] = [i.id for i in named]
         # learn takes any CC or OSC value (a pedal or fader may start low), note-ons and program changes
         learnable = m.pressed or m.type in ("control_change", "osc")
         with self._lock:
