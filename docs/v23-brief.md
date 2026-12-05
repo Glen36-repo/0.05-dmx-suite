@@ -6,7 +6,7 @@ Two parts:
 - **Part A: the v22.1 live fixes** found on the rig 05/12/2026 (build 0.1.0+5753df14, Full rig, Autopilot HIGH, move layer locked to random_points). These change the engine, show data and firmware. Do Part A first.
 - **Part B: frontend hardening** (live-gig safety, 10 Hz render hygiene, 3D memory, polish). Part B is frontend only.
 
-Rule 8 unchanged (head limits and room zones always enforced at output). **Rule 7 is retired** (A2).
+Rule 8 unchanged (head limits and room zones always enforced at output). Rule 7 unchanged as a per-type option; the 0.05 rig drops its U'Kings (A2).
 
 ## Scope & Constraints
 - Keep the plain ES-module frontend (no build step, no new dependencies).
@@ -38,20 +38,20 @@ Rule 8 unchanged (head limits and room zones always enforced at output). **Rule 
 
 **Tests:** random_points on calibrated and uncalibrated heads changes pan / tilt at least once per period; positions vary (not the same point twice in a row unless only one candidate); size 0 means no move only if explicitly set; respects limits / zones; a locked move layer still animates.
 
-## A2. U'Kings are moving heads (rule 7 retired)
+## A2. U'Kings removed from the 0.05 rig
 
-**Was:** uking_l / uking_r parked at 128/128 through every Move FX. Not a bug: the `uking_mini` type has `colour_only: true` ("rule 7: U'King heads never move"), carried over from the Daslight import, and the fixtures aren't in `movers`. Every mover list (auto.py, rig.py, calibration.py, stagepoints.py, starters.py, engine.py, rules.py, testpattern.py, scenes.py, look.py, palettes.py, place3d.py) skips colour_only types.
+**Was:** uking_l / uking_r parked at 128/128 through every Move FX: the `uking_mini` type has `colour_only: true` (rule 7) and the fixtures weren't in `movers`. On 05/12 09:37 they were hand-edited into movers in the live show `0.05 shows.dms` (backup `0.05 shows.dms.pre-uking-20261205_0937.bak`).
 
-**Glen 05/12/2026: U'Kings should work as proper moving heads.** Done by hand in the live show `0.05 shows.dms` → `fixtures.yaml`: `uking_mini.colour_only: false`; uking_l / uking_r groups `[heads, movers, ukings]`. Backup `0.05 shows.dms.pre-uking-20261205_0937.bak` beside it. (`save_fixture` MCP errored on these, even without the colour_only key. Find out why.)
+**Glen 05/12/2026 (21:48): the U'Kings are being removed from the rig.** So they are not becoming moving heads.
 
-**Fix in code:**
-- Retire rule 7 as a hard rule: colour_only stays as a per-type option but is no longer set on `uking_mini`. Update `shows/fixtures.yaml` (repo default; still `colour_only: true` on main), `claude_tools.py` rule text, and test data / tests that assert U'Kings are colour_only (test_showfiles, test_profiles rule7, test_effects refuse_colour_only: keep the tests but on a test-only colour_only type).
-- Repo `shows/fixtures.yaml` uking_mini channel map (pan, tilt, pt_speed inverted, dimmer, RGBW, strobe: 9 ch) differs from the live show's (pan, pan_fine, tilt, tilt_fine, pt_speed, fixed, RGBW, 4× fixed: 14 ch). Confirm the real fixture mode and verify the map (pt_speed direction, whether ch 6 is a dimmer / shutter; it's held at 247).
-- `place3d.py`: U'Kings are drawn as "colour-only heads on the floor". Place / mount them like the MHL36s.
-- Heads page, Beam match / Axis set / Head setup wizard (v22.2), head limits, stage points (add U'King pan / tilt to existing points, or mark them approx until matched), Follow and room zones must all include them.
-- `save_fixture` should accept `colour_only` (or `moves: true/false`) per fixture so this can be changed without hand-editing the .dms.
+**Fix:**
+- Remove `uking_l` / `uking_r` from the 0.05 band show in the repo (`shows/fixtures.yaml` fixtures list, the `ukings` group, and any scenes / palettes / layout / place3d / calibration / stage-point / MIDI-map / starter entries that name them). Old shows that still have them must load cleanly (a missing fixture referenced by a scene is skipped, not an error); add a test.
+- Keep the `uking_mini` **type** in the fixture library for other users, still `colour_only: true` (its channel map is unverified, so don't offer it as a mover).
+- **Rule 7 stays** as a per-type option (colour-only heads and speed-channel direction set per fixture type). Update the 0.05 wording in `docs/SCOPE.md`, `CLAUDE.md` (done in the brief PR) and `claude_tools.py` rule text: the 0.05 band no longer has colour-only heads; the example becomes "a type can be colour only". Rule 7 tests keep running on `uking_mini` or a test-only colour-only type, under both profiles.
+- `save_fixture` MCP errored when editing these fixtures on 05/12, even without the colour_only key. Find out why and fix it (not U'King specific).
+- Glen removes them from the live show in the app (Fixtures page), which also drops the hand-edited 09:37 change.
 
-**Tests:** with colour_only off, pan_sweep / circle / random_points / position move U'Kings within limits; uncalibrated U'Kings use head angles; old shows with colour_only true still load and behave as before.
+**Tests:** 0.05 starter show has no U'Kings and passes every rule test under both profiles; an old show with uking_l / uking_r and scenes naming them still loads and plays; `save_fixture` round-trips a fixture.
 
 ## A3. Whole rig flickers; DMX 1 / DMX 2 flap online ↔ offline
 
@@ -75,7 +75,7 @@ Rule 8 unchanged (head limits and room zones always enforced at output). **Rule 
 **Leads, in order:**
 1. **Bisect by firmware:** flash one receiver (and if needed MAIN) back to 0.2.2 (`git checkout 6f0151a -- firmware`, build `receiver` / `node` with the band PAIRING_KEY). Steady means the 0.4 build is the cause even though the source matches (toolchain / library cache, wrong env or key, a board flashed with another env); still flickering means hardware / line.
 2. **Something physical changed** since it last worked: Unit DMX 120 Ω switch position (README: "not settled"), terminator, leads, fixture DMX modes / addresses (a fixture knocked into another mode or address can corrupt the chain), fixture power.
-3. **U'Kings as movers** (A2, 05/12 09:37) is the only show change that day. Unverified 14-ch map; their motors now run. Unlikely to flicker the whole rig, but quick to rule out: restore `0.05 shows.dms.pre-uking-20261205_0937.bak` and re-test.
+3. **U'Kings as movers** (05/12 09:37) was the only show change that day. Ruled out once the U'Kings are removed from the rig (A2); if the flicker stops after that, note it.
 4. **Receiver DMX timing on a full rig:** the break was made by sending 0x00 at 80 kbaud (≈112 µs break, 25 µs MAB) via `updateBaudRate`. **Branch `fw-longer-dmx-break` (05/12 17:17, not merged)** already has fw 0.4.1: 225 µs break / 50 µs MAB and a `DMX_BREAK_BAUD` setting (default 40 kbaud). Test it on the rig; merge if steady.
 5. **Torn frames** (real bug, separate from the static flicker): the receiver sends a DMX packet whenever *any* 171-byte chunk lands (`frame_dirty` per chunk), so a changing look goes out part-new / part-old. Mark dirty only after the last chunk of a seq, or double-buffer per seq.
 6. **Heartbeat loss** (the offline flapping): receivers broadcast heartbeats while the node blasts 3 chunks × 40 Hz + 100 ms keep-alives + MIDI_TO ×3; the node loop also redraws screen rows. Jitter the heartbeat, count any packet heard as alive, widen the app's offline window (5 missed beats, amber "late" state).
@@ -115,7 +115,7 @@ Merge `fw-longer-dmx-break` (fw 0.4.1) first, then build this on top as **0.4.2*
 ## Temporary state on the rig (05/12), undo after A1 / A2
 - `random_points` saved with `priority: 0` (excluded from Autopilot) and `params: {size: 0.5}` until fixed. Backups 2026-12-05_085829 / _085849 / _085857 / _085935.
 - Autopilot move layer was **locked** to random_points. Unlock or lock to another move.
-- U'Kings changed to movers in the .dms (A2). Needs an engine restart; no limits / calibration / point positions for them yet.
+- U'Kings: remove them from the live show in the app (A2).
 
 ---
 
@@ -146,7 +146,7 @@ Merge `fw-longer-dmx-break` (fw 0.4.1) first, then build this on top as **0.4.2*
 - **`dmx_suite/web/static/js/views/setup.js`, `masters.js`, `override.js`, `heads.js`**:
   - Skip DOM work in `onState` callbacks when the page does not have `.on`, and run one render on `onShow(...)`.
   - In `setup.js`, signature-check `#devices` before `replaceChildren()`.
-- A1 / A2 touch the Heads page (U'Kings join it). If Part A lands first, keep the `heads.js` gating compatible with the extra heads.
+- A1 touches head movement only; no Heads page changes from Part A.
 
 ### 3. Tests (B1)
 - Add source/syntax checks (in `tests/test_v13_js_syntax.py` or a dedicated frontend check) verifying `onLeave` cleanup in `review.js`, `scenes.js` (including `preview_end`), and `setup.js`, and signature-gated renders where added. There is no Playwright harness; use source checks or Node checks via `tests/js/run_module.mjs`.
