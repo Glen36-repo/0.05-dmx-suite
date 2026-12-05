@@ -1,6 +1,6 @@
 # v24: Moving-Head Setup & Aiming Usability Pass
 
-Repo: Glen36-repo/0.05-dmx-suite. **Builds on v23** (U'Kings become moving heads in v23 A2 and join Head setup; v23 B2 adds `disposeTree` and touches the same `view3d/` files).
+Repo: Glen36-repo/0.05-dmx-suite. **Builds on v23** (v23 B2 adds `disposeTree` and touches the same `view3d/` files).
 
 ## Scope & Constraints
 - **Frontend only**, with one exception: the 3D deep link in B2.2 may need `dmx_suite/desktop.py` to pass a query string through `open_3d`. No engine or rule-layer changes; all writes continue through the existing `/api/calibration`, `/api/view3d/place`, `/api/store/point` and `/api/aim` endpoints.
@@ -46,7 +46,7 @@ Repo: Glen36-repo/0.05-dmx-suite. **Builds on v23** (U'Kings become moving heads
 ### 1. Fold "Click room to aim" into the 3D Points & zones panel
 - In `dmx_suite/web/static/js/view3d/pointszones.js`:
   - Add an **Aim** mode (`P.mode === "aim"`) beside Add point / Add zone. Disabled when no calibrated heads exist or under gig lock (same rule as the other modes).
-  - **Head picker in the panel:** a row of tick boxes, one per calibrated head (U'Kings included after v23), plus All / None. **Default: none ticked**, so a click aims nothing until heads are chosen; the help line says so. If heads are selected in Setup when the panel opens, pre-tick those. Remember the ticks for the session.
+  - **Head picker in the panel:** a row of tick boxes, one per calibrated head, plus All / None. **Default: none ticked**, so a click aims nothing until heads are chosen; the help line says so. If heads are selected in Setup when the panel opens, pre-tick those. Remember the ticks for the session.
   - Clicking the floor / wall / prop in Aim mode aims the ticked heads there via `/api/aim`. Shift-click saves the spot as a stage point (move the existing `prompt()` + `/api/store/point` code from `setup.js`).
 - In `dmx_suite/web/static/js/view3d/setup.js`: remove the `#v3d-aim` toolbar button, `S.aim` and `aimAt()` (including its gig-lock handling at the toolbar), so the 3D toolbar has one **Points & zones** button for all aiming, stage points and room zones after calibration.
 
