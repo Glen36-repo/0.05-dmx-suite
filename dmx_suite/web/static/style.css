@@ -879,6 +879,12 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .picker-extra { margin-top: 6px; width: 100%; }
 @media (max-width: 760px), (pointer: coarse) and (max-width: 1100px) {
   .picker-summary, .picker-head, .picker-item { min-height: 44px; }
+  /* v23: bigger touch targets on phones and tablets */
+  .ride-fx .fx-moods { gap: 4px; }
+  .ride-fx .fx-moods span { min-width: 30px; min-height: 30px; }
+  button.ride-fx .prio { width: 36px; }
+  button.ride-fx:has(> .prio) { padding-right: 38px; }
+  .pad-readout .ro-step, .pad-readout .ro-num { min-height: 40px; }
   .picker-body { position: fixed; left: 16px; right: 16px; top: auto; bottom: 16px; max-height: 70vh; }
 }
 

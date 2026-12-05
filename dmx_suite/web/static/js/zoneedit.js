@@ -13,7 +13,7 @@
 // Inside the editor a zone is {name, shape: rect | circle, x0, x1, y0, y1 (its bounds), black, scope, z0, z1}:
 // x / y are pan / tilt % (y up) for heads, across / upstage metres for room zones (z0 / z1: height). A circle
 // fills its bounds (an ellipse on a head's pad; a room circle is an upright cylinder, so always round).
-import { toast } from "./api.js";
+import { holdToast, toast } from "./api.js";
 import { el, svg } from "./dom.js";
 import { t } from "./i18n.js";
 
@@ -268,6 +268,7 @@ export function createZoneEditor(opts) {
     saveSoon(0);
     toast(t("zones.deleted", { name }));
     document.querySelector("#toast")?.append(" ", el("button", { class: "link", "data-zone-undo-toast": "", onclick: doUndo }, t("zones.undo")));
+    holdToast(8000); // v23: Undo stays up long enough to press
   }
 
   function copyTo(key, name, targets) {

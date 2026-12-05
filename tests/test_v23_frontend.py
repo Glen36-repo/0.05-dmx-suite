@@ -154,3 +154,48 @@ console.log(JSON.stringify(Object.fromEntries(made.map((r) => [r.name, r.dispose
     got = json.loads(r.stdout)
     assert got == {"sharedGeo": False, "sharedMat": False, "tex": True, "emissive": True, "geo": True, "mat": True,
                    "geo2": True, "matA": True}
+
+
+# ---------------------------------------------------------------- B3 contrast, touch, toasts, Blob URLs
+
+
+def test_dark_theme_contrast_tokens():
+    css = (STATIC / "themes" / "005" / "theme.css").read_text(encoding="utf-8")
+    assert "--bad-text: #f06066;" in css and "--muted: #8d8d9e;" in css
+
+
+def test_touch_targets_on_phones():
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    block = block_after(css, "@media (max-width: 760px), (pointer: coarse) and (max-width: 1100px) {\n  .picker-summary")
+    for want in (".ride-fx .fx-moods span { min-width: 30px; min-height: 30px; }", ".ride-fx .fx-moods { gap: 4px; }",
+                 "button.ride-fx .prio { width: 36px; }", "button.ride-fx:has(> .prio) { padding-right: 38px; }",
+                 ".pad-readout .ro-step, .pad-readout .ro-num { min-height: 40px; }"):
+        assert want in block, want
+
+
+def test_hold_toast_shared_timer():
+    api = src("api.js")
+    hold = block_after(api, "export function holdToast(")
+    assert "clearTimeout(toastTimer)" in hold and "toastTimer = setTimeout(" in hold
+
+
+@pytest.mark.parametrize("rel,fn", [("clearcal.js", "function undoToast("), ("views/heads.js", "function undoToast("),
+                                    ("zoneedit.js", "data-zone-undo-toast")])
+def test_undo_toasts_use_hold_toast(rel, fn):
+    text = src(rel)
+    assert re.search(r"import \{[^}]*\bholdToast\b[^}]*\} from \"\.\.?/api\.js\"", text)
+    assert not re.search(r"setTimeout\([^;]*#toast", text)  # no bare timer hiding the toast anywhere in the file
+    if fn.startswith("function"):
+        body = block_after(text, fn)
+    else:
+        i = text.index(fn)
+        body = text[i:i + 300]
+    assert "holdToast(8000)" in body
+    assert "setTimeout" not in body  # no bare timer hiding #toast
+
+
+@pytest.mark.parametrize("rel", ["views/midiout.js", "views/monitor.js", "views/palettes.js"])
+def test_download_blob_urls_are_revoked(rel):
+    text = src(rel)
+    assert "URL.createObjectURL(" in text
+    assert "setTimeout(() => URL.revokeObjectURL(url), 1000)" in text
