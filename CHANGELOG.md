@@ -2,6 +2,19 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (firmware 0.4.2: radio hardening)
+
+Re-flash the node, receivers and MIDI nodes. The wire protocol is unchanged (v1.2).
+
+### Fixed
+- **Torn frames (receivers)**: a receiver now builds each frame from its 171-channel chunks and sends it to the lights only once every chunk of that frame has arrived, so a changing look never goes out part new, part old. A frame with a lost chunk is skipped; the next one (25 ms later) replaces it.
+- **Receivers flagged offline while working**: receiver heartbeats are spread out (±100 ms) so boards that started together don't keep talking at the same instant, and the node counts any packet from a board as a sign it's alive, not only its heartbeat.
+- **New boards on a full node**: with 16 boards already known, the board offline the longest gives up its slot, so a new receiver or MIDI node can still announce and be assigned.
+- **First laptop MIDI after a node reboot** is no longer dropped as a repeat (the MIDI send counter starts at a random value).
+- Receiver and MIDI node: channel moves and the MIDI node's out counters are read under the radio lock; signal strength readings ignore frames too short to hold an address and wait until the node has been heard. The receiver's status LED is only rewritten when its colour changes.
+- The node counts USB messages it had to skip because the laptop wasn't reading, in its own counter (shown on the node screen as "USB skipped N"), separate from radio / output errors.
+- Includes firmware 0.4.1: a longer DMX break on the Unit DMX output (225 µs break, 50 µs MAB; `DMX_BREAK_BAUD`, default 40 kbaud) for fixtures that wouldn't lock to the shorter one.
+
 ## Unreleased (reliability hardening)
 
 ### Fixed

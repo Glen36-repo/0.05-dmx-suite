@@ -64,6 +64,7 @@ static bool scanning = false;
 static void on_promisc(void* buf, wifi_promiscuous_pkt_type_t type) {
   if (type != WIFI_PKT_MGMT || !have_node) return;
   const wifi_promiscuous_pkt_t* pkt = (const wifi_promiscuous_pkt_t*)buf;
+  if (pkt->rx_ctrl.sig_len < 16) return;  // too short to hold addr2
   if (!memcmp(pkt->payload + 10, node_mac, 6)) last_rssi = pkt->rx_ctrl.rssi;
 }
 
@@ -90,7 +91,11 @@ static void on_radio(const uint8_t* mac, const uint8_t* data, int len) {
     case radio::SET_CHANNEL: {
       if (len != (int)sizeof(radio::SetChannel)) return;
       uint8_t ch = ((const radio::SetChannel*)data)->channel;
-      if (radio_link::valid_channel(ch)) move_to = ch;
+      if (radio_link::valid_channel(ch)) {
+        portENTER_CRITICAL(&mux);
+        move_to = ch;
+        portEXIT_CRITICAL(&mux);
+      }
       return;
     }
     case radio::DMX_CHUNK:  // only the node sends these: that's whose signal strength we report
@@ -202,9 +207,11 @@ static void send_beat(uint32_t now) {
   hb.last_data_age_ms = have_midi ? elapsed(now, last_midi_ms) : AGE_NEVER;
   hb.universe = UNIVERSE_NONE;
   memcpy(hb.name, my_name, NAME_LEN);
+  portENTER_CRITICAL(&mux);  // the Wi-Fi task updates these
   b.ms.din_out = din_out;
   b.ms.sent = out_sent;
   b.ms.dropped = out_dropped;
+  portEXIT_CRITICAL(&mux);
   radio_link::send(&b, sizeof(b));
 }
 
@@ -272,9 +279,12 @@ void loop() {
   }
 
   // the node moved channel: follow it, and remember
-  if (move_to) {
-    channel = move_to;
-    move_to = 0;
+  portENTER_CRITICAL(&mux);
+  uint8_t moving = move_to;
+  move_to = 0;
+  portEXIT_CRITICAL(&mux);
+  if (moving) {
+    channel = moving;
     radio_link::set_channel(channel);
     prefs.begin("midi", false);
     prefs.putUChar("channel", channel);

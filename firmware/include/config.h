@@ -3,7 +3,7 @@
 
 #define FW_MAJOR 0
 #define FW_MINOR 4
-#define FW_PATCH 1
+#define FW_PATCH 2
 
 // Band pairing key: every board in the rig must be built with the same one.
 //   PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run
