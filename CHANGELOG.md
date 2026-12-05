@@ -2,6 +2,20 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v22.2: Set up head, reworked and simplified)
+
+### Changed
+- **Set up head** replaces Axis set in the 3D window: one panel, five steps (Location, Height, Mount, Point, Check), with Back / Next and tabs that tick off as they're done. Location and height save as you type; **Click the floor under the head** picks x / y.
+- **Mount is one setting**: step 3 sets both the calibration mount and how the 3D model is drawn. Pose, Face and Tilt are no longer shown for moving heads (bars, PARs and other lights keep them). **From a stand…** is in step 3.
+- **X and Y touches**: anywhere along the arrow's line, on the wall or the dashed floor line. No Floor / Wall choice.
+- **X is stage LEFT** (the audience's right) everywhere: the touch text, the gizmo, the manual and the side-mount tooltips now match the maths.
+- A bad fit says which touch is out and by how much ("X is 12° off: re-touch it", "Z doesn't fit the hung mount"). The "fits upright: check the mount" message is gone: the mount is the one you set.
+- **Beam match** moved under **Other methods ▸** in the head's Setup block (unchanged otherwise).
+
+### Added
+- **Point at front centre** (step 5): aims the real head at x 0, y 0 on the floor with the unsaved result. **Save** waits until you answer Yes; No lists the likely causes (X touched the wrong way, mount, Z, location) with a button for each. The touches alone can't show a mirrored X or a wrong mount.
+- Claude: `axis_set_check_front`; `axis_set_touch` `ref` is optional (`line`).
+
 ## Unreleased (v22.1: stage points and room zones after Axis set)
 
 ### Added

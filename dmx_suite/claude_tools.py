@@ -225,7 +225,9 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   anywhere along the axis's line (the wall ahead or the floor line under it); side mounts touch z, y, down. A touch
   takes the head's output pan / tilt (refused if a limit / zone holds it back). axis_set_solve -> error per touch in
   degrees and cm (over 2 degrees = re-touch it; over 10 the solve names the touch); axis_set_check_front {head}
-  aims at front centre (0, 0, 0) with the unsaved pose; axis_set_test {head, at}; axis_set_save (source: axis);
+  aims at front centre (0, 0, 0) with the unsaved pose - ASK the person whether the spot landed there before saving
+  (a mirrored x or a wrong mount fits the touches perfectly; only this shows it); axis_set_test {head, at};
+  axis_set_save (source: axis);
   axis_set_copy_pair {head, to} mirrors the pose about x = 0 onto the partner (badged Approximate until touched).
   The yoke must hang plumb: level the stand / truss first (1 degree off level costs up to ~25 cm at 6 m).
   STANDS (v22): list_stands; save_stand {name, head} keeps a posed head's place, facing, mount and pose on this

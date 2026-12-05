@@ -141,8 +141,9 @@ def test_axis_set_colours_match_the_gizmo(ui):
     page, app, root, errors = ui
     _truth(app)  # mh_a hung
     _open(page)
-    page.click("#v3d-axis")
-    page.wait_for_selector("#v3d-axis-panel [data-axis-chip=z]")
+    page.click("#v3d-hs-open")
+    page.click("[data-hs-step=point]")
+    page.wait_for_selector("#v3d-hs-panel [data-axis-chip=z]")
     labels = page.evaluate("""() => { const g = window.__v3d.stageScene.scene.children.find((c) => c.userData.gizmo);
       const labs = g.children.filter((c) => c.userData.gizmoLabel);
       return Object.fromEntries(labs.map((c) => [c.userData.gizmoLabel, c.position.z])); }""")

@@ -523,6 +523,19 @@ Asked 04/12/2026 after a rig test: Axis set worked, but setting stage points and
 | Axis colours | `extras.AXIS_COLOURS` (X #e5484d, Y #30a46c, Z / Down #3e63dd) on the gizmo arrows, their tip labels (`textSprite`), the Axis set tabs, instruction chip, Set and Solve rows. Hung head: Z arrow down (display only; the solver already took Z as down). Side mounts keep Z up for now. Decided 04/12/2026 |
 | Fixes | 3D scene and `segmentHitsZone` read circle zones as `{centre, radius}` (the rig's form). Beam match strings renamed `beammatch.*` (they shared names with the curve match). Decided 04/12/2026 |
 
+## v22.2 (Set up head, reworked and simplified)
+
+Asked 05/12/2026 after a rig test: Axis set worked but was confusing (Pose and Mount both set the mount, X said stage right but +x is stage left, a Floor / Wall choice, steps spread over three panels). Plan `docs/v22.2-plan.md`. Branch `v22.2-head-setup`. No show file change (format 20).
+
+| v22.2 | |
+|---|---|
+| Wizard | `view3d/headsetup.js` replaces `axisset.js`: Setup block (badge, Set up head, Save as stand, Clear, Other methods ▸ Beam match) and a five-step panel: Location (x / y, floor pick), Height, Mount (+ From a stand), Point (Axis set session), Check. Steps 1–3 save at once through `/api/view3d/place`. Decided 05/12/2026 |
+| One mount | Mount buttons post `{mount, pose}`: the rig `mount` (calibration) and `place3d.pose` (display) together. Pose / Face / Tilt hidden for moving heads in `setup.js`. Decided 05/12/2026 |
+| Line touches | X / Y: residual = beam in the upright plane through the head and the axis, on the axis's side. Wall and floor touches are special cases, so old saves solve. Z required; tilt zero from Z. Default ref `line`. Decided 05/12/2026 |
+| No mount search | The mount is the person's. Per-touch errors (over 10° refused, steep touch refused, Z off the tilt channel). Noise test: 95 % within ~10 cm at 6 m with 1° touch noise. Decided 05/12/2026 |
+| Check front | `axis_set_check_front` aims at (0, 0, 0) with the unsaved result. A mirrored X (same as an inverted pan) and a wrong mount fit the touches perfectly, so the 3D Save is disabled until the person answers Yes. Decided 05/12/2026 |
+| Wording | +x = stage LEFT (the audience's right) in the UI, gizmo, manual and side-mount tooltips; `tests/test_v22_2_wording.py` checks the text against `stagegeo`. Side-mount physical direction still to confirm on a real side-mounted head before the maths changes. Decided 05/12/2026 |
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

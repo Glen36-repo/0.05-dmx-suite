@@ -23,11 +23,11 @@ The 3D view is a **viewer**. It never changes a frame and never sends DMX; it wo
 
 Honest limits: no gobos, prisms or colour-wheel optics yet (a colour wheel shows as flat colour), no shadows between lights, and brightness is relative, not photometric.
 
-## Axis set and stands (v22)
+## Set up a moving head (v22.2)
 
-A moving head's Setup panel has **Axis set** beside Match beam, a stand picker and **Clear**. While Axis set runs, a gizmo at the head shows X (red, stage right), Y (green) and Z (blue: up, or down for a hung head), each labelled at its tip, the head's dashed floor lines and its height as a level line on the walls. See [Axis set](axis-set.md).
+A moving head's Setup panel has its badge, **Set up head**, **Clear** and **Other methods ▸** (Beam match); Pose, Face and Tilt aren't shown for heads. Set up head is one panel in five steps: Location, Height, Mount, Point (three axis touches; the gizmo shows X red toward stage left, Y green, Z blue, down for a hung head) and Check (**Point at front centre**, then Save). See [Set up a moving head](axis-set.md).
 
-**Points & zones** (toolbar, v22.1) adds, aims at and deletes stage points and room zones in the room: click to place a point; two floor clicks for a box or circle zone with from / to heights. Off under gig lock. See [Axis set › Next](axis-set.md#next-stage-points-and-room-zones).
+**Points & zones** (toolbar, v22.1) adds, aims at and deletes stage points and room zones in the room: click to place a point; two floor clicks for a box or circle zone with from / to heights. Off under gig lock. See [Set up a moving head › Next](axis-set.md#next-stage-points-and-room-zones).
 
 ## Camera and display
 

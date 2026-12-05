@@ -17,6 +17,10 @@ import { poseLight } from "./models.js";
 const POSES = ["floor", "stand", "standing", "flat", "hung", "upright", "kick"];
 const PROP_KINDS = ["box", "cylinder", "person", "kit", "amp", "mic"];
 const PAIRS = [["_l", "_r"], ["_a", "_b"], ["_1", "_4"], ["_2", "_3"]];
+const isHead = (view, f) => { // v22.2: a moving head (not colour-only) - its mount / facing come from Set up head
+  const ty = f && view.data?.types?.[f.type];
+  return !!ty && ty.style === "head" && !ty.colour_only;
+};
 const snap = (v, free) => (free ? Math.round(v * 1000) / 1000 : Math.round(v * 20) / 20);
 
 export function partner(id, ids) {
@@ -144,7 +148,7 @@ export function install(view) {
       drag = null;
       if (!down || moved || wasDrag) { down = null; return; }
       if (v.match?.active() && !down.id) v.match.room(pickRoom(e)); // v14: a mark / test spot for the beam match
-      else if (v.axis?.active() && v.axis.testing && !down.id) v.axis.room(pickRoom(e)); // v22: Axis set Test
+      else if (v.axis?.active() && v.axis.listening && !down.id) v.axis.room(pickRoom(e)); // v22.2 Set up head: Test / location
       else if (v.pz?.active() && !down.id) await v.pz.room(e); // v22.1: Points & zones: add a point / zone corner
       else if (S.aim && !down.id) await aimAt(e);
       else if (down.id) select([down.id], e.ctrlKey || e.metaKey || e.shiftKey);
@@ -351,14 +355,14 @@ export function install(view) {
       ...(f ? [
         f.place.calibrated ? el("p", { class: "muted", text: t("v3d.calibrated_edit") }) : null,
         ...["x", "y", "z"].map((k, i) => field(t("v3d.f_" + k), num(p.at[i], (v) => { const at = [...p.at]; at[i] = v; setPlace(sel, { at }); renderPanel(); }, 0.05, { "data-f": k }))),
-        field(t("v3d.f_pose"), el("select", { "data-f": "pose", onchange: (e) => { setPlace(sel, { pose: e.target.value }); renderPanel(); } },
-          ...POSES.map((x) => el("option", { value: x, selected: p.pose === x || undefined }, t("v3d.pose_" + x))))),
-        field(t("v3d.f_face"), num(p.face || 0, (v) => { setPlace(sel, { face: v }); renderPanel(); }, 5, { "data-f": "face" })),
-        field(t("v3d.f_tilt"), num(p.tilt || 0, (v) => { setPlace(sel, { tilt: v }); renderPanel(); }, 5, { "data-f": "tilt" })),
+        ...(isHead(view, f) ? [] : [ // v22.2: a moving head's mount / facing come from Set up head (one setting)
+          field(t("v3d.f_pose"), el("select", { "data-f": "pose", onchange: (e) => { setPlace(sel, { pose: e.target.value }); renderPanel(); } },
+            ...POSES.map((x) => el("option", { value: x, selected: p.pose === x || undefined }, t("v3d.pose_" + x))))),
+          field(t("v3d.f_face"), num(p.face || 0, (v) => { setPlace(sel, { face: v }); renderPanel(); }, 5, { "data-f": "face" })),
+          field(t("v3d.f_tilt"), num(p.tilt || 0, (v) => { setPlace(sel, { tilt: v }); renderPanel(); }, 5, { "data-f": "tilt" }))]),
       ] : []),
       ...flipBox(),
-      ...(sel && view.match ? view.match.panel(sel) : []),
-      ...(sel && view.axis ? view.axis.panel(sel) : []), // v22: Axis set, stands, Clear
+      ...(sel && view.axis ? view.axis.panel(sel) : []), // v22.2: Set up head (Beam match under Other methods), Clear
       el("div", { class: "row wrap" }, ...Object.keys(helpers).map((k) => el("button", { class: "mini", "data-helper": k, onclick: () => { helpers[k](); renderPanel(); } }, t("v3d.helper_" + k)))));
     const props = el("div", { class: "hz-block", "data-block": "props" }, el("h3", { text: t("v3d.props") }),
       ...(view.data.props || []).map((pr) => el("div", { class: "row" }, el("span", { class: "grow", text: `${pr.name} (${t("v3d.prop_" + pr.kind)})` }),
