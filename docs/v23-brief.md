@@ -87,6 +87,23 @@ Rule 8 unchanged (head limits and room zones always enforced at output). **Rule 
 
 **Code to do regardless of the bisect result:** items 5 and 6 (torn frames, heartbeat tolerance + amber "late" state), and item 4 if the rig test confirms it.
 
+### A3.1 Firmware 0.4.2 (hardening, with items 5 and 6)
+Merge `fw-longer-dmx-break` (fw 0.4.1) first, then build this on top as **0.4.2** (`FW_PATCH 2`). Wire protocol unchanged (`proto.h` stays v1.2). Build all four envs (`node`, `receiver`, `node_atom`, `midi`) with no new warnings; `pytest tests/test_firmware_proto.py -q`; `CHANGELOG.md` entry for 0.4.2.
+
+- **Receiver (`src/receiver/main.cpp`):**
+  - Torn frames (item 5) and heartbeat jitter / alive-on-any-packet (item 6).
+  - Cache the LED colour in `led()` (`static uint32_t last = 0xFFFFFFFF`, return if unchanged) like `node` and `midi` already do, so `neopixelWrite()` doesn't run every `loop()` pass in the DMX output loop.
+  - Read and clear `move_to` inside `portENTER_CRITICAL(&mux)`.
+  - `on_promisc()`: return unless `type == WIFI_PKT_MGMT && have_data && pkt->rx_ctrl.sig_len >= 16` before the `memcmp`.
+- **MIDI node (`src/midi/main.cpp`):**
+  - Read and clear `move_to` inside `mux`; snapshot `out_sent`, `out_dropped`, `din_out` under `mux` in `send_beat()`; `sig_len >= 16` check in `on_promisc()`.
+  - **Do not change channel scanning.** Any valid packet (including other MIDI nodes' heartbeats) already keeps a MIDI node on channel; gating the scan on `have_node` would stop a new DIN_NODES node ever finding the rig.
+- **Main node (`src/node/main.cpp`):**
+  - Move `midi_seq` to file scope and seed it with `esp_random()` in `setup()`, so the first `MSG_MIDI_SEND` after a reboot isn't dropped by `MidiDedupe` as a repeat.
+  - `usb_send()`: count USB TX skipped because `availableForWrite() < n` in its **own** counter (not `other_errors`, which the app shows as radio / output errors). If adding it to the status message would change `proto.h`, keep it on the node screen only.
+  - When `receivers[]` is full (`MAX_RECEIVERS` 16), evict the offline receiver with the longest `elapsed(now, last_seen_ms)` so a new board can still announce and be assigned.
+  - **No `delayMicroseconds()` between universes** (it blocks the loop that reads USB). Rely on the existing `radio_link::send` failure count instead.
+
 ## A4. Repo housekeeping
 - Merge `claude/zen-noether-ici3rz` (2 commits, 04/12: three flaky CI tests fixed, v13 geometry on the shared Node worker fixture) and `docs/v21` (v21 brief + MIDI node bench results; not in main).
 - Delete `docs/v22-plan` and `docs/v22.2-plan` (already in main).
