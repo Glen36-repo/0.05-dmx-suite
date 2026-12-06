@@ -77,7 +77,7 @@ def test_haze_key_still_works_on_the_shared_menu_code(ui):
     assert page.is_hidden("#haze-menu")
     page.keyboard.press("Escape")
     page.click("#haze-btn")
-    assert _wait(page, lambda: app.engine.haze.mode != "off" or app.engine.haze.on)
+    assert _wait(page, lambda: app.engine.haze.mode != "off")  # Haze has no `on`: it raised before the wait
     assert not errors
 
 
