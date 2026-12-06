@@ -173,13 +173,14 @@ def test_heard_add_ticked_and_drag(ui):
     assert page.inner_text("#heard-add-ticked") == "Add ticked to TD-25 kit"
     page.click("#heard-add-ticked")
     page.wait_for_selector(rows[0], state="detached")
-    page.wait_for_selector(rows[1], state="detached")
-    assert sum(1 for i in app.router.inputs.inputs.values() if i.device == "td25" and i.numbers[0] in (62, 63)) == 2
+    page.wait_for_selector(rows[1], state="detached")  # v24 (#73): at once, before the answer
+    assert _wait(page, lambda: sum(1 for i in app.router.inputs.inputs.values()
+                                   if i.device == "td25" and i.numbers[0] in (62, 63)) == 2)
     page.wait_for_selector("#inputs .tile.selected")  # the cards are redrawn with the new tiles before the drag
     page.wait_for_timeout(300)
     page.drag_and_drop(f"{rows[2]} td:nth-child(3)", "#inputs [data-device=fcb1010]")  # drag (by the message) onto another card
     page.wait_for_selector(rows[2], state="detached")
-    assert any(i.device == "fcb1010" and i.numbers == [64] for i in app.router.inputs.inputs.values())
+    assert _wait(page, lambda: any(i.device == "fcb1010" and i.numbers == [64] for i in app.router.inputs.inputs.values()))
     assert not errors
 
 
@@ -301,4 +302,39 @@ def test_layout_picker_rename_sort_and_clear(ui):
     page.click("#heard-clear")
     page.wait_for_selector("#heard-rows tr", state="detached")
     assert page.is_visible(".heard-empty")
+    assert not errors
+
+
+def test_heard_add_once_at_once_and_back_on_refusal(ui):
+    """#73: a double press sends one request; the row leaves Heard at once (before the answer) and comes back if the
+    server refuses."""
+    page, app, root, errors = ui
+    go(page, "midi")
+    page.wait_for_selector(_tile("snare"))
+    _hit(app, 67)
+    row = "#heard-rows [data-heard$='|note|10|67']"
+    page.wait_for_selector(row)
+    page.evaluate("""() => { window._adds = 0; const f = window.fetch; window.fetch = async (u, o) => {
+      if (String(u).includes('/api/midi/seen') && o && o.method === 'POST' && String(o.body).includes('add_many')) {
+        window._adds++; await new Promise((r) => setTimeout(r, 400)); }
+      return f(u, o); }; }""")
+    page.dblclick(f"{row} [data-act=add]")
+    assert page.locator(row).count() == 0  # gone at once, while the request is still on its way
+    assert _wait(page, lambda: any(i.numbers == [67] for i in app.router.inputs.inputs.values()))
+    page.wait_for_selector("#inputs .tile.selected")
+    page.wait_for_timeout(500)
+    assert page.evaluate("window._adds") == 1
+    _hit(app, 68)
+    row = "#heard-rows [data-heard$='|note|10|68']"
+    page.wait_for_selector(row)
+    page.evaluate("""() => { const f = window.fetch; window.fetch = async (u, o) => {
+      if (String(u).includes('/api/midi/seen') && o && o.method === 'POST' && String(o.body).includes('add_many'))
+        return new Response(JSON.stringify({ error: 'refused for the test' }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } });
+      return f(u, o); }; }""")
+    page.click(f"{row} [data-act=add]")
+    page.wait_for_function(f"!!document.querySelector(\"{row}\") && !document.querySelector(\"{row} [data-act=add]\").disabled")
+    assert page.inner_text(f"{row} [data-act=add]") == "Add"
+    page.wait_for_timeout(1300)  # the next Heard poll keeps it
+    assert page.locator(row).count() == 1
     assert not errors

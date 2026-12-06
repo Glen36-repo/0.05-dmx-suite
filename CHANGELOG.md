@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (#73: quick MIDI page edits)
+
+### Fixed
+- **MIDI › Heard › Add** takes a fraction of a second (was about 5 s): the row leaves the list at once with its buttons off, and comes back if the add is refused, so a second press can't fail with "already this message". The input and its Seen list tag are saved as one change, checked against the input files and MIDI maps only (not a copy of the whole show), and only the inputs and MIDI map are loaded again. Tag, Ignore, groups, Does and Learn are quicker the same way.
+- **Auto-save** packs the `.dms` about a second after the last change (and straight away on Save, opening another file or quitting), so quick edits don't each re-zip the whole show.
+- **Monitor › Rig not responding** lists recent saves that took longer than 300 ms, by stage (copy, check, backup, write, pack).
+
 ## Unreleased (v23.1: faders and top-bar keys)
 
 ### Changed
