@@ -32,7 +32,8 @@ dmx_suite = ["web/static/**/*", "midi/devices/*.yaml", "profiles/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["first_run: the browser test starts on a laptop that hasn't been through the setup wizard"]
+markers = ["first_run: the browser test starts on a laptop that hasn't been through the setup wizard",
+           "old_show: the browser test runs on the shipped show with the U'Kings put back (v23)"]
 
 [tool.ruff]
 line-length = 130
