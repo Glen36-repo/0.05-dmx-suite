@@ -375,7 +375,7 @@ td.hit { color: var(--ok); }
 .top .tempo { min-height: var(--perform-h); padding: 0 16px; font-size: var(--fs-key); font-weight: 600; gap: 8px; border-radius: var(--radius); border: 1.5px solid color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); font-variant-numeric: tabular-nums; }
 .top .tempo .beat-dot { width: 12px; height: 12px; background: color-mix(in srgb, var(--warn) 45%, var(--line)); }
 .top .tempo.pulse .beat-dot { background: var(--warn); }
-@media (max-width: 1200px) { .top .tempo { padding: 0 10px; font-size: var(--fs-body); } }  /* same height; narrower text so the top bar fits a 1000 px window */
+@media (max-width: 1200px) { .top .tempo { padding: 0; border: 0; font-size: var(--fs-body); font-weight: 400; gap: 6px; } .top .tempo .beat-dot { width: 10px; height: 10px; } }  /* narrow windows: back to plain amber text (no box) so the top bar still fits 1000 px */
 .desk-name { font-size: var(--fs-meta); color: var(--muted); text-align: center; }
 @media (max-width: 760px) { .desk { height: max(360px, calc(100dvh - 200px)); } }
 .fader-tile { background: var(--panel); border: 1px solid var(--line); padding: 10px; }
