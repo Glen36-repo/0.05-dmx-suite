@@ -250,15 +250,19 @@ def test_room_zone_editing_on_the_app(tmp_path):
     app = App(load_show(root), [LogDriver()], log_dir=tmp_path / "logs")
     act = lambda **b: app.calibration.action(b)  # noqa: E731
     s = act(action="room_zone", zone=AUDIENCE)
-    assert s["room_zones"] == [{"name": "Audience eyes", "x": [-4.0, 4.0], "y": [-6.0, 0.0], "z": [1.0, 2.0], "black": False}]
+    assert s["room_zones"] == [{"name": "Audience eyes", "x": [-4.0, 4.0], "y": [-6.0, 0.0], "z": [1.0, 2.0], "black": False,
+                                "type": "keep_out"}]  # v26 B3: one zone model with a type
     s = act(action="room_zone", old_name="Audience eyes", zone={**AUDIENCE, "name": "Front rows", "black": True})
     assert [z["name"] for z in s["room_zones"]] == ["Front rows"] and s["room_zones"][0]["black"]
     with pytest.raises(Exception, match="must be less than"):
         act(action="room_zone", zone={**AUDIENCE, "x": [4, -4]})
     s = act(action="safe_park", on=True)
     assert s["safe_park"] is True  # stored; it parks calibrated heads only
+    # v26 B3: zones and safe park are show-wide (points.yaml), not in the rig
+    pts = yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8"))
+    assert pts["safe_park"] is True and pts["zones"][0]["name"] == "Front rows" and pts["zones"][0]["type"] == "black"
     rig = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
-    assert rig["calibration"]["safe_park"] is True and rig["room_zones"][0]["name"] == "Front rows"
+    assert "room_zones" not in rig and "safe_park" not in (rig.get("calibration") or {})
     app.autopilot.set_on(True, 0.0)  # rig edits are fine while a show runs ...
     act(action="room_zone_delete", name="Front rows")
     app.autopilot.set_on(False, 0.0)

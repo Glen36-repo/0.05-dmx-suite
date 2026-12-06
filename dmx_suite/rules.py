@@ -303,7 +303,7 @@ class RuleLayer:
         """v9: under blackout with `calibration: safe_park: true`, a calibrated head points at the floor half a
         metre downstage of itself (inside its limits); room zones still apply after."""
         cal = self.rig.calibration
-        if not self.blackout or cal is None or not cal.safe_park or fid not in cal.heads:
+        if not self.blackout or cal is None or not self.rig.safe_park or fid not in cal.heads:  # v26: show-wide setting
             return None
         from .stagegeo import aim
 

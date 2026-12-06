@@ -93,6 +93,7 @@ export function install(view) {
     document.getElementById("v3d-hs-panel")?.remove();
   }
   H.active = () => !!H.head;
+  H.open = open; // v26 B2: the Moving heads card's Full wizard
   H.room = (pt) => { // a click in the room: the location pick, or Test
     if (!H.head || !pt) return;
     if (H.picking) { H.picking = false; return savePlace({ x: r3(pt.x), y: r3(pt.y) }); }
@@ -391,6 +392,7 @@ export function install(view) {
     const f = heads.find((h) => h.id === want) || heads.find((h) => !h.place?.calibrated) || heads[0];
     if (blocked()) { toast(blocked(), true); return null; }
     view.setSetup?.(true);
+    view.setTab?.("stage"); // v26: the head's Set up head block is on the Stage tab with its light
     view.select([f.id]);
     open(f.id);
     return f.id;

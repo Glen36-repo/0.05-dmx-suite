@@ -120,7 +120,25 @@ function buildGrid(cat, notify = false) {
   } else grid.build(filteredCat(cat));
 }
 
+// v26 B1: the stage plan's size in metres - the same value the 3D view's Stage tab edits (rig stage_size)
+function showStageSize(cat) {
+  const st = cat?.stage_size;
+  if (!st) return;
+  for (const [id, v] of [["#stage-w", st.width], ["#stage-d", st.depth]]) {
+    const inp = $(id);
+    if (inp && document.activeElement !== inp) { inp.value = +(+v).toFixed(2); inp.classList.toggle("auto", !st.set); }
+  }
+  const c = $("#stage-cells");
+  if (c) c.textContent = t("layout.stage_cells", { w: Math.round(st.width * 4 * 100) / 100, d: Math.round(st.depth * 4 * 100) / 100 });
+}
+
+async function saveStageSize(key, value) {
+  if (!(value >= 1 && value <= 50)) return toast(t("layout.stage_size_bad"), true);
+  if (await attempt(() => api("POST", "/api/view3d/room", { changes: { [key]: value } }), t("layout.stage_size_saved"))) await refreshCatalogue();
+}
+
 function buildCatalogue(cat) {
+  showStageSize(cat);
   renderUniTabs();
   buildGrid(cat, true);
   buildTabs(cat);
@@ -155,6 +173,8 @@ export function init() {
   $("#centre-x").onchange = typed;
   $("#centre-y").onchange = typed;
   $("#centre-reset").onclick = () => { grid.setCentre(null); toast(t("layout.centre_saved_auto")); };
+  $("#stage-w").onchange = (e) => saveStageSize("stage_width", +e.target.value);
+  $("#stage-d").onchange = (e) => saveStageSize("stage_depth", +e.target.value);
   $("#zoom").oninput = (e) => grid.setZoom(+e.target.value);
   $("#layout-fit").onclick = () => grid.fitView();
   // Space + drag pans the stage

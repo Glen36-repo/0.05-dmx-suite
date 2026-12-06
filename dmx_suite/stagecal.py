@@ -252,8 +252,21 @@ def _pan_range(v: Any, what: str) -> float:
     return n
 
 
-ZONE_KEYS = {"name", "x", "y", "z", "black"}
-CIRCLE_KEYS = {"name", "shape", "centre", "radius", "z", "black"}  # v10 (additive: no shape = a box)
+ZONE_KEYS = {"name", "x", "y", "z", "black", "type"}
+CIRCLE_KEYS = {"name", "shape", "centre", "radius", "z", "black", "type"}  # v10 (additive: no shape = a box)
+ZONE_TYPES = ("keep_out", "black", "allowed")  # v26 B3: one zone model (black: true = type black)
+
+
+def _zone_type(z: dict[str, Any], what: str) -> tuple[bool, bool]:
+    """(black, allowed) from a zone's `type` (v26) or its `black: true` (v9)."""
+    t = z.get("type")
+    if t is None:
+        return bool(z.get("black", False)), False
+    if t not in ZONE_TYPES:
+        raise ConfigError(f"{what} type: keep_out, black or allowed")
+    if z.get("black") and t != "black":
+        raise ConfigError(f"{what}: black: true with type {t}")
+    return t == "black", t == "allowed"
 
 
 def parse_room_zones(data: Any) -> list[Box]:
@@ -279,16 +292,18 @@ def parse_room_zones(data: Any) -> list[Box]:
                 raise ConfigError(f"room zone {name} centre: [x, y] in metres")
             cx, cy = (_num(v, f"room zone {name} centre", -MAX_M, MAX_M) for v in c)
             r = _num(z["radius"], f"room zone {name} radius", 0.05, MAX_M)
+            black, allowed = _zone_type(z, f"room zone {name}")
             out.append(Box((cx - r, cx + r), (cy - r, cy + r), _span(z["z"], f"room zone {name} z"), name,
-                           bool(z.get("black", False)), "circle"))
+                           black, "circle", allowed))
             continue
         if not isinstance(z, dict) or set(z) - ZONE_KEYS - {"shape"} or not {"name", "x", "y", "z"} <= set(z):
             raise ConfigError(f"{what}: name, x, y, z ([from, to] in metres) and optionally black")
         name = str(z["name"]).strip()
         if not name:
             raise ConfigError(f"{what}: needs a name")
+        black, allowed = _zone_type(z, f"room zone {name}")
         out.append(Box(_span(z["x"], f"room zone {name} x"), _span(z["y"], f"room zone {name} y"),
-                       _span(z["z"], f"room zone {name} z"), name, bool(z.get("black", False))))
+                       _span(z["z"], f"room zone {name} z"), name, black, "box", allowed))
     names = [b.name for b in out]
     dup = {n for n in names if names.count(n) > 1}
     if dup:
@@ -304,6 +319,8 @@ def room_zone_dict(b: Box) -> dict[str, Any]:
         d = {"name": b.name, "x": list(b.x), "y": list(b.y), "z": list(b.z)}
     if b.black:
         d["black"] = True
+    if b.allowed:
+        d["type"] = "allowed"
     return d
 
 

@@ -1,0 +1,138 @@
+# Full rig. Levels are 0-100 %. Head limits are % of the pan/tilt range.
+version: 20
+name: 2 bars
+fixtures: [all]
+
+# Rule profile: 0.05_band (MASTER on/off, drum flash, kick light ignores MASTER) or generic
+profile: 0.05_band
+
+grand_master: 100
+sub_masters: {head: 100, bar: 100, wash: 100, kick: 100}
+flash_level: 100          # drum flash level, on top of the grand master
+fade_s: 0.3               # grand/sub-master fade time across the full range
+
+kick_colour: {red: 100, green: 100, blue: 100}   # when the look doesn't set the kick light
+
+head_limits:
+  mh_a: {pan: [0, 100], tilt: [0, 44.1]}   # MH-A tilt limit 0.441 (Daslight)
+  mh_b: {pan: [0, 100], tilt: [0, 100]}
+
+haze:
+  enabled: true
+  default_mode: "off"     # off | manual | pulse (quoted: bare off reads as false)
+  level: 60
+  boost_level: 100
+  pulse_on_s: 5
+  pulse_every_s: 120
+  boost_s: 0              # 0 = while the footswitch is held
+  max_on_s: 60
+  rest_s: 30
+  boost_cooldown_s: 20
+  auto_off_min: 120
+
+startup:
+  master: on              # state after a (re)start mid-gig
+
+# MIDI inputs to open (parts of the port names); leave out to open every port.
+# PLACEHOLDER names: check with `dmx-suite midi-ports` on the gig laptop.
+midi_inputs: [UM-ONE]          # phase 2: add H2MIDI for the SamplePad
+
+nodes:                    # expected nodes, e.g. {mac: "F4:12:FA:00:A0:01", name: Left bars}
+
+  - {mac: F4:12:FA:00:00:01, name: '', type: node}
+  - {mac: F4:12:FA:00:A0:01, name: '', type: receiver}
+  - {mac: F4:12:FA:00:A0:02, name: '', type: receiver}
+  - {mac: F4:12:FA:00:A0:03, name: '', type: receiver}
+outputs:
+  - {driver: usb_dmx_open, port: COM3, universe: 0}     # PLACEHOLDER port; node once the node is built
+
+# Head position points copied from Daslight's MOVERS REFERENCE (word places, angles only); the last four are limits
+positions:
+  drum_kit:
+    description: Drum kit, centre back
+    tags: [band, safe]
+    stage: {x: centre, y: back, z: mid}
+    heads:
+      mh_a: {pan: 0.42, tilt: 0.3}
+      mh_b: {pan: 0.58, tilt: 0.3}
+  stage_front:
+    description: Stage front, floor
+    tags: [stage]
+    stage: {x: centre, y: front, z: floor}
+    heads:
+      mh_a: {pan: 0.5, tilt: 0.05}
+      mh_b: {pan: 0.5, tilt: 0.05}
+  vocals:
+    description: Lead vocal
+    tags: [band]
+    stage: {x: centre, y: front, z: mid}
+    heads:
+      mh_a: {pan: 0.47, tilt: 0.2}
+      mh_b: {pan: 0.53, tilt: 0.2}
+  guitar_l:
+    description: Guitar left
+    tags: [band]
+    stage: {x: left, y: middle, z: mid}
+    heads:
+      mh_a: {pan: 0.38, tilt: 0.25}
+      mh_b: {pan: 0.66, tilt: 0.27}
+  guitar_r:
+    description: Guitar right
+    tags: [band]
+    stage: {x: right, y: middle, z: mid}
+    heads:
+      mh_a: {pan: 0.34, tilt: 0.27}
+      mh_b: {pan: 0.62, tilt: 0.25}
+  centre:
+    description: Centre stage
+    tags: [safe, floor]
+    stage: {x: centre, y: middle, z: floor}
+    heads:
+      mh_a: {pan: 0.5, tilt: 0.25}
+      mh_b: {pan: 0.5, tilt: 0.25}
+  drums:
+    description: Drums (2 bars copy)
+    heads:
+      mh_a: {pan: 0.44, tilt: 0.32}
+      mh_b: {pan: 0.56, tilt: 0.32}
+  audience_l:
+    description: Audience left, above head height
+    tags: [audience]
+    stage: {x: left, y: front, z: high}
+    heads:
+      mh_a: {pan: 0.3, tilt: 0.42}
+      mh_b: {pan: 0.3, tilt: 0.55}
+  audience_r:
+    description: Audience right, above head height
+    tags: [audience]
+    stage: {x: right, y: front, z: high}
+    heads:
+      mh_a: {pan: 0.7, tilt: 0.42}
+      mh_b: {pan: 0.7, tilt: 0.55}
+  ceiling:
+    description: Straight up at the ceiling
+    tags: [ceiling, safe]
+    stage: {x: centre, y: middle, z: ceiling}
+    heads:
+      mh_a: {pan: 0.5, tilt: 0.44}
+      mh_b: {pan: 0.5, tilt: 0.95}
+  pan_in_extent:
+    description: Pan in (crossed) extent
+    heads:
+      mh_a: {pan: 0.3, tilt: 0.2}
+      mh_b: {pan: 0.7, tilt: 0.2}
+  pan_out_extent:
+    description: Pan out extent
+    heads:
+      mh_a: {pan: 0.68, tilt: 0.2}
+      mh_b: {pan: 0.32, tilt: 0.2}
+  front_edge:
+    description: Front edge of the stage
+    heads:
+      mh_a: {pan: 0.5, tilt: 0.02}
+      mh_b: {pan: 0.5, tilt: 0.04}
+  straight_down:
+    description: Straight down
+    heads:
+      mh_a: {pan: 0.5, tilt: 0.5}
+      mh_b: {pan: 0.5, tilt: 0.6}

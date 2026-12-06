@@ -64,6 +64,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/move_master",  # v22 Move FX master size (a live control, like the head trim)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
                  "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
+                 "/api/points/show",  # v26 B3: Test / Fine-tune / Starter set / migrate (refused under gig lock)
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
                  "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
                  "/api/layout/look",  # v10 layout size / shape (a store edit)
@@ -524,6 +525,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.curves_view())
             if path == "/api/zones":  # v7: the running rig's exclusion zones and which heads are held at one
                 return self._json(200, app.zones_view())
+            if path == "/api/points/show":  # v26 B3: show-wide points, zones, safe park, migration report
+                from ..showpoints import view as points_show_view
+
+                return self._json(200, points_show_view(app.engine.rig))
             if path == "/api/points":  # head points of the running rig, plus what each is used by
                 rig = app.engine.rig
                 from ..stagepoints import points_view
@@ -986,6 +991,23 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 t = body.get("fixture") or body.get("fixtures") or "all"
                 return self._json(200, {"ok": True, **aim_at(app, [t] if isinstance(t, str) else list(t),
                                                               float(body["x"]), float(body["y"]), float(body.get("z", 0)))})
+            if path == "/api/points/show" and method == "POST":  # v26 B3: the Points & zones tab's actions
+                from .. import showpoints as spm
+
+                a = str(body.get("action", ""))
+                if a == "test":
+                    return self._json(200, {"ok": True, **spm.test_point(app, str(body["id"]))})
+                if a == "fine":
+                    return self._json(200, {"ok": True, **spm.nudge_fine(app, str(body["id"]), str(body["head"]),
+                                                                        float(body.get("pan", 0)), float(body.get("tilt", 0)))})
+                if a == "starter":
+                    return self._json(200, {"ok": True, **spm.add_starter(app)})
+                if a in ("migrate", "migrate_preview"):
+                    r = app.store.migrate_points(app.names[0], dry_run=a == "migrate_preview")
+                    if r.get("ran"):
+                        app.reload()
+                    return self._json(200, {"ok": True, **r})
+                raise ApiError(400, "points action: test, fine, starter, migrate or migrate_preview")
             if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
                 from ..stagepoints import set_follow
 

@@ -18,6 +18,17 @@ def _rig(app, root):
     return yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
 
 
+def _show(root):
+    """v26 B3: points and zones are show-wide (points.yaml)."""
+    p = root / "points.yaml"
+    return yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def _pt(root, name):
+    p = (_show(root).get("points") or {}).get(name) or {}
+    return [p["x"], p["y"], p["z"]] if "x" in p else None
+
+
 def _calibrate(app, root, source=None):
     p = root / "rigs" / f"{app.names[0]}.yaml"
     rig = yaml.safe_load(p.read_text(encoding="utf-8"))
@@ -57,13 +68,14 @@ def test_add_point_go_and_delete(ui):
     _room_clicks(page, [[1.0, 2.0, 0.0]])
     page.once("dialog", lambda d: d.accept("Centre Mic"))
     _click_room(page)
-    assert _wait(page, lambda: (_rig(app, root).get("positions") or {}).get("centre_mic", {}).get("at") == [1.0, 2.0, 0.0])
+    assert _wait(page, lambda: _pt(root, "centre_mic") == [1.0, 2.0, 0.0])
+    assert _show(root)["points"]["centre_mic"]["name"] == "Centre Mic"
     page.wait_for_selector("[data-pz-point=centre_mic]")
     page.click("[data-pz-go=centre_mic]")
     assert _wait(page, lambda: "mh_a" in app.engine.position_override)
     page.once("dialog", lambda d: d.accept())
     page.click("[data-pz-del-point=centre_mic]")
-    assert _wait(page, lambda: "centre_mic" not in (_rig(app, root).get("positions") or {}))
+    assert _wait(page, lambda: "centre_mic" not in (_show(root).get("points") or {}))
     page.wait_for_selector("[data-pz-point=centre_mic]", state="detached")
     assert not errors
 
@@ -81,7 +93,7 @@ def test_add_box_and_circle_zones_then_delete(ui):
     assert page.evaluate("window.__v3d.stageScene.scene.children.some((c) => c.userData.pzMarker)")
     page.once("dialog", lambda d: d.accept("Audience eyes"))
     _click_room(page)
-    zones = lambda: {z["name"]: z for z in _rig(app, root).get("room_zones") or []}  # noqa: E731
+    zones = lambda: {z["name"]: z for z in _show(root).get("zones") or []}  # noqa: E731
     assert _wait(page, lambda: "Audience eyes" in zones())
     z = zones()["Audience eyes"]
     assert (z["x"], z["y"], z["z"]) == ([-1.0, 1.0], [-2.0, 0.0], [1.0, 2.0])

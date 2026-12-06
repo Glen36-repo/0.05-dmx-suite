@@ -38,6 +38,7 @@ from .midi.router import MidiRouter
 from .node import midi_bridge
 from .node.health import HealthEvent
 from .output import NodeSerialDriver, OutputDriver
+from .place3d import stage_size
 from .profile import resolve_exempt
 from .rig import parse_placement, preset_out
 from .scenes import ScenePlayer, parse_scene, parse_scene_strict
@@ -2127,6 +2128,10 @@ class App:
                     h.update(p.read_bytes())
                 except OSError:
                     pass
+        try:  # v26 B3: the show-wide points / zones / safe park are part of every rig
+            h.update((root / "points.yaml").read_bytes())
+        except OSError:
+            pass
         h.update(rig.encode())
         return h.hexdigest()
 
@@ -5314,7 +5319,8 @@ class App:
         """Everything the 3D window draws that doesn't change frame to frame: stage, room, every light's place
         (with confirmed / seeded / calibrated / approximate flags), props, fixture figures and channel maps, calibration
         marks, stage points, room zones, saved cameras. Refetched by the window when the show files change."""
-        from .place3d import counts, placements, stage_size, type_figures
+        from .place3d import counts, placements, room_view, stage_size, type_figures
+        from .showpoints import view as points_show_view
         from .stagecal import room_zone_dict
 
         rig = self.engine.rig if rig_name in (None, "", self.names[0]) else load_rig_named(self, rig_name)
@@ -5335,14 +5341,17 @@ class App:
         from .layout import full_layout
 
         full = full_layout(rig)
-        return {"rig": rig.name, "files_rev": self.files_rev, "stage": stage_size(rig), "room": dict(rig.room),
+        stage = stage_size(rig)  # v26 B1: one source with the stage plan
+        return {"rig": rig.name, "files_rev": self.files_rev, "stage": {**stage, "set": rig.stage_dims is not None},
+                "room": room_view(rig, stage),
                 "fixtures": [{"id": f.id, "type": f.type.key, "kind": f.kind.value, "universe": f.universe,
                               "address": f.address, "place": pl[f.id],
                               "reverse": bool(getattr(full.get(f.id), "reverse", False))} for f in rig.fixtures],
                 "types": types, "props": list(rig.props), "counts": counts(pl),
                 "marks": {k: list(v) for k, v in (cal.marks.items() if cal is not None and getattr(cal, "marks", None) else [])},
                 "points": {n: list(p.at) for n, p in rig.points.items() if p.at is not None},
-                "room_zones": [room_zone_dict(b) for b in rig.room_zones],
+                "room_zones": [{**room_zone_dict(b), "type": b.type} for b in rig.room_zones],
+                "points_show": points_show_view(rig),  # v26 B3: show-wide points, aims, zones, safe park, report
                 "centre": {"x": lay[0], "y": lay[1]}, "exempt": sorted(rig.exempt),
                 "head_limits": {k: {"pan": list(v.pan), "tilt": list(v.tilt)} for k, v in rig.head_limits.items()},
                 "profile": rig.profile.summary(), "simulator": self.simulated_output()}
@@ -5451,6 +5460,8 @@ class App:
         mounts: dict[str, str] = {}
         moved: dict[str, Any] = {}
         fixed: dict[str, Any] = {}
+        cleared: list[str] = []  # v26 B2: a new facing on a matched / calibrated head clears its pose (made for the old one)
+        now_pl = placements(live_rig)
         for fid, v in positions.items():
             if isinstance(v, dict):
                 v = dict(v)
@@ -5458,13 +5469,28 @@ class App:
                     v["face"] = v.pop("facing")
                 if "mount" in v:
                     mounts[str(fid)] = str(v.pop("mount") or "")
-                if v.get("at") is not None and live_rig.pose(str(fid)) is not None:
+                was = float(now_pl.get(str(fid), {}).get("face") or 0.0)
+                if (live_rig.pose(str(fid)) is not None and isinstance(v.get("face"), (int, float))
+                        and not isinstance(v.get("face"), bool) and abs((float(v["face"]) - was + 180) % 360 - 180) > 0.01):
+                    cleared.append(str(fid))
+                if v.get("at") is not None and live_rig.pose(str(fid)) is not None and str(fid) not in cleared:
                     moved[str(fid)] = v.pop("at")
             fixed[str(fid)] = v
         positions = fixed
         with self.store.edit():
             data = self.store.read("rig", name)
             cur = dict(data.get("place3d") or {})
+            if cleared:
+                cal = dict(data.get("calibration") or {})
+                heads = {k: x for k, x in (cal.get("heads") or {}).items() if k not in cleared}
+                if heads:
+                    cal["heads"] = heads
+                else:
+                    cal.pop("heads", None)
+                data["calibration"] = cal
+                for fid in cleared:  # the 3D place takes over from the old pose's position
+                    if str(fid) not in (data.get("place3d") or {}) and "at" not in positions[fid]:
+                        positions[fid] = {**positions[fid], "at": list(now_pl[fid]["at"])}
             if moved:
                 cal = dict(data.get("calibration") or {})
                 heads = dict(cal.get("heads") or {})
@@ -5503,13 +5529,18 @@ class App:
             parse_place3d(cur, set(self.files.patch.fixtures))  # checked before it's written
             rnd = lambda x: [round(float(a), 4) for a in x] if isinstance(x, list) else x  # noqa: E731
             data["place3d"] = {k: {kk: rnd(x) for kk, x in v.items()} for k, v in cur.items()}
-            bid = self.store.put("rig", name, data, f"3D places on rig {name}")
+            note = f"3D places on rig {name}" + (f" ({', '.join(cleared)}: facing changed, match cleared)" if cleared else "")
+            bid = self.store.put("rig", name, data, note)
         self.reload()
+        for fid in cleared:  # v26 B2: a beam match / Axis set session on that head was for the old facing
+            if getattr(self.calibration.beam, "head", None) == fid:
+                self.calibration.beam.head, self.calibration.beam.marks, self.calibration.beam.result = None, {}, None
+            self.calibration.axis.drop(fid)
         for fid, m in mounts.items():  # v14: through the calibration session (clears a pose made for another mount)
             if name != self.names[0]:
                 raise ValueError("mount: only on the running rig")
             self.calibration.set_mount({"fixture": fid, "mount": m})
-        return {"backup": bid, "count": len(cur)}
+        return {"backup": bid, "count": len(cur), "cleared": cleared}
 
     def save_prop(self, prop: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
         from .place3d import parse_props
@@ -5537,17 +5568,41 @@ class App:
         return {"backup": bid}
 
     def set_room(self, changes: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
-        from .place3d import parse_room
+        """The 3D Stage tab / Layout page / MCP set_room. v26 B1: `stage_width` / `stage_depth` write the rig's
+        `stage_size:` (the stage plan's size, one source; the other value is kept as it is); `width` is the room's own
+        width; `ceiling`, `walls`, `kick_logo` as before. Lights never move. Backed up; refused under gig lock."""
+        from .place3d import parse_room, stage_size
+        from .rig import parse_stage_size
 
+        if not isinstance(changes, dict):
+            raise ValueError("changes: {stage_width, stage_depth, width, ceiling, walls}")
         name = rig_name or self.names[0]
+        changes = dict(changes)
+        sw, sd = changes.pop("stage_width", None), changes.pop("stage_depth", None)
+        rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
         with self.store.edit():
             data = self.store.read("rig", name)
+            if sw is not None or sd is not None:
+                now = stage_size(rig)
+                try:
+                    size = {"width": float(now["width"] if sw is None else sw),
+                            "depth": float(now["depth"] if sd is None else sd)}
+                except (TypeError, ValueError) as e:
+                    raise ValueError("stage width / depth: a number of metres") from e
+                parse_stage_size(size)
+                data["stage_size"] = {k: round(v, 3) for k, v in size.items()}
             room = {**(data.get("room") or {}), **{k: v for k, v in changes.items() if v is not None}}
+            for k in [k for k, v in changes.items() if v is None]:  # null clears (room width back to the default)
+                room.pop(k, None)
             parse_room(room)
-            data["room"] = room
-            bid = self.store.put("rig", name, data, f"3D room on rig {name}")
+            if room:
+                data["room"] = room
+            else:
+                data.pop("room", None)
+            bid = self.store.put("rig", name, data, f"3D stage / room on rig {name}")
         self.reload()
-        return {"backup": bid, "room": room}
+        out_rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
+        return {"backup": bid, "room": room, "stage": stage_size(out_rig)}
 
     def _stage_view(self) -> dict[str, Any] | None:
         from .stagepoints import view
@@ -5591,6 +5646,7 @@ class App:
             "centre_auto": dict(zip(("x", "y"), self.engine.rig.layout_centre())) if self.engine.rig.centre is None
             else None,
             "layout_problems": self.layout_problems(),
+            "stage_size": {**stage_size(self.engine.rig), "set": self.engine.rig.stage_dims is not None},  # v26 B1
             "stage": self._stage_view(),  # v9: calibrated heads, stage points, room zones (null: no calibration)
             "mounts": {f.id: m for f in self.engine.rig.fixtures if (m := self.engine.rig.head_mount(f.id))},  # v9
             "head_limits": {f.id: {"pan": list(self.engine.rig.limit(f.id).pan), "tilt": list(self.engine.rig.limit(f.id).tilt)}

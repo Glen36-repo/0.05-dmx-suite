@@ -85,3 +85,39 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 .v3d-hs .hs-why { margin-top: 6px; padding: 6px; border-left: 3px solid var(--warn, #e9a400); }
 .v3d-hs .hs-why p { margin: 0 0 4px; }
 .hs-other summary { cursor: pointer; font-size: var(--fs-meta); color: var(--muted, inherit); }
+/* v26 B2: the Setup panel's tabs (Stage / Moving heads / Points & zones) and the Moving heads cards */
+@media (min-width: 900px) { .v3d-side { width: 360px; } }
+.v3d-tabs { display: flex; border-bottom: 1px solid var(--line); margin: 0 -10px 8px; position: sticky; top: -10px; background: var(--panel); z-index: 1; }
+.v3d-tabs [role=tab] { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  min-height: 44px; padding: 8px 4px; color: var(--muted); }
+.v3d-tabs [role=tab].on { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.v3d-tab-body { display: grid; gap: 8px; }
+.v3d-pz.in-tab { display: grid; gap: 6px; }
+.hc-card { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
+.hc-head { align-items: center; gap: 8px; }
+.hc-mounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hc-mount { flex-direction: column; min-height: 56px; justify-content: center; }
+.hc-label { font-size: var(--fs-meta); }
+.hc-facing { align-items: center; gap: 10px; }
+.hc-facing input { width: 4.5em; text-align: center; }
+.hc-dial { flex: none; color: var(--accent); }
+.hc-dial-face { fill: var(--panel-2); stroke: var(--line); }
+.hc-audience { stroke: #4c9aff; }
+.hc-hub { fill: var(--accent); }
+.hc-xyz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hc-xyz input { width: 100%; min-width: 0; }
+.hc-mirror { border-style: dashed; min-height: 44px; }
+.badge[data-badge=not_set] { background: var(--panel-2); color: var(--muted); }
+.badge[data-badge=calibrated], .badge[data-badge=axis] { background: color-mix(in srgb, var(--ok) 30%, var(--panel)); }
+/* v26 B3: Points & zones (P1) - the list, the selected point's card, zone types */
+.pz-row { gap: 4px; border: 1px solid transparent; border-radius: var(--radius); }
+.pz-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--panel)); }
+.pz-pick { display: flex; align-items: center; gap: 8px; background: transparent; border: 0; text-align: left; min-height: 36px; }
+.pz-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pz-card { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+.pz-fine-row { align-items: center; gap: 4px; }
+.pz-zone { align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); }
+.pz-sq { width: 10px; height: 10px; flex: none; background: #ffa040; }
+.pz-zone[data-type=keep_out] .pz-sq { background: #ff7a7a; }
+.pz-zone[data-type=black] .pz-sq { background: #8a8a9a; }
+.pz-zone[data-type=allowed] .pz-sq { background: #33d17a; }
