@@ -233,6 +233,7 @@ def test_run_on_a_dms(dms):
         assert app.snapshot()["project"]["name"] == "Gig.dms"
         assert any(d["name"] == "Show file" and d["state"] == "ok" for d in app.devices())
         app.store.put("scene", "dms_live", SCENE)
+        app.flush_pack()  # #73: auto-save packs a second after the last change; flushed on Save / switch / quit
         assert "scenes/dms_live.yaml" in zipfile.ZipFile(dms).namelist()
     finally:
         session.stop()
