@@ -260,7 +260,9 @@ AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour; v12.1: 
   from the 2D layout (which spatial effects keep using): get_view3d; set_place3d {fixture: {at: [x, y, z], pose,
   face, tilt, flip}}, confirm (flip, v14: a pixel bar upside down / reversed in the room - 3D picture only; effects
   running backwards on the real bar are the layout's reverse flag instead); save_prop / delete_prop; set_room
-  {ceiling, walls}. Seeded places (x from the layout, y / z by kind) are flagged not confirmed until the band
+  {stage_width, stage_depth, width, ceiling, walls} (v26: stage width / depth are the stage plan's size, one source
+  with Layout and stored separately - changing them never moves a light; width is the room's own width).
+  Seeded places (x from the layout, y / z by kind) are flagged not confirmed until the band
   confirms them; a calibrated head uses its calibration.
   Fixture types take size_m, beam_deg, lens (spot / wash / pixel), move_speed {pan_s, tilt_s} (save_fixture_type).
   open_3d {camera: audience | front | top | side | drummer} opens / focuses the 3D window (desktop app only);

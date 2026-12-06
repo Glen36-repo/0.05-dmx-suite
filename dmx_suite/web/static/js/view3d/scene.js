@@ -64,17 +64,20 @@ export class StageScene {
     this.lights.clear();
     const st = data.stage, room = data.room || {};
     const W = st.width, D = st.depth;
+    const RW = Math.max(W, room.width || W + 2); // v26 B1: the room's own width (at least the stage's)
+    // v26 B1: the stage floor runs x -W/2 .. +W/2 and y 0 (the front edge) .. D (origin front-centre)
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), FLOOR);
     floor.position.set(0, D / 2, 0);
     floor.userData.surface = "floor";
-    const aud = new THREE.Mesh(new THREE.PlaneGeometry(W * 3, 12), AUDIENCE);
+    floor.userData.stageFloor = { x: [-W / 2, W / 2], y: [0, D] };
+    const aud = new THREE.Mesh(new THREE.PlaneGeometry(RW, 12), AUDIENCE);
     aud.position.set(0, -6, -0.001);
     aud.userData.surface = "floor";
     this.room.add(floor, aud);
     const ceil = room.ceiling || 3;
     const walls = room.walls || "back";
     if (walls !== "none") {
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.6, ceil), WALL);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(RW, ceil), WALL);
       back.rotation.x = Math.PI / 2;
       back.position.set(0, D, ceil / 2);
       back.userData.surface = "wall";
@@ -84,11 +87,11 @@ export class StageScene {
       for (const s of [-1, 1]) {
         const side = new THREE.Mesh(new THREE.PlaneGeometry(D + 6, ceil), WALL);
         side.rotation.set(Math.PI / 2, s * Math.PI / 2, 0);
-        side.position.set(s * W * 0.8, D / 2 - 3, ceil / 2);
+        side.position.set(s * RW / 2, D / 2 - 3, ceil / 2);
         side.userData.surface = "wall";
         this.room.add(side);
       }
-      const top = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.6, D + 6), WALL);
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(RW, D + 6), WALL);
       top.position.set(0, D / 2 - 3, ceil);
       top.rotation.x = Math.PI;
       top.userData.surface = "ceiling";

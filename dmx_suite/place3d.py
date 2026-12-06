@@ -269,19 +269,52 @@ def approx_pose(place: dict[str, Any], mount: str | None, size_m: list[float] | 
     return g.HeadPose(pos, g.rotvec(m), 0.5, pan_range, tilt_range)  # pose.mount == the mount (yoke axis)
 
 
+def plan_size(rig: Any) -> tuple[float, float] | None:
+    """v26 B1: the stage plan's extent in metres (the lights on the layout grid, cells / CELLS_PER_M), or None when
+    the rig has no lights on it."""
+    from .layout import layout_view
+
+    st: Any = layout_view(rig)["stage"]
+    w, d = float(st["w_cells"]) / CELLS_PER_M, float(st["h_cells"]) / CELLS_PER_M
+    if w <= 0 or d <= 0:
+        return None
+    return (round(w, 3), round(d, 3))
+
+
 def stage_size(rig: Any) -> dict[str, float]:
-    """Stage width x depth: room setting, else calibration `stage`, else the layout's extent (+1 m)."""
+    """Stage width x depth (m), one source for the stage plan and the 3D view (v26 B1): the rig's `stage_size:`, else
+    the stage plan's extent, else legacy room width / depth, else the calibration `stage`, else a guess from the
+    lights (+1 m). Never derived from one another; never moves a light."""
+    dims = getattr(rig, "stage_dims", None)
+    if dims is None:
+        dims = plan_size(rig)
+    if dims is not None:
+        return {"width": float(dims[0]), "depth": float(dims[1])}
     room = getattr(rig, "room", None) or ROOM_DEFAULT
     cal = getattr(rig, "calibration", None)
     w: Any = room.get("width") or (cal.stage[0] if cal is not None and cal.stage else None)
     d: Any = room.get("depth") or (cal.stage[1] if cal is not None and cal.stage else None)
     if w is None or d is None:
-        pl = placements(rig) if w is None or d is None else {}
+        pl = placements(rig)
         xs = [abs(p["at"][0]) for p in pl.values()] or [3.0]
         ys = [p["at"][1] for p in pl.values()] or [3.0]
         w = w or max(6.0, round(2 * max(xs) + 1.0, 1))
         d = d or max(4.0, round(max(ys) + 1.0, 1))
     return {"width": float(w), "depth": float(d)}
+
+
+ROOM_MARGIN_M = 2.0  # v26 B1: a room with no width set is the stage plus 1 m each side
+
+
+def room_view(rig: Any, stage: dict[str, float] | None = None) -> dict[str, Any]:
+    """v26 B1: the room as the 3D view uses it: its own `width` (at least the stage width; missing = stage + 2 m),
+    ceiling, walls. `width_set` says whether the room width was set."""
+    stage = stage or stage_size(rig)
+    room = dict(getattr(rig, "room", None) or ROOM_DEFAULT)
+    w = room.get("width")
+    room["width_set"] = w is not None
+    room["width"] = max(float(w), stage["width"]) if w is not None else stage["width"] + ROOM_MARGIN_M
+    return room
 
 
 def counts(pl: dict[str, dict[str, Any]]) -> dict[str, int]:

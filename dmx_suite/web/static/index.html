@@ -260,6 +260,12 @@
         <button id="layout-fit" data-i18n="layout.fit" data-i18n-title="layout.fit_tip"></button>
         <label class="check"><input type="checkbox" id="show-names" checked><span data-i18n="layout.names"></span></label>
         <label class="check"><input type="checkbox" id="show-beams"><span data-i18n="layout.beams"></span></label>
+        <span class="centre-ctl stage-size-ctl" id="stage-size-ctl" data-i18n-title="layout.stage_size_tip">
+          <span data-i18n="layout.stage_size"></span>
+          <label><span data-i18n="layout.stage_w"></span> <input type="number" id="stage-w" step="0.25" min="1" max="50"></label>
+          <label><span data-i18n="layout.stage_d"></span> <input type="number" id="stage-d" step="0.25" min="1" max="50"></label>
+          <span class="muted" id="stage-cells"></span>
+        </span>
         <span class="centre-ctl" id="centre-ctl" data-i18n-title="layout.centre_tip">
           <span data-i18n="layout.centre"></span>
           <label>X <input type="number" id="centre-x" step="0.5" min="0" max="200" data-i18n-title="layout.centre_x"></label>

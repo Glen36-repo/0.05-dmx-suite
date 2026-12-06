@@ -327,9 +327,12 @@ export function install(view) {
     const room = view.data.room || {};
     const stage = view.data.stage;
     const roomBox = el("div", { class: "hz-block", "data-block": "room" }, el("h3", { text: t("v3d.room") }),
-      field(t("v3d.stage_width"), num(stage.width, (v) => roomSave({ width: v }), 0.1, { "data-room": "width" })),
-      field(t("v3d.stage_depth"), num(stage.depth, (v) => roomSave({ depth: v }), 0.1, { "data-room": "depth" })),
+      // v26 B1: width and depth are separate, and the same size as the stage plan (rig stage_size)
+      field(t("v3d.stage_width"), num(stage.width, (v) => roomSave({ stage_width: v }), 0.1, { "data-room": "stage_width", min: "1", max: "50" })),
+      field(t("v3d.stage_depth"), num(stage.depth, (v) => roomSave({ stage_depth: v }), 0.1, { "data-room": "stage_depth", min: "1", max: "50" })),
+      el("p", { class: "muted", "data-stage-note": "", text: t("v3d.stage_note") }),
       field(t("v3d.ceiling"), num(room.ceiling || 3, (v) => roomSave({ ceiling: v }), 0.1, { "data-room": "ceiling" })),
+      field(t("v3d.room_width"), num(room.width || stage.width + 2, (v) => roomSave({ width: v }), 0.1, { "data-room": "width", min: "1" })),
       field(t("v3d.walls"), el("select", { "data-room": "walls", onchange: (e) => roomSave({ walls: e.target.value }) },
         ...["back", "back+sides", "none"].map((w) => el("option", { value: w, selected: (room.walls || "back") === w || undefined }, t("v3d.walls_" + w.replace("+", "_")))))));
     const ids = [...S.selected];

@@ -38,6 +38,7 @@ from .midi.router import MidiRouter
 from .node import midi_bridge
 from .node.health import HealthEvent
 from .output import NodeSerialDriver, OutputDriver
+from .place3d import stage_size
 from .profile import resolve_exempt
 from .rig import parse_placement, preset_out
 from .scenes import ScenePlayer, parse_scene, parse_scene_strict
@@ -5263,7 +5264,7 @@ class App:
         """Everything the 3D window draws that doesn't change frame to frame: stage, room, every light's place
         (with confirmed / seeded / calibrated / approximate flags), props, fixture figures and channel maps, calibration
         marks, stage points, room zones, saved cameras. Refetched by the window when the show files change."""
-        from .place3d import counts, placements, stage_size, type_figures
+        from .place3d import counts, placements, room_view, stage_size, type_figures
         from .stagecal import room_zone_dict
 
         rig = self.engine.rig if rig_name in (None, "", self.names[0]) else load_rig_named(self, rig_name)
@@ -5284,7 +5285,9 @@ class App:
         from .layout import full_layout
 
         full = full_layout(rig)
-        return {"rig": rig.name, "files_rev": self.files_rev, "stage": stage_size(rig), "room": dict(rig.room),
+        stage = stage_size(rig)  # v26 B1: one source with the stage plan
+        return {"rig": rig.name, "files_rev": self.files_rev, "stage": {**stage, "set": rig.stage_dims is not None},
+                "room": room_view(rig, stage),
                 "fixtures": [{"id": f.id, "type": f.type.key, "kind": f.kind.value, "universe": f.universe,
                               "address": f.address, "place": pl[f.id],
                               "reverse": bool(getattr(full.get(f.id), "reverse", False))} for f in rig.fixtures],
@@ -5486,17 +5489,41 @@ class App:
         return {"backup": bid}
 
     def set_room(self, changes: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
-        from .place3d import parse_room
+        """The 3D Stage tab / Layout page / MCP set_room. v26 B1: `stage_width` / `stage_depth` write the rig's
+        `stage_size:` (the stage plan's size, one source; the other value is kept as it is); `width` is the room's own
+        width; `ceiling`, `walls`, `kick_logo` as before. Lights never move. Backed up; refused under gig lock."""
+        from .place3d import parse_room, stage_size
+        from .rig import parse_stage_size
 
+        if not isinstance(changes, dict):
+            raise ValueError("changes: {stage_width, stage_depth, width, ceiling, walls}")
         name = rig_name or self.names[0]
+        changes = dict(changes)
+        sw, sd = changes.pop("stage_width", None), changes.pop("stage_depth", None)
+        rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
         with self.store.edit():
             data = self.store.read("rig", name)
+            if sw is not None or sd is not None:
+                now = stage_size(rig)
+                try:
+                    size = {"width": float(now["width"] if sw is None else sw),
+                            "depth": float(now["depth"] if sd is None else sd)}
+                except (TypeError, ValueError) as e:
+                    raise ValueError("stage width / depth: a number of metres") from e
+                parse_stage_size(size)
+                data["stage_size"] = {k: round(v, 3) for k, v in size.items()}
             room = {**(data.get("room") or {}), **{k: v for k, v in changes.items() if v is not None}}
+            for k in [k for k, v in changes.items() if v is None]:  # null clears (room width back to the default)
+                room.pop(k, None)
             parse_room(room)
-            data["room"] = room
-            bid = self.store.put("rig", name, data, f"3D room on rig {name}")
+            if room:
+                data["room"] = room
+            else:
+                data.pop("room", None)
+            bid = self.store.put("rig", name, data, f"3D stage / room on rig {name}")
         self.reload()
-        return {"backup": bid, "room": room}
+        out_rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
+        return {"backup": bid, "room": room, "stage": stage_size(out_rig)}
 
     def _stage_view(self) -> dict[str, Any] | None:
         from .stagepoints import view
@@ -5540,6 +5567,7 @@ class App:
             "centre_auto": dict(zip(("x", "y"), self.engine.rig.layout_centre())) if self.engine.rig.centre is None
             else None,
             "layout_problems": self.layout_problems(),
+            "stage_size": {**stage_size(self.engine.rig), "set": self.engine.rig.stage_dims is not None},  # v26 B1
             "stage": self._stage_view(),  # v9: calibrated heads, stage points, room zones (null: no calibration)
             "mounts": {f.id: m for f in self.engine.rig.fixtures if (m := self.engine.rig.head_mount(f.id))},  # v9
             "head_limits": {f.id: {"pan": list(self.engine.rig.limit(f.id).pan), "tilt": list(self.engine.rig.limit(f.id).tilt)}

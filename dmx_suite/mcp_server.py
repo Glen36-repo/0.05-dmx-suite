@@ -905,8 +905,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def set_room(changes: dict, rig: str = "") -> str:
-        """The 3D room: {ceiling: m, walls: back|back+sides|none, width: m, depth: m, kick_logo: file in the show
-        folder}. Refused under gig lock."""
+        """The stage and 3D room: {stage_width: m, stage_depth: m (the stage plan's size, one source with Layout;
+        each kept separately, lights never move), width: m (the room's own width, at least the stage's; null = stage
+        + 2 m), ceiling: m, walls: back|back+sides|none, kick_logo: file in the show folder}. Refused under gig lock."""
         return t.set_room(changes, rig)
 
     @tool

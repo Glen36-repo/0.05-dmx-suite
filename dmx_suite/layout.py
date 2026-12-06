@@ -123,10 +123,21 @@ def layout_view(rig: Rig) -> dict[str, object]:
     cx, cy = rig.layout_centre()
     return {"layout": out, "haze": hazes,
             "centre": {"x": cx, "y": cy, "set": rig.centre is not None},  # v8 stage centrelines (cells)
-            "stage": {"w_cells": round(w, 2), "h_cells": round(h, 2), "cells_per_m": 4,
-                      "note": "x, y in cells (25 cm) from the top left; back of the stage at the top; "
-                              "rot 0 = facing the audience"},
+            "stage": _stage_cells(rig, w, h),
             "problems": layout_problems(rig)}
+
+
+def _stage_cells(rig: Rig, w: float, h: float) -> dict[str, object]:
+    """v26 B1: the stage plan's size in cells - the rig's `stage_size:` (metres x 4) when set, else the extent the
+    lights take up. The 3D view reads the same size (place3d.stage_size)."""
+    dims = getattr(rig, "stage_dims", None)
+    out: dict[str, object] = {"w_cells": round(w, 2), "h_cells": round(h, 2), "cells_per_m": 4, "set": dims is not None,
+                              "note": "x, y in cells (25 cm) from the top left; back of the stage at the top; "
+                                      "rot 0 = facing the audience"}
+    if dims is not None:
+        out.update(w_cells=round(dims[0] * 4, 2), h_cells=round(dims[1] * 4, 2))
+    out["width_m"], out["depth_m"] = round(float(out["w_cells"]) / 4, 3), round(float(out["h_cells"]) / 4, 3)  # type: ignore[arg-type]
+    return out
 
 
 def merge_positions(rig: Rig, current: dict[str, object] | None, positions: dict[str, object]) -> dict[str, object]:

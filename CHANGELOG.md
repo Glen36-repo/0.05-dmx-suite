@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v26 — Setup and editing usability)
+
+### Fixed
+- **3D stage size** (#86): stage width and depth are stored separately (`stage_size:` in the rig, metres), and the stage plan (Layout) and the 3D view read the same size: change one, the other follows (Layout › **Stage (m)** W / D, 3D Setup › Stage width / depth). With no size set both use the stage plan's extent, so the 3D stage no longer comes from the room width or a guess (Full rig: 8 × 3 m, was 4 × 2 m). The floor runs from the front edge (y = 0) to the depth. **Room width** is its own value (at least the stage width; unset = stage + 2 m). Resizing the stage never moves a light, on or off the stage. MCP `set_room` takes `stage_width` / `stage_depth`.
+
 ## Unreleased (v24 — Moving-head setup usability)
 
 ### Changed

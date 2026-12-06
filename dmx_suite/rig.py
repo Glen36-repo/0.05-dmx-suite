@@ -276,6 +276,9 @@ class Rig:
     place3d: dict[str, dict[str, Any]] = field(default_factory=dict)
     props: list[dict[str, Any]] = field(default_factory=list)
     room: dict[str, Any] = field(default_factory=dict)
+    # v26 B1: the stage's width x depth in metres (`stage_size:`), the one size the stage plan and the 3D view share;
+    # None = the stage plan's extent (place3d.stage_size)
+    stage_dims: tuple[float, float] | None = None
 
     def set_drum(self, cfg: DrumConfig) -> None:
         """v11: new DRUM mode settings applied live (the light sets below are worked out again)."""
@@ -492,7 +495,22 @@ def _view3d(data: dict, patch: Patch) -> dict[str, Any]:
     from .place3d import parse_place3d, parse_props, parse_room
 
     return {"place3d": parse_place3d(data.get("place3d"), set(patch.fixtures)), "props": parse_props(data.get("props")),
-            "room": parse_room(data.get("room"))}
+            "room": parse_room(data.get("room")), "stage_dims": parse_stage_size(data.get("stage_size"))}
+
+
+def parse_stage_size(d: Any) -> tuple[float, float] | None:
+    """v26 B1: rig `stage_size: {width, depth}` in metres (1-50 each), or None when not set."""
+    if d is None:
+        return None
+    if not isinstance(d, dict) or set(d) != {"width", "depth"}:
+        raise ConfigError("stage_size: {width, depth} in metres")
+    out = []
+    for k in ("width", "depth"):
+        v = d[k]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 1 <= v <= 50:
+            raise ConfigError(f"stage_size {k}: 1 to 50 metres")
+        out.append(float(v))
+    return (out[0], out[1])
 
 
 def _stage_space(data: dict, patch: Patch, present: list[str]) -> dict[str, Any]:
