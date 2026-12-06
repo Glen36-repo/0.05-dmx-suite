@@ -850,6 +850,7 @@ def test_build_a_step_scene(ui):
     page.check("#scene-steps")
     page.wait_for_selector("#steps-list-pane .steps-list li")
     page.click("#scene-group-tabs [data-group=bars]")
+    page.click("#write-prog")  # v26: build in the programmer and Record (the default writes into the step)
     page.click("#step-programmer .swatches button[title=white]")
     page.click("#rec-merge")
     page.wait_for_function("document.querySelector('#steps-list-pane .steps-list li .chip-c')")

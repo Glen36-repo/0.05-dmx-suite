@@ -142,6 +142,9 @@ def parse_steps(data: dict[str, Any], patch: Any, pal: Any, name: str) -> Steps:
         if data["move"] not in MOVES:
             raise LookError(f"{name}: move is dark or lit")
         out.move = data["move"]
+    # v26 (#91): colour and lit go together per target (lit cuts the colour into a black pattern), so a step that
+    # sets one of them uses the other as tracked from earlier steps - a lone `lit` had no colour and did nothing
+    tracked: dict[str, dict[str, Any]] = {}
     for i, d in enumerate(raw_steps):
         what = f"{name} step {i + 1}"
         if not isinstance(d, dict):
@@ -159,7 +162,11 @@ def parse_steps(data: dict[str, Any], patch: Any, pal: Any, name: str) -> Steps:
             extra = set(attrs) - SET_KEYS
             if extra:
                 raise LookError(f"{what} {target}: can't set {sorted(extra)} (dimmer is MASTER's, haze its own controls)")
-            layers.append(parse_layer({"fixtures": [target], **attrs}, patch, pal, f"{what} {target}"))
+            pair = {k: attrs[k] for k in ("colour", "lit") if k in attrs}
+            full = {**{k: v for k, v in tracked.get(str(target), {}).items() if pair and k not in attrs}, **attrs}
+            if pair:
+                tracked[str(target)] = {**tracked.get(str(target), {}), **pair}
+            layers.append(parse_layer({"fixtures": [target], **full}, patch, pal, f"{what} {target}"))
         st = Step(str(d.get("name") or f"Step {i + 1}"), layers, raw=dict(d))
         if "step_s" in d:
             st.step_s = num(d["step_s"], f"{what} step_s", 0.05)

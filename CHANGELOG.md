@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v26 — Setup and editing usability)
+
+### Fixed
+- **Step scene editor edits the step** (#91): with **Changes go to: This step** (the default) every colour, Lit %, beam, position and pixel change goes straight into the selected step, one undo per change; **Programmer** keeps the buffer and Record for building from it.
+- **Step editor stage view shows the step**: each light is drawn with the selected step's colour and level (tracked values and the programmer included), live while you pick, whether or not Live is on. A recorded colour no longer looks like the light vanished.
+- **No silent loss in the step editor**: going to another step or scene with values only in the programmer asks **Record into step N / Discard / Cancel**; a step switch clears the programmer, and the panel shows the step's own values (**set in this step** / **from step N**), not what was left in the programmer.
+- **Swatches set the colour faders**: the red / green / blue / white faders run 0–255 and show the current colour.
+- **Lit % works on its own**: a step that sets only Lit % cuts the colour the light has from earlier steps (it did nothing before), and a later colour keeps the tracked Lit %. Checked on bars, washes, the kick light and heads.
+- **The step editor names the lights being edited** ("Editing: bar_2, bar_3"); Shift / Ctrl-click adds lights.
+
 ## Unreleased (v24 — Moving-head setup usability)
 
 ### Changed

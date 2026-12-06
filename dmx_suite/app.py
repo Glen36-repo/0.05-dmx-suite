@@ -5025,6 +5025,26 @@ class App:
                                                f"{then} (rule 8)"})
         return out
 
+    def step_render(self, data: Any, index: int) -> dict[str, Any]:
+        """v26 C1: what step `index` (0-based, tracking included) looks like, for the step editor's stage view: the
+        unsaved scene data rendered once through a fresh rule layer with MASTER on and full masters. Nothing is sent
+        to the rig and the engine is untouched (Live mode is what sends a step)."""
+        from .faders import Masters
+        from .rules import ControlState, RuleLayer
+
+        data = upgrade(data, "scene", "preview")
+        sc = parse_scene(data, self.files.patch, self.files.palettes, data.get("name", "preview"))
+        if sc.steps is None:
+            raise ValueError("not a step scene")
+        if not 0 <= index < len(sc.steps.steps):
+            raise ValueError(f"no step {index + 1}; the scene has {len(sc.steps.steps)}")
+        rig = self.engine.rig
+        now = self.engine.clock()
+        player = ScenePlayer(sc, rig, now, first_step=index, only_step=index)
+        look = player(now + 30.0)  # past the step's fade: the step as it holds
+        frames = RuleLayer(rig).render(look, ControlState(True, False, {}, 0.0, now + 30.0), Masters(1.0, {}, 1.0, 0.0))
+        return {"step": index, "fixtures": self._fixture_items(frames)}
+
     def step_view(self, data: Any, index: int) -> dict[str, Any]:
         from .steps import track_view
 
@@ -5118,9 +5138,13 @@ class App:
         return out
 
     def fixture_view(self) -> list[dict[str, Any]]:
-        frames = self.engine.frames
-        out = []
         drum = self.engine.rig.drum_lights if self.engine.drum else frozenset()  # v11: badged blue on the stage
+        return self._fixture_items(self.engine.frames, drum, live=True)
+
+    def _fixture_items(self, frames: dict[int, Any], drum: Any = frozenset(), live: bool = False) -> list[dict[str, Any]]:
+        """What each light looks like on screen from DMX frames (v26: also a step editor render, live=False: no
+        head readout / override, which belong to the rig's real output)."""
+        out = []
         for fx in self.engine.rig.fixtures:
             frame = frames.get(fx.universe)
             if frame is None:
@@ -5143,6 +5167,9 @@ class App:
                     f = next((v for ch, v in vals.items() if ch.role == name + "_fine"), None)
                     return ((c << 8) | f) / 65535 if f is not None else c / 255
                 item["pan"], item["tilt"] = axis("pan"), axis("tilt")
+                if not live:
+                    out.append(item)
+                    continue
                 item["override"] = fx.id in self.engine.position_override
                 if not fx.type.colour_only:  # v22 pad readout
                     ro = self.head_output(fx.id)
