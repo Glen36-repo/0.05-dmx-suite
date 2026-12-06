@@ -17,7 +17,17 @@ from . import effects
 from .alerts import AlertCenter
 from .atomicio import write_atomic
 from .busk import Override, Widget
-from .busk_midi import EchoGuard, FaderLimiter, InputSender, MidiPart, fader_value, off_messages, on_messages, parse_midi
+from .busk_midi import (
+    EchoGuard,
+    FaderLimiter,
+    InputSender,
+    MidiPart,
+    RelayGuard,
+    fader_value,
+    off_messages,
+    on_messages,
+    parse_midi,
+)
 from .engine import Engine
 from .fixtures import EMITTERS, ConfigError, Kind
 from .layout import full_layout
@@ -116,6 +126,9 @@ class App:
         self._din_sync_at: dict[str, float] = {}  # v18: MIDI node mac -> when its DIN OUT was last put right
         self.midi_echo = EchoGuard()  # v10: our own MIDI sends coming back round a loop are never routed
         self.router.echo = self.midi_echo
+        self.midi_relay = RelayGuard()  # #72: one MIDI node's message back in on another (gear with MIDI THRU)
+        self.midi_relay.on_loop = self._midi_loop
+        self.router.relay = self.midi_relay
         self._midi_latched: set[str] = set()  # v10: midi widgets latched on (panel/widget)
         self._busk_lock = threading.RLock()  # guards _midi_latched (busk runs on MIDI, OSC and web threads)
         self._fader_midi = FaderLimiter(self._send_fader_midi)
@@ -4477,7 +4490,8 @@ class App:
             row = {"id": rid, **r, "group": gid, "colour": groups[gid]["colour"], "tag": tag, "hand": rid in doc["rows"],
                    "note": note_name(r["number"]) if r["type"] == "note" else "",
                    "named": named[0].id if named else None, "muted": bool(groups[gid].get("mute")),  # v15: Heard box
-                   "suggest": self.seen_suggest(rid) if not named else None}  # v16: device guess + name
+                   "suggest": self.seen_suggest(rid) if not named else None,  # v16: device guess + name
+                   "echo_only": bool(r.get("relayed")) and r.get("relayed") == r.get("count")}  # #72: thru echoes only
             if device and device.lower() not in r["port"].lower():
                 continue
             if channel is not None and r["channel"] != channel:
@@ -4637,7 +4651,7 @@ class App:
         again is back."""
         self.require_unlocked("clearing the MIDI Seen list")
         if what == "heard":  # the MIDI page's Heard list: exactly the rows it shows (named inputs keep theirs)
-            ids = [r["id"] for r in self.seen_view()["rows"] if not r["named"] and not r["muted"]
+            ids = [r["id"] for r in self.seen_view()["rows"] if not r["named"] and not r["muted"] and not r["echo_only"]
                    and not any(r["tag"].get(k) for k in ("name", "input", "ignore"))]
             return {"cleared": sum(self.seen.clear("row", i) for i in ids), "total": len(self.seen.rows)}
         n = self.seen.clear(what, rid, group, mapped={k for k, r in self.seen.rows.items() if r.get("mapped")})
@@ -5139,9 +5153,27 @@ class App:
             out.append(item)
         return out
 
+    @staticmethod
+    def _node_of(port: str) -> str:
+        return port[len("0.05 MIDI "):] if port.lower().startswith("0.05 midi ") else port
+
+    def _midi_loop(self, first: str, echo: str) -> None:
+        log.warning("MIDI loop: %s messages come back in on %s (gear there has MIDI THRU on?)", first, echo)
+
+    def midi_loops(self) -> list[dict[str, Any]]:
+        """#72: thru loops seen this session: {from, to (node ports), count, first, last, message}."""
+        out = []
+        for r in self.midi_relay.view():
+            a, b = self._node_of(r["from"]), self._node_of(r["to"])
+            out.append({**r, "message": f"MIDI loop: {a} notes come back in on {b} — gear on {b} has MIDI THRU on?"})
+        return out
+
     def alert_devices(self) -> list[dict[str, Any]]:
-        """The status bar's devices plus every 0.05 node and receiver that's offline or weak."""
+        """The status bar's devices plus every 0.05 node and receiver that's offline or weak, and (#72) MIDI loops."""
         out = self.devices()
+        for lp in self.midi_loops():  # one alert per loop for the session (dismiss holds: it never clears)
+            out.append({"kind": "midi_loop", "name": f"{self._node_of(lp['from'])} → {self._node_of(lp['to'])}",
+                        "state": "warn", "detail": lp["message"]})
         for n in self.nodes():
             if n.get("mac") and n["state"] in ("offline", "weak"):
                 out.append({"kind": "node", "name": n["name"] or n["mac"], "state": "bad" if n["state"] == "offline" else "warn",

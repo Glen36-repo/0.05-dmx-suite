@@ -29,6 +29,7 @@ async function load() {
 }
 
 function render() {
+  // redraw-ok: the look list (rows), no fields (#71)
   $("#rv-count").textContent = t("review.count", { from: offset + 1, to: offset + list.looks.length, total: list.total });
   const cur = list.looks[index];
   $("#rv-now").textContent = cur ? label(cur) : "";

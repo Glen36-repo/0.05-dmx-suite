@@ -156,8 +156,9 @@ class SeenList:
     # ------------------------------------------------------------------ hits
 
     def hit(self, port: str, raw_type: str, channel: int, number: int, value: int, address: str = "",
-            now: float | None = None, to: str = "", names: str = "") -> str | None:
-        """Count a message. `to`: what it did (an action / input), "" = unmapped; `names`: named inputs it matched."""
+            now: float | None = None, to: str = "", names: str = "", relayed: bool = False) -> str | None:
+        """Count a message. `to`: what it did (an action / input), "" = unmapped; `names`: named inputs it matched.
+        `relayed` (#72): a thru-loop echo of another node's message: counted as `relayed`, not as a press."""
         typ = fold(raw_type) if not raw_type.startswith("osc") else "osc"
         if typ not in TYPES:
             return None
@@ -173,6 +174,10 @@ class SeenList:
             if value and typ == "note":
                 r["velocity"] = value  # the last note-on's velocity (a note-off is value 0)
             r["count"] += 1
+            if relayed:  # #72: not a press, and it doesn't change what the row is mapped to
+                r["relayed"] = r.get("relayed", 0) + 1
+                self._dirty = True
+                return rid
             # v16: presses (a note-on, a program change, a CC or OSC message; not a note-off) for the input counts
             if not (typ == "note" and (raw_type == "note_off" or not value)):
                 r["hits"] = r.get("hits", 0) + 1

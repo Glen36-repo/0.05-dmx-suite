@@ -3,7 +3,7 @@
 // the v5 test patterns (straight to the interface, stopped when this page is left) change anything, and
 // those follow the usual locks (gig lock: keep-alive only).
 import { api, attempt, get, toast } from "../api.js";
-import { $, $$, el, remember } from "../dom.js";
+import { $, $$, busy, el, remember, setOptions } from "../dom.js";
 import { watchFrames } from "../frames.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
@@ -35,12 +35,11 @@ async function loadSources() {
   if (!r) return;
   const us = r.universes.length ? r.universes : [0];
   if (!us.includes(uni)) uni = us[0];
-  $("#mon-uni").replaceChildren(...us.map((u) => el("option", { value: u, selected: u === uni }, t("monitor.u", { u }))));
+  // #71: in place, and not while a list is open (a catalogue refresh comes with every file change)
+  setOptions($("#mon-uni"), us.map((u) => [u, t("monitor.u", { u })]), uni);
   const outs = r.rows.filter((x) => x.universe === uni && x.output !== null && x.output !== undefined);
-  $("#mon-out").replaceChildren(...outs.map((x) => el("option", { value: String(x.output), selected: String(x.output) === out }, x.interface)),
-    el("option", { value: "engine", selected: out === "engine" }, t("monitor.engine")));
   if (!outs.some((x) => String(x.output) === out) && out !== "engine") out = outs.length ? String(outs[0].output) : "engine";
-  $("#mon-out").value = out;
+  setOptions($("#mon-out"), [...outs.map((x) => [String(x.output), x.interface]), ["engine", t("monitor.engine")]], out);
   names = await get(`/api/monitor/channels?u=${uni}`).catch(() => ({}));
   routing = r;
   testTargets();
@@ -232,6 +231,7 @@ function drawCycle(c) {
 }
 
 async function pollTest() {
+  // redraw-ok: test log lines, text only (#71)
   const asked = performance.now(); // a status asked for before our start was confirmed mustn't disown it
   const cy = await get("/api/cycle").catch(() => null);
   if (cy) drawCycle(cy.cycle);
@@ -352,17 +352,18 @@ function drawTempo(r) {
     g2.fillStyle = css("--muted", "#888"); g2.font = "10px sans-serif";
     g2.fillText(`${Math.round(hi)}`, 2, 10); g2.fillText(`${Math.round(lo)}`, 2, h2 - 2);
   } else hint(g2, w2, h2, t("tempo2.empty_graph"));
-  if (r.params && JSON.stringify(r.params) !== JSON.stringify(tempoParams)) { tempoParams = r.params; drawParams(); }
+  if (r.params && JSON.stringify(r.params) !== JSON.stringify(tempoParams) && drawParams(r.params)) tempoParams = r.params;
 }
 
-function drawParams() {
-  const p = tempoParams;
+function drawParams(p) {
+  if (busy($("#tempo-params"))) return false; // #71: a value being typed: the next poll redraws
   const num = (k, v, path) => el("label", {}, el("span", { text: k }), el("input", { type: "number", step: "any", value: v,
     onchange: (e) => setParam(path, +e.target.value) }));
   const rows = Object.entries(p).filter(([k]) => k !== "weights").map(([k, v]) => num(k, v, [k]));
   rows.push(...Object.entries(p.weights || {}).map(([k, v]) => num(`weight ${k}`, v, ["weights", k])));
   rows.push(el("button", { class: "mini", onclick: saveParams }, t("tempo2.save")));
   $("#tempo-params").replaceChildren(...rows);
+  return true;
 }
 
 async function setParam(path, v) {
@@ -433,10 +434,7 @@ function drawPorts(st) {
     : [el("span", { text: t("monitor.no_out") }), " ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); goSetup(); } }, t("menu.setup"))]));
   const ports = st.midi_out.filter((m) => m.connected);
   const sel = $("#send-port");
-  if (sel.dataset.k !== ports.map((p) => p.port).join("|")) {
-    sel.dataset.k = ports.map((p) => p.port).join("|");
-    sel.replaceChildren(...ports.map((p) => el("option", { value: p.port }, p.name)));
-  }
+  setOptions(sel, ports.map((p) => [p.port, p.name]), ports.some((p) => p.port === sel.value) ? sel.value : ports[0]?.port); // #71
   $("#send-go").disabled = !ports.length || !!live.state?.gig_lock;
   $("#mon-heat").replaceChildren(...[...heat.entries()].sort((a, b) => a[0] - b[0]).map(([n, v]) =>
     el("span", { class: "hn", style: `--v:${v / 127}`, title: `note ${n} vel ${v}` }, `${n}:${v}`)));

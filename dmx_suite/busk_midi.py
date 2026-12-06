@@ -214,6 +214,57 @@ class EchoGuard:
         return False
 
 
+class RelayGuard:
+    """#72: a MIDI node plays other nodes' MIDI out of its DIN OUT; gear there with MIDI THRU on (wired IN + OUT to that
+    node) sends it straight back in, so the message arrives again on that node's port a few ms after the first copy.
+    A message on a `0.05 MIDI <node>` port that matches one heard on a *different* node port within `window_s` is that
+    relay echo: never routed. Works with any node firmware (0.4.3 also drops it on the node)."""
+
+    def __init__(self, window_s: float = 0.05, clock: Callable[[], float] = time.monotonic) -> None:
+        self.window_s = window_s
+        self.clock = clock
+        self._heard: list[tuple[float, str, tuple[Any, ...]]] = []
+        self.loops: dict[tuple[str, str], dict[str, Any]] = {}  # (first port, echo port) -> {count, first, last}
+        self.on_loop: Callable[[str, str], None] | None = None  # called once per pair per session
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def is_node_port(port: str) -> bool:
+        n = port.strip().lower()
+        return n.startswith("0.05 midi") and n != "0.05 midi out"
+
+    def check(self, port: str, kind: str, channel: int, number: int, value: int, pressed: bool | None = None) -> str | None:
+        """None: a new message (remembered). Else the node port it was first heard on: this one is its echo."""
+        if not self.is_node_port(port):
+            return None
+        fp = ("note", channel, number, pressed) if kind == "note" and pressed is not None \
+            else EchoGuard.fingerprint(kind, channel, number, value)
+        now = self.clock()
+        new = None
+        with self._lock:
+            self._heard = [h for h in self._heard if now - h[0] <= self.window_s]
+            first = next((p for _, p, f in self._heard if f == fp and p != port), None)
+            if first is None:
+                self._heard.append((now, port, fp))
+                return None
+            rec = self.loops.get((first, port))
+            if rec is None:
+                rec = self.loops[(first, port)] = {"from": first, "to": port, "count": 0, "first": time.time()}
+                new = (first, port)
+            rec["count"] += 1
+            rec["last"] = time.time()
+        if new is not None and self.on_loop is not None:
+            try:
+                self.on_loop(*new)
+            except Exception:  # noqa: BLE001 - an alert never stops the MIDI
+                pass
+        return first
+
+    def view(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(r) for r in self.loops.values()]
+
+
 # --------------------------------------------------------------------------- fader rate limit
 
 

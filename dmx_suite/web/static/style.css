@@ -1401,3 +1401,6 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .fxp-size .tag[data-kind=override] { color: var(--accent, #e0a020); }
 /* v22.1: Calibrate page, heads already calibrated (Axis set / Beam match): skip to Stage points / Room zones */
 .cal-already { gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+/* #72: a MIDI thru loop between nodes (MIDI page) */
+.midi-loop { grid-column: 1 / -1; border: 1px solid var(--warn); color: var(--warn); border-radius: 6px; padding: 6px 10px; font-size: var(--fs-meta); }
+.badge.warn { border: 1px solid var(--warn); color: var(--warn); padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); }

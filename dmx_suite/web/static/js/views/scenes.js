@@ -98,6 +98,7 @@ function describe(ly) {
 }
 
 function renderLayers(errLayer = null) {
+  // redraw-ok: layer rows (buttons); from the 4-min preview renewal only when the scene has an error (#71)
   $("#layers").replaceChildren(...doc.layers.map((ly, i) => el("li", {
     class: [i === current ? "on" : "", ly.mute ? "muted-layer" : "", errLayer === i + 1 ? "error" : ""].join(" "),
   },

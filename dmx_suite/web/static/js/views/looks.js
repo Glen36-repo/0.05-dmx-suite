@@ -33,6 +33,7 @@ function describe(look) {
 }
 
 function banner(a) {
+  // redraw-ok: banner text and buttons, rebuilt only on a change (#71)
   const b = $("#look-banner");
   const held = a?.held_look;
   // v23: rebuilt only when its structure changes; the ticking times are updated in place, so Back and the hold
@@ -64,6 +65,7 @@ function banner(a) {
 }
 
 function chips(s) {
+  // redraw-ok: lock chips (buttons) (#71)
   const a = s.autopilot, pick = (a?.held_look ? s.ride?.pick : a?.pick) || s.ride?.pick || {};
   const held = !!a?.held_look;
   const text = { move: label(pick.move), colour: label(pick.colour), palette: palName(pick.palette), feel: "" };
@@ -85,6 +87,7 @@ async function more() {
 }
 
 function tiles(a) {
+  // redraw-ok: look tiles (buttons) (#71)
   const held = a?.held_look;
   $("#look-tiles").replaceChildren(...Object.entries(presets).map(([k, p]) => {
     const playing = held === k;

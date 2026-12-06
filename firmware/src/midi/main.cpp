@@ -5,7 +5,10 @@
 // acknowledged); listeners drop the repeats by sequence number.
 // Firmware 0.4: the laptop's MIDI (radio MIDI_TO, from the node) is played out of DIN OUT too, by the
 // DIN OUT source (ASSIGN's universe byte: Off / Laptop / Other MIDI nodes / Both, kept in flash).
-// Laptop MIDI is never sent back over the radio, so there are no loops.
+// Laptop MIDI is never sent back over the radio, so the radio alone makes no loops. Gear wired IN + OUT
+// to this node with MIDI THRU on (HX Stomp, Kemper, most pedalboards) does close one: what we play out of
+// DIN OUT comes straight back into DIN IN. Firmware 0.4.3 (#72): the thru guard (echo_guard.h) drops a
+// DIN IN message that matches one we played within 250 ms, once per message played (logged "echo").
 // Sends a heartbeat every second (node type MIDI), takes a name (ASSIGN) and identify, and follows
 // the node's radio channel like a receiver does.
 // LED: green = linked to the rig, blue = linked but unnamed, red = nothing heard from the rig,
@@ -20,6 +23,7 @@
 #include <driver/gpio.h>
 
 #include "config.h"
+#include "echo_guard.h"
 #include "proto.h"
 #include "radio.h"
 
@@ -29,6 +33,8 @@ static HardwareSerial midi_uart(1);
 static Preferences prefs;
 static radio::MidiStream stream;
 static radio::MidiDedupe dedupe;  // Wi-Fi task only
+static echo::Guard thru_guard;    // loop() only: DIN OUT played -> its echo on DIN IN (0.4.3)
+static radio::MidiStream played;  // loop() only: DIN OUT bytes back into whole messages for the guard
 
 static uint8_t my_mac[6];
 static char my_name[NAME_LEN] = {0};
@@ -235,6 +241,8 @@ void setup() {
   esp_wifi_set_promiscuous_rx_cb(on_promisc);
   tx_seq = (uint8_t)esp_random();  // so the first packet after a restart isn't taken for a repeat
   stream.keep_clock = MIDI_SEND_CLOCK;
+  thru_guard.on = MIDI_THRU_GUARD;
+  thru_guard.window_ms = MIDI_THRU_GUARD_MS;
   midi_uart.begin(31250, SERIAL_8N1, MIDI_RX_PIN, MIDI_TX_PIN);
   gpio_pullup_en((gpio_num_t)MIDI_RX_PIN);  // idle high with no unit plugged in: no phantom bytes
 }
@@ -248,6 +256,10 @@ void loop() {
   while (n-- > 0) {
     uint8_t got = stream.push(midi_uart.read(), msg);
     if (!got) continue;
+    if (thru_guard.is_echo(msg, got, now)) {  // our own DIN OUT back through the gear's THRU: not a press
+      log_bytes("echo", msg, got);
+      continue;
+    }
     if (batch_len + got > MIDI_MAX) {
       send_midi(batch, batch_len, now);
       batch_len = 0;
@@ -276,6 +288,11 @@ void loop() {
   if (out_n) {
     midi_uart.write(out, out_n);
     log_bytes("out", out, out_n);
+    uint8_t m[3];
+    for (uint8_t i = 0; i < out_n; i++) {
+      uint8_t got = played.push(out[i], m);
+      if (got) thru_guard.played(m, got, now);
+    }
   }
 
   // the node moved channel: follow it, and remember
