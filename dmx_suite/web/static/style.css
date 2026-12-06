@@ -5,7 +5,8 @@
 /* DMX Suite UI: dark and low-glow for use on stage. Colours and fonts come from the theme
    (themes/<name>/theme.css); this file only uses its variables. */
 
-:root { --fs-meta: 12px; --fs-body: 14px; --fs-key: 18px; --radius: 6px; --menu-w: 168px; --menu-w-narrow: 56px; color-scheme: dark;
+:root {
+  --fader-fill: #2fd6e2; --fader-slot: #050507; --fader-tick: #3a3c45; --fs-meta: 12px; --fs-body: 14px; --fs-key: 18px; --radius: 6px; --menu-w: 168px; --menu-w-narrow: 56px; color-scheme: dark;
   /* v4 density tokens: one place sets every control's size. Compact is the default; Setup › Appearance
      switches a laptop to Comfortable (body.density-comfortable). Performance controls (.perform, .big,
      MASTER/BLACKOUT, pads) keep a large hit target whatever the density. */
@@ -339,14 +340,42 @@ td.hit { color: var(--ok); }
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 76px; }
 .desk-strip.grand { flex: 1.6 0 110px; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .desk-level { font-variant-numeric: tabular-nums; font-weight: 600; }
-.desk-track { flex: 1; min-height: 300px; display: flex; justify-content: center; width: 100%; }
-.desk-fader { -webkit-appearance: none; appearance: none; background: transparent; border: 0; padding: 0; flex: none; min-width: 48px; max-width: 48px; writing-mode: vertical-lr; direction: rtl; width: 48px; height: 100%; margin: 0; cursor: ns-resize; touch-action: none; }
-.desk-fader::-webkit-slider-runnable-track { width: 48px; height: 100%; border-radius: 4px;
-  background: linear-gradient(to right, transparent 20px, var(--line) 20px 28px, transparent 28px); }
-.desk-fader::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 48px; height: 44px; border-radius: 8px;
-  background: var(--text); border: 2px solid var(--panel); box-shadow: 0 1px 4px #0008; }
-.desk-fader::-moz-range-thumb { width: 48px; height: 44px; border-radius: 8px; background: var(--text); }
-.desk-strip.grand .desk-fader::-webkit-slider-thumb { background: var(--accent); }
+.desk-track { position: relative; flex: 1; min-height: 300px; display: flex; justify-content: center; width: 100%; }
+/* v23.1 desk faders: a console fader - dark slot, ticks every 10 %, cyan fill from the bottom up to the cap (--f, set by
+   deskfader.js), a moulded cap (shaded grip, ridges, white centre line) and a 0 / 50 / 100 scale. The cap is 32 px tall, so
+   the fill, ticks and scale run from 16 px in at each end (the cap's centre). */
+.desk-track::before { content: ""; position: absolute; top: 16px; bottom: 16px; left: 50%; width: 34px; transform: translateX(-50%);
+  background: repeating-linear-gradient(to bottom, var(--fader-tick) 0 1px, transparent 1px calc((100% - 1px) / 10));
+  -webkit-mask: linear-gradient(90deg, #000 0 7px, transparent 7px 27px, #000 27px); mask: linear-gradient(90deg, #000 0 7px, transparent 7px 27px, #000 27px);
+  pointer-events: none; }
+.desk-fader { -webkit-appearance: none; appearance: none; background: transparent; border: 0; padding: 0; flex: none; min-width: 48px; max-width: 48px; writing-mode: vertical-lr; direction: rtl; width: 48px; height: 100%; margin: 0; cursor: ns-resize; touch-action: none;
+  --f: 1; --fill-to: calc(16px + (100% - 32px) * var(--f)); position: relative; z-index: 1; }
+.desk-fader::-webkit-slider-runnable-track { width: 48px; height: 100%;
+  background:
+    linear-gradient(to top, var(--fader-fill) var(--fill-to), transparent var(--fill-to)) center / 4px 100% no-repeat,
+    linear-gradient(var(--fader-slot), var(--fader-slot)) center / 6px 100% no-repeat; }
+.desk-fader::-moz-range-track { width: 6px; height: 100%; background: var(--fader-slot); }
+.desk-fader::-moz-range-progress { width: 4px; background: var(--fader-fill); }
+.desk-fader::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 46px; height: 32px; border: 0; border-radius: 3px;
+  box-shadow: 0 4px 6px #000c, 0 1px 2px #000; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23676a73'/%3E%3Cstop offset='.18' stop-color='%23464951'/%3E%3Cstop offset='.47' stop-color='%23202227'/%3E%3Cstop offset='.53' stop-color='%23202227'/%3E%3Cstop offset='.82' stop-color='%23464951'/%3E%3Cstop offset='1' stop-color='%23303238'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='.45'/%3E%3Cstop offset='.12' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='.88' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.45'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='46' height='32' rx='3' fill='url(%23g)'/%3E%3Crect width='46' height='32' rx='3' fill='url(%23s)'/%3E%3Crect x='1' y='.5' width='44' height='1' fill='%23a4a8b2' opacity='.7'/%3E%3Cg fill='%23111215'%3E%3Crect x='4' y='5' width='38' height='1'/%3E%3Crect x='4' y='8' width='38' height='1'/%3E%3Crect x='4' y='23' width='38' height='1'/%3E%3Crect x='4' y='26' width='38' height='1'/%3E%3C/g%3E%3Cg fill='%237a7e88' opacity='.6'%3E%3Crect x='4' y='6' width='38' height='1'/%3E%3Crect x='4' y='9' width='38' height='1'/%3E%3Crect x='4' y='24' width='38' height='1'/%3E%3Crect x='4' y='27' width='38' height='1'/%3E%3C/g%3E%3Crect x='3' y='15' width='40' height='2' rx='1' fill='%23f4f4f6'/%3E%3C/svg%3E") center / 100% 100%; }
+.desk-fader::-moz-range-thumb { width: 46px; height: 32px; border: 0; border-radius: 3px; box-shadow: 0 4px 6px #000c; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23676a73'/%3E%3Cstop offset='.18' stop-color='%23464951'/%3E%3Cstop offset='.47' stop-color='%23202227'/%3E%3Cstop offset='.53' stop-color='%23202227'/%3E%3Cstop offset='.82' stop-color='%23464951'/%3E%3Cstop offset='1' stop-color='%23303238'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='.45'/%3E%3Cstop offset='.12' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='.88' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.45'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='46' height='32' rx='3' fill='url(%23g)'/%3E%3Crect width='46' height='32' rx='3' fill='url(%23s)'/%3E%3Crect x='1' y='.5' width='44' height='1' fill='%23a4a8b2' opacity='.7'/%3E%3Cg fill='%23111215'%3E%3Crect x='4' y='5' width='38' height='1'/%3E%3Crect x='4' y='8' width='38' height='1'/%3E%3Crect x='4' y='23' width='38' height='1'/%3E%3Crect x='4' y='26' width='38' height='1'/%3E%3C/g%3E%3Cg fill='%237a7e88' opacity='.6'%3E%3Crect x='4' y='6' width='38' height='1'/%3E%3Crect x='4' y='9' width='38' height='1'/%3E%3Crect x='4' y='24' width='38' height='1'/%3E%3Crect x='4' y='27' width='38' height='1'/%3E%3C/g%3E%3Crect x='3' y='15' width='40' height='2' rx='1' fill='%23f4f4f6'/%3E%3C/svg%3E") center / 100% 100%; }
+.desk-fader:focus-visible { outline: none; }
+.desk-fader:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--fader-fill); outline-offset: 2px; }
+.desk-fader:focus-visible::-moz-range-thumb { outline: 2px solid var(--fader-fill); outline-offset: 2px; }
+.desk-scale { position: absolute; top: 16px; bottom: 16px; left: max(2px, calc(50% - 44px)); text-align: right; width: 18px; display: flex; flex-direction: column; justify-content: space-between;
+  font-size: 10px; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
+.desk-scale span { line-height: 0; display: block; }
+@media (max-width: 760px) { .desk-strip:not(.grand) .desk-scale { display: none; } }  /* no room beside the cap on a phone; the ticks stay */
+/* v23.1 top-bar keys: a dim coloured outline while off, the solid colour while on (the on rules are unchanged) */
+.top .toggle.master { --key: var(--ok); } .toggle.drum { --key: var(--drum); } .top #blackout { --key: var(--bad); }
+.top #haze-btn { --key: #ffd23a; } .top #ap-btn { --key: var(--accent); }
+:is(.top .toggle.master, .toggle.drum, .top #blackout, .top #haze-btn, .top #ap-btn):not(.on) {
+  background: color-mix(in srgb, var(--key) 8%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--key) 55%, transparent);
+  color: color-mix(in srgb, var(--key) 80%, var(--text)); }
+.top .tempo { min-height: var(--perform-h); padding: 0 16px; font-size: var(--fs-key); font-weight: 600; gap: 8px; border-radius: var(--radius); border: 1.5px solid color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); font-variant-numeric: tabular-nums; }
+.top .tempo .beat-dot { width: 12px; height: 12px; background: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.top .tempo.pulse .beat-dot { background: var(--warn); }
+@media (max-width: 1200px) { .top .tempo { padding: 0; border: 0; font-size: var(--fs-body); font-weight: 400; gap: 6px; } .top .tempo .beat-dot { width: 10px; height: 10px; } }  /* narrow windows: back to plain amber text (no box) so the top bar still fits 1000 px */
 .desk-name { font-size: var(--fs-meta); color: var(--muted); text-align: center; }
 @media (max-width: 760px) { .desk { height: max(360px, calc(100dvh - 200px)); } }
 .fader-tile { background: var(--panel); border: 1px solid var(--line); padding: 10px; }
@@ -1102,10 +1131,10 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
   border-color: color-mix(in srgb, #ffd23a 45%, var(--line)); color: color-mix(in srgb, #ffd23a 70%, var(--muted)); min-width: 86px; }
 .top #haze-btn .hz-state { font-size: var(--fs-meta); font-variant-numeric: tabular-nums; font-weight: 600; }
 .top #haze-btn.on { background: #ffd23a; color: #000; border-color: #ffd23a; }
-/* v15: the AUTOPILOT key - the HAZE key's shape; green outline and text while on */
+/* v15: the AUTOPILOT key - the HAZE key's shape; v23.1: solid accent while on, dim outline while off */
 .top #ap-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 104px; }
 .top #ap-btn .hz-state { font-size: var(--fs-meta); font-variant-numeric: tabular-nums; font-weight: 600; }
-.top #ap-btn.on { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.top #ap-btn.on { border-color: var(--accent); color: #fff; background: var(--accent); }  /* v23.1: solid while on, like the other keys */
 .top #ap-btn.held { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
 #ap-menu .sel { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (max-width: 760px) { .top #ap-btn, .top #haze-btn { min-width: 0; padding-inline: 8px; } .top #ap-btn .hz-name, .top #haze-btn .hz-name { font-size: 14px; } }
@@ -1120,6 +1149,7 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .hz-sep { width: 1px; align-self: stretch; background: var(--line); }
 .hz-live { display: flex; gap: 14px; align-items: stretch; margin-bottom: 12px; }
 .hz-level-strip { flex: 0 0 96px; height: 330px; }
+.hz-level-strip .desk-track { min-height: 0; }  /* v23.1: the fader fits the 330 px strip */
 .hz-live-controls { flex: 1; display: flex; flex-direction: column; gap: 8px; }
 #hz-modes button.on { background: #ffd23a; color: #000; border-color: #ffd23a; }
 #hz-modes button.on[data-hz-mode=off] { background: var(--panel-2); color: var(--text); border-color: var(--accent); }

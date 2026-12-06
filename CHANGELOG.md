@@ -13,9 +13,13 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ### Changed
 - **Directional sweep** soft edge: **edge: soft** now fades across about 15 % of the rig (was 12 %), the whole edge crosses (the last few lights were left half-blended through the hold), and it works with every **clear** setting (was only "over"). Black from Darkness stays black inside the edge. **hard** (crisp) is still the default and unchanged.
+- **Aim performance**: a head aimed at a stage point outside its limits (pan / tilt or zones clamp it) worked out the nearest reachable spot again every frame (~2.3 ms per head). Each head's position matrix is now worked out once, and the last few clamped results per head are remembered, so a held stage-point target costs well under 0.1 ms per frame after the first. Results are identical; the search grid is unchanged.
+
+## Unreleased (v23.1: faders and top-bar keys)
 
 ### Changed
-- **Aim performance**: a head aimed at a stage point outside its limits (pan / tilt or zones clamp it) worked out the nearest reachable spot again every frame (~2.3 ms per head). Each head's position matrix is now worked out once, and the last few clamped results per head are remembered, so a held stage-point target costs well under 0.1 ms per frame after the first. Results are identical; the search grid is unchanged.
+- **Masters and Haze faders look like console faders**: a moulded cap (shaded grip, ridges, white centre line) in a dark slot with tick marks every 10 %, a cyan fill from the bottom up to the cap, and a 0 / 50 / 100 scale (Speed: ×¼ / ×1 / ×4; hidden beside narrow faders on a phone). The Haze level fader uses the same style and now fits its strip. How the faders work is unchanged.
+- **Top-bar keys show their colour when off**: MASTER, DRUM, BLACKOUT, HAZE and AUTOPILOT are a dim outline in their own colour while off and solid while on. AUTOPILOT is now solid accent while on (was a green outline). The tempo readout is an amber key the same size as the others.
 
 ## Unreleased (v23: live fixes from 05/12)
 

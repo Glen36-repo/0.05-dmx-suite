@@ -8,6 +8,7 @@
 // mode, Pulse now and Boost are performance controls (they work under gig lock). Only the haze controller is
 // touched: scenes, shows and the Autopilot never set haze (rule 5).
 import { api, attempt, cmd } from "../api.js";
+import { paint, scale } from "../deskfader.js";
 import { $, el } from "../dom.js";
 import { keyMenu } from "../keymenu.js";
 import { t } from "../i18n.js";
@@ -136,13 +137,14 @@ function build() {
   let last = 0;
   level.addEventListener("input", () => {
     $("#hz-level-v").textContent = level.value + " %";
+    paint(level);
     const now = performance.now();
     if (now - last > 60) { last = now; cmd("haze", { action: "level", level: level.value / 100 }); }
   });
   level.addEventListener("change", () => cmd("haze", { action: "level", level: level.value / 100 }));
   const liveBox = el("div", { class: "hz-live" },
     el("div", { class: "desk-strip hz-level-strip" }, el("output", { class: "desk-level", id: "hz-level-v" }),
-      el("div", { class: "desk-track" }, level), el("span", { class: "desk-name", text: t("hazetab.level") })),
+      el("div", { class: "desk-track" }, scale(), level), el("span", { class: "desk-name", text: t("hazetab.level") })),
     el("div", { class: "hz-live-controls" },
       el("h3", {}, el("span", { text: t("hazetab.live") }), hint("live")), modes,
       el("div", { class: "row wrap" }, el("button", { id: "hz-pulse-now", onclick: () => cmd("haze", { action: "pulse_now" }) }, t("hazetab.pulse_now")), boost),
@@ -228,7 +230,7 @@ function refresh(force = false) {
   }
   document.querySelectorAll("#hz-modes [data-hz-mode]").forEach((b) => b.classList.toggle("on", b.dataset.hzMode === h.mode));
   const lv = $("#hz-level");
-  if (document.activeElement !== lv) { lv.value = String(set.level ?? 0); $("#hz-level-v").textContent = `${Math.round(set.level ?? 0)} %`; }
+  if (document.activeElement !== lv) { lv.value = String(set.level ?? 0); paint(lv); $("#hz-level-v").textContent = `${Math.round(set.level ?? 0)} %`; }
   const rows = [[t("hazetab.s_state"), buttonText(h) + (h.paused ? ` · ${t("hazetab.paused_" + h.paused)}` : "")],
     [t("hazetab.s_next"), h.mode === "pulse" ? (h.pulse_left_s != null ? t("hazetab.state_on", { t: mmss(h.pulse_left_s) }) : mmss(h.next_pulse_s ?? 0)) : "–"],
     [t("hazetab.s_preset"), h.preset ? h.preset + (h.modified ? ` (${t("hazetab.modified")})` : "") : "–"],
