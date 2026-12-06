@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -14,6 +15,8 @@ from .monitor import MidiMonitor, MonitorEntry, note_name
 from .named import InputDef, Inputs, suggest
 
 SHOW_ACTIONS = {"select_show", "select_set", "select_scene", "next_step", "next_song", "prev_song", "tap_tempo"}
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -72,6 +75,7 @@ class MidiRouter:
         self.seen: Any = None  # v12: the MIDI Seen list (midi/seen.py), set by the app
         self.ride: Callable[[str, dict[str, Any], float | None], str] | None = None  # App.ride_action (v3.4)
         self.echo: Any = None  # v10: busk_midi.EchoGuard - our own MIDI out sends, never routed when they loop back
+        self.relay: Any = None  # #72: busk_midi.RelayGuard - one node's MIDI back in on another node (gear THRU)
         # (action, params, callback, port fragment the mapping is tied to)
         self._learn: tuple[str, dict[str, Any], Callable[[Mapping], None] | None, str | None] | None = None
         # learn an input's message: (input id, callback with the learned message)
@@ -134,6 +138,12 @@ class MidiRouter:
         if (self.echo is not None and m.type in ("note", "program_change", "control_change")
                 and self.echo.is_echo(port, m.type, m.channel, m.number, m.value, m.pressed)):
             result, names, ids = "ignored: our own MIDI out coming back (loop guard)", list[str](), list[str]()
+        elif (self.relay is not None and m.type in ("note", "program_change", "control_change")
+              and (first := self.relay.check(port, m.type, m.channel, m.number, m.value, m.pressed)) is not None):
+            # #72: a node relayed it to gear with MIDI THRU, which sent it back in on this node's port
+            node = port[len("0.05 MIDI "):] if port.lower().startswith("0.05 midi ") else port
+            result, names, ids = f"ignored: relayed back by {node} (thru loop)", list[str](), list[str]()
+            log.info("MIDI %s %s on %s (first on %s)", m.raw_type, m.number, port, first)
         else:
             for fn in list(self.raw_listeners):
                 try:
@@ -147,7 +157,7 @@ class MidiRouter:
             try:
                 seen.hit(port, kind, m.channel, m.number, m.value, m.address,
                          to=result if result != "unmapped" and not result.startswith("ignored") else "",
-                         names=", ".join(names))
+                         names=", ".join(names), relayed=result.startswith("ignored: relayed back"))
             except Exception:  # noqa: BLE001 - the list never stops the MIDI
                 pass
         roles = sorted({r for i in self.inputs.inputs.values() if i.name in names for r in i.roles})
