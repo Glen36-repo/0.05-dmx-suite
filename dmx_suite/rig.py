@@ -43,6 +43,10 @@ class Point:
     tags: list[str] = field(default_factory=list)
     stage: dict[str, str] = field(default_factory=dict)  # rough place: x left/centre/right, y, z
     at: tuple[float, float, float] | None = None  # v9: stage point in metres; calibrated heads aim here
+    # v26 B3: a show-wide point (points.yaml): its display name, per-head fine offsets on the solved aim
+    label: str = ""
+    fine: dict[str, tuple[float, float]] = field(default_factory=dict)
+    shared: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {}
@@ -279,6 +283,9 @@ class Rig:
     # v26 B1: the stage's width x depth in metres (`stage_size:`), the one size the stage plan and the 3D view share;
     # None = the stage plan's extent (place3d.stage_size)
     stage_dims: tuple[float, float] | None = None
+    # v26 B3: points.yaml (show-wide points, zones, safe park) laid over this rig; None = no points.yaml
+    show_points: Any = None
+    safe_park_show: bool | None = None  # the show's safe park (None: the calibration's, as v9)
 
     def set_drum(self, cfg: DrumConfig) -> None:
         """v11: new DRUM mode settings applied live (the light sets below are worked out again)."""
@@ -326,6 +333,34 @@ class Rig:
     def pose(self, fid: str) -> Any:
         """v9: the head's calibrated pose (stagegeo.HeadPose), or None when it isn't calibrated."""
         return self.calibration.pose(fid) if self.calibration is not None else None
+
+    @property
+    def safe_park(self) -> bool:
+        """v9 / v26 B3: safe park on blackout - the show's setting (points.yaml), else the calibration's."""
+        if self.safe_park_show is not None:
+            return self.safe_park_show
+        return bool(self.calibration is not None and self.calibration.safe_park)
+
+    @cached_property
+    def approx_poses(self) -> dict[str, Any]:
+        """v26 B3: a pose for each moving head that isn't calibrated but has its mount set (Moving heads tab / Set up
+        head): from its 3D place + mount (place3d.approx_pose). Used to aim it at stage points; a head with no mount
+        set has none (it uses a point's fallback angles)."""
+        from .place3d import approx_pose, placements, type_figures
+
+        want = [f for f in self.fixtures if f.type.has("pan") and not f.type.colour_only
+                and self.pose(f.id) is None and f.id in self.mount]
+        if not want:
+            return {}
+        pl = placements(self)
+        return {f.id: approx_pose(pl[f.id], self.mount[f.id], type_figures(f.type).get("size_m"),
+                                  f.type.pan_range, f.type.tilt_range) for f in want}
+
+    def aim_pose(self, fid: str) -> Any:
+        """v26 B3: the pose a head aims at stage points with - calibrated / matched / axis set, else approximate
+        (mount set), else None."""
+        p = self.pose(fid)
+        return p if p is not None else self.approx_poses.get(fid)
 
     def head_mount(self, fid: str) -> str | None:
         """v9: upright / hung / side_l / side_r - from calibration, else the manual setting, else None."""
@@ -988,4 +1023,14 @@ def _node_din(nodes: list[Any]) -> dict[str, str]:
 
 
 def load_rig(path: str | Path, patch: Patch) -> Rig:
-    return parse_rig(read_doc(path, "rig"), patch)
+    """A rig file, with the show's points.yaml (v26 B3: show-wide stage points, zones, safe park) laid over it when the
+    rig is in a show folder's rigs/."""
+    rig = parse_rig(read_doc(path, "rig"), patch)
+    p = Path(path)
+    if p.parent.name == "rigs":
+        from .showpoints import apply_to_rig, load_points_file
+
+        sp = load_points_file(p.parent.parent / "points.yaml", patch)
+        if sp is not None:
+            apply_to_rig(rig, sp)
+    return rig

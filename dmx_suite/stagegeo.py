@@ -446,6 +446,19 @@ class Box:
     name: str = ""
     black: bool = False
     shape: str = "box"  # box | circle (v10)
+    allowed: bool = False  # v26 B3: an allowed zone - while any exists, beams must land inside one
+
+    @property
+    def type(self) -> str:
+        """v26 B3: keep_out | black | allowed (one zone model)."""
+        return "allowed" if self.allowed else "black" if self.black else "keep_out"
+
+    def footprint(self, p: Vec3) -> bool:
+        """v26 B3: (x, y) inside the zone's floor outline (an allowed zone's test; its height band is ignored)."""
+        if self.shape == "circle":
+            c = self.centre
+            return (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 <= self.radius ** 2
+        return self.x[0] <= p[0] <= self.x[1] and self.y[0] <= p[1] <= self.y[1]
 
     @property
     def centre(self) -> tuple[float, float]:

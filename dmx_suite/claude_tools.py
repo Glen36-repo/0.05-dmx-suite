@@ -247,6 +247,15 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   Room zones (rule 8): save_room_zone / delete_room_zone / list_room_zones - boxes in metres no calibrated
   head's beam may pass through (e.g. the audience at eye height, z 1-2 m); safe park (wizard) points heads at
   the floor in front of them under blackout.
+  v26 POINTS & ZONES ARE SHOW-WIDE (points.yaml, every rig): a point is {name, x, y, z (metres), tags, fine:
+  {head: {pan, tilt}} (an offset on the solved aim), fallback: {head: {pan, tilt}} (used while a head has no pose)}.
+  A head with a pose (calibrated / matched / axis set, or approximate once its mount is set) solves its own aim to
+  x / y / z; one without uses fallback. list_points shows each head's aim; save_point {name, x, y, z, tags, fine,
+  fallback} (the old {description, at, heads} still works); starter_points adds Front L / C / R, Kit, Jamie, Chris,
+  Stew, Glen, Audience L / R, Ceiling from the stage size; test_point sends every head to a point (held).
+  Zones have type keep_out (beam slides round) | black (colour off) | allowed (beams stay inside), in
+  save_room_zone. A new show / the migration gets an Audience keep-out zone (1.0-2.0 m) and safe park on;
+  migrate_points shows the migration report (or a preview).
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -300,7 +309,7 @@ Gig lock (set by the band at the laptop): read only, no preview, no haze changes
 TOOLS (every tool you have; after an app update, restart the Claude app so new ones load):
   read: get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx, get_quality_rules,
     autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets, get_alerts, list_inputs,
-    list_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
+    list_points, migrate_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
     list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
   shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
     preview_look, generate, save_preset, undo_last_change, restore_backup
@@ -320,7 +329,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel,
     axis_set_copy_pair,
     list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
-    save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
+    save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone, starter_points,
+    test_point
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
     stop_test_pattern, fault_find, check_outputs, test_output_methods
@@ -1077,12 +1087,45 @@ class DmxTools:
         return f"saved (backup {r['backup']}): {input} does {', '.join(x['id'] for x in items) or 'nothing'}"
 
     def list_points(self) -> str:
-        out = {}
-        for r in self.local.names("rig"):
-            pts = self.local.read("rig", r).get("positions") or {}
-            if pts:
-                out[r] = pts
-        return _dump(out) if out else "no head points yet (Heads page: aim, then store to a point)"
+        """v26 B3: the show-wide points (points.yaml) with each head's aim, the zones, safe park, warnings; and any
+        legacy per-rig points not moved yet."""
+        try:
+            v = self._call("GET", "/api/points/show")
+        except Offline:
+            from .rig import load_rig
+            from .showpoints import view
+
+            v = view(load_rig(self.shows / "rigs" / f"{self._rig_name()}.yaml", load_patch(self.shows / "fixtures.yaml")))
+        legacy = {r: pts for r in self.local.names("rig") if (pts := self.local.read("rig", r).get("positions"))}
+        if not v["points"] and not legacy:
+            return "no points yet (3D Setup > Points & zones: + Add or Starter set; or save_point)"
+        out: dict[str, Any] = {"points": {p["id"]: {k: p[k] for k in ("name", "at", "tags", "fine", "fallback", "aims")}
+                                          for p in v["points"] if p["shared"]},
+                               "zones": v["zones"], "safe_park": v["safe_park"], "heads": v["heads"]}
+        if v["warnings"]:
+            out["warnings"] = v["warnings"]
+        if legacy:
+            out["legacy_rig_points"] = legacy
+        return _dump(out)
+
+    def migrate_points(self) -> str:
+        """v26 B3: the points migration's report - what it did (stored in points.yaml), or a read-only preview."""
+        doc = self.local.points_doc()
+        if doc.get("migration"):
+            m = doc["migration"]
+            return _dump({"migrated": m.get("date"), "report": m.get("report") or []})
+        r = self.local.migrate_points(self._rig_name(), dry_run=True)
+        return _dump({"preview (nothing written; it runs when the app next starts)": r["report"]})
+
+    def starter_points(self) -> str:
+        r = self._live("POST", "/api/points/show", {"action": "starter"})
+        if not r["added"]:
+            return "the starter points are all there already"
+        return f"added {', '.join(r['added'])} (backup {r['backup']})"
+
+    def test_point(self, name: str) -> str:
+        r = self._live("POST", "/api/points/show", {"action": "test", "id": name})
+        return "heads at " + name + ": " + ", ".join(f"{f} ({a['by']})" for f, a in r["aims"].items())
 
     def save_input(self, device: str, name: str, value_yaml: str, device_info_yaml: str = "") -> str:
         if not device:

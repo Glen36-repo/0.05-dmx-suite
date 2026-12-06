@@ -830,10 +830,11 @@ def test_store_a_head_point(ui):
     page.select_option("#point-y", "front")
     page.click("#point-store")
     page.wait_for_selector("[data-point=singer]")
-    data = yaml.safe_load((root / "rigs" / "full.yaml").read_text(encoding="utf-8"))
-    pt = data["positions"]["singer"]
-    assert pt["description"] == "Lead vocal, centre front" and pt["tags"] == ["band", "safe"] and pt["stage"] == {"y": "front"}
-    assert list(pt["heads"]) == ["mh_b"] and abs(pt["heads"]["mh_b"]["pan"] - 0.25) < 0.02
+    # v26 B3: points are show-wide (points.yaml); the word place becomes metres (front = 15 % of the stage depth)
+    data = yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8"))
+    pt = data["points"]["singer"]
+    assert pt["name"] == "Lead vocal, centre front" and pt["tags"] == ["band", "safe"] and pt["x"] == 0.0 and pt["y"] > 0
+    assert list(pt["fallback"]) == ["mh_b"] and abs(pt["fallback"]["mh_b"]["pan"] - 0.25) < 0.02
     assert "not set for mh_a" in page.inner_text("[data-point=singer]")
 
 

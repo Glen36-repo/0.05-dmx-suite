@@ -2128,6 +2128,10 @@ class App:
                     h.update(p.read_bytes())
                 except OSError:
                     pass
+        try:  # v26 B3: the show-wide points / zones / safe park are part of every rig
+            h.update((root / "points.yaml").read_bytes())
+        except OSError:
+            pass
         h.update(rig.encode())
         return h.hexdigest()
 
@@ -5265,6 +5269,7 @@ class App:
         (with confirmed / seeded / calibrated / approximate flags), props, fixture figures and channel maps, calibration
         marks, stage points, room zones, saved cameras. Refetched by the window when the show files change."""
         from .place3d import counts, placements, room_view, stage_size, type_figures
+        from .showpoints import view as points_show_view
         from .stagecal import room_zone_dict
 
         rig = self.engine.rig if rig_name in (None, "", self.names[0]) else load_rig_named(self, rig_name)
@@ -5294,7 +5299,8 @@ class App:
                 "types": types, "props": list(rig.props), "counts": counts(pl),
                 "marks": {k: list(v) for k, v in (cal.marks.items() if cal is not None and getattr(cal, "marks", None) else [])},
                 "points": {n: list(p.at) for n, p in rig.points.items() if p.at is not None},
-                "room_zones": [room_zone_dict(b) for b in rig.room_zones],
+                "room_zones": [{**room_zone_dict(b), "type": b.type} for b in rig.room_zones],
+                "points_show": points_show_view(rig),  # v26 B3: show-wide points, aims, zones, safe park, report
                 "centre": {"x": lay[0], "y": lay[1]}, "exempt": sorted(rig.exempt),
                 "head_limits": {k: {"pan": list(v.pan), "tilt": list(v.tilt)} for k, v in rig.head_limits.items()},
                 "profile": rig.profile.summary(), "simulator": self.simulated_output()}

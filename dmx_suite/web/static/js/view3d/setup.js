@@ -113,10 +113,10 @@ export function install(view) {
       if (S.setup && down.id && S.selected.has(down.id)) { // drag the selection on the floor
         drag = { start: floorAt(e), from: draftPlaces([...S.selected]) };
         v.camera.enabled = false;
-      } else if (!S.setup) {
+      } else if (!S.setup || S.tab === "pz") { // v26 B3: markers drag in Setup's Points & zones tab too
         const pt = pickPoint(e);
         if (pt && !v.live?.info?.gig_lock) { drag = { point: pt }; v.camera.enabled = false; }
-        else if (S.follow && !v.live?.info?.gig_lock) { drag = { follow: true }; v.camera.enabled = false; }
+        else if (!S.setup && S.follow && !v.live?.info?.gig_lock) { drag = { follow: true }; v.camera.enabled = false; }
       }
     }, true);
     cv.addEventListener("pointermove", (e) => {
@@ -404,7 +404,15 @@ export function install(view) {
     if (!TABS.includes(k)) return;
     S.tab = k;
     try { sessionStorage.setItem(TAB_KEY, k); } catch { /* private mode */ }
-    if (k === "pz") { view.pz?.closeFloating?.(); view.pz?.preTick?.(); } // one Points & zones panel at a time
+    if (k === "pz") { // one Points & zones panel at a time; its markers and zone boxes shown
+      view.pz?.closeFloating?.();
+      view.pz?.preTick?.();
+      for (const ov of ["points", "zones"]) {
+        if (!view.state.overlays[ov]) view.setOverlay(ov, true);
+        const b = document.querySelector(`[data-ov=${ov}]`);
+        if (b) b.checked = true;
+      }
+    }
     renderPanel();
     if (k !== "pz") view.pz?.render?.(); // the panel's own state (aim mode) follows
   }

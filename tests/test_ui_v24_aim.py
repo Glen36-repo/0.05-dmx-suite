@@ -10,7 +10,7 @@ from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_beams import CAL, _calibrate
 from test_ui_v13_setup import _wait
 from test_ui_v13_view3d import open3d
-from test_ui_v22_1_points_zones import _click_room, _rig, _room_clicks
+from test_ui_v22_1_points_zones import _click_room, _room_clicks
 
 
 def _two_heads(app, root):
@@ -88,7 +88,9 @@ def test_shift_click_saves_a_stage_point(ui):
     page.keyboard.down("Shift")
     page.mouse.click(w * 0.85, h * 0.85)
     page.keyboard.up("Shift")
-    assert _wait(page, lambda: (_rig(app, root).get("positions") or {}).get("spot_a", {}).get("at") == [0.5, 1.5, 0.0])
+    pts = lambda: (yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8")) or {}).get("points", {}) \
+        if (root / "points.yaml").exists() else {}  # noqa: E731 - v26 B3: points are show-wide
+    assert _wait(page, lambda: [pts().get("spot_a", {}).get(k) for k in "xyz"] == [0.5, 1.5, 0.0])
     assert not app.engine.position_override  # Shift-click saves, never aims
     assert not errors
 

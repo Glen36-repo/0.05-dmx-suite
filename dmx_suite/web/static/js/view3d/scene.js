@@ -140,11 +140,13 @@ export class StageScene {
       lab.position.set(at[0], at[1], 0.25);
       this.overlays.marks.add(lab);
     }
+    const info = Object.fromEntries((data.points_show?.points || []).map((p) => [p.id, p])); // v26 B3: colour by tag, name
     for (const [name, at] of Object.entries(data.points || {})) {
-      const s = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0x33d17a }));
+      const colour = info[name]?.colour || "#33d17a";
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour) }));
       s.position.set(...at);
       s.userData.point = name;
-      const lab = textSprite(name, "#33d17a");
+      const lab = textSprite(info[name]?.name || name, colour);
       lab.position.set(at[0], at[1], at[2] + 0.25);
       this.overlays.points.add(s, lab);
     }
@@ -153,14 +155,17 @@ export class StageScene {
       const round = z.shape === "circle"; // v10 upright cylinder (v22.1: drawn here too; it used to break the view)
       const [x0, x1] = round ? [z.centre[0] - z.radius, z.centre[0] + z.radius] : z.x;
       const [y0, y1] = round ? [z.centre[1] - z.radius, z.centre[1] + z.radius] : z.y;
-      const audience = /audience/i.test(z.name || "") || y1 <= 0;
+      const type = z.type || (z.black ? "black" : "keep_out"); // v26 B3: colour by type
+      const audience = type === "keep_out" && (/audience/i.test(z.name || "") || y1 <= 0);
+      const colour = type === "allowed" ? 0x33d17a : type === "black" ? 0x8a8a9a : audience ? 0xff4040 : 0xffa040;
       const geo = round ? new THREE.CylinderGeometry(z.radius, z.radius, z1 - z0, 32).rotateX(Math.PI / 2)
         : new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
       const box = new THREE.Mesh(geo,
-        new THREE.MeshBasicMaterial({ color: audience ? 0xff4040 : 0xffa040, transparent: true, opacity: 0.12, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.12, depthWrite: false }));
       box.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       box.userData.zone = z.name;
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: audience ? 0xff3030 : 0xffa040 }));
+      box.userData.zoneType = type;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: audience ? 0xff3030 : colour }));
       edges.position.copy(box.position);
       this.overlays.zones.add(box, edges);
     }

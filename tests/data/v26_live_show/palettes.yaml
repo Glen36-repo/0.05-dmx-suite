@@ -1,0 +1,23 @@
+# Palettes: named colours, positions and gobos used by scenes.
+# Colours: "#rrggbb", [r, g, b] (0-1) or {red, green, blue, white, amber, uv} (0-1).
+# Built in: off / black, white.
+# Head positions are named points in each rig file (positions:), since every room differs (v3).
+# Gobos are DMX values for the MHL36 gobo channel; PLACEHOLDERS until checked on the fixture.
+
+version: 20
+colours:
+  blue: "#0030ff"
+  deep_blue: [0.0, 0.05, 0.6]
+  red: [1, 0, 0]
+  amber: {red: 1.0, green: 0.45}
+  magenta: [1, 0, 0.6]
+  cyan: [0, 0.8, 1]
+  green: [0, 1, 0.1]
+  purple: [0.5, 0, 1]
+  warm_white: {red: 1.0, green: 0.7, blue: 0.35, white: 1.0}
+  incandescent: {red: 1.0, green: 0.55, blue: 0.12, white: 0.6}   # opera show
+
+gobos:
+  open: 0
+  dots: {mhl36: 24}
+  star: {mhl36: 48}

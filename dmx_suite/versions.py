@@ -34,7 +34,8 @@ FILES = {"fixtures.yaml": "fixtures", "palettes.yaml": "palettes", "panels.yaml"
          "quality.yaml": "quality", "presets.yaml": "presets", "ratings.yaml": "ratings",
          "midi_seen.yaml": "midi_seen",  # v12: MIDI Seen list groups / rules / tags
          "outputs.yaml": "outputs",  # v21: MIDI out gear and stored messages
-         "stands.yaml": "stands"}  # v22: copies of the stand presets this show's heads use
+         "stands.yaml": "stands",  # v22: copies of the stand presets this show's heads use
+         "points.yaml": "points"}  # v26 B3: show-wide stage points, zones and safe park (additive: no format bump)
 FOLDERS = {"rigs": "rig", "looks": "look", "scenes": "scene", "shows": "show", "setlists": "setlist", "midi": "midi",
            "devices": "device", "profiles": "device_profile"}
 

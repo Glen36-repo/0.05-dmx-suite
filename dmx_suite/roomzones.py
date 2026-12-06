@@ -12,6 +12,8 @@ head's target goes through its RoomFollower:
 - Target inside a zone: the head only takes steps that bring it closer, so it stops at the edge on the side it
   came from, and goes round when the target comes out.
 - `black: true` boxes don't move the head; its colour is off while its beam crosses one.
+- v26 B3 `type: allowed` zones: while any exists, a beam must land inside one (its end - where it meets the floor,
+  else 30 m out - inside the zone's floor outline); leaving counts as blocked, so the head stops at the edge.
 
 Steps are checked about every 0.4 % of the range, so the line between two frames never cuts through a zone.
 """
@@ -33,8 +35,9 @@ class RoomFollower:
     def __init__(self, pose: g.HeadPose, boxes: Sequence[g.Box], speed: float, limits: g.Limits) -> None:
         self.pose = pose
         self.m = pose.matrix
-        self.solid = [b for b in boxes if not b.black]
+        self.solid = [b for b in boxes if not b.black and not getattr(b, "allowed", False)]
         self.black_boxes = [b for b in boxes if b.black]
+        self.allowed = [b for b in boxes if getattr(b, "allowed", False)]  # v26 B3
         self.speed = speed
         self.lim = limits
         self.out: tuple[float, float] | None = None
@@ -44,9 +47,7 @@ class RoomFollower:
 
     # ------------------------------------------------------------------ the beam
 
-    def _hits(self, p: tuple[float, float], boxes: Sequence[g.Box]) -> bool:
-        if not boxes:
-            return False
+    def _segment(self, p: tuple[float, float]) -> tuple[g.Vec3, g.Vec3]:
         d = g.mat_vec(self.m, g.head_dir(p[0], p[1], self.pose))
         a = self.pose.pos
         b = g.add(a, g.scale(d, 30.0))
@@ -54,10 +55,23 @@ class RoomFollower:
             s = -a[2] / d[2]
             if 0 < s < 30.0:
                 b = g.add(a, g.scale(d, s))
+        return a, b
+
+    def _hits(self, p: tuple[float, float], boxes: Sequence[g.Box]) -> bool:
+        if not boxes:
+            return False
+        a, b = self._segment(p)
         return any(g.segment_hits_box(a, b, bx) for bx in boxes)
 
+    def inside_allowed(self, p: tuple[float, float]) -> bool:
+        """v26 B3: no allowed zones, or the beam lands inside one."""
+        if not self.allowed:
+            return True
+        end = self._segment(p)[1]
+        return any(bx.footprint(end) for bx in self.allowed)
+
     def clear(self, p: tuple[float, float]) -> bool:
-        return not self._hits(p, self.solid)
+        return not self._hits(p, self.solid) and self.inside_allowed(p)
 
     def black(self, p: tuple[float, float]) -> bool:
         return self._hits(p, self.black_boxes)

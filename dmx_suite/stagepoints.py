@@ -50,19 +50,25 @@ def _limits(rig: Any, fid: str) -> g.Limits:
 
 
 def stage_aims(rig: Any) -> tuple[dict[str, dict[str, tuple[float, float]]], list[str]]:
-    """{point: {head: (pan, tilt)}} for every stage point and calibrated head in the rig, and warnings."""
+    """{point: {head: (pan, tilt)}} for every stage point and every head with a pose, and warnings. v26 B3: a head
+    with a pose is calibrated / matched / axis set, or approximate once its mount is set (`rig.aim_pose`); a point's
+    per-head `fine` offset is added to the solved aim (inside the head limits). Heads without a pose keep the point's
+    per-head angles (its fallback)."""
     out: dict[str, dict[str, tuple[float, float]]] = {}
     warn: list[str] = []
-    if rig.calibration is None or not rig.calibration.heads:
+    aim_pose = getattr(rig, "aim_pose", rig.pose)
+    heads = [f.id for f in rig.fixtures if f.type.has("pan") and not f.type.colour_only and aim_pose(f.id) is not None]
+    if not heads:
         return out, warn
-    heads = [f.id for f in rig.fixtures if rig.pose(f.id) is not None]
     for name, pt in rig.points.items():
         if pt.at is None:
             continue
         per = {}
         for fid in heads:
-            a = g.aim(rig.pose(fid), pt.at, None, _limits(rig, fid))
-            per[fid] = (a.pan, a.tilt)
+            lim = rig.limit(fid)
+            a = g.aim(aim_pose(fid), pt.at, None, (lim.pan, lim.tilt))
+            dp, dt = (getattr(pt, "fine", None) or {}).get(fid, (0.0, 0.0))
+            per[fid] = (lim.clamp("pan", a.pan + dp), lim.clamp("tilt", a.tilt + dt))
             if not a.reachable:
                 warn.append(f"point {name}: {fid} can't reach it inside its limits; it's held at the nearest it can")
         out[name] = per
@@ -106,7 +112,7 @@ def aim_at(app: Any, targets: list[str], x: float, y: float, z: float) -> dict[s
     target = (float(x), float(y), float(z))
     moved, out_of_reach = [], []
     for fid in heads:
-        pose = rig.pose(fid)
+        pose = rig.aim_pose(fid)  # v26 B3: calibrated / matched, or approximate once the mount is set
         if pose is None:
             continue
         a = g.aim(pose, target, app.engine.position_override.get(fid), _limits(rig, fid))

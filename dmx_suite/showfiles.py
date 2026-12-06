@@ -104,6 +104,14 @@ def folder_palettes(root: Path, patch: Patch) -> Palettes:
             union.update(parse_points(read_doc(p, "rig").get("positions"), patch))
         except FILE_ERRORS:
             continue
+    try:  # v26 B3: the show-wide points (points.yaml) win
+        from .showpoints import load_points_file
+
+        sp = load_points_file(root / "points.yaml", patch)
+        for pid, pt in (sp.points if sp is not None else {}).items():
+            union[pid] = Point(pid, dict(pt.fallback), pt.name, list(pt.tags), {}, pt.at, pt.name, dict(pt.fine), True)
+    except FILE_ERRORS:
+        pass
     return pal.with_points(union)
 
 
@@ -274,6 +282,10 @@ def check_all(root: str | Path) -> list[str]:
         pal = None
     for rk, rig in rigs.items():
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in rig.point_problems()]
+        if rig.show_points is not None:  # v26 B3: a point inside a zone
+            from .showpoints import zone_warnings
+
+            problems += [f"warning: rigs/{rk}.yaml points.yaml {w}" for w in zone_warnings(rig)]
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in layout_warnings(rig)]
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in routing_problems(rig)]
         problems += [f"warning: rigs/{rk}.yaml {w}" for w in rig.curve_problems()]  # v10 item 4
