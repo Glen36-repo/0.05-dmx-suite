@@ -57,6 +57,7 @@ function nowText(s) {
 }
 
 function render(s) {
+  // redraw-ok: status chips, no fields (#71)
   $("#now").textContent = nowText(s);
   $("#now").title = s.describe; // the full line on hover
   renderTempo(s.tempo);
@@ -142,6 +143,7 @@ async function alertAction(action, id, extra = {}) {
 }
 
 function renderAlerts(ac) {
+  // redraw-ok: banners and the alert list (buttons), rebuilt only when they change (#71)
   if (!ac) return;
   shown = ac;
   // banners overlay the top of the page, just under the status strip: controls never move under a finger

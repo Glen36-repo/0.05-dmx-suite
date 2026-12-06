@@ -150,6 +150,7 @@ const loopText = (lp) => t("midi.loop", { from: nodeOf(lp.from), to: nodeOf(lp.t
 const loopsOn = (d) => (inputs.loops || []).filter((lp) => d.port && lp.to.toLowerCase().includes(d.port.toLowerCase()));
 
 function renderInputs() {
+  // redraw-ok: from a timer only on a gig lock or Listen change, which must redraw the read-only panel (#71)
   const loops = (inputs.loops || []).map((lp) => el("div", { class: "midi-loop", "data-loop": lp.to, text: loopText(lp) }));
   $("#inputs").replaceChildren(...loops, ...inputs.devices.map(card));
   $("#profile-pick").replaceChildren(el("option", { value: "" }, t("midi.load_profile")),
@@ -191,6 +192,7 @@ const putInput = (i, device, over) => attempt(() => api("POST", "/api/store/inpu
   t("midi.input_saved", { name: over.name || i.name })).then(reload);
 
 function panel() {
+  // redraw-ok: from a timer only through renderInputs (gig lock / Listen change) (#71)
   const box = $("#inp-panel");
   const i = byId()[selected];
   if (!i) {
@@ -311,6 +313,7 @@ async function addRows(rows, device) {
 }
 
 function heardRow(r) {
+  // redraw-ok: builds a new row; its device chips are buttons (the row itself is never replaced by the poll) (#71)
   const sug = r.suggest || {};
   const name = el("input", { class: "narrow", value: sug.name || "", placeholder: t("midi.col_name"), "aria-label": t("midi.col_name"), maxlength: 40 });
   const tag = el("span", { class: "muted sug", text: sug.name ? t("midi.suggested") : "" });

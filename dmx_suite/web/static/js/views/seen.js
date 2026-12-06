@@ -4,7 +4,7 @@
 // a colour and auto-group rules; the colour shows on the Drum page and in the MIDI monitor too. Under gig lock the
 // list keeps counting but can't be changed.
 import { api, attempt, get, toast } from "../api.js";
-import { $, el, remember } from "../dom.js";
+import { $, busy, el, remember, setOptions } from "../dom.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
 import { live } from "../state.js";
@@ -134,15 +134,11 @@ function draw() {
   const locked = view.locked;
   $("#seen-locked").classList.toggle("hidden", !locked);
   for (const id of ["seen-clear-all", "seen-clear-unmapped", "seen-set-group", "seen-new-group"]) $("#" + id).disabled = locked;
+  // #71: in place (this runs every second), never while a list is open
   const gsel = $("#seen-group");
-  const keep = gsel.value;
-  gsel.replaceChildren(el("option", { value: "" }, t("seen.all_groups")), ...Object.values(view.groups).map((g) => el("option", { value: g.id }, g.name)));
-  gsel.value = keep;
+  setOptions(gsel, [["", t("seen.all_groups")], ...Object.values(view.groups).map((g) => [g.id, g.name])], gsel.value);
   const tsel = $("#seen-to-group");
-  const keepTo = tsel.value;
-  tsel.replaceChildren(el("option", { value: "" }, t("seen.group_rules")),
-    ...Object.values(view.groups).filter((g) => g.id !== "unknown").map((g) => el("option", { value: g.id }, g.name)));
-  tsel.value = keepTo;
+  setOptions(tsel, [["", t("seen.group_rules")], ...Object.values(view.groups).filter((g) => g.id !== "unknown").map((g) => [g.id, g.name])], tsel.value);
   $("#seen-count").textContent = t("seen.count", { n: view.rows.length, total: view.total });
   const byGroup = {};
   for (const r of view.rows) (byGroup[r.group] ||= []).push(r);
@@ -170,7 +166,7 @@ function draw() {
       ...(muted || shut ? [] : rows.map((r) => rowEl(r, locked)))));
   }
   if (!view.rows.length) blocks.push(el("p", { class: "muted", text: t("seen.empty") }));
-  $("#seen-list").replaceChildren(...blocks);
+  if (!busy($("#seen-list"))) $("#seen-list").replaceChildren(...blocks); // #71: the next poll redraws
 }
 
 export function init() {

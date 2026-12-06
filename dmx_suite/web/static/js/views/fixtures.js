@@ -3,7 +3,7 @@
 // (checked, backed up, undoable) and apply live.
 import { AddressMaps, routingRows, sourceOptions, universesOf } from "../addrmap.js";
 import { api, attempt, cmd, get, toast } from "../api.js";
-import { $, $$, el, remember } from "../dom.js";
+import { $, $$, el, remember, setOptions } from "../dom.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
 import { LIGHT_CURVES, OUTPUT_CURVES, curveGraph, curveName } from "../curves.js";
@@ -173,7 +173,8 @@ async function loadRouting() {
   $("#fx-routing").replaceChildren(...routingRows(routing));
   $("#fx-routing-problems").replaceChildren(...routing.problems.map((p) => el("li", { text: p })));
   const us = universesOf(doc, live.cat);
-  $("#fx-out").replaceChildren(...sourceOptions(routing, us, maps.out, carriers));
+  // #71: in place, and not while its list is open (this runs every second)
+  setOptions($("#fx-out"), sourceOptions(routing, us, maps.out, carriers).map((o) => [o.value, o.textContent]), maps.out || "");
 }
 
 function addrShown() {

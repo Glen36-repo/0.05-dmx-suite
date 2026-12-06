@@ -524,6 +524,7 @@ async function saveClass(fid, value) {
 }
 
 async function loadWhy() {
+  // redraw-ok: a list of text rows, no fields (#71)
   const r = await get("/api/autopilot?n=12");
   $("#ride-why").replaceChildren(...r.log.slice().reverse().map((d) => el("li", {
     title: t("autopilot.why_open"), onclick: () => { if (d.look.scene) return; review.jump = d.look; go("review"); } },
@@ -545,6 +546,7 @@ function layerChip(k) {
 }
 
 function drawLayers(ap) {
+  // redraw-ok: built once (empty box), then patched in place (#71)
   const box = $("#ap-layers");
   if (!box.children.length) box.replaceChildren(...LAYERS.map(layerChip));
   for (const k of LAYERS) {
