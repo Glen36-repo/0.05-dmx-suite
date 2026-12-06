@@ -12,6 +12,12 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Lit % works on its own**: a step that sets only Lit % cuts the colour the light has from earlier steps (it did nothing before), and a later colour keeps the tracked Lit %. Checked on bars, washes, the kick light and heads.
 - **The step editor names the lights being edited** ("Editing: bar_2, bar_3"); Shift / Ctrl-click adds lights.
 
+### Changed
+- **Heads page for live control** (#89): compact head cards in a grid that wraps, each with a **state chip** (Show / Held by you / Limited) and **Release** while held, mount and status read-only ("Upright · Approximate"), a smaller pad drawn in room directions (up, audience ↓, stage L / R from the head's pose), **Beam is near** \<point\> and **Go to** point buttons.
+- **Heads values are labelled**: Coarse 0–255 / Fine / Angle, with the angle from the front on heads with a pose; extent labels give degrees of the full range and tilt warns **no audience limit set** when nothing keeps the beam out of the audience. The extent sliders work exactly as before.
+- **Clear calibration and Calibrate moved under ⋯** on each head card (Clear keeps its confirm and Undo; Calibrate opens Set up head in 3D).
+- **Heads toolbar**: All to \<point\>, Fan, Converge, Mirror pairs, Release all and Zones work on every head at once.
+
 ## Unreleased (v24 — Moving-head setup usability)
 
 ### Changed

@@ -5525,6 +5525,26 @@ class App:
         self.reload()
         return {"backup": bid, "room": room}
 
+    def _head_info(self) -> dict[str, dict[str, Any]]:
+        """v26 C2: each moving head's mount and setup status for the Heads page: calibrated / matched / axis (set from
+        the wizard, a beam match or an axis set), approximate (placed and mounted in 3D, or edited since) or not_set."""
+        from .place3d import placements
+
+        rig = self.engine.rig
+        pl = placements(rig)
+        out: dict[str, dict[str, Any]] = {}
+        for fx in rig.fixtures:
+            if not fx.type.has("pan") or fx.type.colour_only:
+                continue
+            p = pl.get(fx.id, {})
+            if p.get("calibrated"):
+                badge = {"match": "matched", "axis": "axis", "edited": "approximate", "stand": "approximate",
+                         "approx": "approximate"}.get(str(p.get("source")), "calibrated")
+            else:
+                badge = "approximate" if p.get("approximate") else "not_set"
+            out[fx.id] = {"mount": rig.head_mount(fx.id) or p.get("mount"), "badge": badge}
+        return out
+
     def _stage_view(self) -> dict[str, Any] | None:
         from .stagepoints import view
 
@@ -5569,6 +5589,7 @@ class App:
             "layout_problems": self.layout_problems(),
             "stage": self._stage_view(),  # v9: calibrated heads, stage points, room zones (null: no calibration)
             "mounts": {f.id: m for f in self.engine.rig.fixtures if (m := self.engine.rig.head_mount(f.id))},  # v9
+            "head_info": self._head_info(),  # v26: Heads page card headers (mount · status), read-only
             "head_limits": {f.id: {"pan": list(self.engine.rig.limit(f.id).pan), "tilt": list(self.engine.rig.limit(f.id).tilt)}
                             for f in self.engine.rig.fixtures if f.type.has("pan") and not f.type.colour_only},
             "rig_name": self.names[0],
