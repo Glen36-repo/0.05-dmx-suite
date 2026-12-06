@@ -29,6 +29,15 @@ static uint32_t boot_ms;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t frame[DMX_CHANNELS];
 static volatile bool frame_dirty = false;
+// 0.4.2: a frame is built here chunk by chunk and only handed to the output once every chunk of one seq has
+// arrived, so a changing look never goes out part new, part old (a torn frame). A frame with a lost chunk is
+// dropped; the next one (25 ms) or the node's keep-alive replaces it.
+static uint8_t incoming[DMX_CHANNELS];
+static int incoming_seq = -1;
+static uint8_t incoming_got = 0;  // bit per chunk of incoming_seq received
+static constexpr uint8_t CHUNKS = (DMX_CHANNELS + radio::CHUNK_SIZE - 1) / radio::CHUNK_SIZE;
+static constexpr uint8_t ALL_CHUNKS = (uint8_t)((1u << CHUNKS) - 1);
+static_assert(CHUNKS <= 8, "chunk mask is 8 bits");
 static volatile uint32_t last_data_ms = 0;
 static volatile bool have_data = false;
 static uint8_t node_mac[6];
@@ -54,8 +63,9 @@ static uint8_t active_universe() { return my_universe == UNIVERSE_NONE ? 0 : my_
 
 // RSSI: ESP-NOW callbacks on this core don't carry it, so read it from the raw 802.11 frame.
 static void on_promisc(void* buf, wifi_promiscuous_pkt_type_t type) {
-  if (type != WIFI_PKT_MGMT) return;
+  if (type != WIFI_PKT_MGMT || !have_data) return;
   const wifi_promiscuous_pkt_t* pkt = (const wifi_promiscuous_pkt_t*)buf;
+  if (pkt->rx_ctrl.sig_len < 16) return;  // too short to hold addr2
   const uint8_t* src = pkt->payload + 10;  // addr2
   if (!memcmp(src, node_mac, 6)) last_rssi = pkt->rx_ctrl.rssi;
 }
@@ -69,7 +79,11 @@ static void on_radio(const uint8_t* mac, const uint8_t* data, int len) {
     case radio::SET_CHANNEL: {
       if (len != (int)sizeof(radio::SetChannel)) return;
       uint8_t ch = ((const radio::SetChannel*)data)->channel;
-      if (radio_link::valid_channel(ch)) move_to = ch;
+      if (radio_link::valid_channel(ch)) {
+        portENTER_CRITICAL(&mux);
+        move_to = ch;
+        portEXIT_CRITICAL(&mux);
+      }
       return;
     }
     case radio::DMX_CHUNK: {
@@ -80,8 +94,17 @@ static void on_radio(const uint8_t* mac, const uint8_t* data, int len) {
       if (c->offset + c->len > DMX_CHANNELS) return;
       portENTER_CRITICAL(&mux);
       memcpy(node_mac, mac, 6);
-      memcpy(frame + c->offset, c->data, c->len);
-      frame_dirty = true;
+      if (c->seq != incoming_seq) {  // a new frame starts
+        incoming_seq = c->seq;
+        incoming_got = 0;
+      }
+      memcpy(incoming + c->offset, c->data, c->len);
+      incoming_got |= (uint8_t)(1u << (c->offset / radio::CHUNK_SIZE));
+      if (incoming_got == ALL_CHUNKS) {  // the whole frame: out it goes, all of it at once
+        memcpy(frame, incoming, DMX_CHANNELS);
+        frame_dirty = true;
+        incoming_got = 0;
+      }
       last_data_ms = now;
       have_data = true;
       if (c->seq != last_seq) {
@@ -115,7 +138,13 @@ static void on_radio(const uint8_t* mac, const uint8_t* data, int len) {
   }
 }
 
-static void led(uint8_t r, uint8_t g, uint8_t b) { neopixelWrite(STATUS_LED_PIN, r, g, b); }
+static void led(uint8_t r, uint8_t g, uint8_t b) {
+  static uint32_t last = 0xFFFFFFFF;
+  uint32_t rgb = ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+  if (rgb == last) return;  // only write the LED when it changes (loop() runs between DMX frames)
+  last = rgb;
+  neopixelWrite(STATUS_LED_PIN, r, g, b);
+}
 
 static void update_led(uint32_t now, bool receiving) {
   if (scanning) {
@@ -191,9 +220,12 @@ void loop() {
   dmx.service();
 
   // the node moved channel: follow it, and remember
-  if (move_to) {
-    channel = move_to;
-    move_to = 0;
+  portENTER_CRITICAL(&mux);
+  uint8_t moving = move_to;
+  move_to = 0;
+  portEXIT_CRITICAL(&mux);
+  if (moving) {
+    channel = moving;
     radio_link::set_channel(channel);
     prefs.begin("rx", false);
     prefs.putUChar("channel", channel);
@@ -233,7 +265,8 @@ void loop() {
   }
 
   if ((int32_t)(now - next_beat_ms) >= 0) {
-    next_beat_ms = now + HEARTBEAT_MS;
+    // 0.4.2: jittered (+/- 100 ms) so receivers that started together don't keep sending in the same instant
+    next_beat_ms = now + HEARTBEAT_MS - 100 + esp_random() % 200;
     portENTER_CRITICAL(&mux);
     uint32_t total = got_seqs + missed_seqs;
     loss_pct = total ? (uint8_t)(missed_seqs * 100 / total) : 0;

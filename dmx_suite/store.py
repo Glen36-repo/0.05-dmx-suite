@@ -27,6 +27,7 @@ from typing import Any
 
 import yaml
 
+from .atomicio import TEMP_PATTERN, write_atomic
 from .fixtures import ConfigError, Kind
 from .showfiles import check_all
 from .versions import FORMAT, FormatError, format_of, kind_of, needs_upgrade, show_files, stamped, upgrade
@@ -1001,7 +1002,7 @@ class ShowStore:
         """Apply changes to a scratch copy and check the whole folder. Raises with every problem."""
         with tempfile.TemporaryDirectory() as tmp:
             scratch = Path(tmp) / "shows"
-            shutil.copytree(self.root, scratch, ignore=shutil.ignore_patterns(BACKUPS, ".state.json"))
+            shutil.copytree(self.root, scratch, ignore=shutil.ignore_patterns(BACKUPS, ".state.json", TEMP_PATTERN))
             for path, text in changes.items():
                 target = scratch / path.relative_to(self.root)
                 if text is None:
@@ -1039,10 +1040,7 @@ class ShowStore:
             if text is None:
                 path.unlink(missing_ok=True)
             else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = path.with_suffix(".tmp")
-                tmp.write_text(text, encoding="utf-8", newline="")  # as given: no \r\n added on Windows
-                tmp.replace(path)
+                write_atomic(path, text, newline="")  # as given: no \r\n added on Windows; retried if held
         if self.after_commit is not None:
             try:
                 self.after_commit()
@@ -1075,8 +1073,9 @@ class ShowStore:
             raise StoreError(f"{', '.join(moved)} changed since (another edit); put it back from the backups instead")
 
     def history(self) -> dict[str, list[dict[str, Any]]]:
-        return {"undo": [c.info(self.root) for c in reversed(self.undo_stack)],
-                "redo": [c.info(self.root) for c in reversed(self.redo_stack)]}
+        with self._lock:  # apply / undo / redo change the stacks on other threads
+            return {"undo": [c.info(self.root) for c in reversed(self.undo_stack)],
+                    "redo": [c.info(self.root) for c in reversed(self.redo_stack)]}
 
     def undo(self, who: str | None = None) -> dict[str, Any]:
         """Undo the last change (or `who`'s last change). Returns what was undone."""
@@ -1431,7 +1430,7 @@ class ShowStore:
         if not backups:
             return None
         shutil.rmtree(scratch, ignore_errors=True)
-        shutil.copytree(self.root, scratch, ignore=shutil.ignore_patterns(BACKUPS, ".state.json", ".giglock"))
+        shutil.copytree(self.root, scratch, ignore=shutil.ignore_patterns(BACKUPS, ".state.json", ".giglock", TEMP_PATTERN))
         for b in backups:
             for f in b.rglob("*.yaml"):
                 dest = scratch / f.relative_to(b)

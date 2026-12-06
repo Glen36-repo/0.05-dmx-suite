@@ -647,8 +647,29 @@ class Autopilot:
 
     def locked(self, layer: str) -> bool:
         """v7: a layer held while the others change (live lock over the rig's `locked`)."""
-        v = self.st.locks.get(layer)
-        return bool(self.cfg["layers"][layer].get("locked")) if v is None else v
+        with self._lock:
+            v = self.st.locks.get(layer)
+            return bool(self.cfg["layers"][layer].get("locked")) if v is None else v
+
+    def is_on(self) -> bool:
+        with self._lock:
+            return self.st.on
+
+    def current_pick(self) -> Any:
+        with self._lock:
+            return self.st.pick
+
+    def note_manual_pick(self, pick: Any, now: float) -> bool:
+        """A look picked by hand on the Ride page while the autopilot runs: it carries on from it (the next change
+        a mood's time from now). Under the autopilot lock, so the autopilot thread never sees half of it."""
+        with self._lock:
+            st = self.st
+            if not st.on:
+                return False
+            st.history.append(pick)
+            st.pick = pick
+            st.next_change = now + float(self.cfg["moods"][st.mood])
+            return True
 
     def set_lock(self, layer: str, on: bool | None = None) -> bool:
         """Lock or unlock a layer (None toggles). Live only; the rig's `locked` is the start-up value."""
@@ -1059,6 +1080,10 @@ class Autopilot:
     # ------------------------------------------------------------------ status
 
     def status(self, now: float) -> dict[str, Any]:
+        with self._lock:
+            return self._status(now)
+
+    def _status(self, now: float) -> dict[str, Any]:
         st = self.st
         return {"on": st.on, "hold": st.hold, "mood": st.mood, "mood_manual": st.mood_manual, "between": st.between,
                 "energy": self.energy.level(now), "next_change_s": round(max(0.0, st.next_change - now), 1) if st.on else None,

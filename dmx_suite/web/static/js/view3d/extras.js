@@ -18,7 +18,9 @@ export function axisGizmo(pos, { yDir = -1, zDir = 1, stage = { width: 6, depth:
   const o = new THREE.Vector3(...pos);
   for (const [axis, dir] of [["x", [1, 0, 0]], ["y", [0, yDir, 0]], ["z", [0, 0, zDir]]]) {
     const col = new THREE.Color(AXIS_COLOURS[axis]).getHex();
-    g.add(new THREE.ArrowHelper(new THREE.Vector3(...dir), o, 0.8, col, 0.18, 0.1));
+    const arrow = new THREE.ArrowHelper(new THREE.Vector3(...dir), o, 0.8, col, 0.18, 0.1);
+    arrow.line.geometry.userData.shared = arrow.cone.geometry.userData.shared = true; // three's own, used by every arrow
+    g.add(arrow);
     const lab = textSprite(axis.toUpperCase(), AXIS_COLOURS[axis]);
     lab.position.set(pos[0] + dir[0] * 1.0, pos[1] + dir[1] * 1.0, pos[2] + dir[2] * 1.0);
     lab.userData.gizmoLabel = axis;

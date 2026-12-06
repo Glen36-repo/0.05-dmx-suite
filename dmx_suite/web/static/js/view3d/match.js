@@ -10,6 +10,7 @@ import { api, cmd, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { padReadout } from "../padreadout.js";
+import { disposeTree } from "./dispose.js";
 
 const MOUNTS = ["upright", "hung", "side_l", "side_r"];
 const SNAP_M = 0.15;
@@ -25,6 +26,7 @@ export function install(view) {
   const M = { st: null, head: null, spot: null, pos: [0.5, 0.5], testing: false, fine: false };
   view.match = M;
   const group = new THREE.Group();
+  const clearGroup = () => { disposeTree(group); group.clear(); }; // v23: free the marks' GPU memory
 
   const fx = (id) => view.data?.fixtures.find((f) => f.id === id);
   const isHead = (id) => { const f = fx(id), ty = f && view.data.types[f.type]; return !!ty && ty.style === "head" && !ty.colour_only; };
@@ -71,7 +73,7 @@ export function install(view) {
   }
   async function cancel() {
     try { await call("beam_match_cancel"); } catch { /* closing anyway */ }
-    M.head = null; M.st = null; group.clear();
+    M.head = null; M.st = null; clearGroup();
     document.getElementById("v3d-match-panel")?.remove();
   }
   M.active = () => !!M.head;
@@ -116,7 +118,7 @@ export function install(view) {
   }
 
   function drawCheck() {
-    group.clear();
+    clearGroup();
     if (!view.stageScene.scene.children.includes(group)) view.stageScene.scene.add(group);
     const st = M.st;
     if (!st) return;
@@ -190,7 +192,7 @@ export function install(view) {
     try {
       await call("beam_match_save");
       toast(t("beammatch.saved", { head: M.head }));
-      M.head = null; M.st = null; group.clear();
+      M.head = null; M.st = null; clearGroup();
       document.getElementById("v3d-match-panel")?.remove();
       await view.loadStatic();
       view.pz?.nudge(); // v22.1: next, stage points and room zones

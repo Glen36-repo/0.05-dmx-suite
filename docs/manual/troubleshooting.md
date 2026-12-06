@@ -9,7 +9,7 @@
 
 ## Alerts and banners
 
-When something drops out (a MIDI interface unplugged, a DMX output down, a node offline or weak, an engine fault) a banner appears over the top of the page and the laptop beeps. Banners lie over the page, so buttons never move under your finger.
+When something drops out (a MIDI interface unplugged, a DMX output down, a node offline or weak, an engine fault) a banner appears over the top of the page and the laptop beeps. Banners lie over the page, so buttons never move under your finger. A receiver that has missed 3 heartbeats (3 s) turns amber and shows **late** in the status strip and on Setup, with no banner: a busy radio loses the odd heartbeat. It's offline (red, with a banner) only after 5 missed (5 s).
 
 - **✕** dismisses a banner. It stays hidden while the problem lasts and comes back only if the device recovers and then drops out again
 - **10 min** hides it for ten minutes; the alerts list also has 1 hour and the rest of the gig

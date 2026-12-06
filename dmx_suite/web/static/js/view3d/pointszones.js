@@ -6,6 +6,7 @@
 // Every write goes through the same API as the Calibrate page (stage points: /api/store/point; room zones:
 // /api/calibration room_zone / room_zone_delete), so both pages show the same list. Refused under gig lock.
 import * as THREE from "../vendor/three.module.min.js";
+import { disposeTree } from "./dispose.js";
 import { api, attempt, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
@@ -40,7 +41,7 @@ export function install(view) {
     render();
   }
   function drawMarker(at) {
-    if (marker) view.stageScene.scene.remove(marker);
+    if (marker) { disposeTree(marker); view.stageScene.scene.remove(marker); }
     marker = null;
     if (!at) return;
     marker = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffb224 }));

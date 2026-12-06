@@ -475,10 +475,12 @@ const csvLog = (rows) => [["time", "since_start_s", "port", "channel", "type", "
     r.input, r.roles, r.result].map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`))].map((r) => r.join(",")).join("\n");
 
 function download(name, text) {
-  const a = el("a", { download: name, href: URL.createObjectURL(new Blob([text], { type: "text/csv" })) });
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = el("a", { download: name, href: url });
   document.body.append(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // v23: free the download's memory
 }
 
 function goSetup() { $("#menu [data-page=setup]").click(); }

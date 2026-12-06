@@ -62,8 +62,13 @@ function renderButton(h) {
   if (!$("#haze-menu").classList.contains("hidden")) renderMenu(h);
 }
 
-function renderMenu(h) {
+let menuSig = "";
+function renderMenu(h, force = false) {
   const presets = h?.presets || [];
+  // v23: rebuilt only when the presets or the one in use change (an open menu was rebuilt 10 times a second)
+  const sig = JSON.stringify([presets.map((p) => p.name), h?.preset]);
+  if (!force && sig === menuSig && $("#haze-menu").childElementCount) return;
+  menuSig = sig;
   $("#haze-menu").replaceChildren(
     el("div", { class: "hz-menu-presets" }, ...presets.map((p) => el("button", { role: "menuitem", class: h.preset === p.name ? "sel" : "",
       "data-hz-menu-preset": p.name, onclick: () => cmd("haze", { action: "preset", preset: p.name }) }, p.name))),
@@ -229,7 +234,12 @@ function refresh(force = false) {
     [t("hazetab.s_preset"), h.preset ? h.preset + (h.modified ? ` (${t("hazetab.modified")})` : "") : "–"],
     [t("hazetab.s_on_time"), t("hazetab.on_time", { session: mmss(h.on_time_s || 0), today: mmss(h.today_s || 0) })],
     [t("hazetab.s_since"), h.since_output_s == null ? "–" : h.since_output_s === 0 ? t("hazetab.now") : mmss(h.since_output_s)]];
-  $("#hz-status").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", { text: a }), el("dd", { text: b })]));
+  const status = $("#hz-status");
+  const statusKey = JSON.stringify(rows);
+  if (status.dataset.key !== statusKey) { // v23: only when a value changes
+    status.dataset.key = statusKey;
+    status.replaceChildren(...rows.flatMap(([a, b]) => [el("dt", { text: a }), el("dd", { text: b })]));
+  }
   $("#hz-ontime").textContent = t("hazetab.on_time", { session: mmss(h.on_time_s || 0), today: mmss(h.today_s || 0) });
 }
 

@@ -3,7 +3,7 @@
 
 #define FW_MAJOR 0
 #define FW_MINOR 4
-#define FW_PATCH 0
+#define FW_PATCH 2
 
 // Band pairing key: every board in the rig must be built with the same one.
 //   PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run
@@ -44,6 +44,13 @@
 #endif
 #ifndef DMX_EN_PIN
 #define DMX_EN_PIN -1
+#endif
+
+// DMX break: one 0x00 sent at this baud = 9 bits of break, then 2 stop bits of mark after break.
+// 40000 -> 225 us break / 50 us MAB (0.4.1). 80000 (0.4.0) -> 112 / 25 us: too short for an LCB803
+// bar and BeamZ SlimPar 35s (05/12/2026). Lower = longer: 30000 -> 300 / 67 us.
+#ifndef DMX_BREAK_BAUD
+#define DMX_BREAK_BAUD 40000
 #endif
 
 // Unit MIDI (U187) on the AtomS3 Lite Grove port (env midi). M5Stack's pin map: yellow = the unit's
@@ -87,7 +94,7 @@ static inline uint32_t elapsed(uint32_t now, uint32_t then) {
 #define DMX_REFRESH_MS 25          // resend the DMX packet at least this often (40 Hz)
 #define RADIO_KEEPALIVE_MS 100     // resend unchanged frames over the air this often
 #define HEARTBEAT_MS 1000
-#define RECEIVER_ONLINE_MS 3500    // 3 missed heartbeats
+#define RECEIVER_ONLINE_MS 5500    // 5 missed heartbeats (0.4.2; 3 before): matches the app's offline
 #define RECEIVER_SILENCE_MS 5000   // receiver outputs black after this long with no data
 #define MAX_RECEIVERS 16
 #define CHANNEL_MOVE_MS 400        // node keeps telling receivers about a channel change for this long

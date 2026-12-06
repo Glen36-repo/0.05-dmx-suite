@@ -6,11 +6,12 @@
   --panel-2: #1a1a22;
   --line: #24242e;
   --text: #d8d8e0;
-  --muted: #7c7c8c;
+  --muted: #8d8d9e;  /* v23: 5.3:1 on --panel-2 (AA for 12 px labels) */
   --accent: #6a5cff;
   --ok: #2fbf71;
   --warn: #e0a526;
   --bad: #e0444b;
+  --bad-text: #f06066;  /* red text: 5.4:1 or better on --panel / --panel-2 (--bad is for fills) */
   --cell-off: #16161c;
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
 }

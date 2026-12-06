@@ -116,10 +116,12 @@ function paletteCard(key) {
 }
 
 function download(name, text) {
-  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name });
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = el("a", { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // v23: free the download's memory
 }
 
 // v15: a named colour is a chip; tap it for a small editor (colour, value, Rename, Delete, how many palettes use it)

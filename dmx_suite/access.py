@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .atomicio import write_atomic
 from .paths import data_dir
 
 ITERATIONS = 200_000
@@ -75,12 +76,7 @@ def claude_token(path: Path | None = None) -> str:
     except OSError:
         pass
     tok = secrets.token_urlsafe(24)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(tok, encoding="utf-8")
-    try:
-        p.chmod(0o600)
-    except OSError:
-        pass
+    write_atomic(p, tok, mode=0o600)  # private before it appears; retried if the file is held
     return tok
 
 
@@ -158,8 +154,9 @@ class Access:
         return float(self.data["session_hours"]) * 3600
 
     def status(self) -> dict[str, Any]:
-        return {"pin_set": self.pin_set, "lan": self.lan, "pin_local": self.pin_local,
-                "session_hours": self.data["session_hours"], "sessions": len(self.sessions)}
+        with self._lock:
+            return {"pin_set": self.pin_set, "lan": self.lan, "pin_local": self.pin_local,
+                    "session_hours": self.data["session_hours"], "sessions": len(self.sessions)}
 
     def set_pin(self, new: Any, old: Any = None) -> None:
         """Set or change the PIN (the old one is needed to change it). Signs every session out."""
@@ -204,6 +201,9 @@ class Access:
     def login(self, ip: str, pin: Any) -> tuple[str, Session]:
         now = self.clock()
         with self._lock:
+            # addresses whose wrong PINs are long past (their count would start again anyway) are dropped
+            for old in [k for k, (_, t) in self.fails.items() if now - t >= LOCKOUT_S * 10]:
+                del self.fails[old]
             n, last = self.fails.get(ip, (0, 0.0))
             if n >= MAX_FAILS and now - last < LOCKOUT_S:
                 raise PermissionError(f"too many wrong PINs: wait {int(LOCKOUT_S - (now - last)) + 1} s")

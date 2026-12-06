@@ -65,6 +65,8 @@ def parse_message(data: bytes) -> tuple[str, list[Any]]:
                 args.append(s)
             elif tag == "b":
                 n = struct.unpack(">i", data[i:i + 4])[0]
+                if n < 0 or i + 4 + n > len(data):
+                    raise OscError(f"bad OSC blob length {n}")
                 args.append(data[i + 4:i + 4 + n])
                 i = (i + 4 + n + 3) & ~3
             elif tag in "TF":
@@ -78,13 +80,22 @@ def parse_message(data: bytes) -> tuple[str, list[Any]]:
         raise OscError(f"bad OSC message: {e}") from e
 
 
-def parse_packet(data: bytes) -> list[tuple[str, list[Any]]]:
-    """Messages in a packet (bundles unpacked, nested ones too)."""
+MAX_BUNDLE_DEPTH = 8
+
+
+def parse_packet(data: bytes, depth: int = 0, max_depth: int = MAX_BUNDLE_DEPTH) -> list[tuple[str, list[Any]]]:
+    """Messages in a packet (bundles unpacked, nested ones too, at most `max_depth` deep).
+    Every element size is checked: a zero, negative or oversized one raises OscError (a size of -4
+    used to loop for ever, a deep nest used to overflow the stack)."""
     if data.startswith(b"#bundle\x00"):
+        if depth >= max_depth:
+            raise OscError(f"OSC bundles nested more than {max_depth} deep")
         out, i = [], 16  # "#bundle\0" + 8-byte time tag
         while i + 4 <= len(data):
             n = struct.unpack(">i", data[i:i + 4])[0]
-            out += parse_packet(data[i + 4:i + 4 + n])
+            if n <= 0 or i + 4 + n > len(data):
+                raise OscError(f"bad OSC bundle element size {n}")
+            out += parse_packet(data[i + 4:i + 4 + n], depth + 1, max_depth)
             i += 4 + n
         return out
     return [parse_message(data)]

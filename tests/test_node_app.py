@@ -59,7 +59,7 @@ def pump(app, pred, timeout=5.0):
 def test_fallback_looks_pushed_on_connect(make):
     app, drv, node = make()
     assert pump(app, lambda: app.node_setup.get("fallbacks"))
-    assert app.node_setup["fallbacks"] == {0: "ok"} and app.node_setup["fw"] == "0.4.0"
+    assert app.node_setup["fallbacks"] == {0: "ok"} and app.node_setup["fw"] == "0.4.2"
     assert node.fallbacks[0].base == app.fallback_frames()[0]  # the static look, MASTER on
     haze = next(f for f in app.engine.rig.fixtures if f.kind.value == "haze")
     assert node.fallbacks[0].base[haze.address - 1] == 0  # never haze in a fallback (rule 5)

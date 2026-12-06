@@ -5,7 +5,7 @@
 // v8: big pads; pan / tilt limit sliders under each (an arrow sends the head to that limit); saved points
 // as crosshairs on the pad. Pad layers, bottom to top: out-of-limits shading, v7 zones, crosshairs, the
 // live dot (v9 adds its own layers above).
-import { api, attempt, cmd, get, toast } from "../api.js";
+import { api, attempt, cmd, get, holdToast, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
 import { clearCalibration } from "../clearcal.js";
 import { applyFlip, flipped, miniView, up, updateMini } from "../headmount.js";
@@ -282,6 +282,7 @@ function undoToast(msg) { // the toast with an Undo button (the store's undo: th
   box.append(" ", el("button", { class: "link", onclick: async () => {
     if (await attempt(() => api("POST", "/api/undo"), t("heads.undone"))) { await refreshCatalogue(); await loadPoints(); }
   } }, t("heads.undo")));
+  holdToast(8000); // v23: Undo stays up long enough to press (the toast's own 2.5 s cut it short)
 }
 
 // ---------------------------------------------------------------- v7 exclusion zones (v10: the shared zone editor)
@@ -458,6 +459,7 @@ function next() {
 }
 
 function render(s) {
+  if (!$("#page-heads").classList.contains("on")) return; // v23: no DOM work for a hidden page
   const cat = live.cat;
   if (locked() !== lastLock) { lastLock = locked(); drawLimits(); zed?.draw(); } // gig lock: sliders off, zones read-only
   const held = s.zones_held || {};
@@ -487,7 +489,7 @@ export function init() {
   }
   onCatalogue((cat) => { buildCatalogue(cat); loadZones(); });
   onState(render);
-  onShow("heads", () => { loadPoints(); loadZones(); });
+  onShow("heads", () => { loadPoints(); loadZones(); if (live.state) render(live.state); });
   $("#zones-mode").onclick = () => setZoning(!zoning);
   window.addEventListener("resize", () => zed?.draw()); // the zones are drawn in px
 }

@@ -333,10 +333,12 @@ async function exportProfile(id) {
   if (!id) return;
   const r = await attempt(() => get(`/api/midi_out/profile/${encodeURIComponent(id)}`));
   if (!r) return;
-  const a = el("a", { href: URL.createObjectURL(new Blob([r.text], { type: "text/yaml" })), download: r.file });
+  const url = URL.createObjectURL(new Blob([r.text], { type: "text/yaml" }));
+  const a = el("a", { href: url, download: r.file });
   document.body.append(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // v23: free the download's memory
 }
 
 async function importProfile(file) {

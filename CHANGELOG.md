@@ -7,7 +7,6 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 ### Fixed
 - **Random positions** moves the heads: a new random spot per head every period (or beats), staggered by spread, round the centre inside the Move master size (metres on calibrated heads, pan / tilt on the others), dark while moving (glides lit at dark move 0). It no longer needs saved head points; set **points** to jump between those only. Its size follows the Move master (was size 0 / no size).
 - **Palette cycling with Random %** on a long held look: whole-palette effects (Rainbow, Sparkle...) slowed every frame and crashed after about an hour (RecursionError at ~1500 change points), and two-colour effects slowed and lost their place after 4096 change points. Both now cost the same every frame however long the look runs.
-
 - **save_fixture (Claude)**: a key the patch doesn't use (e.g. `colour_only`, a fixture type setting) is refused instead of written and ignored; a mount for a light that can't take one is refused before anything is saved (it saved the patch, then failed); the reply says what mount / facing changed (it said "saved 0 3D place(s)").
 - **Removing a light** clears it from every rig setting (3D place, mount, head zones, calibration, Autopilot classes and excludes, drum exclude, MASTER exempt, head points).
 
@@ -15,6 +14,31 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **U'Kings off the 0.05 rig**: uking_l / uking_r and the `ukings` group are gone from the shipped show and the Blue chase scene. The U'King Mini type stays in the library, colour only (rule 7).
 - **Lights no longer in the patch**: a saved scene naming a light or group that's gone loads and plays without it (a warning, not an error), so old shows that still name the U'Kings keep working and a light or group can be deleted while scenes use it. The scene editor and saves still refuse unknown names.
 - **Version 0.23.0** (was 0.1.0 for every build): the installer (`0.05-DMX-Suite-Setup-0.23.0.exe`), About and the update check now tell builds apart. Not tagged until Parts A and B are merged.
+
+## Unreleased (firmware 0.4.2: radio hardening)
+
+Re-flash the node, receivers and MIDI nodes. The wire protocol is unchanged (v1.2).
+
+### Fixed
+- **Torn frames (receivers)**: a receiver now builds each frame from its 171-channel chunks and sends it to the lights only once every chunk of that frame has arrived, so a changing look never goes out part new, part old. A frame with a lost chunk is skipped; the next one (25 ms later) replaces it.
+- **Receivers flagged offline while working**: receiver heartbeats are spread out (±100 ms) so boards that started together don't keep talking at the same instant, and the node counts any packet from a board as a sign it's alive, not only its heartbeat.
+- **New boards on a full node**: with 16 boards already known, the board offline the longest gives up its slot, so a new receiver or MIDI node can still announce and be assigned.
+- **First laptop MIDI after a node reboot** is no longer dropped as a repeat (the MIDI send counter starts at a random value).
+- Receiver and MIDI node: channel moves and the MIDI node's out counters are read under the radio lock; signal strength readings ignore frames too short to hold an address and wait until the node has been heard. The receiver's status LED is only rewritten when its colour changes.
+- The node counts USB messages it had to skip because the laptop wasn't reading, in its own counter (shown on the node screen as "USB skipped N"), separate from radio / output errors.
+- The node counts a receiver online until 5 missed heartbeats (5.5 s, was 3.5 s), matching the app's offline: its receivers-online count, screen and full-table slot reuse agree with the app.
+- Includes firmware 0.4.1: a longer DMX break on the Unit DMX output (225 µs break, 50 µs MAB; `DMX_BREAK_BAUD`, default 40 kbaud) for fixtures that wouldn't lock to the shorter one.
+
+## Unreleased (reliability hardening)
+
+### Fixed
+- **Crashes and races (batch 1)**: a malformed OSC packet (zero / negative bundle sizes, bad blob lengths, bundles nested more than 8 deep) is refused instead of hanging the OSC listener or overflowing the stack. The 3D window's frame feed, the haze status, latched Override MIDI buttons, USB node discovery, MIDI out Learn, node alerts, Listen for new, the head trim / Move FX save timers and the autopilot's Ride page picks are now safe when the MIDI, OSC, web, engine and autopilot threads touch them at once.
+- **MIDI and outputs (batch 2)**: switching USB DMX (Open) between COM and D2XX reopens the interface on its own thread, never mid-frame. The MIDI page's tile ids, MIDI clock rate and the MIDI Seen list save are safe across threads (Seen list saves no longer collide on Windows). A MIDI test send's note off can't crash its timer if the port goes. Art-Net / sACN outputs with a bad bind address, priority or TTL no longer leave a socket open. Show files, the Seen list and other app files are written atomically, retried while OneDrive or an antivirus holds them.
+- **Files, server and alerts (batch 3)**: show saves, the gig lock, haze-today, alerts, the Claude and app tokens (owner-only before they land) and the show lock file are written atomically and retried on Windows. Alert history writes no longer hold the alerts lock, so a slow disk can't stall the live feed. A bad `Content-Length` gets a 400. Failed PIN logins are forgotten after the lockout window. Claude's MCP calls time out (10 s, 15 s for a 3D snapshot) instead of hanging. The Clear calibration Undo toast stays up its full 8 s and Undo can only be pressed once. Checking a show change no longer fails now and then because another save's temp file vanished mid-copy.
+- **Live pages (v23 B1)**: leaving Scenes ends its preview (unticks Preview, so it no longer overrides the rig from other pages); leaving Look review stops Auto step; Setup polls for plugged-in devices only while it's open. Hidden pages skip the 10-a-second state redraw, and the status strip, setlist, look banner, Autopilot / Haze quick menus, haze status and Setup devices table are only rebuilt when something in them changes, so buttons aren't swapped out under a finger.
+- **3D window memory (v23 B2)**: rebuilding the 3D view (a rig change, Setup, beam match, head setup, stage points) frees the old models', beams', labels' and marks' GPU memory instead of leaving it behind; the shared materials every light reuses are kept. The beams' per-frame maths no longer allocates, so long gigs with the 3D window open don't stutter on garbage collection.
+- **Readability and touch (v23 B3)**: on the dark theme, grey labels are lighter (5.3:1, up from 4.2:1) and there's a brighter red for warning text. On phones and tablets the Autopilot L / M / H mood toggles, FX priority buttons and the head pad's step / number readouts are bigger. The Heads and room zone Undo toasts stay up 8 s, and a newer toast can't be hidden early by an older one. Downloaded MIDI map, Monitor CSV and palette files free their memory after saving.
+- **Receivers late, not offline (v23 A3 item 6)**: a receiver that misses 3 heartbeats now shows amber **late** in the status strip and on Setup, with no banner; it's offline only after 5 missed (5.5 s). On 05/12 receivers that were receiving fine flapped to offline because a few heartbeats were lost in the radio traffic.
 
 ## Unreleased (v22.2: Set up head, reworked and simplified)
 

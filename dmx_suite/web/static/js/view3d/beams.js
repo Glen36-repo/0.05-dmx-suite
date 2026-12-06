@@ -4,6 +4,7 @@
 // back wall, ceiling or a prop; one GPU spotlight per head on High; a beam through a room zone is drawn red with a
 // warning (rule 8 says it never should). The haze model is the picture's only (Auto from the machine, or Fixed).
 import * as THREE from "../vendor/three.module.min.js";
+import { disposeTree, keep } from "./dispose.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { beam, hazeStep, pool, roomPlanes, segmentHitsZone, surfaceHit, travel } from "./geom3d.js";
@@ -15,9 +16,18 @@ const CONE = (() => {
   const g = new THREE.ConeGeometry(1, 1, 40, 1, true);
   g.translate(0, -0.5, 0); // apex at the origin, opening toward -y
   g.rotateX(Math.PI); // ... toward +y
-  return g;
+  return keep(g);
 })();
-const DISC = new THREE.CircleGeometry(1, 40);
+const DISC = keep(new THREE.CircleGeometry(1, 40));
+// v23: scratch objects for the frame loop (nothing allocated per light per frame)
+const _wp = new THREE.Vector3();
+const _wq = new THREE.Quaternion();
+const _qi = new THREE.Quaternion();
+const _d = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _ax = new THREE.Vector3();
+const Z = new THREE.Vector3(0, 0, 1);
 
 function beamMaterial() {
   return new THREE.ShaderMaterial({
@@ -44,7 +54,13 @@ export function install(view) {
   view.beams = B;
 
   view.hooks.static.push((v, data) => {
-    for (const it of B.items.values()) for (const m of [it.cone, it.pool, it.spot]) m?.removeFromParent();
+    for (const it of B.items.values()) {
+      for (const m of [it.cone, it.pool, it.spot, it.spot?.target]) {
+        disposeTree(m); // v23: the per-beam materials (CONE / DISC are shared and kept)
+        m?.removeFromParent();
+      }
+      it.spot?.dispose();
+    }
     B.items.clear();
     B.planes = roomPlanes(data.stage, data.room);
     B.props = (data.props || []).map((p) => ({ name: p.name, at: p.at, size: p.size }));
@@ -92,19 +108,18 @@ export function install(view) {
       } else { // a wash / par: along its lens
         const lens = ud.lenses[0];
         if (!lens) continue;
-        const wp = new THREE.Vector3(), wq = new THREE.Quaternion();
-        lens.getWorldPosition(wp);
-        lens.getWorldQuaternion(wq);
-        const d = new THREE.Vector3(0, -1, 0).applyQuaternion(wq);
-        pos = wp.toArray();
-        dir = d.toArray();
+        lens.getWorldPosition(_wp);
+        lens.getWorldQuaternion(_wq);
+        _d.set(0, -1, 0).applyQuaternion(_wq);
+        pos = _wp.toArray();
+        dir = _d.toArray();
       }
       const hit = surfaceHit(pos, dir, B.planes, B.props, 30);
       const length = hit ? hit.dist : 12;
       const deg = ud.type.beam_deg || 20;
       const r = length * Math.tan((deg * DEG) / 2);
       it.cone.position.set(...pos);
-      it.cone.quaternion.setFromUnitVectors(UP, new THREE.Vector3(...dir));
+      it.cone.quaternion.setFromUnitVectors(UP, _dir.set(dir[0], dir[1], dir[2]));
       it.cone.scale.set(Math.max(0.01, r), length, Math.max(0.01, r));
       const end = hit ? hit.point : pos.map((x, i) => x + dir[i] * length);
       const crosses = ud.pose && zones.some((z) => segmentHitsZone(pos, end, z));
@@ -116,11 +131,9 @@ export function install(view) {
       if (hit && lvl > 0.002) {
         const pz = pool(dir, hit, deg);
         it.pool.position.set(...pz.centre.map((x, i) => x + pz.normal[i] * 0.006));
-        const n = new THREE.Vector3(...pz.normal);
-        it.pool.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+        it.pool.quaternion.setFromUnitVectors(Z, _n.set(pz.normal[0], pz.normal[1], pz.normal[2]));
         if (pz.axis) { // stretch along the beam's direction on the surface
-          const ax = new THREE.Vector3(...pz.axis);
-          const local = ax.clone().applyQuaternion(it.pool.quaternion.clone().invert());
+          const local = _ax.set(pz.axis[0], pz.axis[1], pz.axis[2]).applyQuaternion(_qi.copy(it.pool.quaternion).invert());
           it.pool.rotateZ(Math.atan2(local.y, local.x));
         }
         it.pool.scale.set(Math.max(0.02, pz.along), Math.max(0.02, pz.across), 1);

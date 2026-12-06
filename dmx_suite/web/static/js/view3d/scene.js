@@ -4,13 +4,16 @@
 // v14: Names (key N) holds only the light name sprites; the not-confirmed / approximate outlines are their own
 // always-on group, so with Names off a light's state still shows as its outline colour.
 import * as THREE from "../vendor/three.module.min.js";
+import { disposeTree, keep } from "./dispose.js";
 import { buildLight, buildProp } from "./models.js";
+
+export { disposeTree };
 
 export const OVERLAYS = ["names", "centrelines", "marks", "points", "zones", "limits", "grid", "axes"];
 const OUTLINE = { unconfirmed: 0xffb020, approximate: 0x4aa3ff }; // v14: amber = not confirmed, blue = approximate
-const FLOOR = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 1 });
-const AUDIENCE = new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 1 });
-const WALL = new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 1, side: THREE.DoubleSide });
+const FLOOR = keep(new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 1 }));
+const AUDIENCE = keep(new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 1 }));
+const WALL = keep(new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 1, side: THREE.DoubleSide }));
 
 export function textSprite(text, colour = "#d8d8e0") {
   const c = document.createElement("canvas");
@@ -31,6 +34,7 @@ export function textSprite(text, colour = "#d8d8e0") {
   const h = 0.18;
   s.scale.set((h * c.width) / c.height, h, 1);
   s.renderOrder = 10;
+  s.geometry.userData.shared = true; // three's one quad, used by every sprite: disposeTree frees the label's texture only
   return s;
 }
 
@@ -53,7 +57,10 @@ export class StageScene {
 
   build(data, shown) {
     this.data = data;
-    for (const g of [this.room, this.props, this.rigGroup, this.outlines, ...Object.values(this.overlays)]) g.clear();
+    for (const g of [this.room, this.props, this.rigGroup, this.outlines, ...Object.values(this.overlays)]) {
+      disposeTree(g); // v23: free the old models' and labels' GPU memory (shared materials are kept)
+      g.clear();
+    }
     this.lights.clear();
     const st = data.stage, room = data.room || {};
     const W = st.width, D = st.depth;

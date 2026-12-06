@@ -2,7 +2,7 @@
 import { api, attempt, cmd, get, toast } from "../api.js";
 import { $, $$, applyMotion, el, remember } from "../dom.js";
 import { t } from "../i18n.js";
-import { onShow } from "../nav.js";
+import { onLeave, onShow } from "../nav.js";
 import { live, onCatalogue, onState } from "../state.js";
 
 // ---------------------------------------------------------------- devices plugged in (v4)
@@ -99,6 +99,7 @@ async function replaceNode(n, spares) {
 }
 
 function render(s) {
+  if (!$("#page-setup").classList.contains("on")) return; // v23: no DOM work for a hidden page (state comes 10x a second)
   const mo = $("#node-midi-out"); // v19: until a change is saved, the state that arrives is the old one
   const on = s.node_midi_out !== false;
   if (mo.dataset.want === undefined || mo.dataset.want === String(on)) {
@@ -107,9 +108,14 @@ function render(s) {
   }
   mo.disabled = !!s.gig_lock;
   $$("#find [data-find]").forEach((b) => b.classList.toggle("sel", s.setup.find === b.dataset.find));
-  $("#devices").replaceChildren(...s.devices.map((d) => el("tr", {},
-    el("td", { text: d.name }), el("td", { text: d.kind }),
-    el("td", {}, el("span", { class: "dot inline " + d.state }), d.state), el("td", { text: d.detail }))));
+  const devices = $("#devices");
+  const devKey = JSON.stringify(s.devices.map((d) => [d.name, d.kind, d.state, d.detail]));
+  if (devices.dataset.key !== devKey) { // v23: rebuilt only when a row changes
+    devices.dataset.key = devKey;
+    devices.replaceChildren(...s.devices.map((d) => el("tr", {},
+      el("td", { text: d.name }), el("td", { text: d.kind }),
+      el("td", {}, el("span", { class: "dot inline " + d.state }), d.state), el("td", { text: d.detail }))));
+  }
   // rebuilt only when something changed, so a button isn't swapped out under a finger
   const spares = s.nodes.filter((n) => n.mac && n.state !== "offline" && !n.name); // switched on, not named yet
   const key = JSON.stringify([s.node_setup?.at, s.nodes.map((n) => [n.mac, n.name, n.state, n.rssi, n.loss_pct, Math.round((n.last_data_age_ms || 0) / 500),
@@ -132,7 +138,8 @@ function render(s) {
         n.old_fw ? chip("warn", t("setup.update_fw"), t("setup.update_fw_tip")) : ""),
       el("td", { text: type ? t("setup.type_" + type) : "-" }),
       el("td", { text: n.fw || "-" }),
-      el("td", {}, el("span", { class: "dot inline " + (n.state === "offline" ? "bad" : n.state === "weak" ? "warn" : "ok") }), n.state),
+      el("td", n.state === "late" ? { title: t("setup.node_late_tip") } : {}, // v23: late = 3 missed beats, amber
+        el("span", { class: "dot inline " + (n.state === "offline" ? "bad" : ["weak", "late"].includes(n.state) ? "warn" : "ok") }), n.state),
       el("td", { text: (n.rssi != null ? n.rssi + " dBm" : "-") + (n.loss_pct != null ? ` · ${n.loss_pct}%` : "") }),
       el("td", {}, type === "dmx_rx" ? receiverUniverse(n) : type === "midi" ? dinOut(n) : type === "dmx_tx" ? `U${n.universe ?? 0}` : ""),
       el("td", { class: "tools" },
@@ -260,6 +267,12 @@ export function init() {
   };
   $("#node-resend").onclick = () => attempt(() => api("POST", "/api/nodes/setup", {}), (r) => t("setup.node_setup", { fw: r.fw || "?", n: Object.keys(r.fallbacks || {}).length }));
   onState(render);
-  onShow("setup", () => { loadAddresses(); loadThemes(); loadAccess(); loadFound(); });
-  setInterval(() => { if ($("#page-setup").classList.contains("on")) loadFound(); }, 2000); // plug / unplug shows up
+  let foundTimer = null;
+  onShow("setup", () => {
+    loadAddresses(); loadThemes(); loadAccess(); loadFound();
+    if (live.state) render(live.state);
+    clearInterval(foundTimer);
+    foundTimer = setInterval(loadFound, 2000); // plug / unplug shows up
+  });
+  onLeave("setup", () => clearInterval(foundTimer));
 }

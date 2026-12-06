@@ -123,3 +123,15 @@ def test_simulated_node_reports_the_firmware_version():
     cfg = (ROOT / "firmware" / "include" / "config.h").read_text(encoding="utf-8")
     fw = tuple(int(re.search(rf"#define FW_{p} (\d+)", cfg).group(1)) for p in ("MAJOR", "MINOR", "PATCH"))
     assert sim.FW_VERSION == fw
+
+
+def test_receiver_online_window_matches_the_app():
+    """0.4.2: the node's receiver count / screen / slot eviction and the app's offline agree (5 missed beats)."""
+    import re
+
+    from dmx_suite.node import sim
+    from dmx_suite.node.health import Thresholds
+
+    cfg = (ROOT / "firmware" / "include" / "config.h").read_text(encoding="utf-8")
+    online_ms = int(re.search(r"#define RECEIVER_ONLINE_MS (\d+)", cfg).group(1))
+    assert online_ms == sim.RECEIVER_ONLINE_MS == round(Thresholds().offline_after_s * 1000) == 5500

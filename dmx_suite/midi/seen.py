@@ -24,13 +24,13 @@ midi_seen.yaml:
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
+from ..atomicio import write_atomic
 from ..fixtures import ConfigError
 
 CAP = 500
@@ -114,6 +114,7 @@ class SeenList:
         self.rows: dict[str, dict[str, Any]] = {}
         self.doc: dict[str, Any] = check_doc(None)
         self._lock = threading.Lock()
+        self._save_lock = threading.Lock()  # one file write at a time (hit() on the MIDI thread, clear() on the web)
         self._dirty = False
         self._saved_at = 0.0
         self.listeners: list[Any] = []  # called with the row id on every hit (the page's flash)
@@ -137,19 +138,20 @@ class SeenList:
             r["tonight"] = 0
 
     def save(self, force: bool = False) -> None:
-        if self.path is None or not (self._dirty or force):
+        if self.path is None:
             return
-        with self._lock:
-            text = json.dumps({"rows": self.rows}, separators=(",", ":"))
-            self._dirty = False
-            self._saved_at = time.monotonic()
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-            tmp.write_text(text, encoding="utf-8")
-            os.replace(tmp, self.path)
-        except OSError:
-            self._dirty = True
+        with self._save_lock:
+            with self._lock:
+                if not (self._dirty or force):
+                    return
+                text = json.dumps({"rows": self.rows}, separators=(",", ":"))
+                self._dirty = False
+                self._saved_at = time.monotonic()
+            try:
+                write_atomic(self.path, text)
+            except OSError:
+                with self._lock:
+                    self._dirty = True
 
     # ------------------------------------------------------------------ hits
 

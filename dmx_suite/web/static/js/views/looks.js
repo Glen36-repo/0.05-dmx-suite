@@ -35,12 +35,22 @@ function describe(look) {
 function banner(a) {
   const b = $("#look-banner");
   const held = a?.held_look;
+  // v23: rebuilt only when its structure changes; the ticking times are updated in place, so Back and the hold
+  // buttons aren't swapped out under a finger 10 times a second
+  const sig = JSON.stringify([held ? 1 : 0, !!a?.on, a?.mood, a?.hold_mode, a?.held_name, !!a?.between, !!a?.hold,
+    held ? cfg?.moods?.[a.mood] : null]);
+  if (b.dataset.sig === sig) {
+    if (held) { const el_ = $("#look-held-for"); if (el_) el_.textContent = ` · ${mmss(a.held_for_s || 0)} · `; }
+    else { const el_ = $("#look-choosing"); if (el_) el_.textContent = a?.on ? t("looks.choosing", { s: Math.round(a.next_change_s ?? 0) }) : t("looks.off"); }
+    return;
+  }
+  b.dataset.sig = sig;
   b.className = "look-banner " + (held ? "held" : a?.on ? "choosing" : "off");
   const key = el("div", { class: "look-key" }, el("b", { text: held ? t("looks.look") : t("apkey.name") }),
     el("span", { text: held ? a.held_name : stateText(a) }));
   if (!held) {
     const text = a?.on ? t("looks.choosing", { s: Math.round(a.next_change_s ?? 0) }) : t("looks.off");
-    return b.replaceChildren(key, el("span", { class: "grow", text }));
+    return b.replaceChildren(key, el("span", { class: "grow", id: "look-choosing", text }));
   }
   const lookS = Math.round(Number(cfg?.moods?.[a.mood] ?? 0));
   const mode = el("span", { class: "seg-row", id: "look-hold-mode" }, el("span", { class: "muted", text: t("looks.hold") }),
@@ -48,7 +58,7 @@ function banner(a) {
       onclick: () => act("look_mode", { mode: m }) }, m === "look" ? t("looks.hold_look", { s: lookS }) : HOLD_TEXT[m]())));
   b.replaceChildren(key,
     el("span", { class: "grow" }, el("b", { text: t("looks.holding", { name: a.held_name }) }),
-      el("span", { text: ` · ${mmss(a.held_for_s || 0)} · ` }), el("span", { class: "muted", text: t(a.on ? "looks.paused" : "looks.paused_off") })),
+      el("span", { id: "look-held-for", text: ` · ${mmss(a.held_for_s || 0)} · ` }), el("span", { class: "muted", text: t(a.on ? "looks.paused" : "looks.paused_off") })),
     mode,
     el("button", { type: "button", class: "look-back", id: "look-back", onclick: () => act("look_exit") }, t(a.on ? "looks.back" : "looks.back_off")));
 }
