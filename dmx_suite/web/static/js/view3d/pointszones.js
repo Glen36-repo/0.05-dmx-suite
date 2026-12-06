@@ -40,7 +40,11 @@ export function install(view) {
 
   const locked = () => !!(P.lock ?? view.live?.info?.gig_lock);
   const calibrated = () => (view.data?.fixtures || []).filter((f) => f.place?.calibrated).map((f) => f.id);
-  P.active = () => P.open && !!P.mode;
+  // v26 B2: the panel lives in Setup's Points & zones tab when that tab is open; else the floating panel (the toolbar
+  // button; it still shows, read-only, under gig lock when Setup is closed)
+  const hostEl = () => (!P.open && view.setup?.setup && view.setup.tab === "pz" ? document.getElementById("v3d-pz-host") : null);
+  const shown = () => P.open || !!hostEl();
+  P.active = () => shown() && !!P.mode;
   const saveTicks = () => { try { sessionStorage.setItem(TICKS_KEY, JSON.stringify([...P.ticks])); } catch { /* private mode */ } };
   const aimHeads = () => calibrated().filter((id) => P.ticks.has(id)); // only the ticked heads, never the rest
   function tick(ids, on) {
@@ -144,8 +148,9 @@ export function install(view) {
 
   function render() {
     let box = document.getElementById("v3d-pz-panel");
-    document.getElementById("v3d-pz")?.classList.toggle("on", P.open);
-    if (!P.open) { box?.remove(); return; }
+    const host = hostEl();
+    document.getElementById("v3d-pz")?.classList.toggle("on", P.open || !!host);
+    if (!P.open && !host) { box?.remove(); return; }
     const heads = calibrated(), lock = locked();
     const points = Object.entries(view.data?.points || {});
     const zones = view.data?.room_zones || [];
@@ -154,7 +159,7 @@ export function install(view) {
       : P.mode === "zone" ? t(P.corner ? (P.shape === "circle" ? "pz.help_edge" : "pz.help_corner2") : (P.shape === "circle" ? "pz.help_centre" : "pz.help_corner1"))
         : null;
     const body = [
-      el("div", { class: "row" }, el("strong", { class: "grow", text: t("pz.title") }),
+      host ? null : el("div", { class: "row" }, el("strong", { class: "grow", text: t("pz.title") }),
         el("button", { class: "mini", id: "v3d-pz-close", title: t("pz.close"), onclick: () => toggle(false) }, "✕")),
       heads.length ? el("p", { class: "muted", text: t("pz.heads", { n: heads.length, heads: heads.join(", ") }) })
         : el("p", { class: "warn", id: "v3d-pz-need", text: t("pz.need_heads") }),
@@ -193,7 +198,12 @@ export function install(view) {
       el("button", { id: "v3d-pz-add-zone", class: P.mode === "zone" ? "on" : "primary", disabled: lock || undefined,
         "aria-pressed": String(P.mode === "zone"), onclick: () => setMode("zone") }, t(P.mode === "zone" ? "pz.adding" : "pz.add_zone")),
     ];
-    const at = box ? { left: box.style.left, top: box.style.top } : { left: "12px", top: "56px" };
+    if (host) {
+      box?.remove();
+      host.replaceChildren(el("div", { id: "v3d-pz-panel", class: "v3d-pz in-tab", role: "region", "aria-label": t("pz.title") }, ...body.filter(Boolean)));
+      return;
+    }
+    const at = box && !box.classList.contains("in-tab") ? { left: box.style.left, top: box.style.top } : { left: "12px", top: "56px" };
     box?.remove();
     box = el("div", { id: "v3d-pz-panel", class: "v3d-match v3d-pz", role: "dialog", "aria-label": t("pz.title") }, ...body.filter(Boolean));
     box.style.left = at.left; box.style.top = at.top;
@@ -201,17 +211,27 @@ export function install(view) {
   }
   P.render = render;
 
+  function preTick() { // v24: heads selected in Setup are pre-ticked for Aim
+    const cal = new Set(calibrated());
+    const sel = (view.selected?.() || []).filter((id) => cal.has(id));
+    if (sel.length) { P.ticks = new Set(sel); saveTicks(); }
+  }
+  P.preTick = preTick;
   function toggle(on = !P.open) {
-    if (on && !P.open) { // v24: heads selected in Setup are pre-ticked for Aim
-      const cal = new Set(calibrated());
-      const sel = (view.selected?.() || []).filter((id) => cal.has(id));
-      if (sel.length) { P.ticks = new Set(sel); saveTicks(); }
+    if (on && !P.open) {
+      preTick();
+      if (view.setup?.setup && view.setup.tab === "pz") view.setTab?.("stage"); // v26: one Points & zones panel at a time
     }
     P.open = on;
     if (!on) { P.mode = null; P.corner = null; drawMarker(null); }
     render();
   }
   P.toggle = toggle;
+  P.closeFloating = () => { // v26: Setup's tab took over
+    if (!P.open) return;
+    P.open = false;
+    document.getElementById("v3d-pz-panel")?.remove();
+  };
   P.nudge = () => { // after an Axis set / Beam match save: point at the next step
     const b = document.getElementById("v3d-pz");
     if (!b) return;
@@ -222,7 +242,8 @@ export function install(view) {
   view.hooks.state.push((v) => {
     const box = document.getElementById("v3d-extra");
     if (box && !document.getElementById("v3d-pz")) {
-      box.append(el("button", { id: "v3d-pz", class: "toggle", title: t("pz.tip"), onclick: () => toggle() }, t("pz.button")));
+      box.append(el("button", { id: "v3d-pz", class: "toggle", title: t("pz.tip"),
+        onclick: () => toggle() }, t("pz.button")));
     }
   });
   view.hooks.frame.push((v, d) => { // gig lock on / off: the adds and deletes follow
@@ -230,7 +251,7 @@ export function install(view) {
     if (P.lock === lock) return;
     P.lock = lock;
     if (lock) { P.mode = null; P.corner = null; drawMarker(null); } // Aim mode too
-    if (P.open) render();
+    if (shown()) render();
   });
-  view.hooks.static?.push?.(() => P.open && render());
+  view.hooks.static?.push?.(() => shown() && render());
 }

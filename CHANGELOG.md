@@ -4,6 +4,10 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ## Unreleased (v26 — Setup and editing usability)
 
+### Changed
+- **3D Setup panel tabs** (#87): **Stage · Moving heads · Points & zones**. Stage holds the stage and room sizes, walls, the selected light, props, **Stage points** and **Centrelines**; Points & zones hosts the Points & zones panel (the toolbar button still opens it as its own panel). The tab is remembered for the window.
+- **Moving heads tab** (#87): one card per moving head with a **Not set / Approximate / Matched / Calibrated** badge, **Mounted** as Upright / Hung / Side picture buttons (Side then left / right; the same rig mount the wizard and beam match use), a **Facing** dial (audience at the bottom, arrow = front of the base) with a degrees field and −45 / +45 (wraps 0–359), X / Y / Height, and **Match beam (2 marks)** / **Full wizard** as optional buttons. Every change saves at once (backed up, refused under gig lock). Changing the mount or facing of a matched / calibrated head asks first and clears the match (the head becomes Approximate). **Mirror mh_a → mh_b** copies the place mirrored (x and facing; side mounts swap left / right), same mount, depth and height.
+
 ### Fixed
 - **3D stage size** (#86): stage width and depth are stored separately (`stage_size:` in the rig, metres), and the stage plan (Layout) and the 3D view read the same size: change one, the other follows (Layout › **Stage (m)** W / D, 3D Setup › Stage width / depth). With no size set both use the stage plan's extent, so the 3D stage no longer comes from the room width or a guess (Full rig: 8 × 3 m, was 4 × 2 m). The floor runs from the front edge (y = 0) to the depth. **Room width** is its own value (at least the stage width; unset = stage + 2 m). Resizing the stage never moves a light, on or off the stage. MCP `set_room` takes `stage_width` / `stage_depth`.
 

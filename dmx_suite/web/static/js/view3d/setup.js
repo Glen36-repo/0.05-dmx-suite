@@ -13,6 +13,14 @@ import { api, attempt, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { poseLight } from "./models.js";
+import { headCards } from "./headcards.js";
+
+// v26 B2: the Setup panel's tabs (remembered for the window's session)
+export const TABS = ["stage", "heads", "pz"];
+const TAB_KEY = "v3d.setup.tab";
+function loadTab() {
+  try { const v = sessionStorage.getItem(TAB_KEY); return TABS.includes(v) ? v : "stage"; } catch { return "stage"; }
+}
 
 const POSES = ["floor", "stand", "standing", "flat", "hung", "upright", "kick"];
 const PROP_KINDS = ["box", "cylinder", "person", "kit", "amp", "mic"];
@@ -32,7 +40,7 @@ export function partner(id, ids) {
 }
 
 export function install(view) {
-  const S = { selected: new Set(), setup: false, draft: null, undo: [], redo: [], dirty: false, lastSeq: -1 };
+  const S = { selected: new Set(), setup: false, draft: null, undo: [], redo: [], dirty: false, lastSeq: -1, tab: loadTab() };
   view.setup = S;
   const ray = new THREE.Raycaster();
   const floor = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
@@ -364,8 +372,43 @@ export function install(view) {
       el("button", { id: "v3d-revert", disabled: !S.dirty || undefined, onclick: revert }, t("v3d.revert")),
       el("button", { id: "v3d-confirm", onclick: () => save(true) }, t("v3d.confirm")),
       el("button", { id: "v3d-tape", onclick: tape }, t("v3d.tape")));
-    side.replaceChildren(el("h2", { text: t("v3d.setup") }), actions, roomBox, lightBox, props);
+    const tabs = tabBar();
+    if (S.tab === "heads") {
+      const locked = !!view.live?.info?.gig_lock;
+      side.replaceChildren(el("h2", { text: t("v3d.setup") }), tabs,
+        el("div", { class: "v3d-tab-body", id: "v3d-heads-tab", role: "tabpanel" },
+          ...headCards(view, { locked, after: () => view.loadStatic() })));
+      return;
+    }
+    if (S.tab === "pz") {
+      const host = el("div", { class: "v3d-tab-body", id: "v3d-pz-host", role: "tabpanel" });
+      side.replaceChildren(el("h2", { text: t("v3d.setup") }), tabs, host);
+      view.pz?.render();
+      return;
+    }
+    const more = el("div", { class: "row wrap", "data-block": "stage-more" },
+      el("button", { class: "mini", id: "v3d-stage-points", onclick: () => setTab("pz") }, t("v3d.stage_points")),
+      el("label", { class: "check" }, el("input", { type: "checkbox", id: "v3d-stage-centre", checked: view.state.overlays.centrelines || undefined,
+        onchange: (e) => { view.setOverlay("centrelines", e.target.checked); const b = document.querySelector("[data-ov=centrelines]"); if (b) b.checked = e.target.checked; } }),
+      el("span", { text: t("v3d.ov_centrelines") })));
+    roomBox.append(more);
+    side.replaceChildren(el("h2", { text: t("v3d.setup") }), tabs,
+      el("div", { class: "v3d-tab-body", id: "v3d-stage-tab", role: "tabpanel" }, actions, roomBox, lightBox, props));
   }
+  function tabBar() {
+    return el("div", { class: "v3d-tabs", role: "tablist", "aria-label": t("v3d.setup") }, ...TABS.map((k) => el("button", {
+      type: "button", role: "tab", id: `v3d-tab-${k}`, "data-tab": k, class: S.tab === k ? "on" : "", "aria-selected": String(S.tab === k),
+      onclick: () => setTab(k) }, t("v3d.tab_" + k))));
+  }
+  function setTab(k) {
+    if (!TABS.includes(k)) return;
+    S.tab = k;
+    try { sessionStorage.setItem(TAB_KEY, k); } catch { /* private mode */ }
+    if (k === "pz") { view.pz?.closeFloating?.(); view.pz?.preTick?.(); } // one Points & zones panel at a time
+    renderPanel();
+    if (k !== "pz") view.pz?.render?.(); // the panel's own state (aim mode) follows
+  }
+  view.setTab = setTab;
   view.hooks.static.push(() => { if (S.setup) renderPanel(); });
 
   async function roomSave(change) {

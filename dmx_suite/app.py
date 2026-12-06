@@ -5403,6 +5403,8 @@ class App:
         mounts: dict[str, str] = {}
         moved: dict[str, Any] = {}
         fixed: dict[str, Any] = {}
+        cleared: list[str] = []  # v26 B2: a new facing on a matched / calibrated head clears its pose (made for the old one)
+        now_pl = placements(live_rig)
         for fid, v in positions.items():
             if isinstance(v, dict):
                 v = dict(v)
@@ -5410,13 +5412,28 @@ class App:
                     v["face"] = v.pop("facing")
                 if "mount" in v:
                     mounts[str(fid)] = str(v.pop("mount") or "")
-                if v.get("at") is not None and live_rig.pose(str(fid)) is not None:
+                was = float(now_pl.get(str(fid), {}).get("face") or 0.0)
+                if (live_rig.pose(str(fid)) is not None and isinstance(v.get("face"), (int, float))
+                        and not isinstance(v.get("face"), bool) and abs((float(v["face"]) - was + 180) % 360 - 180) > 0.01):
+                    cleared.append(str(fid))
+                if v.get("at") is not None and live_rig.pose(str(fid)) is not None and str(fid) not in cleared:
                     moved[str(fid)] = v.pop("at")
             fixed[str(fid)] = v
         positions = fixed
         with self.store.edit():
             data = self.store.read("rig", name)
             cur = dict(data.get("place3d") or {})
+            if cleared:
+                cal = dict(data.get("calibration") or {})
+                heads = {k: x for k, x in (cal.get("heads") or {}).items() if k not in cleared}
+                if heads:
+                    cal["heads"] = heads
+                else:
+                    cal.pop("heads", None)
+                data["calibration"] = cal
+                for fid in cleared:  # the 3D place takes over from the old pose's position
+                    if str(fid) not in (data.get("place3d") or {}) and "at" not in positions[fid]:
+                        positions[fid] = {**positions[fid], "at": list(now_pl[fid]["at"])}
             if moved:
                 cal = dict(data.get("calibration") or {})
                 heads = dict(cal.get("heads") or {})
@@ -5455,13 +5472,18 @@ class App:
             parse_place3d(cur, set(self.files.patch.fixtures))  # checked before it's written
             rnd = lambda x: [round(float(a), 4) for a in x] if isinstance(x, list) else x  # noqa: E731
             data["place3d"] = {k: {kk: rnd(x) for kk, x in v.items()} for k, v in cur.items()}
-            bid = self.store.put("rig", name, data, f"3D places on rig {name}")
+            note = f"3D places on rig {name}" + (f" ({', '.join(cleared)}: facing changed, match cleared)" if cleared else "")
+            bid = self.store.put("rig", name, data, note)
         self.reload()
+        for fid in cleared:  # v26 B2: a beam match / Axis set session on that head was for the old facing
+            if getattr(self.calibration.beam, "head", None) == fid:
+                self.calibration.beam.head, self.calibration.beam.marks, self.calibration.beam.result = None, {}, None
+            self.calibration.axis.drop(fid)
         for fid, m in mounts.items():  # v14: through the calibration session (clears a pose made for another mount)
             if name != self.names[0]:
                 raise ValueError("mount: only on the running rig")
             self.calibration.set_mount({"fixture": fid, "mount": m})
-        return {"backup": bid, "count": len(cur)}
+        return {"backup": bid, "count": len(cur), "cleared": cleared}
 
     def save_prop(self, prop: dict[str, Any], rig_name: str | None = None) -> dict[str, Any]:
         from .place3d import parse_props

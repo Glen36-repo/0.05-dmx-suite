@@ -83,7 +83,8 @@ def test_aim_mode_in_points_and_zones():
     assert "const heads = aimHeads();" in aim and '"/api/aim", { fixtures: heads' in aim
     assert "e.shiftKey" in aim and "/api/store/point" in aim  # Shift-click = stage point (moved from setup.js)
     assert "calibrated().filter((id) => P.ticks.has(id))" in s
-    assert "view.selected?.()" in block_after(s, "function toggle(")  # Setup's selection pre-ticks
+    assert "view.selected?.()" in block_after(s, "function preTick(")  # Setup's selection pre-ticks
+    assert "preTick();" in block_after(s, "function toggle(")
 
 
 def test_setup_has_no_aim_button():
