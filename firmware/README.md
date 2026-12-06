@@ -159,13 +159,13 @@ These need the real boards. Tick them off before the first gig on firmware 0.2:
 
 ### MIDI node drops after about 15 s on its own power (v21 check)
 
-The app isn't the cause: it marks a board offline 3.5 s after its last 1 s heartbeat. Two firmware / power causes
+The app isn't the cause: it marks a board offline 5.5 s after its last 1 s heartbeat (late, amber, at 3.5 s). Two firmware / power causes
 fit "about 15 s":
 
 - **The MIDI node starts scanning.** It counts itself linked only while it hears radio packets from the rig (the
   node's DMX chunks, about every 100 ms while the laptop sends a universe). After 10 s with nothing heard
   (`SCAN_AFTER_MS`) it hops channels every 300 ms looking for the node. While it hops, its heartbeats go out on the
-  wrong channel, so the app drops it at 10 s + 3.5 s.
+  wrong channel, so the app drops it at 10 s + 5.5 s.
 - **A USB power bank switches off.** Many banks cut power after 10 to 30 s when the draw is low. An AtomS3 Lite +
   Unit MIDI can be under that threshold.
 

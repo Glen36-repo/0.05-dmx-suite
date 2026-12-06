@@ -94,7 +94,7 @@ static inline uint32_t elapsed(uint32_t now, uint32_t then) {
 #define DMX_REFRESH_MS 25          // resend the DMX packet at least this often (40 Hz)
 #define RADIO_KEEPALIVE_MS 100     // resend unchanged frames over the air this often
 #define HEARTBEAT_MS 1000
-#define RECEIVER_ONLINE_MS 3500    // 3 missed heartbeats
+#define RECEIVER_ONLINE_MS 5500    // 5 missed heartbeats (0.4.2; 3 before): matches the app's offline
 #define RECEIVER_SILENCE_MS 5000   // receiver outputs black after this long with no data
 #define MAX_RECEIVERS 16
 #define CHANNEL_MOVE_MS 400        // node keeps telling receivers about a channel change for this long

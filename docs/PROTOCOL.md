@@ -74,7 +74,7 @@ STATUS payload (20 bytes; firmware 0.1 sends only the first 18):
 | crc_errors | u32 | framing + CRC errors |
 | other_errors | u16 | NAKs, wireless send failures |
 | mode | u8 | 0 = live, 1 = fallback, 2 = blackout |
-| receivers_online | u8 | receivers heard in the last 3.5 s |
+| receivers_online | u8 | receivers heard in the last 5.5 s (3.5 s before firmware 0.4.2) |
 | flags | u8 | v1.1: bit 0 = built with the development pairing key, bit 1 = wired DMX driver didn't start, bit 2 = AtomS3 Lite standing in as the node (`node_atom` build: status LED, no screen) |
 | channel | u8 | v1.1: radio channel in use |
 

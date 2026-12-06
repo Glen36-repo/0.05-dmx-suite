@@ -18,7 +18,7 @@ from . import protocol as p
 
 FW_VERSION = (0, 4, 2)
 HEARTBEAT_MS = 1000
-RECEIVER_ONLINE_MS = 3500
+RECEIVER_ONLINE_MS = 5500  # firmware config.h; the app's offline_after_s
 DEFAULT_HOLD_MS = 2000
 
 

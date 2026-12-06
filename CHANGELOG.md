@@ -13,6 +13,7 @@ Re-flash the node, receivers and MIDI nodes. The wire protocol is unchanged (v1.
 - **First laptop MIDI after a node reboot** is no longer dropped as a repeat (the MIDI send counter starts at a random value).
 - Receiver and MIDI node: channel moves and the MIDI node's out counters are read under the radio lock; signal strength readings ignore frames too short to hold an address and wait until the node has been heard. The receiver's status LED is only rewritten when its colour changes.
 - The node counts USB messages it had to skip because the laptop wasn't reading, in its own counter (shown on the node screen as "USB skipped N"), separate from radio / output errors.
+- The node counts a receiver online until 5 missed heartbeats (5.5 s, was 3.5 s), matching the app's offline: its receivers-online count, screen and full-table slot reuse agree with the app.
 - Includes firmware 0.4.1: a longer DMX break on the Unit DMX output (225 µs break, 50 µs MAB; `DMX_BREAK_BAUD`, default 40 kbaud) for fixtures that wouldn't lock to the shorter one.
 
 ## Unreleased (reliability hardening)
