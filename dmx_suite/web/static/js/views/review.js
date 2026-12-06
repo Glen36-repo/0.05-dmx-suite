@@ -4,7 +4,7 @@
 import { api, attempt, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
 import { t } from "../i18n.js";
-import { onShow } from "../nav.js";
+import { onLeave, onShow } from "../nav.js";
 import { live, refreshCatalogue } from "../state.js";
 
 let list = { total: 0, looks: [] };
@@ -96,6 +96,7 @@ export function init() {
     if (!key) return toast(t("review.pick_setlist"), true);
     generate("setlist", { setlist: key, style: $("#gen-style").value || undefined, seed: $("#gen-seed").value.trim() || undefined });
   };
+  onLeave("review", () => auto(false)); // v23: Auto-step never keeps playing looks from another page
   onShow("review", async () => {
     const fx = await get("/api/fx");
     const pals = Object.entries(fx.palettes);

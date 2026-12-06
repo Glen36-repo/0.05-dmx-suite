@@ -1259,6 +1259,7 @@
  "setup.naming": "Naming… waiting for the node to confirm",
  "setup.named_unconfirmed": "Sent the name {name}, but the node hasn't confirmed it: check it's in range and try again",
  "setup.replace": "Replace with spare…",
+ "setup.node_late_tip": "No heartbeat for 3 s: still counted as connected; offline after 5 s without one",
  "setup.replace_pick": "Which spare takes over? {macs}",
  "setup.replace_confirm": "Give {mac} the name and universe of {name}, and use it in place of {name} in the rig?",
  "setup.replaced": "{name} replaced: the spare is working",

@@ -15,6 +15,7 @@ from typing import Any
 
 from . import effects
 from .alerts import AlertCenter
+from .atomicio import write_atomic
 from .busk import Override, Widget
 from .busk_midi import EchoGuard, FaderLimiter, InputSender, MidiPart, fader_value, off_messages, on_messages, parse_midi
 from .engine import Engine
@@ -96,6 +97,7 @@ class App:
         self.input_midi = InputSender(self._send_midi)
         self.gear_sent: dict[str, tuple[int, float]] = {}  # v21: gear.msg -> (count tonight, last sent)
         self._gear_learn: Any = None  # v21: midi.gear.GearLearn while a stored message is being learned
+        self._gear_lock = threading.RLock()  # guards gear_sent and _gear_learn (MIDI, Timer and web threads)
         self.midi_out_learned = ""  # v21: the last Learn's result (gear.msg, or "error: ...")
         self.router.raw_listeners.append(self._gear_learn_feed)
         from .web.frames3d import Frames3D
@@ -107,13 +109,15 @@ class App:
         self.seen = SeenList(state_path.with_suffix(".midi_seen.json") if state_path else None)
         self.router.seen = self.seen
         self.seen.keep = self._seen_keep  # v16: a named input's rows (and counts) are never evicted or cleared
-        self._listen: dict[str, Any] | None = None  # v16 Listen for new: {device, until, added}
+        self._listen: dict[str, Any] | None = None  # v16 Listen for new: {device, until, added, pending}
+        self._listen_lock = threading.RLock()  # guards _listen and its dict (web, MIDI and listen-add threads)
         self.seen.listeners.append(self._listen_hit)
         self._load_seen_doc(files.root)
         self._din_sync_at: dict[str, float] = {}  # v18: MIDI node mac -> when its DIN OUT was last put right
         self.midi_echo = EchoGuard()  # v10: our own MIDI sends coming back round a loop are never routed
         self.router.echo = self.midi_echo
         self._midi_latched: set[str] = set()  # v10: midi widgets latched on (panel/widget)
+        self._busk_lock = threading.RLock()  # guards _midi_latched (busk runs on MIDI, OSC and web threads)
         self._fader_midi = FaderLimiter(self._send_fader_midi)
         self._fader_last: dict[str, dict[int, int]] = {}
         self._busk_warn = threading.local()  # v10: per request thread (a press and its let go can overlap)
@@ -145,6 +149,7 @@ class App:
         MASTER.reset()  # v22: this app's Move FX master size (from the rig's autopilot settings)
         self._trim_pending: Any = None
         self._master_pending: Any = None  # v22
+        self._save_timer_lock = threading.Lock()  # guards _trim_pending / _master_pending
         self._load_trim()
         # v12.1 haze linking (all off by default; the haze controller only reads this, it never drives scenes)
         self.engine.haze.context = lambda: {"mood": self.autopilot.st.mood, "between": bool(self.autopilot.st.between),
@@ -193,6 +198,7 @@ class App:
         self.fade_test = FadeTest(self)  # v10 fade test
         self.log_dir = log_dir
         self.alerts: list[dict[str, Any]] = []  # node dropped / weak, newest last
+        self._alerts_lock = threading.Lock()  # node reader threads append, the web thread reads
         self.show_problem: dict[str, str] | None = None  # running the last good show files (cli start-up)
         self.files_rev = 0  # up after every reload (edit, undo, restore, rig switch): open screens fetch again
         self.osc: Any = None  # osc.OscServer, when the rig turns OSC on
@@ -215,6 +221,9 @@ class App:
         self.open_node: Any = NodeSerialDriver  # v19: how a found port is opened (tests: the simulator)
         self._remember: dict[str, dict[str, Any]] = {}  # v19: boards seen, not in the rig file yet (gig lock: kept)
         self.forgotten: set[str] = set()  # v19: boards forgotten this session (not remembered again until restart)
+        # guards found_nodes / found_ports / probe_failed / _remember / forgotten (USB registry, node probe, node
+        # reader, Timer and web threads). A leaf lock: nothing else is called while it's held.
+        self._node_lock = threading.RLock()
         for d in drivers:
             if isinstance(d, NodeSerialDriver):
                 self._hook_node(d, files.rig.nodes)
@@ -236,7 +245,10 @@ class App:
     def set_gig_lock(self, on: bool) -> None:
         self.gig_lock = on
         if self._lock_path:
-            self._lock_path.write_text("on" if on else "off")
+            try:
+                write_atomic(self._lock_path, "on" if on else "off")
+            except OSError:  # the lock still holds for this session; it just won't survive a restart
+                log.warning("couldn't save the gig lock state", exc_info=True)
         if on:
             self.engine.end_preview()
         else:
@@ -331,10 +343,15 @@ class App:
 
     # ------------------------------------------------------------------ health
 
+    def _recent_alerts(self, n: int = 5) -> list[dict[str, Any]]:
+        with self._alerts_lock:
+            return list(self.alerts[-n:])
+
     def _health_event(self, ev: HealthEvent) -> None:
         if ev.new.value in ("offline", "weak") and ev.old is not None:
-            self.alerts.append({"time": ev.time, "mac": ev.mac, "name": ev.name, "state": ev.new.value})
-            self.alerts = self.alerts[-50:]
+            with self._alerts_lock:
+                self.alerts.append({"time": ev.time, "mac": ev.mac, "name": ev.name, "state": ev.new.value})
+                self.alerts = self.alerts[-50:]
         if self.log_dir:
             try:
                 self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -424,16 +441,19 @@ class App:
             return
         port = d["port"]
         if what == "removed":
-            self.probe_failed.discard(d["id"])  # plugged in again: worth another try
-            for mac, at in list(self.found_ports.items()):
-                if at == port:
-                    self._drop_found(mac)
+            with self._node_lock:
+                self.probe_failed.discard(d["id"])  # plugged in again: worth another try
+                gone = [mac for mac, at in self.found_ports.items() if at == port]
+            for mac in gone:
+                self._drop_found(mac)
             return
-        if d["id"] in self.probe_failed or finder.known_other(d, self.engine.rig.node_types):
+        with self._node_lock:
+            failed, found_ports = d["id"] in self.probe_failed, set(self.found_ports.values())
+        if failed or finder.known_other(d, self.engine.rig.node_types):
             return  # v21: didn't answer last time, or a MIDI node / receiver the rig knows: not opened (no reset)
         rig_ports = {str(o.get("port") or "") for o in self.engine.rig.outputs}
         rig_devs = {str(o.get("device") or "") for o in self.engine.rig.outputs}
-        if port in rig_ports or d["id"] in rig_devs or port in self.found_ports.values():
+        if port in rig_ports or d["id"] in rig_devs or port in found_ports:
             return  # the rig's own output (an old `driver: node` entry or an interface): not opened twice
         threading.Thread(target=self._probe_node, args=(port, d["id"]), name=f"node-probe {port}", daemon=True).start()
 
@@ -446,22 +466,27 @@ class App:
             return
         mac = finder.probe(drv)
         taken = {getattr(getattr(x, "link", None), "node_mac", None) for x in self.engine.drivers}
-        if mac is None or mac in self.found_nodes or mac in taken:
+        with self._node_lock:  # check and claim together: two probes can't both add the same board
+            refused = mac is None or mac in self.found_nodes or mac in taken
+            if refused:
+                if mac is None and dev_id:
+                    self.probe_failed.add(dev_id)  # v21: not again until it's replugged
+            elif mac is not None:
+                self.found_nodes[mac] = drv
+                self.found_ports[mac] = port
+        if refused:
             drv.close()  # not a 0.05 node (a receiver / MIDI node on USB, other firmware) or already in use
-            if mac is None and dev_id:
-                self.probe_failed.add(dev_id)  # v21: not again until it's replugged
             return
         self._hook_node(drv, self.engine.rig.nodes)
-        self.found_nodes[mac] = drv
-        self.found_ports[mac] = port
         with self.engine.lock:
             self.engine.drivers = [*self.engine.drivers, drv]
             self.engine.hint_drivers()
         threading.Thread(target=self.setup_node, args=(drv,), daemon=True).start()  # it said hello before the hook
 
     def _drop_found(self, mac: str) -> None:
-        drv = self.found_nodes.pop(mac, None)
-        self.found_ports.pop(mac, None)
+        with self._node_lock:
+            drv = self.found_nodes.pop(mac, None)
+            self.found_ports.pop(mac, None)
         if drv is None:
             return
         with self.engine.lock:
@@ -483,12 +508,15 @@ class App:
         if hb is None:
             return
         mac = hb.mac_str
-        if mac in self.forgotten or mac in self._remember or any(n[0] == mac for n in self.engine.rig.nodes):
+        if any(n[0] == mac for n in self.engine.rig.nodes):
             return
         e: dict[str, Any] = {"mac": mac, "name": hb.name, "type": self.NODE_TYPES.get(hb.node_type.name, "node")}
         if hb.node_type.name == "DMX_RX" and hb.universe is not None:
             e["universe"] = hb.universe
-        self._remember[mac] = e
+        with self._node_lock:
+            if mac in self.forgotten or mac in self._remember:
+                return
+            self._remember[mac] = e
         t = threading.Timer(1.0, self.flush_remembered)
         t.daemon = True
         t.start()
@@ -496,9 +524,10 @@ class App:
     def flush_remembered(self) -> int:
         """Write the boards seen but not yet in the rig file (one backed-up change). Not under gig lock."""
         with self._lock:
-            if not self._remember or self.gig_lock:
-                return 0
-            todo, self._remember = self._remember, {}
+            with self._node_lock:
+                if not self._remember or self.gig_lock:
+                    return 0
+                todo, self._remember = self._remember, {}
             rig_name = self.names[0]
             try:
                 with self.store.edit():  # read -> write: another rig edit can't be lost in between
@@ -514,8 +543,13 @@ class App:
                 return len(add)
             except Exception:  # noqa: BLE001 - a read-only project or a bad file: try again next sighting
                 log.warning("couldn't remember nodes", exc_info=True)
-                self._remember.update(todo)
+                with self._node_lock:
+                    self._remember.update(todo)
                 return 0
+
+    def _forgotten_list(self) -> list[str]:
+        with self._node_lock:
+            return sorted(self.forgotten)
 
     def forget_node(self, mac: str) -> dict[str, Any]:
         """Forget a board: off the rig file and the node list (its missing alert goes). Heard again this session it
@@ -530,8 +564,9 @@ class App:
             if len(nodes) != len(data.get("nodes") or []):
                 data["nodes"] = nodes
                 bid = self.store.put("rig", rig_name, data, f"forget node {mac}")
-        self.forgotten.add(mac)
-        self._remember.pop(mac, None)
+        with self._node_lock:
+            self.forgotten.add(mac)
+            self._remember.pop(mac, None)
         for d in self.engine.drivers:
             if isinstance(d, NodeSerialDriver):
                 d.link.health.forget(mac)
@@ -801,6 +836,8 @@ class App:
         """Devices plugged in now, what each is used for, configured ones that are missing, new ones."""
         rig = self.engine.rig
         found = self.registry.all() if self.registry is not None else []
+        with self._node_lock:
+            found_ports = dict(self.found_ports)
         ids = {d["id"] for d in found}
         # A receiver or MIDI node plugged into USB (power, flashing) is a radio node, not a DMX output: it is
         # already in the rig by its pairing key, so it is never offered as a new interface. Only the node
@@ -816,7 +853,7 @@ class App:
             on_usb = radio.get(str(d.get("serial_number") or "").upper()) if d["kind"] == "serial" else None
             if on_usb is None and d["kind"] == "serial":
                 on_usb = next((radio.get(m) or {"mac": m, "name": "", "type": "DMX_TX"}
-                               for m, at in self.found_ports.items() if at == d["port"]), None)
+                               for m, at in found_ports.items() if at == d["port"]), None)
             if on_usb is not None or finder.is_candidate(d):
                 node_ports.append({**d, "use": None, "alias": None, "radio_node": None if on_usb is None else
                                    {"mac": on_usb["mac"], "name": on_usb["name"], "type": on_usb["type"]}})
@@ -870,7 +907,8 @@ class App:
         for d in new:
             if isinstance(d, NodeSerialDriver):
                 self._hook_node(d, self.engine.rig.nodes)
-        found = list(self.found_nodes.values())  # v19: nodes found on USB stay; they aren't rig outputs
+        with self._node_lock:
+            found = list(self.found_nodes.values())  # v19: nodes found on USB stay; they aren't rig outputs
         with self.engine.lock:
             old, self.engine.drivers = self.engine.drivers, new + found
             self.engine.hint_drivers()
@@ -1064,7 +1102,7 @@ class App:
         if p is not None and now - self._haze_day_saved[0] > 30 and session_s != self._haze_day_saved[1]:
             self._haze_day = {day: total}  # only today is kept
             try:
-                p.write_text(_json.dumps(self._haze_day), encoding="utf-8")
+                write_atomic(p, _json.dumps(self._haze_day))
             except OSError:
                 pass
             self._haze_day_saved = (now, session_s)
@@ -1169,7 +1207,15 @@ class App:
         self.require_unlocked("a MIDI test send")
         sent = self._midi_out(port, kind, channel, number, value, "test send")
         if kind == "note_on" and value:  # v18 Send test: the note off follows 300 ms later
-            threading.Timer(0.3, lambda: self._midi_out(port, "note_off", channel, number, 0, "test send")).start()
+            def note_off() -> None:
+                try:
+                    self._midi_out(port, "note_off", channel, number, 0, "test send")
+                except (ValueError, OSError) as e:  # the port went (or MIDI out was switched off) in those 300 ms
+                    log.warning("MIDI test send: note off not sent: %s", e)
+
+            t = threading.Timer(0.3, note_off)
+            t.daemon = True  # never keeps the app open on exit
+            t.start()
         return sent
 
     def _midi_out(self, port: str, kind: str, channel: int, number: int, value: int, why: str) -> str:
@@ -1276,10 +1322,11 @@ class App:
             return parts
         if count:
             now = time.time()
-            for p in parts:
-                if p.type == "send":
-                    n, _ = self.gear_sent.get(p.send, (0, 0.0))
-                    self.gear_sent[p.send] = (n + 1, now)
+            with self._gear_lock:
+                for p in parts:
+                    if p.type == "send":
+                        n, _ = self.gear_sent.get(p.send, (0, 0.0))
+                        self.gear_sent[p.send] = (n + 1, now)
         return self.files.outputs.expand(parts)
 
     def _send_parts(self, key: str, parts: list[MidiPart], down: bool, why: str) -> list[str]:
@@ -1296,8 +1343,9 @@ class App:
         Override press: allowed under gig lock. A note is let go 0.3 s after its last part."""
         parts = self.files.outputs.resolve(ref)
         g, msg = self.files.outputs.message(ref)
-        n, _ = self.gear_sent.get(ref, (0, 0.0))
-        self.gear_sent[ref] = (n + 1, time.time())
+        with self._gear_lock:
+            n, _ = self.gear_sent.get(ref, (0, 0.0))
+            self.gear_sent[ref] = (n + 1, time.time())
         key = f"gear:{ref}:{time.monotonic()}"
         did = self.input_midi.handle(key, parts, "note", 100, True, why)
         if any(p.type == "note" for p in parts):
@@ -1342,12 +1390,14 @@ class App:
         from .midi.gear import parts_text, warnings
 
         out = []
+        with self._gear_lock:
+            sent = dict(self.gear_sent)
         for g in self.files.outputs.gear.values():
             frag = self._midi_port(g.port)
             online = self.midi_outputs is None or self._midi_plugged(frag)
             msgs = []
             for m in g.messages.values():
-                n, last = self.gear_sent.get(f"{g.id}.{m.id}", (0, 0.0))
+                n, last = sent.get(f"{g.id}.{m.id}", (0, 0.0))
                 label = parts_text(m.parts)
                 prof = self.files.profiles.by_id.get(g.profile)
                 if m.helper and prof is not None and m.helper in prof.helpers:
@@ -1363,8 +1413,8 @@ class App:
     def midi_out_view(self) -> dict[str, Any]:
         v = self.gear_view()
         v["profiles"] = [p.info() for p in self.files.profiles.by_id.values()]
-        v["learning"] = None if self._gear_learn is None else {"gear": self._gear_learn.gear,
-                                                               "message": self._gear_learn.message}
+        gl = self._gear_learn  # read once: the MIDI thread can clear it
+        v["learning"] = None if gl is None else {"gear": gl.gear, "message": gl.message}
         v["convert"] = len(self.midi_out_convert(apply=False)["found"]) if self.files.outputs.gear else 0
         v["locked"] = self.gig_lock
         return v
@@ -1416,7 +1466,8 @@ class App:
             elif act == "learn":
                 return self.midi_out_learn(gid, mid)
             elif act == "learn_cancel":
-                self._gear_learn = None
+                with self._gear_lock:
+                    self._gear_learn = None
                 return {"ok": True}
             elif act == "from_seen":
                 r = self.midi_out_from_seen(str(body.get("id", "")), gid, mid, str(body.get("name") or ""))
@@ -1443,26 +1494,32 @@ class App:
             raise ValueError(f"no gear {gid!r}")
         if not ID.match(mid):
             raise ValueError("a message id is lower case letters, digits, _ or -")
-        self._gear_learn = GearLearn(gid, mid, g.channel, time.monotonic())
+        with self._gear_lock:
+            self._gear_learn = GearLearn(gid, mid, g.channel, time.monotonic())
         return {"ok": True, "message": f"Send the message from {g.name}'s controller (channel {g.channel}) within 10 s"}
 
     def _gear_learn_feed(self, m: Any, port: str) -> None:
         """Every incoming message (router hook): Learn takes the next one on the gear's channel."""
-        gl = self._gear_learn
-        if gl is None:
-            return
-        now = time.monotonic()
-        if now > gl.until:
-            self._gear_learn = None
-            return
-        kind = m.type
-        if kind not in ("note", "program_change", "control_change"):
-            return
-        if gl.feed(kind, m.channel, m.number, m.value if m.pressed or kind != "note" else 0, now):
+        with self._gear_lock:  # the MIDI thread and the lone-bank Timer both feed the same GearLearn
+            gl = self._gear_learn
+            if gl is None:
+                return
+            now = time.monotonic()
+            if now > gl.until:
+                self._gear_learn = None
+                return
+            kind = m.type
+            if kind not in ("note", "program_change", "control_change"):
+                return
+            done = gl.feed(kind, m.channel, m.number, m.value if m.pressed or kind != "note" else 0, now)
+            bank = bool(gl._bank)
+        if done:
             self._gear_learned(gl)
-        elif gl._bank:
+        elif bank:
             def lone_bank() -> None:
-                if gl.expire(time.monotonic()):
+                with self._gear_lock:
+                    done = gl.expire(time.monotonic())
+                if done:
                     self._gear_learned(gl)
 
             t = threading.Timer(gl.BANK_S + 0.02, lone_bank)
@@ -1470,9 +1527,10 @@ class App:
             t.start()
 
     def _gear_learned(self, gl: Any) -> None:
-        if self._gear_learn is not gl or gl.parts is None:
-            return
-        self._gear_learn = None
+        with self._gear_lock:  # check and clear together: the MIDI thread and the Timer can both get here
+            if self._gear_learn is not gl or gl.parts is None:
+                return
+            self._gear_learn = None
         g = self.files.outputs.gear.get(gl.gear)
         old = g.messages.get(gl.message) if g else None
         try:
@@ -2244,11 +2302,8 @@ class App:
         from .fxbanks import Pick
 
         pick = Pick.from_dict(pick_data)
-        if by == "ride" and self.autopilot.st.on:  # picked by hand on the Ride page: the autopilot carries on from it
-            now = self.engine.clock()
-            self.autopilot.st.history.append(pick)
-            self.autopilot.st.pick = pick
-            self.autopilot.st.next_change = now + float(self.autopilot.cfg["moods"][self.autopilot.st.mood])
+        if by == "ride":  # picked by hand on the Ride page: the autopilot (if on) carries on from it
+            self.autopilot.note_manual_pick(pick, self.engine.clock())
         sc, data = self.compose(pick)
         if sc.uses_intensity and self.engine.rig.profile.master_gate:
             raise ValueError(f"{sc.name} {INTENSITY_RULE1}")
@@ -2257,7 +2312,7 @@ class App:
         self.ride_pick = pick
         label = " + ".join(x for x in (pick.move, pick.colour) if x) + f" · {pick.palette}"
         if by == "replay":  # v10: rebuilt after an edit - labelled as it was
-            by = "autopilot" if self.autopilot.st.on and self.autopilot.st.pick == pick else "look"
+            by = "autopilot" if self.autopilot.is_on() and self.autopilot.current_pick() == pick else "look"
         prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
         self.darkness.fade = pick.ride.fade  # soft black edges and easing follow the look's fade
         now = self.engine.clock()
@@ -3552,7 +3607,7 @@ class App:
         except Exception as e:  # a half-set place must never stop the show: Throw falls back to + tilt
             log.warning("head trim: no approximate poses (%s)", e)
         cfg = (rig.autopilot or {}).get("head_trim") or {}
-        if getattr(self, "_trim_pending", None) is None:
+        if self._trim_pending is None:
             TRIM.load(cfg, poses)
         else:
             TRIM.poses = poses
@@ -3571,7 +3626,7 @@ class App:
         cal = rig.calibration
         depth = cal.stage[1] if cal is not None and cal.stage else 4.0
         cfg = (rig.autopilot or {}).get("move_master") or {}
-        if getattr(self, "_master_pending", None) is None:
+        if self._master_pending is None:
             MASTER.load(cfg, places, (0.0, depth / 2, 0.0))
         else:
             MASTER.places, MASTER.centre = places, (0.0, depth / 2, 0.0)
@@ -3603,18 +3658,21 @@ class App:
     def _master_save_soon(self) -> None:
         import threading
 
-        old = getattr(self, "_master_pending", None)
-        if old is not None:
-            old.cancel()
-        t = threading.Timer(1.0, self._master_save)
-        t.daemon = True
-        self._master_pending = t
-        t.start()
+        with self._save_timer_lock:  # web and MIDI threads both nudge this: one pending timer at a time
+            old = self._master_pending
+            if old is not None:
+                old.cancel()
+            t = threading.Timer(1.0, lambda: self._master_save(t))
+            t.daemon = True
+            self._master_pending = t
+            t.start()
 
-    def _master_save(self) -> None:
+    def _master_save(self, timer: Any = None) -> None:
         from .movemaster import MASTER
 
-        self._master_pending = None
+        with self._save_timer_lock:  # a newer timer stays pending (only this one's slot is cleared)
+            if timer is None or self._master_pending is timer:
+                self._master_pending = None
         cfg = {"size_m": round(MASTER.target, 3), "default_throw_m": MASTER.throw, "midi_range_m": list(MASTER.midi)}
         try:
             with self.store.recovery():
@@ -3702,19 +3760,22 @@ class App:
     def _trim_save_soon(self) -> None:
         import threading
 
-        old = getattr(self, "_trim_pending", None)
-        if old is not None:
-            old.cancel()
-        t = threading.Timer(1.0, self._trim_save)
-        t.daemon = True
-        self._trim_pending = t
-        t.start()
+        with self._save_timer_lock:  # web and MIDI threads both nudge this: one pending timer at a time
+            old = self._trim_pending
+            if old is not None:
+                old.cancel()
+            t = threading.Timer(1.0, lambda: self._trim_save(t))
+            t.daemon = True
+            self._trim_pending = t
+            t.start()
 
-    def _trim_save(self) -> None:
+    def _trim_save(self, timer: Any = None) -> None:
         """The live head trim written into the rig (backed up; lifts only the gig lock, like Between songs)."""
         from .headtrim import TRIM
 
-        self._trim_pending = None
+        with self._save_timer_lock:  # a newer timer stays pending (only this one's slot is cleared)
+            if timer is None or self._trim_pending is timer:
+                self._trim_pending = None
         try:
             with self.store.recovery():
                 self.save_autopilot({"head_trim": TRIM.to_config()})
@@ -4145,46 +4206,59 @@ class App:
         """Listen for new on a device: unnamed presses that match it (its channel / port; a device with neither takes
         any) become its tiles straight away. One device at a time; None / Done stops. Refused under gig lock."""
         if device is None:
-            self._listen = None
+            with self._listen_lock:
+                self._listen = None
             return {"listening": None}
         self.require_unlocked("Listen for new")
         d = self.router.inputs.devices.get(device)
         if d is None or d.kit:
             raise ValueError(f"no device {device!r} to listen on" if d is None else "add a kit's pads on the Drum page")
-        self._listen = {"device": device, "until": time.monotonic() + LISTEN_S, "added": []}
+        with self._listen_lock:
+            self._listen = {"device": device, "until": time.monotonic() + LISTEN_S, "added": [], "pending": set()}
         return {"listening": device}
 
     def listening(self) -> dict[str, Any] | None:
-        lst = getattr(self, "_listen", None)
-        if lst is None:
-            return None
-        if time.monotonic() > lst["until"] or self.gig_lock or lst["device"] not in self.router.inputs.devices:
-            self._listen = None  # 60 s with nothing new, gig lock on, or the device gone
-            return None
-        return {"device": lst["device"], "left_s": round(lst["until"] - time.monotonic(), 1), "added": list(lst["added"])}
+        with self._listen_lock:
+            lst = self._listen
+            if lst is None:
+                return None
+            if time.monotonic() > lst["until"] or self.gig_lock or lst["device"] not in self.router.inputs.devices:
+                self._listen = None  # 60 s with nothing new, gig lock on, or the device gone
+                return None
+            return {"device": lst["device"], "left_s": round(lst["until"] - time.monotonic(), 1),
+                    "added": list(lst["added"])}
 
     def _listen_hit(self, rid: str) -> None:
         """A Seen row hit (MIDI thread): while listening, an unnamed press for the device is added (off this thread)."""
-        lst = getattr(self, "_listen", None)
         r = self.seen.rows.get(rid)
-        if lst is None or r is None or self.listening() is None or self._seen_keep(r) or not r.get("tonight"):
+        if r is None or self.listening() is None or self._seen_keep(r) or not r.get("tonight"):
             return
-        d = self.router.inputs.devices[lst["device"]]
-        if (d.channel and d.channel != r["channel"]) or (d.port and d.port.lower() not in str(r["port"]).lower()):
-            return  # not this device's (review 2): it goes to the Heard list as normal
-        if rid in lst.get("pending", set()):
-            return
-        lst.setdefault("pending", set()).add(rid)
+        with self._listen_lock:
+            lst = self._listen
+            if lst is None:
+                return
+            d = self.router.inputs.devices.get(lst["device"])
+            if d is None:
+                return
+            if (d.channel and d.channel != r["channel"]) or (d.port and d.port.lower() not in str(r["port"]).lower()):
+                return  # not this device's (review 2): it goes to the Heard list as normal
+            pending = lst.setdefault("pending", set())
+            if rid in pending:
+                return
+            pending.add(rid)
+            device = lst["device"]
 
         def add() -> None:
             try:
-                out = self.seen_add_many([{"id": rid, "name": self.seen_suggest(rid)["name"]}], lst["device"])
-                lst["added"].append(out[0]["input"])
-                lst["until"] = time.monotonic() + LISTEN_S  # each new one gives another 60 s
+                out = self.seen_add_many([{"id": rid, "name": self.seen_suggest(rid)["name"]}], device)
+                with self._listen_lock:
+                    lst["added"].append(out[0]["input"])
+                    lst["until"] = time.monotonic() + LISTEN_S  # each new one gives another 60 s
             except Exception:  # noqa: BLE001 - e.g. gig lock came on; the message stays in the Heard list
                 log.exception("Listen for new: adding %s failed", rid)
             finally:
-                lst["pending"].discard(rid)
+                with self._listen_lock:
+                    pending.discard(rid)
 
         threading.Thread(target=add, name="listen-add", daemon=True).start()
 
@@ -4690,10 +4764,12 @@ class App:
         w = panel.widget(wid)
         key = f"{panel_key}/{wid}"
         self._busk_warn.text = ""
-        was_on = key in self._midi_latched if w.type == "midi" else any(o.key == key for o in self.engine.held())
         if w.type == "midi":
-            result = self._busk_midi_only(w, key, down, was_on)
+            with self._busk_lock:  # read and toggle the latch together (MIDI, OSC and web threads)
+                was_on = key in self._midi_latched
+                result = self._busk_midi_only(w, key, down, was_on)
         else:
+            was_on = any(o.key == key for o in self.engine.held())
             result = self._busk_light(panel, w, key, down, level)
         if not w.midi:
             return result
@@ -4711,23 +4787,25 @@ class App:
         if w.mode == "latch":
             if not down:
                 return "release"
-            if was_on:
-                self._midi_latched.discard(key)
-                return f"{w.label} off"
-            self._midi_latched.add(key)
+            with self._busk_lock:
+                if was_on:
+                    self._midi_latched.discard(key)
+                    return f"{w.label} off"
+                self._midi_latched.add(key)
             return f"{w.label} on"
         return f"{w.label} {'on' if down else 'off'}"
 
     def release_all(self, fade_s: float = 0.0) -> None:
         """Release every Override (the page's Release all); latched midi buttons send their off messages."""
         self.engine.release_all(fade_s)
-        for key in sorted(self._midi_latched):
+        with self._busk_lock:
+            latched, self._midi_latched = sorted(self._midi_latched), set()
+        for key in latched:
             panel_key, wid = key.split("/", 1)
             panel = self.files.panels.get(panel_key)
             if panel is not None and any(x.id == wid for x in panel.widgets):
                 w = panel.widget(wid)
                 self._send_parts(key, w.midi, False, f"Override {w.label}")
-        self._midi_latched.clear()
 
     def _busk_light(self, panel: Any, w: Widget, key: str, down: bool, level: float | None) -> str:
         e = self.engine
@@ -4880,7 +4958,9 @@ class App:
         for o in held:
             for fid in (o.fixtures if o.kind != "effect" else []):
                 lights.setdefault(fid, []).append(o.key)
-        return {"held": [o.key for o in held] + sorted(self._midi_latched), "lights": lights}
+        with self._busk_lock:
+            latched = sorted(self._midi_latched)
+        return {"held": [o.key for o in held] + latched, "lights": lights}
 
     def effects_catalogue(self) -> dict[str, Any]:
         """What the scene builder needs: every effect's settings, and the palette to pick from."""
@@ -4988,8 +5068,9 @@ class App:
 
     def snapshot(self) -> dict[str, Any]:
         e, now = self.engine, self.engine.clock()
-        hz = e.haze.status(now)
+        hz = e.haze_status()
         n = self.ctl.now()
+        gear_learn = self._gear_learn  # read once: the MIDI thread can clear it
         return {
             "time": time.time(),
             "files_rev": self.files_rev,
@@ -5029,9 +5110,9 @@ class App:
             "fixtures": self.fixture_view(),
             "nodes": self.nodes(),
             "node_midi_out": self.engine.rig.node_midi_out,  # v19: laptop MIDI out to the nodes
-            "nodes_forgotten": sorted(self.forgotten),
+            "nodes_forgotten": self._forgotten_list(),
             "node_setup": self.node_setup,
-            "alerts": self.alerts[-5:],
+            "alerts": self._recent_alerts(),
             "alert_center": self.alerts_view(),
             "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock()),
                           "crossfade": self.crossfade_status(now), "head_trim": self.trim_status(),
@@ -5040,7 +5121,7 @@ class App:
             "priority": self.priority(),
             "learning": self.router.learning,
             "midi_listening": self.listening(), "midi_counts_since": self.seen.tonight_since,  # v16 MIDI page
-            "midi_out_learning": None if self._gear_learn is None else f"{self._gear_learn.gear}.{self._gear_learn.message}",
+            "midi_out_learning": None if gear_learn is None else f"{gear_learn.gear}.{gear_learn.message}",
             "midi_out_learned": self.midi_out_learned,  # v21
             "rig": e.rig.name,
             "midi_inputs": self.midi_inputs.status() if self.midi_inputs is not None else [],
@@ -5105,9 +5186,11 @@ class App:
         """v13: the bits of state the 3D window shows beside the frames (cheap reads, no snapshot)."""
         e = self.engine
         h = e.haze
+        with e.lock:
+            haze_level, haze_mode = round(getattr(h, "_out", 0.0), 3), h.mode.value
         pick = self.ride_pick
         return {"master": e.master, "drum": e.drum, "blackout": e.blackout, "grand": round(e.masters.grand.target, 3),
-                "haze": {"level": round(getattr(h, "_out", 0.0), 3), "mode": h.mode.value}, "describe": self.ctl.describe(),
+                "haze": {"level": haze_level, "mode": haze_mode}, "describe": self.ctl.describe(),
                 "look": {"colour": pick.colour, "move": pick.move, "palette": pick.palette} if self.ctl.mode == "ride" else None,
                 "files_rev": self.files_rev, "selected": list(getattr(self, "view3d_selected", [])),
                 "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0),

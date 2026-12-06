@@ -32,6 +32,7 @@ from .. import qr, settings
 from ..access import Access, lan_addresses
 from ..access import claude_token as default_claude_token
 from ..app import App
+from ..atomicio import write_atomic
 from ..fixtures import ConfigError
 from ..midi.named import device_profiles, load_device_profile
 from ..paths import app_token_file
@@ -300,14 +301,25 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
         def _error(self, status: int, msg: str) -> None:
             self._json(status, {"ok": False, "error": msg})
 
+        def _length(self) -> int:
+            """Content-Length, refused (400) if it isn't a whole number of bytes, 0 or more."""
+            raw = self.headers.get("Content-Length") or 0
+            try:
+                n = int(raw)
+            except ValueError:
+                raise ApiError(400, "bad Content-Length") from None
+            if n < 0:
+                raise ApiError(400, "bad Content-Length")
+            return n
+
         def _raw_body(self, limit: int) -> bytes:
-            n = int(self.headers.get("Content-Length") or 0)
+            n = self._length()
             if n > limit:
                 raise ApiError(413, "file too large")
             return self.rfile.read(n) if n else b""
 
         def _body(self) -> dict[str, Any]:
-            n = int(self.headers.get("Content-Length") or 0)
+            n = self._length()
             if n > 1_000_000:
                 raise ApiError(413, "request too large")
             if not n:
@@ -1632,10 +1644,7 @@ class WebServer:
         self.feed.start()
         if self.follow:  # the real app (not a test server): a second launch can hand over a file
             try:
-                p = app_token_file()
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(f"{self.port} {self.app_token}", encoding="utf-8")
-                p.chmod(0o600)
+                write_atomic(app_token_file(), f"{self.port} {self.app_token}", mode=0o600)
             except OSError:
                 log.warning("couldn't write the app token file")
         self.thread = threading.Thread(target=self.httpd.serve_forever, name="web", daemon=True)
@@ -1651,7 +1660,9 @@ class WebServer:
 
     def lan_changed(self, on: bool) -> None:
         if self.follow:  # after the reply that turned it on/off has gone
-            threading.Timer(0.3, self.rebind).start()
+            t = threading.Timer(0.3, self.rebind)
+            t.daemon = True  # never keeps the app open on exit
+            t.start()
 
     def rebind(self) -> None:
         """Listen where the access settings say, on the same port. Open screens reconnect by themselves."""

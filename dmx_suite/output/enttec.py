@@ -238,6 +238,7 @@ class EnttecOpenDriver(OutputDriver):
         self.settings = check_timing(break_method, break_us, mab_us, fps, channels)
         self.patched_slots: dict[int, int] = {}  # engine: last patched channel per universe
         self.method = self._resolve(self.settings["break_method"])
+        self._reopen = False  # set by configure(): the driver's own thread closes and reopens the port
         # opened on the driver's thread, never on the one building the rig
         self._p = _Port(port, self._open, DMX_BAUD, 2, open_now=False, on_open=_open_dmx_setup)
         self._frame = bytes(SLOTS)
@@ -266,7 +267,9 @@ class EnttecOpenDriver(OutputDriver):
         return method
 
     def _open(self, port: str, baud: int, stopbits: float) -> Any:
-        if self.method == "d2xx":
+        with self._cfg_lock:
+            method = self.method
+        if method == "d2xx":
             sn = self.serial_number or _serial_number_for(port)
             if not sn:
                 raise OSError("D2XX needs the interface's serial number (not found for this port)")
@@ -283,16 +286,18 @@ class EnttecOpenDriver(OutputDriver):
             reopen = (method == "d2xx") != (self.method == "d2xx")
             self.method = method
             self._meas.clear()
-        if reopen:
-            self._p.close()
-            self._p.last_try = -1e9
+            if reopen:  # never closed here: the driver thread may be part-way through a frame on it
+                self._reopen = True
+            out = dict(self.settings)
         self._new.set()
-        return dict(self.settings)
+        return out
 
     def set_latency(self, ms: int = 1) -> int:
         """Set the FTDI latency timer through D2XX (only while this output runs on D2XX)."""
         ser = self._p.ser
-        if self.method != "d2xx" or ser is None or not hasattr(ser, "latency_timer"):
+        with self._cfg_lock:
+            method = self.method
+        if method != "d2xx" or ser is None or not hasattr(ser, "latency_timer"):
             raise ValueError("the latency timer can only be set here while the output uses D2XX; "
                              "otherwise set it in Device Manager (Port Settings › Advanced › Latency Timer = 1)")
         if not 1 <= ms <= 255:
@@ -335,9 +340,9 @@ class EnttecOpenDriver(OutputDriver):
         if left > 0:
             _spin(left)
 
-    def _break_mab(self, ser: Any, break_s: float, mab_s: float) -> tuple[float, float, float]:
+    def _break_mab(self, ser: Any, break_s: float, mab_s: float, method: str | None = None) -> tuple[float, float, float]:
         """Make break and MAB; returns (break, MAB, MAB end) as the laptop saw them."""
-        if self.method == "baud_drop":
+        if (self.method if method is None else method) == "baud_drop":
             low = max(300, round(9 / break_s))  # 9 bit times low = the break
             ser.baudrate = low
             t0 = time.perf_counter()
@@ -363,16 +368,22 @@ class EnttecOpenDriver(OutputDriver):
     def _run(self) -> None:
         while not self._stop.is_set():
             self._new.clear()
+            with self._cfg_lock:
+                reopen, self._reopen = self._reopen, False
+            if reopen:  # a COM <-> D2XX switch: closed and reopened on this thread, between frames
+                self._p.close()
+                self._p.last_try = -1e9
             if not self._p.ensure():
                 self._stop.wait(0.25)
                 continue
             ser = self._p.ser
             self._wait_for_wire()
-            st = self.settings
+            with self._cfg_lock:
+                st, method = self.settings, self.method
             n = self.slots()
             start = time.perf_counter()
             try:
-                brk, mab, t_data = self._break_mab(ser, st["break_us"] / 1e6, st["mab_us"] / 1e6)
+                brk, mab, t_data = self._break_mab(ser, st["break_us"] / 1e6, st["mab_us"] / 1e6, method)
                 frame = self._frame
                 data = b"\x00" + frame[:n]  # start code, then channel 1 at index 1
                 self._sent_at = t_data
@@ -404,7 +415,8 @@ class EnttecOpenDriver(OutputDriver):
 
     def timing(self) -> dict[str, Any]:
         """Targets beside what the laptop measured, with warnings (break < 88 us, MAB < 8 us, fps < 80 %)."""
-        st = dict(self.settings)
+        with self._cfg_lock:
+            st, method = dict(self.settings), self.method
         meas = list(self._meas)
         m: dict[str, Any] = {"break_us": None, "mab_us": None, "fps": None, "write_ms": None, "jitter_ms": None,
                              "basis": self._basis}
@@ -425,8 +437,8 @@ class EnttecOpenDriver(OutputDriver):
                 warn.append(f"MAB {m['mab_us']} µs, under 8")
             if m["fps"] is not None and m["fps"] < 0.8 * st["fps"]:
                 warn.append(f"{m['fps']} fps, under 80 % of {st['fps']}")
-        return {"method": self.method, "method_name": METHOD_NAMES.get(self.method, self.method),
-                "backend": "d2xx" if self.method == "d2xx" else "com", "d2xx_available": self.d2xx_ok(),
+        return {"method": method, "method_name": METHOD_NAMES.get(method, method),
+                "backend": "d2xx" if method == "d2xx" else "com", "d2xx_available": self.d2xx_ok(),
                 "target": {**st, "slots": self.slots()}, "measured": m, "warnings": warn, "note": TIMING_NOTE}
 
     def status(self) -> dict[str, Any]:

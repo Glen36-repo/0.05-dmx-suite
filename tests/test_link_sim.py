@@ -134,10 +134,14 @@ def test_receiver_drop_goes_offline_and_alerts(rig):
         clock.ms += 1000
         link.poll()
     rec = link.health.nodes[p.mac_str(RX1)]
+    assert rec.state == State.LATE and rec not in link.health.alerts()  # v23: 3-4 missed beats is only late
+    for _ in range(2):
+        clock.ms += 1000
+        link.poll()
     assert rec.state == State.OFFLINE
     assert rec in link.health.alerts()
     events = [e for e in link.health.log if e.mac == p.mac_str(RX1)]
-    assert [e.new for e in events][-2:] == [State.ONLINE, State.OFFLINE]
+    assert [e.new for e in events][-3:] == [State.ONLINE, State.LATE, State.OFFLINE]
 
 
 def test_unknown_message_type_is_dropped_by_parser(rig):

@@ -40,6 +40,13 @@ export async function attempt(fn, okMessage) {
 }
 
 let toastTimer;
+// Hide the toast after `ms` (from now), replacing any earlier timer: a toast with its own buttons (Undo) uses this so
+// an earlier toast's timer can't hide it early, and a later toast() takes over its timer.
+export function holdToast(ms) {
+  const box = $("#toast");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box?.classList.add("hidden"), ms);
+}
 export function toast(msg, err = false) {
   const box = $("#toast");
   box.textContent = msg;

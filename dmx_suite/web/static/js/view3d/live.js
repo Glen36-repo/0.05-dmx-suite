@@ -9,8 +9,9 @@ import { get } from "../api.js";
 import { el, remember } from "../dom.js";
 import { t } from "../i18n.js";
 import { decodeAll, universes } from "./decode.js";
+import { disposeTree, keep } from "./dispose.js";
 
-const SPILL = new THREE.CircleGeometry(1, 32);
+const SPILL = keep(new THREE.CircleGeometry(1, 32));
 
 function spillFor(view, g) {
   const st = g.userData.style;
@@ -45,7 +46,7 @@ export function install(view) {
       if (!view.data) return;
       if (d.files_rev !== undefined && d.files_rev !== view.data.files_rev && !live.reloading) {
         live.reloading = true; // the show files changed: places, types or props may have
-        view.loadStatic().finally(() => { live.reloading = false; spills.forEach((m) => m?.removeFromParent()); spills = new Map(); });
+        view.loadStatic().finally(() => { live.reloading = false; spills.forEach((m) => { disposeTree(m); m?.removeFromParent(); }); spills = new Map(); });
       }
       live.prev = live.cur;
       live.cur = decodeAll(view.data, universes(d.u));

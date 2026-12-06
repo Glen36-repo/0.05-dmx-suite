@@ -124,7 +124,7 @@ python "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip 
 
 ## Node screen (CoreS3)
 
-The screen shows the node's name, the mode in large letters (LIVE green, FALLBACK amber, BLACKOUT red), its universe and frame rate, receivers online, radio channel and firmware version. Warnings appear in red or yellow: DMX OUTPUT FAILED (check the Unit DMX wiring) and DEV PAIRING KEY (built without the band key). Identify from the laptop flashes the screen. The screen only redraws the lines that changed, so it doesn't hold up DMX.
+The screen shows the node's name, the mode in large letters (LIVE green, FALLBACK amber, BLACKOUT red), its universe and frame rate, receivers online, radio channel and firmware version. Warnings appear in red or yellow: DMX OUTPUT FAILED (check the Unit DMX wiring) and DEV PAIRING KEY (built without the band key). From firmware 0.4.2, "USB skipped N" beside the mode counts messages to the laptop the node had to drop because the laptop wasn't reading (DMX out is never held up for them); a number that keeps rising means the app has stalled or the USB link is poor. Identify from the laptop flashes the screen. The screen only redraws the lines that changed, so it doesn't hold up DMX.
 
 From firmware 0.3 the screen also lists every board it has heard, one line each: `D` for a DMX receiver or `M` for a MIDI node, its name (or the end of its MAC until it is named), signal strength in dBm, then loss % for a receiver or the count of MIDI packets passed on for a MIDI node. Green is online, yellow is weak (below -80 dBm, or more than 10 % loss), red is offline. The line above the list counts them: `DMX 4/5   MIDI 2/2` is online / heard. With more boards than fit, tap the screen for the next page. A tap no longer flashes the screen white.
 
@@ -159,13 +159,13 @@ These need the real boards. Tick them off before the first gig on firmware 0.2:
 
 ### MIDI node drops after about 15 s on its own power (v21 check)
 
-The app isn't the cause: it marks a board offline 3.5 s after its last 1 s heartbeat. Two firmware / power causes
+The app isn't the cause: it marks a board offline 5.5 s after its last 1 s heartbeat (late, amber, at 3.5 s). Two firmware / power causes
 fit "about 15 s":
 
 - **The MIDI node starts scanning.** It counts itself linked only while it hears radio packets from the rig (the
   node's DMX chunks, about every 100 ms while the laptop sends a universe). After 10 s with nothing heard
   (`SCAN_AFTER_MS`) it hops channels every 300 ms looking for the node. While it hops, its heartbeats go out on the
-  wrong channel, so the app drops it at 10 s + 3.5 s.
+  wrong channel, so the app drops it at 10 s + 5.5 s.
 - **A USB power bank switches off.** Many banks cut power after 10 to 30 s when the draw is low. An AtomS3 Lite +
   Unit MIDI can be under that threshold.
 

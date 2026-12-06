@@ -149,3 +149,62 @@ def test_run_starts_osc_from_the_rig_file(tmp_path):
         s.close()
     finally:
         session.stop()
+
+
+# --- hardening: malformed packets raise OscError, never hang or overflow the stack ---
+
+def _bundle(*elements: bytes) -> bytes:
+    return b"#bundle\x00" + bytes(8) + b"".join(struct.pack(">i", len(e)) + e for e in elements)
+
+
+def _nest(depth: int) -> bytes:
+    pkt = build_message("/master", 1)
+    for _ in range(depth):
+        pkt = _bundle(pkt)
+    return pkt
+
+
+@pytest.mark.parametrize("n", [0, -1, -4, -100])
+def test_bundle_element_size_not_positive(n):
+    pkt = b"#bundle\x00" + bytes(8) + struct.pack(">i", n) + build_message("/master", 1)
+    start = time.monotonic()
+    with pytest.raises(OscError):
+        parse_packet(pkt)
+    assert time.monotonic() - start < 1.0  # n == -4 used to loop for ever
+
+
+def test_bundle_element_past_the_end():
+    a = build_message("/master", 1)
+    pkt = b"#bundle\x00" + bytes(8) + struct.pack(">i", len(a) + 40) + a
+    with pytest.raises(OscError):
+        parse_packet(pkt)
+
+
+def test_nested_bundles_depth_limit():
+    assert parse_packet(_nest(8)) == [("/master", [1])]
+    with pytest.raises(OscError):
+        parse_packet(_nest(9))
+
+
+def test_very_deep_bundle_is_oscerror_not_recursion():
+    with pytest.raises(OscError):
+        parse_packet(_nest(1000))
+
+
+def _blob_msg(n: int, payload: bytes) -> bytes:
+    return b"/b\x00\x00" + b",b\x00\x00" + struct.pack(">i", n) + payload
+
+
+def test_blob_round_trip():
+    assert parse_message(_blob_msg(3, b"abc\x00")) == ("/b", [b"abc"])
+
+
+@pytest.mark.parametrize("n", [-1, -4, -1000])
+def test_negative_blob_length(n):
+    with pytest.raises(OscError):
+        parse_message(_blob_msg(n, b"abcd"))
+
+
+def test_truncated_blob():
+    with pytest.raises(OscError):
+        parse_message(_blob_msg(64, b"abcd"))

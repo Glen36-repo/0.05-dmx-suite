@@ -70,7 +70,8 @@ class MidiMonitor:
             return [e for e in self.entries if e.seq > seq]
 
     def clock(self, now: float | None = None) -> None:
-        self.clock_times.append(time.time() if now is None else now)
+        with self._lock:  # rates() iterates clock_times under the same lock
+            self.clock_times.append(time.time() if now is None else now)
 
     def rates(self, window_s: float = 4.0, now: float | None = None) -> dict[str, float]:
         """Hits a second (note-ons) and MIDI clock ticks a second over the last few seconds."""

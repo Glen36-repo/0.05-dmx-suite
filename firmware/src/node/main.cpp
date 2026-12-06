@@ -48,6 +48,8 @@ static uint32_t boot_ms, last_frame_ms = 0, fallback_start_ms = 0;
 static bool have_frame = false;
 
 static uint32_t frames_rx = 0, other_errors = 0;
+static uint32_t usb_dropped = 0;  // 0.4.2: USB messages skipped (laptop not reading); on the screen, not in Status
+static uint8_t midi_seq = 0;      // MSG_MIDI_SEND; seeded at boot so the first one isn't taken for a repeat
 static uint32_t rate_count = 0, rate_window_start = 0;
 static uint16_t frame_rate_x10 = 0;
 static uint32_t next_beat_ms = 0;
@@ -141,7 +143,11 @@ static Receiver* find_receiver(const uint8_t* mac) {
 static void usb_send(uint8_t type, const void* payload, uint16_t len) {
   static uint8_t buf[MAX_PAYLOAD + 6];
   size_t n = encode(buf, type, (const uint8_t*)payload, len);
-  if (Serial.availableForWrite() >= (int)n) Serial.write(buf, n);  // never block DMX on a dead USB link
+  if (Serial.availableForWrite() >= (int)n) {
+    Serial.write(buf, n);
+  } else {
+    usb_dropped++;  // never block DMX on a dead or full USB link; counted, shown on the screen
+  }
 }
 
 static void send_ack(uint8_t type, uint8_t code, bool has_req = false, uint8_t req = 0) {
@@ -153,6 +159,23 @@ static void send_ack(uint8_t type, uint8_t code, bool has_req = false, uint8_t r
 static void usb_log(const char* msg) { usb_send(MSG_LOG, msg, strlen(msg)); }
 
 static bool is_online(const Receiver& r, uint32_t now) { return elapsed(now, r.last_seen_ms) < RECEIVER_ONLINE_MS; }
+
+// The table is full and a new board says hello: the offline board heard longest ago gives up its slot, so new boards
+// can still join and be assigned. Ages are compared with elapsed() (rollover-safe), never raw millis() values.
+// nullptr when every board is online (the new one is then forwarded but not tracked, as before).
+static Receiver* evict_oldest_offline(uint32_t now) {
+  Receiver* oldest = nullptr;
+  uint32_t oldest_age = 0;
+  for (int i = 0; i < n_receivers; i++) {
+    if (is_online(receivers[i], now)) continue;
+    uint32_t age = elapsed(now, receivers[i].last_seen_ms);
+    if (!oldest || age > oldest_age) {
+      oldest = &receivers[i];
+      oldest_age = age;
+    }
+  }
+  return oldest;
+}
 
 // Boards of one kind (DMX_RX or MIDI) heard so far, and how many of them are online.
 static uint8_t count_nodes(uint8_t type, bool online_only) {
@@ -404,7 +427,6 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
     }
     case MSG_MIDI_SEND: {  // v1.2: to every MIDI node playing laptop MIDI; fire and forget (no ACK when fine)
       if (len < 1 || len > MIDI_MAX) return send_ack(type, ACK_BAD_LENGTH);
-      static uint8_t midi_seq = 0;
       radio::MidiTo m;
       radio::header(m.h, radio::MIDI_TO, net_id);
       m.seq = ++midi_seq;
@@ -538,7 +560,9 @@ static void draw_screen(uint32_t now) {
 
   static const char* modes[] = {"LIVE", "FALLBACK", "BLACKOUT"};
   put_row(0, TFT_WHITE, "0.05 node  %.15s", my_name[0] ? my_name : "(new)");
-  put_row(1, mode == LIVE ? TFT_GREEN : mode == FALLBACK ? TFT_ORANGE : TFT_RED, "%s", modes[mode]);
+  char usb[24] = "";
+  if (usb_dropped) snprintf(usb, sizeof(usb), "   USB skipped %lu", (unsigned long)(usb_dropped % 100000));
+  put_row(1, mode == LIVE ? TFT_GREEN : mode == FALLBACK ? TFT_ORANGE : TFT_RED, "%s%s", modes[mode], usb);
   put_row(2, TFT_WHITE, "U%u  %u fps  Ch %u  fw %d.%d.%d", my_universe, frame_rate_x10 / 10, channel, FW_MAJOR,
           FW_MINOR, FW_PATCH);
 
@@ -606,6 +630,7 @@ static void board_update(uint32_t now) {
 
 void setup() {
   boot_ms = millis();
+  midi_seq = (uint8_t)esp_random();  // a reboot doesn't restart at 1 (MidiDedupe would drop it as a repeat)
   board_begin();
   Serial.setTxTimeoutMs(0);
   Serial.setRxBufferSize(4096);
@@ -684,7 +709,10 @@ void loop() {
     midi_tail = (midi_tail + 1) % MIDI_QUEUE;
     portEXIT_CRITICAL(&beat_mux);
     usb_send(MSG_MIDI, p, 6 + n);
-    if (Receiver* r = find_receiver(p)) r->midi_count++;  // shown on the screen
+    if (Receiver* r = find_receiver(p)) {
+      r->midi_count++;  // shown on the screen
+      r->last_seen_ms = now;  // 0.4.2: any packet from a board counts as alive, not only its heartbeat
+    }
   }
 
   // receiver heartbeats -> USB
@@ -696,11 +724,14 @@ void loop() {
     portEXIT_CRITICAL(&beat_mux);
     const Heartbeat& hb = in.hb;
     Receiver* r = find_receiver(hb.mac);
-    if (!r && n_receivers < MAX_RECEIVERS) {
-      r = &receivers[n_receivers++];
-      memcpy(r->mac, hb.mac, 6);
-      r->announced = false;
-      r->midi_count = 0;
+    if (!r) {
+      r = n_receivers < MAX_RECEIVERS ? &receivers[n_receivers++] : evict_oldest_offline(now);
+      if (r) {
+        memset(r, 0, sizeof(*r));  // a reused slot keeps nothing of the board that had it
+        memcpy(r->mac, hb.mac, 6);
+        r->announced = false;  // announced (not just a heartbeat), so the laptop can assign it
+        r->midi_count = 0;
+      }
     }
     bool announce = r && !r->announced;
     if (r) {

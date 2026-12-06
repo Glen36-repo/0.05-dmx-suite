@@ -16,6 +16,7 @@ import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { clearCalibration } from "../clearcal.js";
 import { padReadout } from "../padreadout.js";
+import { disposeTree } from "./dispose.js";
 import { AXIS_COLOURS, axisGizmo } from "./extras.js";
 import { badgeOf, jogPad } from "./match.js";
 
@@ -146,7 +147,7 @@ export function install(view) {
     render();
   }
   function drawGizmo(st) {
-    if (gizmo) view.stageScene.scene.remove(gizmo);
+    if (gizmo) { disposeTree(gizmo); view.stageScene.scene.remove(gizmo); }
     gizmo = null;
     if (!st?.pos) return;
     gizmo = axisGizmo(st.pos, { yDir: st.y_dir, zDir: st.mount === "hung" ? -1 : 1, stage: view.data.stage || undefined });

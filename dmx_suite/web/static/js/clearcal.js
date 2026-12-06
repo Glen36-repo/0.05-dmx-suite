@@ -2,7 +2,7 @@
 // confirm that lists what goes and what is affected - stage points, stage-space Move FX, Follow, head trim and,
 // named because it's a safety change, the room zones that stop protecting these heads - with "Also clear positions
 // and mounts" for Clear all. Backed up: an Undo toast straight after (and Files > Backups).
-import { api, toast } from "./api.js";
+import { api, holdToast, toast } from "./api.js";
 import { $, el } from "./dom.js";
 import { t } from "./i18n.js";
 
@@ -40,11 +40,13 @@ function undoToast(msg, after) {
   const box = $("#toast");
   if (!box) return toast(msg);
   const undo = el("button", { type: "button", id: "clear-undo", onclick: async () => {
+    if (undo.disabled) return;
+    undo.disabled = true;  // one undo per clear
     try { await api("POST", "/api/undo", {}); toast(t("clear.undone")); after?.(); } catch (e) { toast(e.message, true); }
   } }, t("clear.undo"));
   box.replaceChildren(el("span", { text: msg + " " }), undo);
   box.className = "toast";
-  setTimeout(() => box.classList.add("hidden"), 8000);
+  holdToast(8000);
 }
 
 // heads: a list of head ids, or "all". after(): reload the caller's view.

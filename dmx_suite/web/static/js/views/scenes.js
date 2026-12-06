@@ -9,7 +9,7 @@ import { api, attempt, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
 import { LightGrid } from "../grid.js";
 import { t } from "../i18n.js";
-import { onShow } from "../nav.js";
+import { onLeave, onShow } from "../nav.js";
 import { copyLook, layerFor, pasteLayers } from "../paste.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
 
@@ -571,6 +571,16 @@ export function init() {
       keepAlive = setInterval(check, 240000); // a preview lasts 5 minutes: renew it while the box is ticked
     } else attempt(() => api("POST", "/api/control", { cmd: "preview_end" }));
   };
+  // v23: leaving Scenes ends its preview (a 5-minute preview kept overriding the rig from other pages)
+  onLeave("scenes", () => {
+    clearInterval(keepAlive);
+    clearTimeout(previewTimer);
+    const box = $("#scene-preview");
+    if (box.checked) {
+      box.checked = false;
+      attempt(() => api("POST", "/api/control", { cmd: "preview_end" }));
+    }
+  });
   onCatalogue((cat) => {
     grid.build(cat);
     buildTabs(cat);
