@@ -3,8 +3,7 @@
 Pick on floor, the jog pad, Set, Check front and Save, all with taps (no mouse, no keyboard)."""
 
 import pytest
-from playwright.sync_api import Error as PlaywrightError
-from test_ui import TOKEN, browser, ui  # noqa: F401 - pytest fixtures
+from test_ui import TOKEN, browser, pw, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_setup import _wait
 from test_ui_v22_axisset import _heads, _jog, _rig, _truth
 
@@ -45,7 +44,7 @@ def tap(page, sel):
             cover = page.eval_on_selector(sel, """e => { const r = e.getBoundingClientRect();
               const c = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
               return c ? `${c.tagName}#${c.id}.${c.className}` : "off screen"; }""")
-        except PlaywrightError as e:
+        except pw.Error as e:
             if "not attached" not in str(e) and "Timeout" not in str(e):
                 raise
         page.wait_for_timeout(300)
