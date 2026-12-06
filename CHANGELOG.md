@@ -15,6 +15,13 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Directional sweep** soft edge: **edge: soft** now fades across about 15 % of the rig (was 12 %), the whole edge crosses (the last few lights were left half-blended through the hold), and it works with every **clear** setting (was only "over"). Black from Darkness stays black inside the edge. **hard** (crisp) is still the default and unchanged.
 - **Aim performance**: a head aimed at a stage point outside its limits (pan / tilt or zones clamp it) worked out the nearest reachable spot again every frame (~2.3 ms per head). Each head's position matrix is now worked out once, and the last few clamped results per head are remembered, so a held stage-point target costs well under 0.1 ms per frame after the first. Results are identical; the search grid is unchanged.
 
+## Unreleased (#73: quick MIDI page edits)
+
+### Fixed
+- **MIDI › Heard › Add** takes a fraction of a second (was about 5 s): the row leaves the list at once with its buttons off, and comes back if the add is refused, so a second press can't fail with "already this message". The input and its Seen list tag are saved as one change, checked against the input files and MIDI maps only (not a copy of the whole show), and only the inputs and MIDI map are loaded again. Tag, Ignore, groups, Does and Learn are quicker the same way.
+- **Auto-save** packs the `.dms` about a second after the last change (and straight away on Save, opening another file or quitting), so quick edits don't each re-zip the whole show.
+- **Monitor › Rig not responding** lists recent saves that took longer than 300 ms, by stage (copy, check, backup, write, pack).
+
 ## Unreleased (v23.1: faders and top-bar keys)
 
 ### Changed

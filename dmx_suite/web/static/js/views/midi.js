@@ -266,11 +266,38 @@ const ticked = new Set();
 const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - ts); return s < 5 ? t("midi.now") : s < 60 ? t("midi.secs_ago", { n: Math.round(s) }) : t("midi.mins_ago", { n: Math.round(s / 60) }); };
 const heardWhat = (r) => (r.type === "osc" ? `OSC ${r.address}` : `${t("seen.type_" + r.type)} ${r.number} ${t("midi.ch_short", { n: r.channel })}`);
 
+const adding = new Set(); // v24 (#73): heard row ids on their way in (taken out of Heard at once, put back if refused)
+
 async function addRows(rows, device) {
   if (!device) return toast(t("midi.pick_device"), true);
+  rows = rows.filter((x) => !adding.has(x.id)); // a second press while the first is on its way does nothing
+  if (!rows.length) return;
+  const gone = rows.map((x) => { const tr = heardRows.get(x.id); return { x, tr, next: tr?.nextSibling || null, parent: tr?.parentNode || null }; });
+  for (const { x, tr } of gone) {
+    adding.add(x.id);
+    tr?.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    const btn = tr?.querySelector("[data-act=add]");
+    if (btn) btn.textContent = t("midi.adding");
+    tr?.remove(); ticked.delete(x.id);
+  }
+  updateTicked();
   const r = await attempt(() => api("POST", "/api/midi/seen", { action: "add_many", rows, device }), t("midi.added", { name: rows.map((x) => x.name).join(", ") }));
-  if (!r) return;
-  for (const x of rows) { heardRows.get(x.id)?.remove(); heardRows.delete(x.id); ticked.delete(x.id); }
+  for (const { x } of gone) adding.delete(x.id);
+  if (!r) { // refused: the rows come back as they were
+    for (const { x, tr, next, parent } of gone) {
+      if (!tr) continue;
+      tr.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+      const btn = tr.querySelector("[data-act=add]");
+      if (btn) btn.textContent = t("midi.add");
+      const box = parent || $("#heard-rows");
+      if (next && next.parentNode === box) box.insertBefore(tr, next); else box.append(tr);
+      heardRows.set(x.id, tr);
+    }
+    updateTicked();
+    return;
+  }
+  for (const x of rows) heardRows.delete(x.id);
+  updateTicked();
   selected = r.added[r.added.length - 1]?.input || null; // the new tile, open in the panel
   await loadMap();
   select(selected);
@@ -309,7 +336,7 @@ function updateTicked() {
   const b = $("#heard-add-ticked");
   b.classList.toggle("hidden", !rows.length);
   b.textContent = t("midi.add_ticked", { device: dev || "…" });
-  b.disabled = !dev || locked();
+  b.disabled = !dev || locked() || adding.size > 0;
   b.onclick = () => addRows(rows.map(({ id, name }) => ({ id, name })), dev);
 }
 
@@ -319,8 +346,9 @@ async function pollHeard() {
   const rows = v.rows.filter((r) => !r.named && !r.tag?.name && !r.tag?.input && !r.tag?.ignore && !r.muted);
   $("#heard-locked").classList.toggle("hidden", !v.locked);
   const body = $("#heard-rows");
-  for (const [id, tr] of heardRows) if (!rows.some((r) => r.id === id)) { tr.remove(); heardRows.delete(id); ticked.delete(id); }
+  for (const [id, tr] of heardRows) if (!adding.has(id) && !rows.some((r) => r.id === id)) { tr.remove(); heardRows.delete(id); ticked.delete(id); }
   for (const r of rows) {
+    if (adding.has(r.id)) continue; // v24 (#73): on its way in (out of the list until the server says)
     let tr = heardRows.get(r.id);
     if (!tr) { tr = heardRow(r); heardRows.set(r.id, tr); body.append(tr); }
     tr.querySelector(".heard-n").textContent = t("midi.heard_n", { n: r.tonight ?? r.count, ago: ago(r.last) });

@@ -279,12 +279,20 @@ class FaultFinder:
         if self.ff is not None:
             log.info("%s", self.ff.summary())
 
+    SLOW_SAVE_MS = 300.0
+
+    def slow_saves(self) -> list[dict[str, Any]]:
+        """v24 (#73): the last few show-file saves that took longer than SLOW_SAVE_MS, newest first, by stage."""
+        timings = list(getattr(self.app.store, "timings", []))
+        return [t for t in reversed(timings) if t["ms"] >= self.SLOW_SAVE_MS][:5]
+
     def view(self) -> dict[str, Any]:
         ff = self.ff
         if ff is None:
-            return {"stage": "idle"}
+            return {"stage": "idle", "slow_saves": self.slow_saves()}
         out: dict[str, Any] = {"stage": ff.stage, "branch": ff.branch, "fixture": ff.fixture,
-                               "history": ff.history, "summary": ff.summary(), "outcome": ff.outcome}
+                               "history": ff.history, "summary": ff.summary(), "outcome": ff.outcome,
+                               "slow_saves": self.slow_saves()}
         locked = bool(self.app.gig_lock)
         if ff.stage == "question":
             out.update(instruction="Are the lights in auto / sound / standalone mode (doing their own thing)?",
