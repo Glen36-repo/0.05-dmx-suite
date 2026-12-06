@@ -6,6 +6,7 @@
 // (Shift 10 %), double-click = 100 % (Speed: x1). Same commands and MIDI actions as before; like every Perform
 // control they keep working under gig lock. Live shows a compact Grand readout that opens this page.
 import { cmd } from "../api.js";
+import { paint, scale } from "../deskfader.js";
 import { $, el } from "../dom.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
@@ -24,7 +25,7 @@ function fader(name, key, send, grand = false) {
   const inp = el("input", { type: "range", min: 0, max: 100, step: 1, value: Math.round((RESET[key] ?? 1) * 100), "data-key": key,
     "aria-label": name, "aria-orientation": "vertical", class: "desk-fader" });
   let last = 0;
-  const show = () => { out.textContent = label(key, +inp.value); };
+  const show = () => { out.textContent = label(key, +inp.value); paint(inp); };
   const set = (v, final = true) => {
     inp.value = String(Math.max(0, Math.min(100, Math.round(v))));
     show();
@@ -50,7 +51,7 @@ function fader(name, key, send, grand = false) {
     onclick: () => set((RESET[key] ?? 1) * 100) }, key === "speed" ? "×1" : "100%");
   show();
   return el("div", { class: "desk-strip" + (grand ? " grand" : ""), "data-strip": key },
-    out, el("div", { class: "desk-track" }, inp), el("span", { class: "desk-name", text: name }), reset);
+    out, el("div", { class: "desk-track" }, scale(key === "speed" ? ["×4", "×1", "×¼"] : undefined), inp), el("span", { class: "desk-name", text: name }), reset);
 }
 
 function build(cat) {
@@ -70,6 +71,7 @@ function render(s) {
     const v = k === "speed" ? (Math.log(s.tempo?.speed || 1) / Math.log(4) + 1) / 2 : k.startsWith("sub:") ? s.subs?.[k.slice(4)] : s[k];
     if (v !== undefined) {
       inp.value = Math.round(v * 100);
+      paint(inp);
       inp.closest(".desk-strip").querySelector(".desk-level").textContent = k === "speed" ? `×${(s.tempo?.speed || 1).toFixed(2)}` : inp.value + "%";
     }
   });
