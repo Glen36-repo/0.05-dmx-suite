@@ -65,6 +65,7 @@ function renderButton(h) {
 
 let menuSig = "";
 function renderMenu(h, force = false) {
+  // redraw-ok: menu buttons only; rebuilt only when the presets change (#71)
   const presets = h?.presets || [];
   // v23: rebuilt only when the presets or the one in use change (an open menu was rebuilt 10 times a second)
   const sig = JSON.stringify([presets.map((p) => p.name), h?.preset]);

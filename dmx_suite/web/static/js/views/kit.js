@@ -3,7 +3,7 @@
 // Hits light their row; notes heard that aren't in the kit are listed. Writes go through the store
 // (validated, backed up, gig-locked).
 import { api, attempt, get, toast } from "../api.js";
-import { $, el } from "../dom.js";
+import { $, busy, el, setOptions } from "../dom.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
 import { lightItems, picker } from "../picker.js";
@@ -65,8 +65,7 @@ function row(pid, piece, zid, z, first) {
 function draw() {
   const kits = Object.keys(view.kits);
   if (!kits.includes(shownKit)) shownKit = view.active || kits[0] || "";
-  $("#kit-pick").replaceChildren(...kits.map((k) => el("option", { value: k, selected: k === shownKit || undefined },
-    `${view.kits[k].name}${k === view.active ? " ✓" : ""}`)));
+  setOptions($("#kit-pick"), kits.map((k) => [k, `${view.kits[k].name}${k === view.active ? " ✓" : ""}`]), shownKit); // #71
   const kit = view.kits[shownKit];
   $("#kit-chan").textContent = kit ? t("kit.channel", { ch: kit.channel || "any" }) : "";
   $("#kit-note").textContent = view.derived ? t("kit.derived") : "";
@@ -74,7 +73,8 @@ function draw() {
   for (const [pid, piece] of Object.entries(kit?.pieces || {})) {
     Object.entries(piece.zones).forEach(([zid, z], i) => rows.push(row(pid, piece, zid, z, i === 0)));
   }
-  $("#kit-rows").replaceChildren(...rows);
+  redrawLater = busy($("#kit-rows")); // #71: a field in the table is in use: the next poll redraws it
+  if (!redrawLater) $("#kit-rows").replaceChildren(...rows);
   live();
 }
 
@@ -103,12 +103,13 @@ export async function load() {
 }
 
 let wasArmed = false;
+let redrawLater = false;
 async function poll() {
   const v = await get("/api/kits").catch(() => null);
   if (!v) return;
   const changed = JSON.stringify(v.kits) !== JSON.stringify(view?.kits) || v.active !== view?.active;
   view = v;
-  if (changed || (wasArmed && !v.learning?.armed)) draw(); else live();
+  if (changed || redrawLater || (wasArmed && !v.learning?.armed)) draw(); else live();
   wasArmed = !!v.learning?.armed;
 }
 

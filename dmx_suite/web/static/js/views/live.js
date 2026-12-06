@@ -58,6 +58,7 @@ function buildCatalogue(cat) {
 }
 
 function render(s) {
+  // redraw-ok: set and step buttons, rebuilt only when the show / set / steps change (#71)
   const cat = live.cat;
   if (!cat || !$("#page-live").classList.contains("on")) return; // v23: no DOM work while another page shows
   $("#preview").textContent = s.preview_s != null ? t("live.previewing", { s: Math.ceil(s.preview_s) }) : "";

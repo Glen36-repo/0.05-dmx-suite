@@ -72,6 +72,7 @@ function card(g) {
 }
 
 function renderCards() {
+  // redraw-ok: gear cards (buttons and counts), no fields (#71)
   const box = $("#outputs");
   if (!box) return;
   const lit = [];
@@ -107,6 +108,7 @@ const field = (label, input) => el("label", { class: "field" }, el("span", { tex
 const close = () => el("button", { class: "mini", id: "out-close", "aria-label": t("midi.close"), onclick: () => select(null) }, "✕");
 
 function panel() {
+  // redraw-ok: the 3 s load() redraws the panel only with redrawPanel (after a user action) (#71)
   const box = $("#out-panel");
   if (!box) return;
   if (profileEdit) return profilePanel(box);
@@ -117,6 +119,7 @@ function panel() {
 }
 
 function gearPanel(box, g) {
+  // redraw-ok: only through panel() after a user action (#71)
   const ro = locked();
   const isNew = sel.gear === "__new";
   const id = el("input", { id: "gear-id", value: g.id, disabled: !isNew || ro || undefined, placeholder: t("midiout.id_ph") });
@@ -182,6 +185,7 @@ async function reorder(g, i, d) {
 }
 
 function messagePanel(box, g) {
+  // redraw-ok: only through panel() after a user action (#71)
   const ro = locked();
   const isNew = sel.message === "__new";
   const m = isNew ? { id: "", name: "", parts: [{ type: "pc", number: 0 }] } : g.messages.find((x) => x.id === sel.message);
@@ -269,6 +273,7 @@ export const partText = (p) => (p.type === "pc" ? `PC ${p.number}` : p.type === 
 
 // raw parts of a stored message (port / channel come from the gear; a channel here overrides it)
 function rawRows(parts, ro) {
+  // redraw-ok: only through panel() after a user action (#71)
   const box = el("div", { class: "send-midi" });
   const num = (p, key, lo, hi, label, blank) => el("input", { type: "number", class: "num mini", min: lo, max: hi, value: p[key] ?? "", "data-key": key,
     "aria-label": label, title: label, placeholder: blank || "", disabled: ro || undefined,
@@ -305,6 +310,7 @@ async function openProfile(p, copy) {
 }
 
 function profilePanel(box) {
+  // redraw-ok: only through panel() after a user action (#71)
   const area = el("textarea", { id: "profile-text", rows: 18, spellcheck: "false", class: "code", value: profileEdit.text,
     oninput: (e) => { profileEdit.text = e.target.value; } });
   area.value = profileEdit.text;

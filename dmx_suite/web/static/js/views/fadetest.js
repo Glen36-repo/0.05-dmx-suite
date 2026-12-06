@@ -70,6 +70,7 @@ async function stop() {
 }
 
 function update(s) {
+  // redraw-ok: colour swatches and a graph, no fields (#71)
   const d = document.getElementById("fade-dialog");
   if (!d || !d.open || !s) return;
   const box = document.getElementById("fade-swatches");

@@ -15,6 +15,11 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Directional sweep** soft edge: **edge: soft** now fades across about 15 % of the rig (was 12 %), the whole edge crosses (the last few lights were left half-blended through the hold), and it works with every **clear** setting (was only "over"). Black from Darkness stays black inside the edge. **hard** (crisp) is still the default and unchanged.
 - **Aim performance**: a head aimed at a stage point outside its limits (pan / tilt or zones clamp it) worked out the nearest reachable spot again every frame (~2.3 ms per head). Each head's position matrix is now worked out once, and the last few clamped results per head are remembered, so a held stage-point target costs well under 0.1 ms per frame after the first. Results are identical; the search grid is unchanged.
 
+## Unreleased (#71: dropdowns stay open)
+
+### Fixed
+- **Dropdowns closing on their own while you pick** (Setup receiver Universe and MIDI node DIN OUT, Setup › Devices Use and alias, Fixtures address-map source, MIDI Seen group filter and Set group, Monitor universe / interface and tempo settings, Drum kit picker, Monitor Send port): the page no longer rebuilds them every poll. Live readings (signal, state, last data) update in place; the list is rebuilt only when what's in it changes, and never while you're using it (focused, or opened in the last 10 s). An alias typed on Setup › Devices stays until you save it, even after you click away.
+
 ## Unreleased (#73: quick MIDI page edits)
 
 ### Fixed

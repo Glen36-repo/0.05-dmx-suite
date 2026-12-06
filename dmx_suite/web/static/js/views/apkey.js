@@ -34,6 +34,7 @@ function render(a) {
 
 let menuSig = "";
 function renderMenu(a, force = false) {
+  // redraw-ok: menu buttons only; rebuilt only when what it shows changes (#71)
   // v23: rebuilt only when what it shows changes (an open menu was rebuilt 10 times a second under a finger)
   const sig = JSON.stringify([a?.mood, !!a?.mood_manual, !!a?.hold]);
   if (!force && sig === menuSig && $("#ap-menu").childElementCount) return;
