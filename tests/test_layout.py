@@ -99,7 +99,7 @@ def test_save_layout_writes_rig_file_and_applies_live(running):
     assert app.engine.rig.layout["kick"].x == 14.0  # live, no restart
     cat = app.catalogue()
     assert cat["layout"]["kick"] == {"x": 14.0, "y": 9.5, "rot": 0.0, "shape": "row", "cols": 0}
-    assert len(cat["layout"]) == 12  # the rest filled with defaults
+    assert len(cat["layout"]) == 10  # the rest filled with defaults
     assert data["haze"]["level"] == 60  # the rest of the rig file kept
 
 

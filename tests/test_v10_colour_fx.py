@@ -17,8 +17,11 @@ SHOWS = Path(__file__).resolve().parents[1] / "shows"
 
 
 @pytest.fixture(scope="module")
-def files():
-    return load_show(SHOWS)
+def files(tmp_path_factory):
+    from conftest import old_show
+
+    # v23: these place lights on a layout of their own, U'Kings included (the shipped rig no longer has them)
+    return load_show(old_show(tmp_path_factory.mktemp("v10") / "shows"))
 
 
 # bar_1 across (left end = bottom), bar_2 mounted upright (rot 90: pixel 1 at the top), bar_3 upright the other way

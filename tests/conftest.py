@@ -191,3 +191,29 @@ def unpinned(d):
     if not ap:
         del d["autopilot"]
     return d
+
+
+# v23 A2: the shipped 0.05 show no longer has U'Kings. An old show still does: the shipped show with uking_l /
+# uking_r (type uking_mini, colour only) patched back in and a Blue chase layer on the `ukings` group, as before v23.
+UKINGS = ("  - {id: uking_l,  type: uking_mini,  address: 135, groups: [heads, ukings]}\n"
+          "  - {id: uking_r,  type: uking_mini,  address: 144, groups: [heads, ukings]}\n")
+UKING_LAYER = "  - {fixtures: [ukings], effect: colour_chase, colours: [blue, white], period_s: 4, spread: 1}\n"
+
+
+def old_show(dest):
+    """Copy the shipped show to `dest` (a folder that doesn't exist yet) with the U'Kings back in; returns it."""
+    import shutil
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "shows"
+    dest = Path(dest)
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".backups", ".state.json"))
+    fx = dest / "fixtures.yaml"
+    text = fx.read_text(encoding="utf-8")
+    assert "uking_l" not in text
+    fx.write_text(text.replace("  - {id: kick,", UKINGS + "  - {id: kick,", 1), encoding="utf-8")
+    sc = dest / "scenes" / "blue_chase.yaml"
+    text = sc.read_text(encoding="utf-8")
+    sc.write_text(text.replace("  - {fixtures: [movers], effect: colour_chase", UKING_LAYER +
+                               "  - {fixtures: [movers], effect: colour_chase", 1), encoding="utf-8")
+    return dest

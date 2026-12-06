@@ -106,7 +106,7 @@ def test_validation_pins_errors_and_limits_to_the_step(running):
     app, url, root = running
     bad = {**SCENE, "steps": [*SCENE["steps"], {"set": {"ukings": {"position": "drum_kit"}}}]}
     v = app.validate_scene(bad)
-    assert not v["ok"] and v["step"] == 3 and v["target"] == "ukings" and "rule 7" in v["error"]
+    assert not v["ok"] and v["step"] == 3 and v["target"] == "ukings" and "unknown fixture or group" in v["error"]
     rig = app.store.read("rig", "full")
     rig["head_limits"]["mh_a"]["tilt"] = [0, 20]
     app.store.put("rig", "full", rig)

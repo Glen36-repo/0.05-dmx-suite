@@ -40,6 +40,41 @@ FOLDERS = {"scene": "scenes", "show": "shows", "setlist": "setlists", "rig": "ri
 BACKUPS = ".backups"
 
 
+PATCH_KEYS = frozenset({"id", "type", "address", "universe", "groups", "sub"})  # what fixtures.parse_patch reads
+# v23 A2: where a rig names a fixture by id, beyond layout / head_limits / fixtures (paths of dict keys / lists)
+_BY_FIXTURE = (("place3d",), ("mount",), ("head_zones",), ("calibration", "heads"), ("calibration", "aims"),
+               ("auto", "classes"))
+_LISTS_OF_FIXTURES = (("auto", "exclude"), ("drum", "exclude"), ("profile", "master_exempt"))
+
+
+def _drop_fixture(rig: dict[str, Any], fid: str) -> bool:
+    """Take `fid` out of every rig setting keyed or listed by fixture id. True when anything changed."""
+
+    def at(path: tuple[str, ...]) -> Any:
+        d: Any = rig
+        for k in path:
+            d = d.get(k) if isinstance(d, dict) else None
+        return d
+
+    touched = False
+    for path in _BY_FIXTURE:
+        d = at(path)
+        if isinstance(d, dict) and fid in d:
+            del d[fid]
+            touched = True
+    for path in _LISTS_OF_FIXTURES:
+        d = at(path)
+        if isinstance(d, list) and fid in d:
+            d[:] = [x for x in d if x != fid]
+            touched = True
+    for pt in (rig.get("positions") or {}).values():  # head points: {name: {heads: {fid: {pan, tilt}}}}
+        heads = pt.get("heads") if isinstance(pt, dict) else None
+        if isinstance(heads, dict) and fid in heads:
+            del heads[fid]
+            touched = True
+    return touched
+
+
 class StoreError(ConfigError):
     pass
 
@@ -974,7 +1009,15 @@ class ShowStore:
                 else:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(text, encoding="utf-8")
-            problems = [p for p in check_all(scratch) if not p.startswith("warning")]
+            from .scenes import NOT_IN_PATCH, unknown_message
+
+            found = check_all(scratch)
+            # v23 A2: an old scene naming a light no longer in the patch loads (skipped with a warning), but a scene
+            # being saved must name real lights
+            saving = {p.stem for p, t in changes.items() if t is not None and p.parent.name == "scenes"}
+            problems = [p if not p.startswith("warning") else f"scenes/{p.split(' ', 2)[1]}.yaml: {unknown_message(p)}"
+                        for p in found if not p.startswith("warning")
+                        or (NOT_IN_PATCH in p and p.split(" ", 2)[1] in saving)]
             if problems:
                 raise StoreError("rejected: " + "; ".join(problems))
 
@@ -1140,6 +1183,13 @@ class ShowStore:
         data = self.read("fixtures")
         fx = list(data.get("fixtures") or [])
         at = next((i for i, f in enumerate(fx) if f.get("id") == entry["id"]), None)
+        # v23 A2: a key the patch doesn't read was written and silently ignored (e.g. colour_only, a type setting);
+        # keys an existing entry already has are kept as they are
+        bad = set(entry) - PATCH_KEYS - (set(fx[at]) if at is not None else set())
+        if bad:
+            hint = " (colour_only is set on the fixture type: save_fixture_type)" if "colour_only" in bad else ""
+            raise StoreError(f"fixture {entry['id']}: unknown keys {sorted(bad)}; a patched fixture takes "
+                             f"{', '.join(sorted(PATCH_KEYS))}{hint}")
         if at is None:
             fx.append(entry)
         else:
@@ -1158,8 +1208,10 @@ class ShowStore:
         return self.apply({p: self.text_for(p, data)}, f"patch: {len(fixtures)} fixtures")
 
     def remove_fixture(self, fid: str) -> str:
-        """Take a fixture out of the patch and every rig (layout, head limits, fixture lists) in one
-        change. Scenes or looks that name it directly are reported and refuse the change."""
+        """Take a fixture out of the patch and every rig in one change: layout, head limits, fixture lists and (v23
+        A2) everything else a rig keys by fixture - head points, 3D place, calibration, mount, head zones, auto
+        classes / exclude, drum exclude and the profile's MASTER exemptions. Scenes that still name it load with the
+        layer skipping it (a warning); looks that name it directly refuse the change."""
         data = self.read("fixtures")
         fx = [f for f in data.get("fixtures") or [] if f.get("id") != fid]
         if len(fx) == len(data.get("fixtures") or []):
@@ -1177,6 +1229,7 @@ class ShowStore:
             if isinstance(rig.get("fixtures"), list) and fid in rig["fixtures"]:
                 rig["fixtures"] = [x for x in rig["fixtures"] if x != fid]
                 touched = True
+            touched = _drop_fixture(rig, fid) or touched
             if touched:
                 rp = self.path("rig", name)
                 changes[rp] = self.text_for(rp, rig)

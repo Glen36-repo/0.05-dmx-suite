@@ -41,8 +41,7 @@ def test_put_replaces_and_keeps_previous_version(store):
     [
         ({"layers": [{"fixtures": ["bars"], "dimmer": 1}]}, "rule 1"),
         ({"layers": [{"fixtures": ["smoke"], "haze": 1}]}, "rule 5"),
-        ({"layers": [{"fixtures": ["ukings"], "position": "centre"}]}, "rule 7"),
-        ({"layers": [{"fixtures": ["nope"], "colour": "red"}]}, "unknown fixture"),
+        ({"layers": [{"fixtures": ["nope"], "colour": "red"}]}, "unknown fixture or group nope"),
         ({"layers": [{"fixtures": ["bars"], "colour": "chartreuse"}]}, "unknown colour"),
     ],
 )
@@ -232,9 +231,26 @@ def test_rename_follows_every_reference(store):
     assert [p for p in check_all(store.root) if not p.startswith("warning")] == []
 
 
-def test_delete_refused_while_used(store):
-    with pytest.raises(StoreError, match="unknown fixture or group 'movers'"):
-        store.edit_group("delete", "movers")
+def test_moving_colour_only_heads_rejected_and_nothing_written(tmp_path):
+    from conftest import old_show
+
+    s = ShowStore(old_show(tmp_path / "shows"))  # v23: the U'Kings are only in an old show now
+    with pytest.raises(StoreError, match="rule 7"):
+        s.put("scene", "bad", {"layers": [{"fixtures": ["ukings"], "position": "centre"}]})
+    assert not (s.root / "scenes" / "bad.yaml").exists() and not s.backups()
+
+
+def test_deleting_a_group_scenes_use_leaves_those_layers_skipping_it(store):
+    """v23 A2: a group (or light) scenes still name can go; their layers skip it with a warning (was refused),
+    so a light can be taken off the rig in the app. Saving a scene that names it is still refused."""
+    from dmx_suite.showfiles import check_all
+
+    store.edit_group("delete", "movers")
+    found = check_all(store.root)
+    assert not [p for p in found if not p.startswith("warning")]
+    assert any("blue_chase layer" in p and "movers not in the patch (skipped)" in p for p in found)
+    with pytest.raises(StoreError, match="unknown fixture or group movers"):
+        store.put("scene", "blue_chase", store.read("scene", "blue_chase"))
     store.edit_group("set", "spare", ["kick"])
     store.edit_group("delete", "spare")
     assert "spare" not in groups_of(store)

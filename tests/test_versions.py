@@ -13,6 +13,8 @@ from dmx_suite.showfiles import check_all, load_show
 from dmx_suite.store import ShowStore
 from dmx_suite.versions import FORMAT, FormatError, kind_of, read_doc, show_files, stamped, upgrade
 
+from conftest import old_show
+
 SHOWS = Path(__file__).resolve().parents[1] / "shows"
 
 
@@ -24,8 +26,8 @@ def _copy(tmp_path) -> Path:
 
 @pytest.fixture
 def v1(tmp_path) -> Path:
-    """The shipped shows as format 1 wrote them: no `version:`, rigs without `profile:`."""
-    root = _copy(tmp_path)
+    """The shipped shows as format 1 wrote them (with the U'Kings, v23): no `version:`, rigs without `profile:`."""
+    root = old_show(tmp_path / "shows")
     for p in show_files(root):
         text = re.sub(r"^version: \d+\n", "", p.read_text(encoding="utf-8"), flags=re.M)
         if kind_of(p) == "rig":

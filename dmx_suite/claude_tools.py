@@ -22,7 +22,7 @@ from .fixtures import ConfigError, load_patch
 from .look import INTENSITY_RULE1
 from .paths import default_shows, giglock_on
 from .rig import load_rig
-from .scenes import parse_scene
+from .scenes import parse_scene_strict
 from .showfiles import folder_palettes
 from .store import ShowStore, StoreError
 from .versions import upgrade
@@ -50,8 +50,8 @@ Profile rules: each rig file has a `profile:` ("0.05_band", or "generic"); now_p
 3. "0.05 band": MASTER never affects the kick-drum light (`master_exempt`); under DRUM it flashes like any
    other light unless excluded.
 Fixture definition:
-7. U'King heads (colour_only) are colour only: no position, sweep or random_move on them.
-   Use the `movers` group for movement, `heads` for colour.
+7. A fixture type can be colour only (`colour_only`): no position, sweep or random_move on its heads (the
+   0.05 band has none since v23). Use the `movers` group for movement, `heads` for colour.
 
 STEP SCENE (v3.2, `type: steps`): hand-programmed steps. Scene step_s / step_beats / fade_s defaults,
   playback loop|once|bounce, advance timer|manual|{input: <named input>}, move dark|lit (default
@@ -1296,7 +1296,7 @@ class DmxTools:
         pal = folder_palettes(self.shows, patch)
         try:
             data = upgrade(data, "scene", "scene")
-            sc = parse_scene(data, patch, pal, data.get("name", "scene"))
+            sc = parse_scene_strict(data, patch, pal, data.get("name", "scene"))
             if sc.uses_intensity:  # rule 1: only rigs whose profile doesn't use MASTER on/off
                 gated = [rp.stem for rp in sorted((self.shows / "rigs").glob("*.yaml"))
                          if load_rig(rp, patch).profile.master_gate]
@@ -1328,13 +1328,40 @@ class DmxTools:
 
     def save_fixture(self, entry_yaml: str) -> str:
         entry = _yaml(entry_yaml, "fixture")
+        if not isinstance(entry, dict) or not entry.get("id"):
+            raise StoreError("fixture needs an id")
+        fid = str(entry["id"])
         place = {k: entry.pop(k) for k in ("mount", "facing") if k in entry}  # v14: a head's mount / facing (3D place)
+        if "mount" in place:  # v23 A2: checked before anything is written (it used to save the patch, then refuse)
+            self._check_mount_target(fid, entry.get("type"))
         if place and set(entry) <= {"id"}:  # only those: no patch change
-            return self.set_place3d({str(entry.get("id")): place})
+            return self._place_note(fid, place, self.set_place3d({fid: place}))
         out = self._write("POST", "/api/store/fixture", {"entry": entry}, lambda: self.local.put_fixture(entry))
         if place:
-            out += "; " + self.set_place3d({str(entry.get("id")): place})
+            out += "; " + self._place_note(fid, place, self.set_place3d({fid: place}))
         return out
+
+    def _check_mount_target(self, fid: str, type_key: Any = None) -> None:
+        """A mount is for a moving head: pan / tilt, not a colour-only type."""
+        data = self.local.read("fixtures")
+        if type_key is None:
+            type_key = next((f.get("type") for f in data.get("fixtures") or [] if f.get("id") == fid), None)
+        t = (data.get("types") or {}).get(type_key)
+        if t is None:
+            raise StoreError(f"{fid}: no fixture with that id (give its type to add it)")
+        roles = {c if isinstance(c, str) else c.get("role") for c in t.get("channels") or []}
+        if "pan" not in roles or t.get("colour_only"):
+            raise StoreError(f"{fid}: mount is for moving heads; {type_key} "
+                             f"{'is colour only (rule 7)' if t.get('colour_only') else 'has no pan / tilt'}")
+
+    @staticmethod
+    def _place_note(fid: str, place: dict[str, Any], saved: str) -> str:
+        """What changed (set_place3d's own text counts the rig's 3D places, which read as if nothing was saved)."""
+        import re
+
+        m = re.search(r"backup ([^)]+)\)", saved)
+        what = ", ".join(f"{k} {v}" for k, v in place.items())
+        return f"{fid}: {what} set" + (f" (backup {m.group(1)})" if m else "")
 
     def restore_backup(self, backup: str, file: str) -> str:
         return self._write("POST", "/api/store/restore", {"backup": backup, "file": file},

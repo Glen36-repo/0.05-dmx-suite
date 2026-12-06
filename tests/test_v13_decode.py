@@ -146,7 +146,6 @@ def test_kick_bgr_pixels_and_16_bit(app, run_js):
     has_fine = any(c.role == "pan_fine" for c in mh.type.channels)
     want_pan = (0x80 << 8 | 0x40) / 65535 if has_fine else 0x80 / 255
     assert got["mh_a"]["pan"] == pytest.approx(want_pan, abs=1e-6)
-    assert "pan" not in got["uking_l"] or got["uking_l"].get("pan") is not None  # colour only: still decoded, never moved
     compare(app, got)
 
 

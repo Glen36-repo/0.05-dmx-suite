@@ -29,7 +29,7 @@ from .node.health import HealthEvent
 from .output import NodeSerialDriver, OutputDriver
 from .profile import resolve_exempt
 from .rig import parse_placement, preset_out
-from .scenes import ScenePlayer, parse_scene
+from .scenes import ScenePlayer, parse_scene, parse_scene_strict
 from .showctl import ShowController
 from .showfiles import ShowFiles, load_show
 from .store import LockedError, ShowStore
@@ -4805,7 +4805,7 @@ class App:
             if not isinstance(data, dict):
                 raise ValueError("a scene is a mapping with layers")
             data = upgrade(data, "scene", "scene")
-            sc = parse_scene(data, self.files.patch, self.files.palettes, data.get("name") or "scene")
+            sc = parse_scene_strict(data, self.files.patch, self.files.palettes, data.get("name") or "scene")
             if sc.uses_intensity and self.engine.rig.profile.master_gate:
                 raise ValueError(f"{sc.name} {INTENSITY_RULE1}")
         except (ConfigError, ValueError, TypeError, KeyError, AttributeError) as e:

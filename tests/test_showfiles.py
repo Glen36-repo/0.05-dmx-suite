@@ -12,7 +12,8 @@ SHOWS = Path(__file__).resolve().parents[1] / "shows"
 
 def test_shipped_show_files_load():
     s = load_show(SHOWS)
-    assert "mh_a" in s.rig.present and s.rig.patch.fixtures["uking_l"].type.colour_only
+    assert "mh_a" in s.rig.present and "uking_l" not in s.rig.patch.fixtures  # v23 A2: off the 0.05 rig
+    assert s.rig.patch.types["uking_mini"].colour_only  # the type stays in the library, colour only
     assert s.rig.haze.default_mode == "off"
 
 

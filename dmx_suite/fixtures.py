@@ -211,6 +211,11 @@ class Patch:
     fixtures: dict[str, Fixture]
     pixel_groups: dict[str, dict[str, frozenset[int]]] = field(default_factory=dict)  # v4: name -> {fid: pixels}
 
+    def knows(self, raw: Any) -> bool:
+        """v23 A2: whether a target name (id, group, `all`, pixel group, with or without `:pixels`) is in this patch."""
+        name = str(raw).partition(":")[0]
+        return name == "all" or name in self.fixtures or name in self.pixel_groups or name in self.groups()
+
     def resolve_targets(self, names: list[str]) -> dict[str, frozenset[int] | None]:
         """Fixture ids, each with the pixels selected (None = the whole light), from ids, groups, `all`,
         saved pixel groups and pixel selectors: `bar_1:px3`, `bar_1:px1-4`, `bars:px1,8`, `bars:odd`.
