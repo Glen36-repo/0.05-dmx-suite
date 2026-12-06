@@ -125,7 +125,7 @@ def test_add_ticked_in_one_change(running):
     before = len(app.store.undo_stack)
     out = app.seen_add_many(rows, "TD-25 kit")
     assert len(out) == 3 and all(o["device"] == "td25" for o in out)
-    assert len(app.store.undo_stack) - before == 2  # inputs.yaml once + the Seen tags once
+    assert len(app.store.undo_stack) - before == 1  # v24 (#73): inputs.yaml and the Seen tags in one change
     assert all(o["input"] in app.router.inputs.inputs for o in out)
     app.set_gig_lock(True)
     _note(app, 64)
