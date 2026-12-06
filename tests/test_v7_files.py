@@ -2,6 +2,7 @@
 """v7 Part E: Save and the save setting (Auto-save / Manual save), the last file on launch, the start-up
 state (Autopilot on, LOW, MASTER on once an output is connected; or resume)."""
 
+import time
 import zipfile
 
 import pytest
@@ -32,7 +33,14 @@ def test_settings_values():
 def test_auto_save_writes_every_change(served):
     app, port, _, f = served
     app.store.put("scene", "auto_one", SCENE)
-    assert dms_scene(f, "auto_one") and not app.unsaved()
+    assert not app.unsaved()  # #73: packed in the background about a second after the last change
+    end = time.time() + 5
+    while not dms_scene(f, "auto_one") and time.time() < end:
+        time.sleep(0.05)
+    assert dms_scene(f, "auto_one")
+    app.store.put("scene", "auto_two", SCENE)
+    app.flush_pack()  # Save, opening another file and quit pack a waiting change at once
+    assert dms_scene(f, "auto_two")
 
 
 def test_manual_save_waits_for_save(served):

@@ -11,6 +11,13 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Heads › Set up heads in 3D** is the main way in: it opens the 3D window (or brings it forward, desktop app included) with Setup on and Set up head open on the first moving head not yet set up (`/3d?setup=heads&head=<id>`). The tape-mark wizard and the two-mark beam match moved under a folded **Other calibration methods**. Checked by touch on a phone and a tablet.
 - **Target ring in Check**: after **Point at front centre** the 3D view marks front centre (x 0, y 0) with an orange ring and dot, so you can see where the beam should land. It goes when you leave Check, cancel, save or close.
 
+## Unreleased (#73: quick MIDI page edits)
+
+### Fixed
+- **MIDI › Heard › Add** takes a fraction of a second (was about 5 s): the row leaves the list at once with its buttons off, and comes back if the add is refused, so a second press can't fail with "already this message". The input and its Seen list tag are saved as one change, checked against the input files and MIDI maps only (not a copy of the whole show), and only the inputs and MIDI map are loaded again. Tag, Ignore, groups, Does and Learn are quicker the same way.
+- **Auto-save** packs the `.dms` about a second after the last change (and straight away on Save, opening another file or quitting), so quick edits don't each re-zip the whole show.
+- **Monitor › Rig not responding** lists recent saves that took longer than 300 ms, by stage (copy, check, backup, write, pack).
+
 ## Unreleased (v23.1: faders and top-bar keys)
 
 ### Changed
