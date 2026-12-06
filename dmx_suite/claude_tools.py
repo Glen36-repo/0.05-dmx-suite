@@ -198,7 +198,8 @@ AUTOPILOT (v3.4): changes looks on a timer per mood (rig `autopilot:` moods {low
 HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the Heads page sliders). Points can have a
   "*" entry for every head. Move FX fly_out, converge, beat_stabs, pendulum, spiral, shape, lissajous, tilt_nod,
   sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
-  params point / points / head_points (names of saved points) via save_fx.
+  params point / points / head_points (names of saved points) via save_fx. v25: searchlight (lit glide + hold,
+  hold_ratio), beat_step (fixed spots, steps / beats) and can_can (tilt_sweep alternate) need no saved points.
 CURVES (v10): output curve = what is sent (linear default; square law evens a fade on an LED), light curve = what the
   fixture does with DMX (simulator and Darkness only). list_curves; set_curve {type, which light | output, curve:
   linear | square | log | s_curve | [2-11 points %]} (v15: on the type, every rig); set_min_on {type, value %}; fade_test

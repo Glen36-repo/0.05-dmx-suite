@@ -40,7 +40,9 @@ MOVE_PATTERNS = ("pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", 
                  "fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan",
                  "contrast",
                  # v9 (Part D): heads track a stage target (a path through stage points, or a live target)
-                 "follow")
+                 "follow",
+                 # v25: lit glide and hold between random spots; snaps between fixed spots on the beat
+                 "searchlight", "beat_step")
 SHAPES = ("square", "triangle", "star")
 # v8 role points: where a Move FX looks for the kit, the singer and the audience sides. A setting names
 # one; else a saved point with one of these names; else one tagged with the role; else a default spot
@@ -137,7 +139,9 @@ class Move(Effect):
     name = "move"
     label = "Move FX"
     help = ("Moving heads: pan or tilt sweep, circle, figure 8, fan out and in, swim, float, hold a point, jump "
-            "between points (dark), crossfire, audience sweep, ballyhoo. Head limits still apply.")
+            "between points (dark), crossfire, audience sweep, ballyhoo. Searchlight glides lit from one random spot to "
+            "the next and holds (no saved points, never dark: unlike Point tour and Random positions). Beat step snaps "
+            "between fixed spots round the centre on the beat (no saved points, unlike Beat stabs). Head limits still apply.")
     movement = True
     params = [
         Param("pattern", "choice", "pan_sweep", choices=MOVE_PATTERNS),
@@ -175,6 +179,14 @@ class Move(Effect):
         # v22: set by the Autopilot only: the Move FX master size (movemaster.py) - master or metres, and r / S
         Param("size_master", "text", None, help="Autopilot only: master, or the size in metres"),
         Param("size_k", "number", None, lo=0, hi=10, help="Autopilot only: radius per metre of size (Ride on top)"),
+        # v25
+        Param("hold_ratio", "number", 0.45, lo=0, hi=0.9, label="hold",
+              help="searchlight: share of each step it holds still; it glides lit the rest. Needs no saved points and "
+                   "never goes dark (Point tour travels dark between saved points, Random positions moves dark)"),
+        Param("steps", "int", 4, lo=2, hi=12,
+              help="beat_step: how many fixed spots round the centre (4 = a diamond); needs no saved points (Beat stabs "
+                   "uses the kit / singer / audience points)"),
+        Param("alternate", "bool", False, help="tilt_sweep: odd / even heads in opposition (Can-can)"),
         *SPREAD_PARAMS,
     ]
 
@@ -213,6 +225,11 @@ class Move(Effect):
         units = run.units(False)
         n = max(1, len(units))
         right = _right_side(units)
+        alt = pat == "tilt_sweep" and bool(p.get("alternate"))
+        odd: set[str] = set()
+        if alt:  # v25 Can-can: every other head, left to right on stage, half a cycle on (spread doesn't apply)
+            order = sorted(units, key=lambda un: (un.x, un.index))
+            odd = {un.fid for i, un in enumerate(order) if i % 2}
         trim = TRIM if p.get("trim") and pat in TRIMMED_PATTERNS else None  # v14: Autopilot head trim
         r_m = None
         if p.get("size_k") is not None:  # v22: Master size (metres) x r / S x Ride
@@ -226,12 +243,18 @@ class Move(Effect):
                 from ..movemaster import MASTER, head_amp
 
                 rp, rt = head_amp(r_m, MASTER.distance(un.fid)[0], *p.get("_ranges", {}).get(un.fid, (540.0, 270.0)))
-            ph = run.t / period + p["spread"] * un.u
+            ph = run.t / period + ((0.5 if un.fid in odd else 0.0) if alt else p["spread"] * un.u)
             a = 2 * math.pi * ph
             cp, ct = self._centre(p, un.fid)
             side = -1.0 if p["mirror"] and un.fid in right else 1.0
             if pat == "random_points":  # v23 A1: own timing (per head, staggered), stage or head space
                 self._random(p, run, un, rp, rt, cp, ct)
+                continue
+            if pat == "searchlight":  # v25
+                self._searchlight(p, run, un, rp, rt, cp, ct)
+                continue
+            if pat == "beat_step":  # v25
+                self._beat_step(p, run, un, n, rp, rt, cp, ct)
                 continue
             if stagemove.in_stage(p, un.fid):  # v9: in metres in the room
                 tgt = stagemove.target(p, un, ph, a, n, un.fid in right, run)
@@ -345,6 +368,63 @@ class Move(Effect):
         if names:  # a head no tagged point covers stays where it is
             run.aim(un, *p["_points"][names[0]][un.fid])
 
+    def _disc_spot(self, p: dict[str, Any], un: Unit, key: str, k: int, stage: bool, rp: float, rt: float, cp: float,
+                   ct: float) -> tuple[float, float, float]:
+        """A random spot for slot k, even over the size footprint round the centre: a point in metres on the plane
+        (stage space), else (pan, tilt, 0). Deterministic per seed / key / slot."""
+        rng = random.Random(seed(p["seed"], key, k))
+        rad, ang = math.sqrt(rng.random()), 2 * math.pi * rng.random()  # even over the disc
+        u, v = rad * math.cos(ang), rad * math.sin(ang)
+        if stage:
+            geo = p["_geo"]
+            r = p.get("size_m", 1.5)
+            return stagemove.plane(p, geo).point(stagemove.centre(p, geo), r * u, r * v)
+        return cp + rp * u, ct + rt * v, 0.0
+
+    def _put(self, p: dict[str, Any], run: Run, un: Unit, stage: bool, at: tuple[float, float, float]) -> None:
+        if stage:
+            run.aim(un, *stagemove.aim_head(p, un, at))
+        else:
+            run.aim(un, at[0], at[1])
+
+    def _searchlight(self, p: dict[str, Any], run: Run, un: Unit, rp: float, rt: float, cp: float, ct: float) -> None:
+        """searchlight (v25): glides lit (smoothstep) from one random spot to the next, then holds still for
+        `hold_ratio` of the step. One step every period (or `beats`), staggered by `spread`. Spots as Random
+        positions (round the centre inside the size footprint: metres on calibrated heads, pan / tilt on the
+        others), but it never goes dark. Limits and zones still apply after (rule 8)."""
+        slot_s = max(0.05, self._beat_s(p))
+        x = run.t / slot_s + p["spread"] * un.u
+        slot = math.floor(x)
+        f = x - slot
+        key = un.fid if p["spread"] else ""
+        stage = stagemove.in_stage(p, un.fid)
+        glide = max(1e-6, 1.0 - min(0.9, max(0.0, p.get("hold_ratio", 0.45))))
+        new = self._disc_spot(p, un, key, slot, stage, rp, rt, cp, ct)
+        if f < glide:
+            k = f / glide
+            k = k * k * (3 - 2 * k)
+            old = self._disc_spot(p, un, key, slot - 1, stage, rp, rt, cp, ct)
+            new = (old[0] + (new[0] - old[0]) * k, old[1] + (new[1] - old[1]) * k, old[2] + (new[2] - old[2]) * k)
+        self._put(p, run, un, stage, new)
+
+    def _beat_step(self, p: dict[str, Any], run: Run, un: Unit, n: int, rp: float, rt: float, cp: float,
+                   ct: float) -> None:
+        """beat_step (v25): snaps between `steps` fixed spots round the centre (4 = a diamond: up, right, down,
+        left), one step every `beats` (else the period), still between. `spread` puts the heads on different
+        spots of the same round (every head still changes on the same beat). No saved points needed."""
+        m = max(2, int(p.get("steps", 4)))
+        step = math.floor(run.t / max(0.05, self._beat_s(p)))
+        off = round(p["spread"] * un.index * m / max(1, n))
+        i = (step + off) % m
+        ang = math.pi / 2 - 2 * math.pi * i / m
+        u, v = math.cos(ang), math.sin(ang)
+        if stagemove.in_stage(p, un.fid):
+            geo = p["_geo"]
+            r = p.get("size_m", 1.5)
+            self._put(p, run, un, True, stagemove.plane(p, geo).point(stagemove.centre(p, geo), r * u, r * v))
+        else:
+            run.aim(un, cp + rp * u, ct + rt * v)
+
     def _random(self, p: dict[str, Any], run: Run, un: Unit, rp: float, rt: float, cp: float, ct: float) -> None:
         """random_points (v23 A1): a new spot per head every period (or `beats`), staggered by `spread`. The spot
         is one of the `points` / `tags` points when given (never the same twice in a row), else a random position
@@ -358,19 +438,12 @@ class Move(Effect):
         key = un.fid if p["spread"] else ""
         names = [n for n, v in p["_points"].items() if un.fid in v]
         stage = stagemove.in_stage(p, un.fid) and not names
-        geo = p.get("_geo")
 
         def spot(k: int) -> tuple[float, float, float]:
             if names:
                 pan, tilt = p["_points"][names[_deck(len(names), seed(p["seed"], key), k)]][un.fid]
                 return pan, tilt, 0.0
-            rng = random.Random(seed(p["seed"], key, k))
-            rad, ang = math.sqrt(rng.random()), 2 * math.pi * rng.random()  # even over the disc
-            u, v = rad * math.cos(ang), rad * math.sin(ang)
-            if stage:
-                r = p.get("size_m", 1.5)
-                return stagemove.plane(p, geo).point(stagemove.centre(p, geo), r * u, r * v)
-            return cp + rp * u, ct + rt * v, 0.0
+            return self._disc_spot(p, un, key, k, stage, rp, rt, cp, ct)
 
         new = spot(slot)
         moved = run.t - into > 1e-6  # this slot started after the effect did (else there's nowhere it came from)
@@ -382,10 +455,7 @@ class Move(Effect):
             k = _ease(into / glide)
             old = spot(slot - 1)
             new = (old[0] + (new[0] - old[0]) * k, old[1] + (new[1] - old[1]) * k, old[2] + (new[2] - old[2]) * k)
-        if stage:
-            run.aim(un, *stagemove.aim_head(p, un, new))
-        else:
-            run.aim(un, new[0], new[1])
+        self._put(p, run, un, stage, new)
 
 
 def _deck(n: int, sd: int, k: int) -> int:

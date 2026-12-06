@@ -1,5 +1,5 @@
 """v8 Colour FX (items 4, 5, 7, 10): Rain, Stack, Random fill, Directional sweep (fill-style), Ripple, Sparkle
-dark, Glitter, Aurora, Candle, Theatre chase, Alternate, Collide and Collide blend.
+dark, Glitter, Aurora, Candle, Theatre chase, Alternate, Collide and Collide blend. v25: Bar mirror.
 
 All take the palette (`colours`) and shape their own black under Darkness (lit_aware): a pulse lands on black
 (`pulse_colour`), so black moves with the effect. "Down" and "across" are over the whole rig, by where each
@@ -381,12 +381,18 @@ class DirFill(Effect):
         Param("clear", "choice", "over", choices=("over", "wipe", "back", "all"),
               help="over: the next colour wipes over (no black); wipe / back / all: clear to black first, in the "
                    "sweep's direction"),
-        Param("edge", "choice", "hard", choices=("hard", "soft")),
+        Param("edge", "choice", "hard", choices=("hard", "soft"),
+              help="hard: a crisp edge; soft: the edge fades across about 15 % of the rig"),
         _seed(),
     ]
 
     def period(self, p: dict[str, Any]) -> float | None:
         return float(p["sweep_s"] + p["hold_s"])
+
+    @staticmethod
+    def _ramp(v: float, soft: float) -> float:
+        """0-1 across a soft edge `soft` wide centred on v = 0."""
+        return min(1.0, max(0.0, v / soft + 0.5))
 
     def render(self, p: dict[str, Any], run: Run) -> None:
         from .barline import along, bar_lines
@@ -416,25 +422,90 @@ class DirFill(Effect):
             return a if d == "left_right" else 1 - a
 
         front = min(1.0, tau / p["sweep_s"])
-        soft = 0.12 if p["edge"] == "soft" else 0.0
+        soft = SOFT_EDGE if p["edge"] == "soft" else 0.0
+        if soft:  # v25: the whole soft edge crosses the rig, so nothing is left half-blended in the hold
+            front = -soft / 2 + front * (1 + soft)
         for un in units:
             x = pos(un)
             new, old = pick(p, run, un, k), pick(p, run, un, k - 1)
             if not clearing:
                 if soft:
-                    f = min(1.0, max(0.0, (front - x) / soft + 0.5))
-                    c = mix(old or BLACK, new or BLACK, f)
-                    out(run, un, c, dark=not (new or old))
+                    f = self._ramp(front - x, soft)
+                    c = new if f >= 1.0 else old if f <= 0.0 else mix(old or BLACK, new or BLACK, f)
+                    out(run, un, c, dark=not c)  # black stays black (Darkness), never a dimmed colour
                 else:
                     c = new if x <= front else old
                     out(run, un, c, dark=not c)
                 continue
             if tau < p["sweep_s"] + p["hold_s"]:
-                out(run, un, new if x <= front else None, dark=not new)
+                if soft:
+                    f = self._ramp(front - x, soft)
+                    out(run, un, new if f >= 1.0 else None if f <= 0.0 else mix(BLACK, new, f) if new else None,
+                        dark=not new)
+                else:
+                    out(run, un, new if x <= front else None, dark=not new)
                 continue
             g = (tau - p["sweep_s"] - p["hold_s"]) / p["sweep_s"]  # clearing, in this sweep's direction
+            if soft and p["clear"] != "all":
+                g = -soft / 2 + g * (1 + soft)
+                keep = self._ramp(x - g if p["clear"] == "wipe" else (1 - g) - x, soft)
+                out(run, un, new if keep >= 1.0 else None if keep <= 0.0 else mix(BLACK, new, keep) if new else None,
+                    dark=not new)
+                continue
             gone = {"wipe": x <= g, "back": x >= 1 - g, "all": True}[p["clear"]]
             out(run, un, None if gone else new, dark=not new)
+        run.flush()
+
+
+SOFT_EDGE = 0.15  # v25 Directional sweep soft edge: the share of the rig the edge fades across
+
+
+class BarMirror(Effect):
+    """v25: a pulse from the centre of each pixel bar out to both tips (bounce: and back), mirrored round each
+    bar's own centre (pixel i = pixel n - 1 - i). Each pass the next palette colour under Darkness, which narrows
+    the pulse (black, not dimming); `soft` / the look's fade soften its edges."""
+
+    name = "bar_mirror"
+    label = "Bar mirror"
+    help = ("A pulse runs from the middle of each pixel bar out to both ends at once (bounce: out and back in), "
+            "so every bar is mirrored round its own centre. Other lights see only the middle of the pulse.")
+    per_pixel = True
+    lit_aware = True
+    phase_shaped = True  # a shape in time; a same-FX change with new timing cuts
+    params = [
+        Param("colour", "colour", "white"),
+        Param("background", "colour", "off"),
+        Param("period_s", "number", 2.5, lo=0.1, label="pass (s)", help="centre to the tips (bounce: and back)"),
+        Param("width", "number", 0.3, lo=0.02, hi=1, help="the pulse, as a share of half a bar"),
+        Param("bounce", "bool", False, help="tips back to the centre too (otherwise each pass starts at the centre)"),
+        Param("soft", "number", 0.0, lo=0, hi=1, help="0 = crisp edges, 1 = soft (the look's fade softens them too)"),
+        Param("colours", "colours", min_items=1, help="Darkness: each pass a colour of these (the palette) or black"),
+        _seed(),
+    ]
+
+    def render(self, p: dict[str, Any], run: Run) -> None:
+        x = run.t / p["period_s"]
+        k = math.floor(x)
+        f = x - k
+        if p["bounce"]:
+            f = 1 - abs(1 - 2 * ((x / 2) % 1.0))  # centre -> tips -> centre over two passes
+            k = math.floor(x / 2)
+        soft = max(float(p.get("soft") or 0.0), run.edge)
+        for un in run.units(True):
+            n = run.pixels(un.fid)
+            mid = (n - 1) / 2 if n > 1 else 0.0
+            d = abs((un.pixel or 0) - mid) / mid if mid > 0 else 0.0  # 0 at the bar's centre, 1 at both tips
+            lit = run.lit_of(un.fid)
+            half = p["width"] * min(1.0, lit) / 2  # Darkness narrows the pulse
+            pos = -half + f * (1 + 2 * half)
+            dd = abs(d - pos)
+            e = soft * half
+            lv = (min(1.0, max(0.0, (half - dd) / e + 0.5)) if e > 1e-9 else float(dd <= half)) if half > 0 else 0.0
+            if lit >= 1.0:
+                run.put(un, mix(p["background"], p["colour"], lv))
+                continue
+            c = pulse_colour(p, lit, k)
+            run.put(un, mix(BLACK, c, lv) if c and lv > 0 else run.black(un.fid, un.pixel))
         run.flush()
 
 
@@ -738,4 +809,4 @@ class Collide(Effect):
 
 
 V8COLOUR = [Rain, Stack, RandomFill, DirFill, Ripple, SparkleDark, Glitter, Aurora, Candle, TheatreChase, Alternate,
-            Collide]
+            Collide, BarMirror]

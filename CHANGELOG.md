@@ -11,6 +11,19 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Heads › Set up heads in 3D** is the main way in: it opens the 3D window (or brings it forward, desktop app included) with Setup on and Set up head open on the first moving head not yet set up (`/3d?setup=heads&head=<id>`). The tape-mark wizard and the two-mark beam match moved under a folded **Other calibration methods**. Checked by touch on a phone and a tablet.
 - **Target ring in Check**: after **Point at front centre** the 3D view marks front centre (x 0, y 0) with an orange ring and dot, so you can see where the beam should land. It goes when you leave Check, cancel, save or close.
 
+## Unreleased (v25 — New Move & Colour FX)
+
+### Added
+- **Searchlight** (Move FX, LOW / MID): glides lit from one random spot to the next, eased, holds still for **hold** (0.45 of each step), then glides on. Spots round the centre inside the Move master size (metres on calibrated heads, pan / tilt on the others). Needs no saved points and never goes dark (unlike Point tour and Random positions).
+- **Beat step** (Move FX, MID / HIGH): snaps between fixed spots round the centre (**steps**, 4 = a diamond) every 2 beats (the period without a tempo), still between; spread puts heads on different spots. Needs no saved points (unlike Beat stabs).
+- **Can-can** (Move FX, MID / HIGH, 2+ heads): tilt sweep with odd / even heads (left to right on stage) half a cycle apart. Scene builder: `tilt_sweep` with the new **alternate** setting.
+- **Paparazzi** (Colour FX, every mood): crisp single-pixel camera flashes on black, each a palette colour (a `random_flash` bank item). Feel size sets how many; Feel fade doesn't lengthen them. Darkness gates them out (full Darkness: black).
+- **Bar mirror** (Colour FX, MID / HIGH, pixel bars): a pulse from the middle of each bar out to both tips (**bounce**: and back), every bar mirrored round its own centre. Feel size = pulse width, Feel fade / **soft** = soft edges; Darkness narrows it with black. Other lights hold the palette.
+
+### Changed
+- **Directional sweep** soft edge: **edge: soft** now fades across about 15 % of the rig (was 12 %), the whole edge crosses (the last few lights were left half-blended through the hold), and it works with every **clear** setting (was only "over"). Black from Darkness stays black inside the edge. **hard** (crisp) is still the default and unchanged.
+- **Aim performance**: a head aimed at a stage point outside its limits (pan / tilt or zones clamp it) worked out the nearest reachable spot again every frame (~2.3 ms per head). Each head's position matrix is now worked out once, and the last few clamped results per head are remembered, so a held stage-point target costs well under 0.1 ms per frame after the first. Results are identical; the search grid is unchanged.
+
 ## Unreleased (#71: dropdowns stay open)
 
 ### Fixed

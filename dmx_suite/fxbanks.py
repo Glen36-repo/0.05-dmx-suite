@@ -102,6 +102,11 @@ ITEMS: list[Item] = [
     _m("contrast", "Contrast", "contrast", 0.6, "mid", ("mid", "high"), 6, 0.18, {"heads": 2}),
     # v9 (Part D): heads track a path through the stage points together (calibrated heads only)
     _m("follow", "Follow", "follow", 0.4, "slow", ("low", "mid"), 8, 0.2, {"calibrated": 1}, beats=8),
+    # v25: lit glide and hold between random spots (no points, never dark); snaps between fixed spots on the beat;
+    # tilt sweep with odd / even heads in opposition
+    _m("searchlight", "Searchlight", "searchlight", 0.35, "slow", ("low", "mid"), 10, 0.2, hold_ratio=0.45),
+    _m("beat_step", "Beat step", "beat_step", 0.65, "fast", ("mid", "high"), 4, 0.2, beats=2, steps=4),
+    _m("can_can", "Can-can", "tilt_sweep", 0.55, "mid", ("mid", "high"), 4, 0.2, {"heads": 2}, alternate=True),
     # v8 (item 15): on the rig's saved points; set up in the FX settings panel, Duplicate for more versions
     Item("position", "move", "Position", {"effect": "move_points", "kind": "position"}, {"heads": 1}, 0.05, "still",
          MOODS, "heads"),
@@ -170,6 +175,13 @@ ITEMS: list[Item] = [
     _p("random_flash_mixed", "Random flash (mixed)", {"effect": "random_flash", "colour": "$colour", "mixed": True,
                                                       "rate_hz": 6, "count": 2, "tail_s": 0.8},
        0.65, "fast", ("mid", "high"), {"colour": 3}),
+    # v25: crisp single-pixel camera flashes on black; a pulse from the middle of each bar out to both tips
+    _c("paparazzi", "Paparazzi", {"effect": "random_flash", "colour": "$colour", "colours": "$palette", "background": "off",
+                                  "rate_hz": 5.0, "count": 1, "tail_s": 0.05, "bit": 1, "mixed": True},
+       0.45, "fast", MOODS, {"colour": 2}),
+    _c("bar_mirror", "Bar mirror", {"effect": "bar_mirror", "colour": "$colour", "colours": "$palette",
+                                    "background": "$colour2", "period_s": 2.5}, 0.55, "mid", ("mid", "high"),
+       {"pixels": 8}, "pixel"),
     _p("bounce_mixed", "Bounce (mixed)", {"effect": "bounce", "colour": "$colour", "mixed": True, "period_s": 2},
        0.55, "mid", ("mid", "high"), {"pixels": 8}, "pixel"),
     _p("wave_mixed", "Wave (mixed)", {"effect": "wave", "colour": "$colour", "mixed": True, "period_s": 3}, 0.45,
@@ -365,6 +377,9 @@ def _timing(out: dict[str, Any], speed: float) -> None:
             out[k] = round(min(hi if hi is not None else v, max(lo if lo is not None else v, v)), 4)
 
 
+CRISP_FLASH = frozenset({"paparazzi"})  # v25: Random flash items whose flash isn't reshaped by Feel fade / size
+
+
 def size_kind(item: Item) -> str:
     from .movemaster import kind
 
@@ -408,9 +423,14 @@ def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[s
         out["width"] = round(0.05 + 0.3 * ride.size, 3)
     if out.get("effect") == "dir_sweep":  # size: how wide the band
         out["width"] = round(0.1 + 0.6 * ride.size, 3)
-    if out.get("effect") == "random_flash":  # fade: how long the tail; size: how big a bit of a bar
+    if out.get("effect") == "random_flash" and (item.of or item.id) in CRISP_FLASH:
+        # v25 Paparazzi: the flash stays one crisp pixel; size sets how many (Darkness gates them out on top)
+        out["rate_hz"] = round(min(25.0, max(0.2, float(out["rate_hz"]) * (0.4 + 1.2 * ride.size))), 3)
+    elif out.get("effect") == "random_flash":  # fade: how long the tail; size: how big a bit of a bar
         out["tail_s"] = round(0.2 + 1.6 * ride.fade, 3)
         out["bit"] = max(1, round(1 + 7 * ride.size))
+    if out.get("effect") == "bar_mirror":  # size: how wide the pulse (fade softens it through the look's edge)
+        out["width"] = round(0.1 + 0.6 * ride.size, 3)
     if ride.shift:
         out["shift"] = round(ride.shift, 3)
     return out
