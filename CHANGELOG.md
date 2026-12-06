@@ -28,6 +28,13 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Masters and Haze faders look like console faders**: a moulded cap (shaded grip, ridges, white centre line) in a dark slot with tick marks every 10 %, a cyan fill from the bottom up to the cap, and a 0 / 50 / 100 scale (Speed: ×¼ / ×1 / ×4; hidden beside narrow faders on a phone). The Haze level fader uses the same style and now fits its strip. How the faders work is unchanged.
 - **Top-bar keys show their colour when off**: MASTER, DRUM, BLACKOUT, HAZE and AUTOPILOT are a dim outline in their own colour while off and solid while on. AUTOPILOT is now solid accent while on (was a green outline). The tempo readout is an amber key the same size as the others.
 
+## Unreleased (#72: MIDI thru loops, firmware 0.4.3)
+
+Re-flash the MIDI nodes for the node-side fix; the app-side guard works with any firmware.
+
+### Fixed
+- **Toggles from the pedal board looked dead** (DRUM, MASTER, blackout, haze, Autopilot): with gear that has MIDI THRU on (HX Stomp, Kemper...) wired IN and OUT to one MIDI node, every pedal note came back in on that node a few ms later and fired twice. MIDI nodes (firmware 0.4.3) now drop their own DIN OUT coming back on DIN IN within 250 ms. The app also ignores a message that arrives on a second 0.05 MIDI node within 50 ms of the first: logged on Monitor › MIDI in as "relayed back by <node> (thru loop)", counted as relayed (not a press) in the Seen list, one alert per loop, and a **MIDI loop** warning on the MIDI page.
+
 ## Unreleased (v23: live fixes from 05/12)
 
 ### Fixed

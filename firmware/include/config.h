@@ -3,7 +3,7 @@
 
 #define FW_MAJOR 0
 #define FW_MINOR 4
-#define FW_PATCH 2
+#define FW_PATCH 3
 
 // Band pairing key: every board in the rig must be built with the same one.
 //   PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run
@@ -68,6 +68,14 @@
 // DIN OUT source, set from the app); 0 = never (a build with DIN OUT wired to nothing)
 #ifndef MIDI_OUT
 #define MIDI_OUT 1
+#endif
+// 1 = drop a DIN IN message that matches one this node played out of DIN OUT within MIDI_THRU_GUARD_MS
+// (0.4.3, #72): gear with MIDI THRU wired IN + OUT to this node would otherwise send every note back.
+#ifndef MIDI_THRU_GUARD
+#define MIDI_THRU_GUARD 1
+#endif
+#ifndef MIDI_THRU_GUARD_MS
+#define MIDI_THRU_GUARD_MS 250
 #endif
 // 1 = pass MIDI clock (F8) on. Off: a drum module's clock is 24 messages a beat on the air for nothing.
 #ifndef MIDI_SEND_CLOCK

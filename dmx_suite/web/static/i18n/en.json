@@ -742,6 +742,8 @@
  "midi.ignore": "Ignore",
  "midi.does_saved": "Saved",
  "midi.n_inputs": "{n} inputs",
+ "midi.loop": "MIDI loop: {from} notes come back in on {to} ({n} dropped). The gear on {to} has MIDI THRU on: turn it off, or update the MIDI nodes to firmware 0.4.3.",
+ "midi.loop_tag": "MIDI loop",
  "midi.save_profile": "Save as profile",
  "midi.delete_device": "Delete this device",
  "midi.more": "More",
