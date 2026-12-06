@@ -26,6 +26,7 @@ async function hit(body) {
 }
 
 function drawExclude() {
+  // redraw-ok: rebuilt only when the saved exclude list changes (the picker saves on close) (#71)
   const key = JSON.stringify([view.settings.exclude, state.cat?.fixtures?.length]);
   if (key === shownExclude) return;
   shownExclude = key;
@@ -41,6 +42,7 @@ function drawExclude() {
 }
 
 function drawTests() {
+  // redraw-ok: test-hit buttons only (#71)
   const pads = view.pads || [];
   $("#drum-tests").replaceChildren(
     el("button", { class: "drum-hit all", "data-hit": "", onclick: () => hit({}) }, t("drum.hit_all")),
@@ -52,6 +54,7 @@ function drawTests() {
 }
 
 function drawLive() {
+  // redraw-ok: the notes-heard list, text only (#71)
   const s = state.state;
   const on = !!view.drum;
   $("#drum-toggle").classList.toggle("on", on);

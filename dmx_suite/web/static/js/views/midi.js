@@ -144,6 +144,7 @@ async function putDevice(d, change) { // only the device's own settings; its inp
 }
 
 function renderInputs() {
+  // redraw-ok: from a timer only on a gig lock or Listen change, which must redraw the read-only panel (#71)
   $("#inputs").replaceChildren(...inputs.devices.map(card));
   $("#profile-pick").replaceChildren(el("option", { value: "" }, t("midi.load_profile")),
     ...inputs.profiles.map((p) => el("option", { value: p.id }, `${p.name} (${p.inputs})`)));
@@ -184,6 +185,7 @@ const putInput = (i, device, over) => attempt(() => api("POST", "/api/store/inpu
   t("midi.input_saved", { name: over.name || i.name })).then(reload);
 
 function panel() {
+  // redraw-ok: from a timer only through renderInputs (gig lock / Listen change) (#71)
   const box = $("#inp-panel");
   const i = byId()[selected];
   if (!i) {
@@ -277,6 +279,7 @@ async function addRows(rows, device) {
 }
 
 function heardRow(r) {
+  // redraw-ok: builds a new row; its device chips are buttons (the row itself is never replaced by the poll) (#71)
   const sug = r.suggest || {};
   const name = el("input", { class: "narrow", value: sug.name || "", placeholder: t("midi.col_name"), "aria-label": t("midi.col_name"), maxlength: 40 });
   const tag = el("span", { class: "muted sug", text: sug.name ? t("midi.suggested") : "" });

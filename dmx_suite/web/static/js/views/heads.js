@@ -181,6 +181,7 @@ async function saveLimits(fid) {
 
 // shade everything outside the limits on the pad (pan left to right, tilt bottom to top)
 function drawLimits(only = null) {
+  // redraw-ok: SVG limit shading inside the pads (#71)
   for (const pad of document.querySelectorAll("#heads [data-pad]")) {
     const fid = pad.dataset.pad;
     if (only && fid !== only) continue;

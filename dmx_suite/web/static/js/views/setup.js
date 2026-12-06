@@ -1,6 +1,6 @@
 // Setup page: find a light, channel tester, devices, nodes, addresses, theme, update check.
 import { api, attempt, cmd, get, toast } from "../api.js";
-import { $, $$, applyMotion, el, remember } from "../dom.js";
+import { $, $$, applyMotion, busy, el, remember, setOptions } from "../dom.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
 import { live, onCatalogue, onState } from "../state.js";
@@ -9,11 +9,19 @@ import { live, onCatalogue, onState } from "../state.js";
 
 let foundKey = "";
 
+// #71: a field changed on screen but not saved yet (an alias typed, a universe picked): its row isn't redrawn
+const fieldValue = (x) => (x.type === "checkbox" ? String(x.checked) : x.value);
+const unsavedFields = (box) => [...box.querySelectorAll("[data-saved]")].some((x) => fieldValue(x) !== x.dataset.saved);
+const markSaved = (...xs) => xs.forEach((x) => { x.dataset.saved = fieldValue(x); });
+
 export async function loadFound(force = false) {
   let v;
   try { v = await get("/api/devices/list"); } catch { return; }
-  const key = JSON.stringify(v);
+  // #71: keyed on the device list only; node telemetry in the same answer changes every poll
+  const key = JSON.stringify([v.scanning, v.devices, v.missing]);
   if (key === foundKey && !force) return;
+  const box = $("#found");
+  if (busy(box) || busy($("#found-missing")) || unsavedFields(box)) return; // in use: the next poll redraws
   foundKey = key;
   const useCell = (d) => {
     if (d.kind === "serial") {
@@ -24,15 +32,20 @@ export async function loadFound(force = false) {
     return el("label", { class: "check" }, el("input", { type: "checkbox", "data-use": d.id, checked: !!d.use }),
       t(d.kind === "midi_in" ? "setup.use_midi_in" : "setup.use_midi_out"));
   };
-  $("#found").replaceChildren(...(v.scanning ? v.devices : []).map((d) => {
+  box.replaceChildren(...(v.scanning ? v.devices : []).map((d) => {
     const alias = el("input", { value: d.alias || "", placeholder: d.name, "data-alias": d.id, class: "mini" });
     const use = useCell(d);
+    const useField = use.tagName === "SELECT" ? use : use.querySelector("input");
+    markSaved(alias, useField);
     const save = el("button", { class: "mini", onclick: async () => {
-      const u = use.querySelector ? use.querySelector("input") : null;
       const body = { id: d.id, alias: alias.value.trim() || null };
       if (d.kind === "serial") { body.use = use.value !== ""; if (body.use) body.universe = +use.value; }
-      else body.use = (u || use).checked;
-      if (await attempt(() => api("POST", "/api/devices/set", body), t("setup.device_saved", { name: body.alias || d.name }))) loadFound(true);
+      else body.use = useField.checked;
+      if (await attempt(() => api("POST", "/api/devices/set", body), t("setup.device_saved", { name: body.alias || d.name }))) {
+        markSaved(alias, useField);
+        alias.blur();
+        loadFound(true);
+      }
     } }, t("common.save"));
     // v18: Send test on a MIDI out (note on now, off 300 ms later; channel / note editable)
     const test = d.kind === "midi_out" ? (() => {
@@ -47,7 +60,7 @@ export async function loadFound(force = false) {
       el("td", { class: "muted", text: d.id + (d.stable ? "" : ` (${t("setup.unstable")})`) }),
       el("td", {}, alias), el("td", {}, use), el("td", {}, save, test));
   }));
-  if (!v.scanning) $("#found").replaceChildren(el("tr", {}, el("td", { colspan: 5, class: "muted", text: t("setup.no_scan") })));
+  if (!v.scanning) box.replaceChildren(el("tr", {}, el("td", { colspan: 5, class: "muted", text: t("setup.no_scan") })));
   // a missing device: pick a plugged-in one of the same sort to take over (works under gig lock)
   const sameSort = (m) => v.devices.filter((d) => (m.midi_in ? d.kind === "midi_in" : m.midi_out ? d.kind === "midi_out" : d.kind === "serial"));
   $("#found-missing").replaceChildren(...v.missing.map((m) => {
@@ -116,14 +129,46 @@ function render(s) {
       el("td", { text: d.name }), el("td", { text: d.kind }),
       el("td", {}, el("span", { class: "dot inline " + d.state }), d.state), el("td", { text: d.detail }))));
   }
-  // rebuilt only when something changed, so a button isn't swapped out under a finger
+  // #71: rows are rebuilt only when their structure changes (and never while a picker in them is in use); live
+  // telemetry (state, signal, DIN OUT counts) is patched into the cells in place
   const spares = s.nodes.filter((n) => n.mac && n.state !== "offline" && !n.name); // switched on, not named yet
-  const key = JSON.stringify([s.node_setup?.at, s.nodes.map((n) => [n.mac, n.name, n.state, n.rssi, n.loss_pct, Math.round((n.last_data_age_ms || 0) / 500),
-    n.din_out, n.rig_din_out, n.midi_out_sent, n.midi_out_dropped, n.universe, n.remembered, n.unsaved, n.on_usb, n.old_fw]),
-    !!s.gig_lock]);
+  const key = JSON.stringify([s.node_setup?.at, s.nodes.map((n) => [n.mac, n.name, n.type, n.fw, n.state === "offline", n.driver?.driver,
+    n.mac ? null : n.state, n.din_out == null, n.rig_din_out, n.universe, n.remembered, n.unsaved, n.on_usb, n.old_fw]),
+  spares.length, !!s.gig_lock]);
   const nodes = $("#nodes");
-  if (nodes.dataset.key === key) return;
-  nodes.dataset.key = key;
+  if (nodes.dataset.key !== key && !busy(nodes)) {
+    nodes.dataset.key = key;
+    drawNodes(s, nodes, spares);
+  }
+  for (const n of s.nodes) if (n.mac) patchNode(nodes.querySelector(`tr[data-node="${CSS.escape(n.mac)}"]`), n);
+  const setup = s.node_setup || {};
+  $("#node-setup").textContent = setup.at ? t("setup.node_setup", { fw: setup.fw || "?", n: Object.keys(setup.fallbacks || {}).length }) : "";
+}
+
+const stateDot = (n) => "dot inline " + (n.state === "offline" ? "bad" : ["weak", "late"].includes(n.state) ? "warn" : "ok");
+const signal = (n) => (n.rssi != null ? n.rssi + " dBm" : "-") + (n.loss_pct != null ? ` · ${n.loss_pct}%` : "");
+
+// #71: the live cells of a node row, in place (the row and its pickers stay)
+function patchNode(tr, n) {
+  if (!tr) return;
+  const st = tr.querySelector("[data-cell=state]");
+  if (st) {
+    const dot = st.querySelector(".dot");
+    if (dot && dot.className !== stateDot(n)) dot.className = stateDot(n);
+    if (st.lastChild?.nodeType === Node.TEXT_NODE && st.lastChild.textContent !== n.state) st.lastChild.textContent = n.state;
+    st.title = n.state === "late" ? t("setup.node_late_tip") : "";
+  }
+  const sig = tr.querySelector("[data-cell=signal]");
+  if (sig && sig.textContent !== signal(n)) sig.textContent = signal(n);
+  const din = tr.querySelector("[data-din-out]");
+  if (din && n.din_out != null) {
+    const tip = t("setup.din_out_counts", { sent: n.midi_out_sent ?? 0, dropped: n.midi_out_dropped ?? 0 });
+    if (din.title !== tip) din.title = tip;
+  }
+}
+
+function drawNodes(s, nodes, spares) {
+  // redraw-ok: render() calls it only when busy(#nodes) is false (#71)
   const chip = (cls, text, title) => el("span", { class: `chip ${cls}`, text, title: title || "" });
   nodes.replaceChildren(...s.nodes.map((n) => {
     if (!n.mac) { // an interface the old way (a rig `driver: node` entry with no answer yet, Art-Net ...)
@@ -138,9 +183,9 @@ function render(s) {
         n.old_fw ? chip("warn", t("setup.update_fw"), t("setup.update_fw_tip")) : ""),
       el("td", { text: type ? t("setup.type_" + type) : "-" }),
       el("td", { text: n.fw || "-" }),
-      el("td", n.state === "late" ? { title: t("setup.node_late_tip") } : {}, // v23: late = 3 missed beats, amber
-        el("span", { class: "dot inline " + (n.state === "offline" ? "bad" : ["weak", "late"].includes(n.state) ? "warn" : "ok") }), n.state),
-      el("td", { text: (n.rssi != null ? n.rssi + " dBm" : "-") + (n.loss_pct != null ? ` · ${n.loss_pct}%` : "") }),
+      el("td", { "data-cell": "state", title: n.state === "late" ? t("setup.node_late_tip") : "" }, // v23: late = 3 missed beats, amber
+        el("span", { class: stateDot(n) }), n.state),
+      el("td", { "data-cell": "signal", text: signal(n) }),
       el("td", {}, type === "dmx_rx" ? receiverUniverse(n) : type === "midi" ? dinOut(n) : type === "dmx_tx" ? `U${n.universe ?? 0}` : ""),
       el("td", { class: "tools" },
         el("button", { class: "mini", onclick: () => attempt(() => api("POST", "/api/nodes/identify", { mac: n.mac }), t("setup.identifying", { name: n.name || macEnd(n.mac) })) }, t("setup.identify")),
@@ -149,8 +194,6 @@ function render(s) {
         n.remembered || n.state === "offline" ? el("button", { class: "mini danger-text", "data-forget": n.mac, disabled: s.gig_lock || undefined,
           title: s.gig_lock ? t("setup.forget_locked") : "", onclick: () => forgetNode(n) }, t("setup.forget")) : ""));
   }));
-  const setup = s.node_setup || {};
-  $("#node-setup").textContent = setup.at ? t("setup.node_setup", { fw: setup.fw || "?", n: Object.keys(setup.fallbacks || {}).length }) : "";
 }
 
 function initNodeMidiOut() { // v19: laptop MIDI out to the nodes on / off

@@ -21,6 +21,10 @@ When something drops out (a MIDI interface unplugged, a DMX output down, a node 
 
 Every alert is kept in the gig log (`logs/alerts-YYYY-MM-DD.jsonl` in app data), and Claude can read the list.
 
+## Lists while the show is live
+
+Pages update live (signal, state, MIDI heard) without closing a dropdown you have open or clearing a field you're typing in. If a list's choices change while you're in it (a device plugged in, a group added), it updates once you've picked or clicked away.
+
 ## When something goes wrong
 
 | What you see | What it means | What to do |

@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (#71: dropdowns stay open)
+
+### Fixed
+- **Dropdowns closing on their own while you pick** (Setup receiver Universe and MIDI node DIN OUT, Setup › Devices Use and alias, Fixtures address-map source, MIDI Seen group filter and Set group, Monitor universe / interface and tempo settings, Drum kit picker, Monitor Send port): the page no longer rebuilds them every poll. Live readings (signal, state, last data) update in place; the list is rebuilt only when what's in it changes, and never while you're using it (focused, or opened in the last 10 s). An alias typed on Setup › Devices stays until you save it, even after you click away.
+
 ## Unreleased (v23.1: faders and top-bar keys)
 
 ### Changed
