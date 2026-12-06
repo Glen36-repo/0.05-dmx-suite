@@ -102,6 +102,7 @@ def test_api_lists_raw_rows_flags_duplicates_and_converts(running):
 
 
 def test_mcp_raw_mapping_tools(running):
+    pytest.importorskip("mcp")
     from dmx_suite.mcp_server import build_server
 
     app, url, root = running

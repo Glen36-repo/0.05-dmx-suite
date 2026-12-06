@@ -5,6 +5,7 @@
 import pytest
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
 from test_ui_v4 import open_steps
+from test_ui_v8 import wait_for
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
@@ -121,6 +122,11 @@ def test_lit_is_saved_in_the_step_on_every_kind(ui, fid):
     assert steps_of(page)[0]["set"][fid]["lit"] == 50
 
 
+def doc_is(page, cond):
+    """Wait until the step editor's doc passes `cond` (evaluate awaits the import; wait_for_function would not)."""
+    return wait_for(page, lambda: page.evaluate(f"import('/static/js/stepedit.js').then((m) => {cond})"))
+
+
 def test_editing_a_step_is_one_undo_per_change(ui):
     page, app, _, _ = ui
     open_steps(page)
@@ -130,6 +136,6 @@ def test_editing_a_step_is_one_undo_per_change(ui):
     page.click("#step-programmer .swatches button[title=blue]")
     page.wait_for_timeout(600)
     page.click("#steps-undo")
-    page.wait_for_function("import('/static/js/stepedit.js').then((m) => m._test.doc.steps[0].set.wash_l?.colour === 'red')")
+    assert doc_is(page, "m._test.doc.steps[0].set.wash_l?.colour === 'red'")
     page.click("#steps-undo")
-    page.wait_for_function("import('/static/js/stepedit.js').then((m) => !m._test.doc.steps[0].set.wash_l)")
+    assert doc_is(page, "!m._test.doc.steps[0].set.wash_l")

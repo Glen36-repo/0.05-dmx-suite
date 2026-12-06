@@ -149,8 +149,10 @@ def test_go_to_point_and_group_toolbar(ui):
     page.click("#heads-fan")
     assert wait_for(page, lambda: abs(head_at(app, "mh_a")[0] - head_at(app, "mh_b")[0]) > 0.1)
     app.engine.override_position("mh_a", 0.3, 0.4)
-    seen = "(m) => Math.abs(m.live.state.fixtures.find((f) => f.id === 'mh_a').pan - 0.3) < 0.002"
-    page.wait_for_function(f"import('/static/js/state.js').then({seen})")
+    # the page has mh_a's new pan before Mirror reads it (evaluate awaits the import; wait_for_function would not)
+    seen = ("import('/static/js/state.js')"
+            ".then((m) => Math.abs(m.live.state.fixtures.find((f) => f.id === 'mh_a').pan - 0.3) < 0.002)")
+    assert wait_for(page, lambda: page.evaluate(seen))
     page.click("#heads-mirror")
     assert wait_for(page, lambda: abs(head_at(app, "mh_b")[0] - 0.7) < 0.01 and abs(head_at(app, "mh_b")[1] - 0.4) < 0.01)
     # Converge without poses: every head where the first one is
