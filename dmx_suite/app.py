@@ -5081,6 +5081,26 @@ class App:
                                                f"{then} (rule 8)"})
         return out
 
+    def step_render(self, data: Any, index: int) -> dict[str, Any]:
+        """v26 C1: what step `index` (0-based, tracking included) looks like, for the step editor's stage view: the
+        unsaved scene data rendered once through a fresh rule layer with MASTER on and full masters. Nothing is sent
+        to the rig and the engine is untouched (Live mode is what sends a step)."""
+        from .faders import Masters
+        from .rules import ControlState, RuleLayer
+
+        data = upgrade(data, "scene", "preview")
+        sc = parse_scene(data, self.files.patch, self.files.palettes, data.get("name", "preview"))
+        if sc.steps is None:
+            raise ValueError("not a step scene")
+        if not 0 <= index < len(sc.steps.steps):
+            raise ValueError(f"no step {index + 1}; the scene has {len(sc.steps.steps)}")
+        rig = self.engine.rig
+        now = self.engine.clock()
+        player = ScenePlayer(sc, rig, now, first_step=index, only_step=index)
+        look = player(now + 30.0)  # past the step's fade: the step as it holds
+        frames = RuleLayer(rig).render(look, ControlState(True, False, {}, 0.0, now + 30.0), Masters(1.0, {}, 1.0, 0.0))
+        return {"step": index, "fixtures": self._fixture_items(frames)}
+
     def step_view(self, data: Any, index: int) -> dict[str, Any]:
         from .steps import track_view
 
@@ -5174,9 +5194,13 @@ class App:
         return out
 
     def fixture_view(self) -> list[dict[str, Any]]:
-        frames = self.engine.frames
-        out = []
         drum = self.engine.rig.drum_lights if self.engine.drum else frozenset()  # v11: badged blue on the stage
+        return self._fixture_items(self.engine.frames, drum, live=True)
+
+    def _fixture_items(self, frames: dict[int, Any], drum: Any = frozenset(), live: bool = False) -> list[dict[str, Any]]:
+        """What each light looks like on screen from DMX frames (v26: also a step editor render, live=False: no
+        head readout / override, which belong to the rig's real output)."""
+        out = []
         for fx in self.engine.rig.fixtures:
             frame = frames.get(fx.universe)
             if frame is None:
@@ -5199,6 +5223,9 @@ class App:
                     f = next((v for ch, v in vals.items() if ch.role == name + "_fine"), None)
                     return ((c << 8) | f) / 65535 if f is not None else c / 255
                 item["pan"], item["tilt"] = axis("pan"), axis("tilt")
+                if not live:
+                    out.append(item)
+                    continue
                 item["override"] = fx.id in self.engine.position_override
                 if not fx.type.colour_only:  # v22 pad readout
                     ro = self.head_output(fx.id)
@@ -5604,6 +5631,26 @@ class App:
         out_rig = self.engine.rig if name == self.names[0] else load_rig_named(self, name)
         return {"backup": bid, "room": room, "stage": stage_size(out_rig)}
 
+    def _head_info(self) -> dict[str, dict[str, Any]]:
+        """v26 C2: each moving head's mount and setup status for the Heads page: calibrated / matched / axis (set from
+        the wizard, a beam match or an axis set), approximate (placed and mounted in 3D, or edited since) or not_set."""
+        from .place3d import placements
+
+        rig = self.engine.rig
+        pl = placements(rig)
+        out: dict[str, dict[str, Any]] = {}
+        for fx in rig.fixtures:
+            if not fx.type.has("pan") or fx.type.colour_only:
+                continue
+            p = pl.get(fx.id, {})
+            if p.get("calibrated"):
+                badge = {"match": "matched", "axis": "axis", "edited": "approximate", "stand": "approximate",
+                         "approx": "approximate"}.get(str(p.get("source")), "calibrated")
+            else:
+                badge = "approximate" if p.get("approximate") else "not_set"
+            out[fx.id] = {"mount": rig.head_mount(fx.id) or p.get("mount"), "badge": badge}
+        return out
+
     def _stage_view(self) -> dict[str, Any] | None:
         from .stagepoints import view
 
@@ -5649,6 +5696,7 @@ class App:
             "stage_size": {**stage_size(self.engine.rig), "set": self.engine.rig.stage_dims is not None},  # v26 B1
             "stage": self._stage_view(),  # v9: calibrated heads, stage points, room zones (null: no calibration)
             "mounts": {f.id: m for f in self.engine.rig.fixtures if (m := self.engine.rig.head_mount(f.id))},  # v9
+            "head_info": self._head_info(),  # v26: Heads page card headers (mount · status), read-only
             "head_limits": {f.id: {"pan": list(self.engine.rig.limit(f.id).pan), "tilt": list(self.engine.rig.limit(f.id).tilt)}
                             for f in self.engine.rig.fixtures if f.type.has("pan") and not f.type.colour_only},
             "rig_name": self.names[0],

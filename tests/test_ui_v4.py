@@ -446,6 +446,7 @@ def test_step_editor_three_panes_tracking_and_record_modes(ui):
     for k in ("step_s", "step_beats", "fade_s", "dark_s"):
         assert page.locator(f"#steps-bar input[data-k={k}]").count() == 1
     page.click("#scene-group-tabs [data-group=bars]")
+    page.click("#write-prog")  # v26: build in the programmer (the default writes straight into the step)
     page.click("#step-programmer .swatches button[title=red]")
     assert "in the programmer" in page.inner_text("#step-programmer .prog-row[data-attr=colour]")
     page.click("#rec-new")  # as a new step 2
@@ -456,7 +457,7 @@ def test_step_editor_three_panes_tracking_and_record_modes(ui):
     page.click("#steps-list-pane .steps-list li[data-step='1'] .tools button[title='Insert a step after this one']")
     page.wait_for_function("document.querySelectorAll('#steps-list-pane .steps-list li').length === 3")
     page.wait_for_function("document.querySelector('#step-programmer .prog-row[data-attr=colour]').classList.contains('tracked')")
-    assert "tracked from step 2" in page.inner_text("#step-programmer .prog-row[data-attr=colour]")
+    assert "from step 2" in page.inner_text("#step-programmer .prog-row[data-attr=colour]")
     # editor undo / redo
     page.click("#steps-undo")
     page.wait_for_function("document.querySelectorAll('#steps-list-pane .steps-list li').length === 2")
@@ -495,6 +496,7 @@ def test_step_editor_live_mode_sends_the_step(ui):
     open_steps(page)
     page.check("#steps-live")
     page.click("#scene-group-tabs [data-group=bars]")
+    page.click("#write-prog")  # v26: the programmer (the default writes straight into the step)
     page.click("#step-programmer .swatches button[title=blue]")  # not recorded yet: still sent live
     deadline = page.evaluate("Date.now()") + 3000
     while app.engine.previewing is None and page.evaluate("Date.now()") < deadline:

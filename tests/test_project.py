@@ -224,6 +224,12 @@ def test_every_ui_text_key_exists():
     used |= {f"layers.on_{k}" for k in ("song", "set")} | {f"layers.timing_{k}" for k in ("together", "staggered")}
     used |= {f"layers.sched_{k}" for k in ("every_s", "every_looks", "song", "set")}
     used |= {f"between.start_{k}" for k in ("first_hit", "count_in")}
+    # v26 C1 / C2: the step editor's write switch; the Heads page's chip, mount, status and room directions
+    used |= {f"steps.write_{k}{tip}" for k in ("step", "prog") for tip in ("", "_tip")}
+    used |= {f"heads.state_{k}" for k in ("show", "held", "limited")}
+    used |= {f"heads.mount_{k}" for k in ("upright", "hung", "side", "unknown")}
+    used |= {f"heads.badge_{k}" for k in ("calibrated", "matched", "axis", "approximate", "not_set")}
+    used |= {f"heads.dir_{k}" for k in ("stage_l", "stage_r")} | {"heads.toolbar"}  # (toolbar: data-i18n-aria-label)
     assert sorted(used - set(strings)) == []
     assert sorted(set(strings) - used) == []  # nothing left over either
 

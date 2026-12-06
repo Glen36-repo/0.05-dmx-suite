@@ -5,10 +5,15 @@
 // v8: big pads; pan / tilt limit sliders under each (an arrow sends the head to that limit); saved points
 // as crosshairs on the pad. Pad layers, bottom to top: out-of-limits shading, v7 zones, crosshairs, the
 // live dot (v9 adds its own layers above).
+// v26 C2 (#89): the page is for live control. Compact head cards in a grid with a state chip (Show / Held by you /
+// Limited) and Release, mount · status read-only (set up in 3D), room directions round the pad, "Beam is near",
+// Go to point buttons, the labelled Coarse / Fine / Angle readout, Clear and Calibrate under ⋯, and a group toolbar
+// (All to, Fan, Converge, Mirror pairs, Release all, Zones). The extent sliders are unchanged.
 import { api, attempt, cmd, get, holdToast, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
 import { clearCalibration } from "../clearcal.js";
 import { applyFlip, flipped, miniView, up, updateMini } from "../headmount.js";
+import { beam } from "../stagegeo.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { open3d } from "../open3d.js";
@@ -58,15 +63,16 @@ function buildCatalogue(cat) {
     const zsvg = svg("svg", { class: "zones", "aria-hidden": "true" }); // v10: drawn in px by the zone editor
     const xh = el("div", { class: "crosshairs" });
     const area = el("div", { class: "area", role: "slider", "aria-label": t("heads.pad_label", { id: fx.id }) }, lsvg, zsvg, xh, pt);
-    const status = el("span", { class: "muted" });
+    const status = el("span", { class: "muted head-status" });
     const side = el("div", { class: "zone-side", "data-zone-side": fx.id }); // v10: the head's zone list beside the pad
-    heads.append(el("div", { class: "pad", "data-pad": fx.id },
-      el("div", { class: "head-row" }, el("b", { text: fx.id }), status, miniView(fx.id), // v9: top / side view
-        el("button", { onclick: () => cmd("position", { fixture: fx.id, release: true }) }, t("heads.release")),
-        el("button", { class: "clear-pose", "data-clear": fx.id, title: t("clear.tip"), // v22: back to head angles
-          onclick: () => (locked() ? toast(t("clear.gig_lock"), true) : clearCalibration([fx.id], refreshCatalogue)) }, t("clear.button"))),
-      el("div", { class: "pad-body" }, el("div", { class: "pad-main" }, area, rangeSlider(fx, "pan"), rangeSlider(fx, "tilt"),
-        padReadout({ fid: fx.id, onState })), side))); // v22: pan / tilt as sent, editable (works under gig lock, like the pad)
+    heads.append(el("div", { class: "pad head-card", "data-pad": fx.id },
+      el("div", { class: "head-row" }, el("b", { text: fx.id }), status, el("span", { class: "head-meta", text: headMeta(cat, fx.id) }),
+        el("span", { class: "grow" }), miniView(fx.id), // v9: top / side view
+        el("span", { class: "state-chip", "data-state": "show", text: t("heads.state_show") }),
+        el("button", { "data-release": fx.id, hidden: true, onclick: () => cmd("position", { fixture: fx.id, release: true }) }, t("heads.release")),
+        moreMenu(fx)),
+      el("div", { class: "pad-body" }, el("div", { class: "pad-main" }, padFrame(fx, area), padInfo(fx), rangeSlider(fx, "pan"), rangeSlider(fx, "tilt"),
+        padReadout({ fid: fx.id, onState, table: true, angle: (axis, ro) => angleText(fx, axis, ro) })), side))); // v22 readout, v26 labelled
     zoneSurface(fx, area, zsvg, side);
     applyFlip(area, fx.id); // v9: a hung head's pad is upside down, so up on the pad is up as for the others
     let dragging = false, last = 0, start = null;
@@ -100,14 +106,148 @@ function buildCatalogue(cat) {
   drawCrosshairs();
 }
 
+// ---------------------------------------------------------------- v26 card parts
+
+const poseOf = (fid) => live.cat?.stage?.heads?.[fid] || null;
+const MOUNT_WORD = { upright: "heads.mount_upright", hung: "heads.mount_hung", side_l: "heads.mount_side", side_r: "heads.mount_side" };
+
+function headMeta(cat, fid) { // "Upright · Approximate" (read-only: set up in 3D)
+  const info = cat.head_info?.[fid] || {};
+  return [info.mount ? t(MOUNT_WORD[info.mount] || "heads.mount_upright") : t("heads.mount_unknown"),
+    t("heads.badge_" + (info.badge || "not_set"))].join(" · ");
+}
+
+// Clear calibration and Calibrate live under ⋯ (Clear has the v22 confirm and Undo)
+function moreMenu(fx) {
+  const menu = el("div", { class: "more-menu", role: "menu", hidden: true },
+    el("button", { role: "menuitem", class: "clear-pose danger-text", "data-clear": fx.id, title: t("clear.tip"),
+      onclick: () => { menu.hidden = true; return locked() ? toast(t("clear.gig_lock"), true) : clearCalibration([fx.id], refreshCatalogue); } },
+    t("heads.more_clear")),
+    el("button", { role: "menuitem", "data-calibrate": fx.id, onclick: () => { menu.hidden = true; open3d("1", { setup: "heads", head: fx.id }); } },
+      t("heads.more_calibrate")));
+  const btn = el("button", { class: "more", "data-more": fx.id, "aria-haspopup": "menu", "aria-label": t("heads.more_label", { id: fx.id }),
+    onclick: (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute("aria-expanded", String(!menu.hidden)); } }, "⋯");
+  document.addEventListener("click", (ev) => { if (!menu.hidden && !menu.contains(ev.target)) menu.hidden = true; });
+  return el("span", { class: "more-wrap" }, btn, menu);
+}
+
+// the pad in room directions: up, the audience at the bottom, and stage L / R from the head's pose
+function padFrame(fx, area) {
+  const lab = (dir, text) => el("span", { class: "dir", "data-dir": dir, "aria-hidden": "true", text });
+  const kids = [area, lab("up", t("heads.dir_up")), lab("down", t("heads.dir_audience"))];
+  const pose = poseOf(fx.id);
+  if (pose) {
+    const tz = pose.tilt_zero ?? 0.5; // a tilt that brings the beam down (the other side of tilt zero goes up)
+    const tl = [tz + 0.2, tz - 0.2].sort((a, b) => beam(pose, 0.5, a)[2] - beam(pose, 0.5, b)[2])[0];
+    const d = beam(pose, 0.6, tl)[0] - beam(pose, 0.4, tl)[0]; // +x is stage left
+    if (Math.abs(d) > 1e-3) kids.push(lab("left", t(d > 0 ? "heads.dir_stage_r" : "heads.dir_stage_l")),
+      lab("right", t(d > 0 ? "heads.dir_stage_l" : "heads.dir_stage_r")));
+  }
+  return el("div", { class: "pad-frame" }, ...kids);
+}
+
+function padInfo(fx) {
+  return el("div", { class: "pad-info row wrap" },
+    el("span", { class: "beam-near muted", "data-near": fx.id, text: t("heads.beam_near", { point: "—" }) }),
+    el("span", { class: "goto row wrap", "data-goto-for": fx.id }));
+}
+
+// Go to: the points that hold this head (show-wide stage points arrive with v26 Part B)
+function drawGoto() {
+  for (const box of document.querySelectorAll("#heads [data-goto-for]")) {
+    const fid = box.dataset.gotoFor;
+    box.replaceChildren(el("span", { class: "muted", text: t("heads.go_to") }),
+      ...points.map((p) => [p, pointFor(p, fid)]).filter(([, x]) => x).map(([p, { v }]) =>
+        el("button", { class: "mini chip-btn", "data-goto": p.name, onclick: () => cmd("position", { fixture: fid, pan: v.pan, tilt: v.tilt }) }, p.name)));
+  }
+  const sel = $("#heads-all-to");
+  if (sel && !sel.matches(":focus")) {
+    const was = sel.value;
+    sel.replaceChildren(...points.map((p) => el("option", { value: p.name, selected: p.name === was || undefined }, p.name)));
+  }
+}
+
+// the nearest stage point (metres) to a head's beam, for heads with a pose
+function nearest(fid, pan, tilt) {
+  const pose = poseOf(fid), pts = live.cat?.stage?.points || {};
+  if (!pose) return null;
+  const d = beam(pose, pan, tilt);
+  let best = null;
+  for (const [name, at] of Object.entries(pts)) {
+    if (!at) continue;
+    const v = [at[0] - pose.pos[0], at[1] - pose.pos[1], at[2] - pose.pos[2]];
+    const s = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+    if (s <= 0) continue; // behind the head
+    const off = Math.hypot(v[0] - d[0] * s, v[1] - d[1] * s, v[2] - d[2] * s);
+    if (off <= 1.5 && (!best || off < best.off)) best = { name, off };
+  }
+  return best?.name || null;
+}
+
+// the live angle: from the front (pan, + towards stage left) and below level (tilt) on a head with a pose
+function angleText(fx, axis, ro) {
+  const pose = poseOf(fx.id);
+  if (!pose || !ro.out) return `${ro.deg[axis] > 0 ? "+" : ""}${ro.deg[axis]}°`;
+  const d = beam(pose, ro.out.pan, ro.out.tilt);
+  if (axis === "pan") {
+    const a = Math.round(Math.atan2(d[0], -d[1]) * 180 / Math.PI);
+    return t("heads.angle_front", { deg: `${a > 0 ? "+" : ""}${a}` });
+  }
+  return t("heads.angle_down", { deg: Math.round(Math.asin(Math.max(-1, Math.min(1, -d[2]))) * 180 / Math.PI) });
+}
+
+// ---------------------------------------------------------------- v26 group toolbar
+
+const headIds = () => movingHeads().map((f) => f.id)
+  .sort((a, b) => (live.cat.layout?.[a]?.x ?? 0) - (live.cat.layout?.[b]?.x ?? 0) || a.localeCompare(b)); // stage left to right
+const mid = (fid, axis) => { const l = limits[fid]?.[axis] || [0, 1]; return (l[0] + l[1]) / 2; };
+
+function fan() {
+  const ids = headIds(), n = ids.length;
+  ids.forEach((fid, i) => {
+    const l = limits[fid]?.pan || [0, 1], f = liveOf(fid);
+    const at = n > 1 ? 0.2 + (0.6 * i) / (n - 1) : 0.5; // the middle 60 % of each head's pan extent
+    cmd("position", { fixture: fid, pan: l[0] + (l[1] - l[0]) * at, tilt: f.tilt });
+  });
+}
+
+async function converge() {
+  const ids = headIds();
+  const posed = ids.filter((fid) => poseOf(fid));
+  const st = live.cat?.stage;
+  if (posed.length && st && !locked()) {
+    await attempt(() => api("POST", "/api/aim", { fixtures: posed, x: 0, y: st.depth / 2, z: 1 }));
+  }
+  const rest = ids.filter((fid) => !posed.includes(fid) || locked());
+  if (!rest.length) return;
+  const f = liveOf(rest[0]);
+  for (const fid of rest) cmd("position", { fixture: fid, pan: f.pan, tilt: f.tilt });
+}
+
+function mirrorPairs() {
+  const ids = headIds();
+  for (let i = 0; i + 1 < ids.length; i += 2) {
+    const a = liveOf(ids[i]);
+    const m = mid(ids[i + 1], "pan");
+    cmd("position", { fixture: ids[i + 1], pan: clamp01(2 * m - (a.pan - mid(ids[i], "pan") + m)), tilt: a.tilt });
+  }
+}
+
+function allTo() {
+  const p = points.find((x) => x.name === $("#heads-all-to").value);
+  if (p) for (const fid of headIds()) { const at = pointFor(p, fid); if (at) cmd("position", { fixture: fid, pan: at.v.pan, tilt: at.v.tilt }); }
+}
+
 // ---------------------------------------------------------------- v8 limit sliders
 
 const liveOf = (fid) => live.state?.fixtures?.find((x) => x.id === fid) || { pan: 0.5, tilt: 0.5 };
 
 function rangeLabel(fx, axis) {
   const [lo, hi] = limits[fx.id][axis], range = fx[axis + "_range"];
-  const deg = range ? ` · ${Math.round(lo * range)}–${Math.round(hi * range)}°` : "";
-  return `${axisName(axis)} ${Math.round(lo * 1000) / 10}–${Math.round(hi * 1000) / 10} %${deg}`;
+  const deg = range ? ` · ${t("heads.extent_deg", { lo: Math.round(lo * range), hi: Math.round(hi * range), range: Math.round(range) })}` : "";
+  // v26: no tilt limit and no room zone: nothing keeps this head's beam out of the audience
+  const open = axis === "tilt" && lo <= 0 && hi >= 1 && !(live.cat?.stage?.room_zones || []).length ? ` · ${t("heads.no_audience_limit")}` : "";
+  return `${axisName(axis)} ${Math.round(lo * 1000) / 10}–${Math.round(hi * 1000) / 10} %${deg}${open}`;
 }
 
 // two arrows (min / max) on a track; drag or click an arrow and the head goes to that limit
@@ -347,6 +487,7 @@ async function loadPoints() {
   const r = await get("/api/points");
   points = r.points;
   drawCrosshairs();
+  drawGoto();
   $("#point-problems").replaceChildren(...r.problems.map((p) => el("div", { class: "chip warn", text: p })));
   $("#point-list").replaceChildren(...points.map((p) => el("li", { "data-point": p.name },
     el("div", { class: "row wrap grow" },
@@ -464,6 +605,8 @@ function render(s) {
   if (!$("#page-heads").classList.contains("on")) return; // v23: no DOM work for a hidden page
   const cat = live.cat;
   if (locked() !== lastLock) { lastLock = locked(); drawLimits(); zed?.draw(); } // gig lock: sliders off, zones read-only
+  const driver = $("#heads-driver");
+  if (driver) driver.textContent = s.autopilot?.on ? t("heads.driven_autopilot") : s.now?.mode === "show" ? t("heads.driven_show") : "";
   const held = s.zones_held || {};
   for (const f of s.fixtures) {
     const pad = document.querySelector(`[data-pad="${CSS.escape(f.id)}"]`);
@@ -476,6 +619,13 @@ function render(s) {
       const fx = cat?.fixtures.find((x) => x.id === f.id) || {};
       $(".muted", pad).textContent = t(f.override ? "heads.held" : "heads.show") + degrees(fx, "pan", f.pan) + degrees(fx, "tilt", f.tilt)
         + (held[f.id] ? ` · ${t("zones.at_edge", { name: held[f.id] })}` : "");
+      // v26: the state chip (a limit or zone holding the head back wins: it's the one to notice) and Release
+      const state = f.limited || held[f.id] ? "limited" : f.override ? "held" : "show";
+      const chip = $(".state-chip", pad);
+      if (chip.dataset.state !== state) { chip.dataset.state = state; chip.textContent = t("heads.state_" + state); }
+      $("[data-release]", pad).hidden = !f.override;
+      const near = $(".beam-near", pad);
+      if (near) near.textContent = t("heads.beam_near", { point: nearest(f.id, f.pan, f.tilt) || "—" });
       pad.classList.toggle("zone-held", !!held[f.id]);
       updateMini(f.id, f.pan, f.tilt); // v9
     }
@@ -483,6 +633,10 @@ function render(s) {
 }
 
 export function init() {
+  $("#heads-fan").onclick = fan;
+  $("#heads-converge").onclick = converge;
+  $("#heads-mirror").onclick = mirrorPairs;
+  $("#heads-all-go").onclick = allTo;
   $("#heads-setup-3d").onclick = () => open3d("1", { setup: "heads" }); // v24: the main way to set up heads
   $("#point-store").onclick = () => store();
   $("#point-walk").onclick = () => startFocus([...points]);

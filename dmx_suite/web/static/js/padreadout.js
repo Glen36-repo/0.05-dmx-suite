@@ -6,6 +6,7 @@
 // moving head's live values, with Copy from (send that head's DMX values to this one).
 // Fed by the main window's live state when given `onState` (no extra requests); else (the 3D window) it reads
 // /api/heads/output four times a second while it's on screen.
+// v26 (Heads page): `table` adds a labelled header (Coarse 0-255 / Fine / Angle); `angle(axis, ro)` words the angle.
 import { cmd, get } from "./api.js";
 import { el } from "./dom.js";
 import { t } from "./i18n.js";
@@ -34,8 +35,12 @@ export function dmxToPos(bytes, invert = false) {
 
 const fmt = (ro, axis) => `${ro.dmx[axis].join(" / ")} · ${ro.deg[axis] > 0 ? "+" : ""}${ro.deg[axis]}°`;
 
-export function padReadout({ fid, send = null, others = true, disabled = () => false, onState = null }) {
-  const root = el("div", { class: "pad-readout", "data-readout": fid });
+export function padReadout({ fid, send = null, others = true, disabled = () => false, onState = null, table = false, angle = null }) {
+  const root = el("div", { class: "pad-readout" + (table ? " ro-table" : ""), "data-readout": fid });
+  if (table) {
+    root.append(el("div", { class: "ro-head", "aria-hidden": "true" }, el("span", {}),
+      el("span", { text: t("readout.col_coarse") }), el("span", { text: t("readout.col_fine") }), el("span", { text: t("readout.col_angle") })));
+  }
   let ro = null, all = {}, timer = null, editing = null, seen = false;
   const pending = {}; // axis -> {bytes, until}: what was just sent, kept over older reads until it shows up
   const accept = (next) => {
@@ -106,7 +111,7 @@ export function padReadout({ fid, send = null, others = true, disabled = () => f
       if (editing !== r.c) r.c.value = ro.dmx[axis][0];
       r.fineBox.hidden = !ro.fine;
       if (ro.fine && editing !== r.f) r.f.value = ro.dmx[axis][1];
-      r.deg.textContent = `${ro.deg[axis] > 0 ? "+" : ""}${ro.deg[axis]}°`;
+      r.deg.textContent = angle ? angle(axis, ro) : `${ro.deg[axis] > 0 ? "+" : ""}${ro.deg[axis]}°`;
       for (const x of [r.c, r.f]) x.disabled = disabled();
     }
     root.querySelectorAll(".ro-step").forEach((b) => { b.disabled = disabled(); });

@@ -50,7 +50,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 DEFAULT_PORT = 8505
 # what Claude's token may change (everything else is the people at the laptop's call)
 MAX_UPLOAD = 20 * 1024 * 1024
-CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view",
+CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view", "/api/steps/render",
                  "/api/routing/output", "/api/claude/haze",
                  "/api/haze/settings", "/api/devices/set",
                  "/api/nodes/assign", "/api/validate/scene", "/api/undo/claude", "/api/ride/check",
@@ -1085,6 +1085,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 if not isinstance(data, dict):
                     raise ApiError(400, "a scene is a mapping (name, type, steps ...)")
                 return self._json(200, {"data": data})
+            if path == "/api/steps/render" and method == "POST":  # v26: the step editor's stage view (nothing sent)
+                try:  # a scene still being written: no drawing, no error (the check pins it to its step)
+                    return self._json(200, {"ok": True, **app.step_render(body.get("scene") or {}, int(body.get("index", 0)))})
+                except (ValueError, KeyError, TypeError) as e:
+                    return self._json(200, {"ok": False, "error": str(e)})
             if path == "/api/steps/view" and method == "POST":  # v4 step editor: set vs tracked per light
                 return self._json(200, app.step_view(body.get("scene") or {}, int(body.get("index", 0))))
             if path == "/api/steps/edit" and method == "POST":  # one step of a saved step scene (Claude, editor)
