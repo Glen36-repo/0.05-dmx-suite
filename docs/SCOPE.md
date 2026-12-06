@@ -544,6 +544,7 @@ Brief `docs/v25-brief.md`. Branch `v25-new-fx` from `main` (after v23 Part A), o
 |---|---|
 | Aim cache (Batch 1) | `HeadPose.matrix` is a `cached_property`. `_nearest_reachable` remembers its last 4 results per pose (256 poses), keyed on the head-frame direction rounded to 1e-4 and the limits; the grid stays at n = 48 (a coarser grid can lock onto the wrong one of pan's two solutions). Its result never depended on `current`. Decided 06/12/2026 |
 | New Move FX (Batch 2) | `searchlight` and `beat_step` are `move` patterns (`hold_ratio`, `steps`); Can-can is `tilt_sweep` with `alternate` (odd / even by layout X). All three follow the Move master (`FACTOR` 0.5) and are in `versions.AFTER_20` (nothing "as before" to keep). Searchlight and Beat step aren't head-trimmed (like Random positions); Can-can is (a tilt sweep). Decided 06/12/2026 |
+| Colour FX (Batch 3) | No "Colour wipe" (it's `dir_fill`). `dir_fill` `edge: soft` = `SOFT_EDGE` 0.15 of the rig, the edge's front runs from -0.075 to 1.075 so nothing stays half-blended, all clear modes; `hard` stays the default (golden frames unchanged). Asked 06/12/2026: yes. Paparazzi is a `random_flash` item (`fxbanks.CRISP_FLASH`: Feel size scales `rate_hz`, fade / size leave `tail_s` / `bit` alone); Darkness already thins it (auto-gate). `bar_mirror` in `effects/v8colour.py`: lit-aware, `abs(px - (n - 1) / 2)` per bar, softness = max(`soft`, the look's fade edge). Decided 06/12/2026 |
 
 ## Decisions and open questions
 
