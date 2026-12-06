@@ -92,7 +92,9 @@ STAGE AND PATCH (v4): get_layout / set_layout place lights on the stage plan ({x
   the top left, back of the stage at the top; rot degrees; z height in metres; reverse for a bar mounted
   backwards). Spatial effects use these places, so lights in one place show the same part of an effect:
   get_layout lists overlaps and touching lights - spread them. delete_fixture takes a light out of the
-  patch and every rig.
+  patch, every rig and every MIDI map / kit flash (v26: an entry left with no lights goes; one undo).
+  RAW MIDI MAPPINGS (v26): list_raw_mappings = old map entries tied to a message, not a named input (flagged
+  when a named input already does the same); edit_raw_mapping delete / fixtures / convert (to an input).
 ROUTING AND DEVICES (v4): list_outputs = which universe goes out which interface (USB DMX by device
   identity, Art-Net/sACN, the 0.05 node link, each wireless node) with fps, frames, errors, last frame and
   an all-zero flag, plus problems (a universe with lights but no output ...). set_output changes one output
@@ -459,9 +461,14 @@ class DmxTools:
             return f"saved to the show files (backup {bid}); the engine isn't running"
 
     def refresh(self) -> None:
-        """Pick up a .dms show file saved by the app since the last call."""
+        """Pick up a .dms show file saved by the app since the last call; v26 A1 (#85): while the app has the file
+        open (its lock is live), follow the app's own working copy, saved into the .dms or not."""
         if self.project is not None:
             self.project.refresh()
+            from .package import lock_holder, work_dir
+
+            if lock_holder(self.project.dms) is not None:
+                self.project.mirror(work_dir(self.project.dms))
 
     def _offline(self, change: Any) -> Any:
         """An edit with the app closed; a .dms show file is locked while it's written."""
@@ -1054,7 +1061,9 @@ class DmxTools:
         return f"saved (backup {r['backup']})" + (f". {notes}" if notes else "")
 
     def delete_fixture(self, fixture: str) -> str:
-        return self._write("POST", "/api/store/fixture/remove", {"id": fixture}, lambda: self.local.remove_fixture(fixture))
+        notes: list[str] = []
+        r = self._write("POST", "/api/store/fixture/remove", {"id": fixture}, lambda: self.local.remove_fixture(fixture, notes))
+        return r + (". " + "; ".join(notes) if notes else "")  # offline: what came out of the MIDI maps (v26 A1)
 
     def get_alerts(self) -> str:
         return _dump(self._live("GET", "/api/alerts"))
@@ -1073,6 +1082,33 @@ class DmxTools:
         items = [{"id": x} if isinstance(x, str) else dict(x) for x in does]
         r = self._live("POST", "/api/midi/does", {"input": input, "does": items})
         return f"saved (backup {r['backup']}): {input} does {', '.join(x['id'] for x in items) or 'nothing'}"
+
+    def list_raw_mappings(self) -> str:
+        """v26 A1 (#85): MIDI map entries tied to a raw message, not a named input."""
+        try:
+            rows = self._call("GET", "/api/inputs").get("raw") or []
+        except Offline:
+            rows = [{"key": {k: m[k] for k in ("type", "channel", "number", "port", "address") if k in m},
+                     "action": m.get("action"), "fixtures": m.get("fixtures") or []}
+                    for m in self.local.raw_mappings("default")]
+        return _dump(rows) if rows else "no raw MIDI mappings: every entry names an input"
+
+    def edit_raw_mapping(self, action: str, type: str, channel: int = 0, number: int = 0, address: str = "",  # noqa: A002
+                         port: str = "", fixtures: Any = None) -> str:
+        key = {"type": type, "channel": channel, "number": number, "port": port, "address": address}
+        try:
+            r = self._call("POST", "/api/midi/raw", {"action": action, "key": key, "fixtures": fixtures})
+            return f"saved (backup {r['backup']}): {r['done']}"
+        except Offline:
+            out: list[str] = []
+
+            def change() -> str:
+                bid, done = self.local.edit_raw_mapping("default", action, key, fixtures)
+                out.append(done)
+                return bid
+
+            bid = self._offline(change)
+            return f"saved to the show files (backup {bid}): {out[0] if out else action}; the engine isn't running"
 
     def list_points(self) -> str:
         out = {}

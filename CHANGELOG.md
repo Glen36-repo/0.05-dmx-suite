@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v26 — Setup and editing usability)
+
+### Fixed
+- **Deleting a fixture named in a MIDI flash** (#85): the delete took the light out of the patch and rigs but was refused by raw MIDI map entries ("midi/default.yaml: unknown fixture or group 'par_4'"). It now also takes the light out of every MIDI map entry (raw and named, pixel selections included) and every drum kit pad flash; an entry left with no lights goes. The result lists what came out; one Undo restores everything. A delete that is still blocked names the entry (e.g. `note ch10 #40 flash`), not just the file.
+- **Raw MIDI mappings are visible** (#85): old entries tied to a message rather than a named input show on the MIDI page in a **Raw mappings** card, with **Convert to an input**, **Edit lights** and **Delete**, and a flag when a named input already does the same ("also flashed by Snare"). Claude: `list_raw_mappings`, `edit_raw_mapping`. The shipped show and starter show carry none of the legacy ch 10 note 38 / 40 / 42 flashes (now tested).
+- **Claude's copy of a `.dms` show kept deleted lights** (#85): Claude's working copy (`open/<show>-claude`) only refreshed when the `.dms` file changed, so with Manual save it kept the old patch. While the app has the show open, Claude's copy now follows the app's working copy before every tool call.
+
 ## Unreleased (v24 — Moving-head setup usability)
 
 ### Changed

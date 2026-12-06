@@ -364,7 +364,10 @@ def check_all(root: str | Path) -> list[str]:
                 if m.action == "override" and pal is not None:
                     _busk_target(m.params, panels)
                 if m.action == "flash":
-                    patch.resolve(m.params["fixtures"])
+                    try:
+                        patch.resolve(m.params["fixtures"])
+                    except ConfigError as e:  # v26 A1: name the entry (input / note / channel), not just the file
+                        raise ConfigError(f"{where_of(m)} flash: {e}") from e
             if any(m.action == "flash" for m in mp.mappings):
                 off = [rk for rk, rig in rigs.items() if not rig.profile.drum_flash]
                 if off:

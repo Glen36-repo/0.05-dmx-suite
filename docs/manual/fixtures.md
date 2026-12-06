@@ -22,7 +22,7 @@ Every step can be skipped. Run it again any time from the Setup page.
 - **Add lights** of a type (several at once); they go on the next free addresses.
 - **Auto-patch** gives every light the next free addresses in list order.
 - **Find** lights just that one light so you can see which it is.
-- ✕ removes a light from the patch and from every rig. If a scene names it directly, you're told which; change the scene first.
+- ✕ removes a light from the patch, from every rig and (v26) from every MIDI map entry and drum kit pad flash that names it; an entry left with no lights is removed, and the message says which. One Undo puts all of it back. If a look names it directly, you're told which; change the look first. Scenes that name it keep playing without it (a warning).
 
 ### Addresses
 

@@ -1077,9 +1077,26 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def delete_fixture(fixture: str) -> str:
-        """Take a patched light out of the patch and every rig (layout, head limits). Refused if a scene or
-        look names it directly; not during gig lock. Backed up (undo_last_change)."""
+        """Take a patched light out of the patch, every rig (layout, head limits) and every MIDI map entry's fixtures
+        (v26: an entry left with none is removed; the result lists them). Refused if a look names it directly;
+        not during gig lock. One backup (undo_last_change restores all of it)."""
         return t.delete_fixture(fixture)
+
+    @tool
+    def list_raw_mappings() -> str:
+        """v26: MIDI map entries tied to a raw message (type, channel, number) instead of a named input. They don't
+        show as tiles on the MIDI page; `also` lists named inputs on the same message already doing the same thing
+        (a duplicate). Fix with edit_raw_mapping."""
+        return t.list_raw_mappings()
+
+    @tool
+    def edit_raw_mapping(action: str, type: str, channel: int = 0, number: int = 0, address: str = "",  # noqa: A002
+                         port: str = "", fixtures: list[str] | None = None) -> str:
+        """v26: one raw MIDI map entry (see list_raw_mappings), named by type (note / program_change / control_change /
+        osc), channel and number (or address). action: delete; fixtures (a flash's lights, `fixtures`); convert (to a
+        named input: an input already that message is used, else one is made; refused when that input already does the
+        same thing: delete the duplicate instead). Backed up; not during gig lock."""
+        return t.edit_raw_mapping(action, type, channel, number, address, port, fixtures)
 
     @tool
     def node_health() -> str:

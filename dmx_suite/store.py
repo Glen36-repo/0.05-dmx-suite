@@ -49,6 +49,16 @@ _BY_FIXTURE = (("place3d",), ("mount",), ("head_zones",), ("calibration", "heads
 _LISTS_OF_FIXTURES = (("auto", "exclude"), ("drum", "exclude"), ("profile", "master_exempt"))
 
 
+def _entry_text(m: dict[str, Any], where_of: Any) -> str:
+    """A MIDI map entry for people: `input snare`, `note ch10 #40`, `osc /x` (v26 A1)."""
+    from .midi.map import parse_map
+
+    try:
+        return str(where_of(parse_map({"mappings": [dict(m)]}).mappings[0]))
+    except Exception:  # noqa: BLE001 - a broken entry: say what it holds
+        return str(m.get("input") or f"{m.get('type', '?')} ch{m.get('channel', '?')} #{m.get('number', '?')}")
+
+
 def _drop_fixture(rig: dict[str, Any], fid: str) -> bool:
     """Take `fid` out of every rig setting keyed or listed by fixture id. True when anything changed."""
 
@@ -1249,11 +1259,13 @@ class ShowStore:
         p = self.path("fixtures", "")
         return self.apply({p: self.text_for(p, data)}, f"patch: {len(fixtures)} fixtures")
 
-    def remove_fixture(self, fid: str) -> str:
+    def remove_fixture(self, fid: str, notes: list[str] | None = None) -> str:
         """Take a fixture out of the patch and every rig in one change: layout, head limits, fixture lists and (v23
         A2) everything else a rig keys by fixture - head points, 3D place, calibration, mount, head zones, auto
-        classes / exclude, drum exclude and the profile's MASTER exemptions. Scenes that still name it load with the
-        layer skipping it (a warning); looks that name it directly refuse the change."""
+        classes / exclude, drum exclude and the profile's MASTER exemptions; (v26 A1) and out of every MIDI map
+        entry's fixtures (an entry left empty goes; `notes` gets what was removed). Scenes that still name it load
+        with the layer skipping it (a warning); looks that name it directly refuse the change."""
+        notes = [] if notes is None else notes
         data = self.read("fixtures")
         fx = [f for f in data.get("fixtures") or [] if f.get("id") != fid]
         if len(fx) == len(data.get("fixtures") or []):
@@ -1275,7 +1287,172 @@ class ShowStore:
             if touched:
                 rp = self.path("rig", name)
                 changes[rp] = self.text_for(rp, rig)
+        changes.update(self._midi_without(fid, notes))
         return self.apply(changes, f"remove fixture {fid}")
+
+    def remove_fixture_report(self, fid: str) -> tuple[str, list[str]]:
+        """v26 A1 (#85): remove_fixture, with what came out of the MIDI maps (for the UI / Claude)."""
+        notes: list[str] = []
+        return self.remove_fixture(fid, notes), notes
+
+    def _midi_without(self, fid: str, notes: list[str]) -> dict[Path, str | None]:
+        """v26 A1 (#85): every MIDI map entry's `fixtures:` list without `fid` (and its pixel selections, `bar_1:px3`);
+        an entry left with no fixtures goes. Named and raw (unnamed) entries alike."""
+        from .midi.map import where_of
+
+        out: dict[Path, str | None] = {}
+        for name in self.names("midi"):
+            data = self.read("midi", name)
+            maps = data.get("mappings")
+            if not isinstance(maps, list):
+                continue
+            keep: list[Any] = []
+            touched = False
+            for m in maps:
+                fx = m.get("fixtures") if isinstance(m, dict) else None
+                if isinstance(fx, str):
+                    fx = [fx]
+                if not isinstance(fx, list) or not any(str(x).partition(":")[0] == fid for x in fx):
+                    keep.append(m)
+                    continue
+                touched = True
+                left = [x for x in fx if str(x).partition(":")[0] != fid]
+                where = _entry_text(m, where_of)
+                if left:
+                    m["fixtures"] = left
+                    keep.append(m)
+                    notes.append(f"midi/{name}.yaml {where}: {fid} taken out of {m.get('action', 'flash')}")
+                else:
+                    notes.append(f"midi/{name}.yaml {where}: {m.get('action', 'flash')} entry removed (it only had {fid})")
+            if touched:
+                data["mappings"] = keep
+                mp = self.path("midi", name)
+                out[mp] = self.text_for(mp, data)
+        ip = self.path("inputs", "")  # drum kit pads' flashes (inputs.yaml kits) name fixtures the same way
+        if ip.exists():
+            data = self.read("inputs")
+            touched = False
+            for kid, kit in (data.get("kits") or {}).items():
+                for pid, piece in ((kit or {}).get("pieces") or {}).items():
+                    for zid, z in ((piece or {}).get("zones") or {}).items():
+                        fl = (z or {}).get("flash")
+                        fx = fl.get("fixtures") if isinstance(fl, dict) else None
+                        fx = [fx] if isinstance(fx, str) else fx
+                        if not isinstance(fx, list) or not any(str(x).partition(":")[0] == fid for x in fx):
+                            continue
+                        touched = True
+                        left = [x for x in fx if str(x).partition(":")[0] != fid]
+                        where = f"kit {kid} {pid} {zid}"
+                        if left and isinstance(fl, dict):
+                            fl["fixtures"] = left
+                            notes.append(f"inputs.yaml {where}: {fid} taken out of its flash")
+                        else:
+                            del z["flash"]
+                            notes.append(f"inputs.yaml {where}: flash removed (it only had {fid})")
+            if touched:
+                out[ip] = self.text_for(ip, data)
+        return out
+
+    # ------------------------------------------------------------------ v26 A1: raw (unnamed) MIDI map entries
+
+    @staticmethod
+    def _raw_key(m: Any) -> tuple[str, int, int, str] | None:
+        """A raw entry's message: (type, channel, number, port) or ("osc", 0, 0, address); None for named entries."""
+        if not isinstance(m, dict) or "input" in m:
+            return None
+        t = m.get("type")
+        if t == "osc":
+            return ("osc", 0, 0, str(m.get("address", "")))
+        if t in ("note", "program_change", "control_change"):
+            try:
+                return (str(t), int(m["channel"]), int(m["number"]), str(m.get("port") or "").lower())
+            except (KeyError, TypeError, ValueError):
+                return None
+        return None
+
+    @staticmethod
+    def raw_key_of(key: dict[str, Any]) -> tuple[str, int, int, str]:
+        """The key the UI / Claude sends ({type, channel, number, port} or {type: osc, address})."""
+        t = str(key.get("type", ""))
+        if t == "osc":
+            return ("osc", 0, 0, str(key.get("address", "")))
+        try:
+            return (t, int(key.get("channel", 0)), int(key.get("number", 0)), str(key.get("port") or "").lower())
+        except (TypeError, ValueError) as e:
+            raise StoreError("a raw mapping is named by type, channel and number (or an OSC address)") from e
+
+    def raw_mappings(self, map_name: str) -> list[dict[str, Any]]:
+        """The map's raw entries (as in the file)."""
+        return [dict(m) for m in self.read("midi", map_name).get("mappings") or [] if self._raw_key(m) is not None]
+
+    def edit_raw_mapping(self, map_name: str, action: str, key: dict[str, Any], fixtures: Any = None) -> tuple[str, str]:
+        """v26 A1 (#85): delete a raw entry, set a raw flash's fixtures, or convert it to a named input (inputs.yaml
+        gets the input when no input is already exactly that message; the entry then names it). Converting refuses
+        when the input already does the same thing (a map entry or the active kit's flash): delete the duplicate.
+        Returns (backup id, what was done)."""
+        from .midi.map import parse_map, where_of
+        from .midi.named import parse_inputs
+        from .migrate import mappings_to_inputs
+
+        if action not in ("delete", "fixtures", "convert"):
+            raise StoreError("raw mapping action must be delete, fixtures or convert")
+        want = self.raw_key_of(key)
+        data = self.read("midi", map_name)
+        maps = list(data.get("mappings") or [])
+        at = next((i for i, m in enumerate(maps) if self._raw_key(m) == want), None)
+        if at is None:
+            raise StoreError(f"midi/{map_name}.yaml has no raw mapping {want[0]} ch{want[1]} #{want[2]}"
+                             if want[0] != "osc" else f"midi/{map_name}.yaml has no raw mapping osc {want[3]}")
+        entry = dict(maps[at])
+        try:
+            where = where_of(parse_map({"mappings": [dict(entry)]}).mappings[0])
+        except Exception:  # noqa: BLE001 - a broken entry can still be deleted
+            where = f"{want[0]} ch{want[1]} #{want[2]}"
+        mp = self.path("midi", map_name)
+        changes: dict[Path, str | None] = {}
+        if action == "delete":
+            del maps[at]
+            done = f"deleted raw mapping {where}"
+        elif action == "fixtures":
+            if entry.get("action") != "flash":
+                raise StoreError(f"{where}: only a flash's fixtures can be edited here; convert it to an input instead")
+            fx = [x.strip() for x in fixtures.split(",")] if isinstance(fixtures, str) else list(fixtures or [])
+            fx = [str(x) for x in fx if str(x).strip()]
+            if not fx:
+                raise StoreError(f"{where}: a flash needs fixtures (or delete it)")
+            maps[at] = {**entry, "fixtures": fx}
+            done = f"{where}: flash {', '.join(fx)}"
+        else:
+            inputs = self.read("inputs") if self.path("inputs", "").exists() else {}
+            have = parse_inputs(inputs).candidates(want[0], want[1], want[2], want[3] if want[0] != "osc" else "",
+                                                   want[3] if want[0] == "osc" else "")
+            if have:  # an input (a device's or the kit's) already is this message: name it
+                rest = {k: v for k, v in entry.items() if k not in ("type", "channel", "number", "port", "address")}
+                new_inputs, conv = inputs, {"input": have[0].id, **rest}
+            else:
+                new_inputs, out = mappings_to_inputs(inputs, {"m": {"mappings": [entry]}})
+                conv = out["m"]["mappings"][0]
+            iid = conv.get("input")
+            if not iid:
+                raise StoreError(f"{where}: can't be made into an input")
+            act = entry.get("action")
+            dup = [m for i, m in enumerate(maps) if i != at and isinstance(m, dict) and m.get("input") == iid
+                   and m.get("action") == act]
+            ins = parse_inputs(new_inputs)
+            kit = ins.kits.get(ins.active_kit or "")
+            if act == "flash" and kit is not None and any(z.input == iid and z.flash for _, z in kit.zones()):
+                dup.append({"kit": kit})
+            if dup:
+                name = ins.inputs[iid].name if iid in ins.inputs else iid
+                raise StoreError(f"{where}: {name} already does {act}; delete this raw mapping instead")
+            maps[at] = conv
+            if new_inputs != inputs:
+                ip = self.path("inputs", "")
+                changes[ip] = self.text_for(ip, stamped(new_inputs))
+            done = f"{where} is now input {iid}"
+        data["mappings"] = maps
+        changes[mp] = self.text_for(mp, data)
+        return self.apply(changes, f"MIDI map {map_name}: {done}"), done
 
     # ------------------------------------------------------------------ groups
 

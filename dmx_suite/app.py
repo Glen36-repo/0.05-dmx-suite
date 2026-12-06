@@ -32,7 +32,7 @@ from .engine import Engine
 from .fixtures import EMITTERS, ConfigError, Kind
 from .layout import full_layout
 from .look import INTENSITY_RULE1
-from .midi.map import ACTIONS
+from .midi.map import ACTIONS, where_of
 from .midi.monitor import MidiMonitor, MonitorEntry
 from .midi.router import MidiRouter
 from .node import midi_bridge
@@ -43,7 +43,7 @@ from .rig import parse_placement, preset_out
 from .scenes import ScenePlayer, parse_scene, parse_scene_strict
 from .showctl import ShowController
 from .showfiles import ShowFiles, load_show
-from .store import LockedError, ShowStore
+from .store import LockedError, ShowStore, StoreError
 from .versions import upgrade
 
 log = logging.getLogger(__name__)
@@ -4166,6 +4166,34 @@ class App:
                                    f"input {input_id}: does {', '.join(str(x.get('id')) for x in does or []) or 'nothing'}")
         self.reload_inputs()  # v24 (#73)
         return bid
+
+    def raw_mappings_view(self) -> list[dict[str, Any]]:
+        """v26 A1 (#85): the running MIDI map's raw (unnamed) entries for the MIDI page: message, label, the key to
+        edit it by, and `also`: named inputs on the same message that already do the same action (a duplicate, e.g.
+        a legacy ch 10 note 40 flash beside the Band kit Snare's flash)."""
+        rows = []
+        mp, ins = self.router.map, self.router.inputs
+        for m in mp.mappings:
+            if m.type == "input" or m.from_kit:
+                continue
+            key = ({"type": "osc", "address": m.address} if m.type == "osc"
+                   else {"type": m.type, "channel": m.channel, "number": m.number, "port": m.port or ""})
+            same = ins.candidates(m.type, m.channel, m.number, m.port or "", m.address)
+            also = [i.name for i in same if any(x.action == m.action for x in mp.inputs_for(i.id))]
+            rows.append({"key": key, "where": where_of(m), "label": m.label(), "action": m.action,
+                         "fixtures": list(m.params.get("fixtures") or []), "inputs": [i.name for i in same], "also": also})
+        return rows
+
+    def edit_raw_mapping(self, action: str, key: dict[str, Any], fixtures: Any = None) -> dict[str, Any]:
+        """v26 A1 (#85): Delete / Edit (a flash's fixtures) / Convert to an input, on the running MIDI map's raw entry.
+        Backed up; refused under gig lock."""
+        self.require_unlocked("changing a raw MIDI mapping")
+        try:
+            bid, done = self.store.edit_raw_mapping(self.files.midimap_path.stem, action, key, fixtures)
+        except StoreError as e:
+            raise ValueError(str(e)) from e
+        self.reload_inputs()
+        return {"ok": True, "backup": bid, "done": done}
 
     def seen_add(self, rid: str, name: str, device: str, does: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """v15 "Heard, not named yet" › Add: name a heard message, put it in a device (an existing one, or a new one by

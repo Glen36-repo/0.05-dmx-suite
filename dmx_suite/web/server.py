@@ -72,6 +72,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
                  "/api/midi_out",  # v21: gear edits (refused under gig lock); send_midi_output (allowed)
                  "/api/midi/does",  # v15: what an input does (a store edit, refused under gig lock)
+                 "/api/midi/raw",  # v26 A1: raw MIDI map entries (store edits, refused under gig lock)
                  "/api/view3d/place", "/api/view3d/prop", "/api/view3d/room",  # v13: 3D places (store edits)
                  "/api/view3d/open", "/api/view3d/snapshot",  # v13 F: open_3d / snapshot_3d (camera only)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
@@ -507,7 +508,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root),
                                         "colours": app.input_colours(),  # v12.1: Seen list group colours
                                         "loops": app.midi_loops(),  # #72: MIDI thru loops between nodes
-                                        "does_items": does_items()})  # v15: everything an input can do
+                                        "does_items": does_items(),  # v15: everything an input can do
+                                        "raw": app.raw_mappings_view()})  # v26 A1: unnamed MIDI map entries
             if path == "/api/heads/output":  # v22 pad readout: every moving head's output (after the rule layer)
                 return self._json(200, {"heads": {f.id: app.head_output(f.id) for f in app.calibration.heads()}})
             if path == "/api/calibration":  # v9: the calibration wizard's state
@@ -1192,6 +1194,12 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return self._json(200, {"ok": True, "result": app.test_input(str(body.get("input", "")))})
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
+            if path == "/api/midi/raw" and method == "POST":  # v26 A1: raw mapping Delete / Edit / Convert (gig-locked)
+                try:
+                    return self._json(200, app.edit_raw_mapping(str(body.get("action", "")), body.get("key") or {},
+                                                                body.get("fixtures")))
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
             if path == "/api/midi/does" and method == "POST":  # v15: the Does column (refused under gig lock)
                 try:
                     bid = app.set_input_does(str(body.get("input", "")), body.get("does") or [])
@@ -1485,12 +1493,13 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
         def _store(self, method: str, parts: list[str], b: dict) -> dict:
             s = app.store
+            done: list[str] = []  # v26 A1: what a change also took out (MIDI map entries), shown with the result
             if parts == ["restore"] and method == "POST":
                 bid = s.restore(b["backup"], b["file"])
             elif parts == ["fixture"] and method == "POST":
                 bid = s.put_fixture(b["entry"])
             elif parts == ["fixture", "remove"] and method == "POST":
-                bid = s.remove_fixture(str(b.get("id", "")))
+                bid, done = s.remove_fixture_report(str(b.get("id", "")))
             elif parts == ["patch"] and method == "PUT":
                 bid = s.put_patch(b.get("fixtures"))
             elif parts == ["input"] and method == "POST":  # named inputs (v3)
@@ -1599,7 +1608,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 bid = s.duplicate(parts[0], parts[1], b["to"])
             else:
                 raise ApiError(404, "unknown store request")
-            notes = app.reload()
+            notes = done + app.reload()
             return {"ok": True, "backup": bid, "notes": notes}
 
     return Handler
