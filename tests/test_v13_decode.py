@@ -4,9 +4,11 @@ order, LCB803 pixel channels, 16-bit pan / tilt, U'King colour only - and frames
 
 import base64
 import json
+import queue
 import random
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -23,11 +25,57 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="no Node to run the browser modules")
 
 
-def run_js(module: str, fn: str, *args):
-    r = subprocess.run([NODE, str(RUN), str(JS / module), fn], input=json.dumps(list(args)), capture_output=True,
-                       text=True, timeout=60)
-    assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout)
+CALL_TIMEOUT_S = 120  # generous: the first call includes Node's start-up, slow on a busy Windows runner
+
+
+class NodeWorker:
+    """One Node process (tests/js/run_module.mjs) for the whole module: one JSON line per call each way."""
+
+    def __init__(self) -> None:
+        assert NODE is not None
+        self.proc = subprocess.Popen([NODE, str(RUN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
+        self.lines: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        assert self.proc.stdout is not None
+        for line in self.proc.stdout:
+            self.lines.put(line)
+        self.lines.put("")  # EOF: Node has gone
+
+    def call(self, module: str, fn: str, *args):
+        assert self.proc.stdin is not None
+        self.proc.stdin.write(json.dumps({"module": str(JS / module), "fn": fn, "args": list(args)}) + "\n")
+        self.proc.stdin.flush()
+        line = self.lines.get(timeout=CALL_TIMEOUT_S)
+        if not line:
+            err = self.proc.stderr.read() if self.proc.stderr else ""
+            raise AssertionError(f"Node exited ({self.proc.wait()}): {err}")
+        reply = json.loads(line)
+        assert reply["ok"], reply["error"]
+        return reply.get("result")
+
+    def close(self) -> None:
+        if self.proc.stdin:
+            self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+
+
+@pytest.fixture(scope="module")
+def node():
+    w = NodeWorker()
+    yield w
+    w.close()
+
+
+@pytest.fixture
+def run_js(node):
+    return node.call
 
 
 @pytest.fixture
@@ -56,7 +104,7 @@ def compare(app, got):
             assert g["pan"] == pytest.approx(want["pan"], abs=1e-6) and g["tilt"] == pytest.approx(want["tilt"], abs=1e-6)
 
 
-def test_golden_random_frames(app):
+def test_golden_random_frames(app, run_js):
     rng = random.Random(13)
     static = app.view3d_static()
     for _ in range(6):
@@ -71,7 +119,7 @@ def test_golden_random_frames(app):
         compare(app, got)
 
 
-def test_kick_bgr_pixels_and_16_bit(app):
+def test_kick_bgr_pixels_and_16_bit(app, run_js):
     static = app.view3d_static()
     types = static["types"]
     # the live rig's kick light is wired B / G / R: decoded by role, not position
@@ -98,11 +146,10 @@ def test_kick_bgr_pixels_and_16_bit(app):
     has_fine = any(c.role == "pan_fine" for c in mh.type.channels)
     want_pan = (0x80 << 8 | 0x40) / 65535 if has_fine else 0x80 / 255
     assert got["mh_a"]["pan"] == pytest.approx(want_pan, abs=1e-6)
-    assert "pan" not in got["uking_l"] or got["uking_l"].get("pan") is not None  # colour only: still decoded, never moved
     compare(app, got)
 
 
-def test_real_looks_decode_the_same(app):
+def test_real_looks_decode_the_same(app, run_js):
     static = app.view3d_static()
     app.ctl.select_show("band", "mid")
     for _ in range(5):

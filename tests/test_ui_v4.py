@@ -303,6 +303,7 @@ def test_patch_sheet_png(shot):
 # ---------------------------------------------------------------- ARRANGE panel (item 13)
 
 
+@pytest.mark.old_show  # v23: needs the U'Kings
 def test_arrange_panel_groups_disabled_reasons_redo_revert(ui):
     page, *_ = ui
     go(page, "layout")
@@ -470,6 +471,7 @@ def test_step_editor_three_panes_tracking_and_record_modes(ui):
     page.wait_for_function(f"{first}.textContent.includes('0.5s')")
 
 
+@pytest.mark.old_show  # v23: needs the U'Kings
 def test_step_editor_yaml_round_trip_and_validation(ui):
     page, app, root, _ = ui
     open_steps(page)

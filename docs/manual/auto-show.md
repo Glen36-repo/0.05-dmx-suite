@@ -193,7 +193,7 @@ FX types the autopilot never picks are priority 0 in `autopilot: fx` (v8; the Ex
 
 ## The banks
 
-**Move FX** (heads, inside the head limits and outside their zones): pan sweep, tilt sweep, circle, figure 8, fan out/in, swim, float, centre/kit (a head point tagged `band`), random positions (head points tagged `safe`, moving dark), crossfire, audience sweep, ballyhoo, mirror sweep (crossfire and mirror split the heads at the stage centreline, v8; if every head is on one side of it, by their own middle).
+**Move FX** (heads, inside the head limits and outside their zones): pan sweep, tilt sweep, circle, figure 8, fan out/in, swim, float, centre/kit (a head point tagged `band`), random positions (a new random spot per head each period round the centre, moving dark; set **points** to jump between saved points only), crossfire, audience sweep, ballyhoo, mirror sweep (crossfire and mirror split the heads at the stage centreline, v8; if every head is on one side of it, by their own middle).
 
 v8 adds:
 - **Fly-out**: from the kit out to the audience (left heads left, right heads right), hold, back.
@@ -277,7 +277,8 @@ One size in metres for every Autopilot Move FX, so they all draw the same size i
 | Lissajous search | the width of the box it searches |
 | Tilt nod | the drift (the dip is a quarter of it) |
 | Contrast | the circle's diameter / the figure 8's width |
-| Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Point tour, Follow, Position, Sky scan | no size (they go to points; Sky scan sweeps the ceiling) |
+| Random positions | the area the random spots fall in (its diameter, round the centre) |
+| Centre / kit, Fly-out, Converge / split, Beat stabs, Point tour, Follow, Position, Sky scan | no size (they go to points; Sky scan sweeps the ceiling) |
 
 - **Feel size** scales it on top (×1 at the middle, ×0.4 to ×1.6), then the head trim. Head limits and room zones always win (**limited**).
 - Calibrated heads draw it exactly in the room. Other heads turn metres into pan / tilt from how far the head is from mid-stage: its 3D place (3D window, Setup) if it's set, else **Default throw** (5 m). The FX settings say **approx size** then.

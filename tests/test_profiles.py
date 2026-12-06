@@ -24,7 +24,7 @@ from dmx_suite.profile import (
 from dmx_suite.rig import parse_rig
 from dmx_suite.showfiles import check_all, load_show
 
-from conftest import LOOK, PATCH, RIG, Clock, View
+from conftest import LOOK, PATCH, RIG, Clock, View, old_show
 from golden import GOLDEN, SHOWS, capture
 
 PROFILES = ["0.05_band", "generic"]
@@ -105,17 +105,18 @@ def test_shipped_rigs_use_band_profile():
         assert load_show(SHOWS, rig=name).rig.profile is BAND_005
 
 
-def test_band_profile_renders_v1_frames_byte_for_byte():
+def test_band_profile_renders_v1_frames_byte_for_byte(tmp_path):
+    """v23: on the old show (U'Kings still patched), so it's also an old show loading and playing byte for byte."""
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
-    now = capture()
+    now = capture(root=old_show(tmp_path / "shows"))
     diff = sorted(k for k in golden if now.get(k) != golden[k])
     assert not diff, f"{len(diff)} scenarios changed, e.g. {diff[:5]}"
     assert now.keys() == golden.keys()
 
 
-def test_rig_without_profile_renders_v1_frames():
+def test_rig_without_profile_renders_v1_frames(tmp_path):
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
-    assert capture(lambda rig: replace(rig, profile=V1_DEFAULT)) == golden
+    assert capture(lambda rig: replace(rig, profile=V1_DEFAULT), root=old_show(tmp_path / "shows")) == golden
 
 
 # ------------------------------------------------------------------ safety rules: both profiles

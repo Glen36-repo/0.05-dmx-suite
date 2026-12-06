@@ -33,6 +33,10 @@ def app(tmp_path):
     ser = SerialAttrs()
     drv = EnttecOpenDriver("COM3", serial_factory=lambda *a: ser, d2xx_available=lambda: False)
     drv.cfg = {**files.rig.outputs[0], "driver": "usb_dmx_open"}
+    # the measured frame rate depends on how busy the machine is (a loaded CI runner drops it under 80 % and the
+    # timing check turns amber); these tests walk the tree, so keep the timing check steady. test_v5_checks covers it.
+    real_timing = drv.timing
+    drv.timing = lambda: {**real_timing(), "warnings": []}  # type: ignore[method-assign]
     a = App(files, [drv], state_path=root / ".state.json")
     a.registry = FakeRegistry("COM3")
     a.health_probe = FakeProbe(latency=1, suspend_plan=False)
@@ -64,7 +68,8 @@ def test_checks_fail_stops_with_the_fix(app):
 
 def test_question_then_no_dmx_branch_in_order(app):
     v = walk(app)
-    assert v["stage"] == "question" and v["answers"] == ["yes", "no"] and v["history"][0]["result"] == "pass"
+    assert v["stage"] == "question" and v["answers"] == ["yes", "no"]
+    assert v["history"][0]["result"] == "pass", v["history"][0]
     v = app.fault_find("answer", "yes")
     seen = []
     while v["stage"] == "steps":

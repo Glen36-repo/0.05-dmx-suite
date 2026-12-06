@@ -11,7 +11,7 @@ from dmx_suite.scenes import ScenePlayer, parse_scene
 from dmx_suite.showfiles import load_show
 
 SHOWS = Path(__file__).resolve().parents[1] / "shows"
-WASHES = ["wash_l", "wash_r", "uking_l", "uking_r", "mh_a", "mh_b"]  # single-cell lights spread over the stage
+WASHES = ["wash_l", "wash_r", "mh_a", "mh_b"]  # single-cell lights spread over the stage
 
 
 @pytest.fixture(scope="module")

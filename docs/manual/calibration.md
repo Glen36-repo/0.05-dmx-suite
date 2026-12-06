@@ -93,7 +93,7 @@ Once heads are calibrated, the Move FX draw in metres on the stage instead of in
 
 **Follow** moves the heads together along a path through the stage points (or the ones you pick), a leg every few beats. Claude can also give it a live target (`follow`), e.g. the singer's spot, and send it back to the path.
 
-Moves that use points (Centre / kit, Random positions, Fly-out, Converge, Beat stabs, Position, Point tour) use stage points directly when the points have them. Head limits and exclusion zones still hold every head at output.
+Moves that use points (Centre / kit, Random positions when given points, Fly-out, Converge, Beat stabs, Position, Point tour) use stage points directly when the points have them. Head limits and exclusion zones still hold every head at output.
 
 ## Room zones
 

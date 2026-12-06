@@ -61,7 +61,6 @@ def test_seeding_the_full_rig():
     assert pl["mh_a"]["at"][1:] == [3.0, 1.8] and pl["mh_a"]["approximate"]  # uncalibrated: a guess
     assert pl["wash_l"]["at"][1:] == [0.6, 0.0] and pl["wash_l"]["pose"] == "floor"
     assert pl["kick"]["pose"] == "kick" and pl["kick"]["at"][1:] == [2.6, 0.3]
-    assert pl["uking_l"]["pose"] == "upright" and not pl["uking_l"]["approximate"]  # colour only: no beam guess
     assert pl["smoke"]["haze"]
     s = stage_size(rig)
     assert s["width"] >= 6 and s["depth"] >= 4
@@ -117,7 +116,7 @@ def test_format_13():
 def test_api_round_trip_and_gig_lock(running):
     app, url, root = running
     code, v = call(url + "/api/view3d")
-    assert code == 200 and v["counts"]["not_confirmed"] >= 10 and v["room"]["walls"] == "back"
+    assert code == 200 and v["counts"]["not_confirmed"] >= 8 and v["room"]["walls"] == "back"
     assert {"channels", "size_m", "beam_deg", "lens"} <= set(v["types"]["lcb803"])
     code, r = call(url + "/api/view3d/place", "POST", {"positions": {"bar_1": {"at": [-3.75, 1.5, 0], "pose": "standing"}}})
     assert code == 200
@@ -149,4 +148,4 @@ def test_claude_tools(running):
     assert "deleted" in t.delete_prop("Amp")
     assert "room" in t.set_room({"ceiling": 3.5})
     off = DmxTools(shows=SHOWS, url="http://127.0.0.1:9", token=CLAUDE)  # app closed: read from the files
-    assert yaml.safe_load(off.get_view3d())["counts"]["lights"] >= 11
+    assert yaml.safe_load(off.get_view3d())["counts"]["lights"] >= 9

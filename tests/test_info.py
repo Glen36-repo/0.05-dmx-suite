@@ -344,7 +344,7 @@ def test_every_button_on_every_page(ui):
         seen |= check_visible_buttons(page, "#page-fixtures")
     go(page, "scenes")  # a layer's own, once one is picked
     page.select_option("#scene-pick", "blue_chase")
-    page.wait_for_function("document.querySelectorAll('#layers li').length === 5")
+    page.wait_for_function("document.querySelectorAll('#layers li').length === 4")
     page.click("#layers li >> nth=0")
     seen |= check_visible_buttons(page, "#page-scenes")
     # the step editor's own: bar, list, programmer, record, live, pixels

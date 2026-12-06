@@ -23,6 +23,7 @@ Settings: rig `autopilot: palette_cycle: {...}` (default for every Colour FX) an
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 from typing import Any
 
 from .fixtures import ConfigError
@@ -86,6 +87,34 @@ def _black(c: dict[str, float]) -> bool:
     return not any(v > 0.004 for v in (c or {}).values())
 
 
+class _Chain[T]:
+    """v23 A5: a sequence where entry j is made from entry j - 1 (`step(j, prev)`), built forwards and memoised in
+    a bounded window: past KEEP_MAX entries the oldest are dropped down to KEEP, and `base` is the index of the
+    first one kept (entry k is items[k - base]). Asking for k inside or after the window is O(1) per new entry;
+    asking before it (time going back past the window) rebuilds from 0, which only a seek does."""
+
+    KEEP_MAX = 4096
+    KEEP = 2048
+
+    def __init__(self, step: Callable[[int, T | None], T]) -> None:
+        self.step = step
+        self.items: list[T] = []
+        self.base = 0
+
+    def get(self, k: int) -> T:
+        k = max(0, k)
+        if k < self.base:
+            self.items, self.base = [], 0
+        while self.base + len(self.items) <= k:
+            j = self.base + len(self.items)
+            self.items.append(self.step(j, self.items[-1] if self.items else None))
+            if len(self.items) > self.KEEP_MAX:  # a very long look: keep the tail only
+                drop = len(self.items) - self.KEEP
+                del self.items[:drop]
+                self.base += drop
+        return self.items[k - self.base]
+
+
 class Cycler:
     """One layer's palette cycling: the slot colours at a change point, and the params with them swapped in."""
 
@@ -98,7 +127,10 @@ class Cycler:
         self.n = len(self.palette)
         self.lock = bool(self.s["lock_primary"]) and self.n > 1 and not _black(self.palette[0])
         self.pair = sum(1 for v in self.slots.values() if v in ("c1", "c2")) >= 2 or "c2" in self.slots.values()
-        self._sets: list[tuple[int, ...]] = []  # index sets per change point (each depends on the one before)
+        # v23 A5: index sets / list orders per change point, each depending on the one before: built forwards once
+        # and kept in a bounded window (see _Chain), so a long held look costs O(1) a frame, not a walk back to 0
+        self._sets = _Chain(self._next_set)
+        self._orders = _Chain(self._next_order)
 
     # ------------------------------------------------------------------ which colours at change point k
 
@@ -142,25 +174,32 @@ class Cycler:
                 return cand
         return self._next_in_order(prev)
 
+    def _next_set(self, j: int, prev: tuple[int, ...] | None) -> tuple[int, ...]:
+        if j == 0:
+            return self._next_in_order(None)
+        rng = random.Random(f"{self.seed}|{j}")
+        if rng.random() * 100 < float(self.s["random_pct"]):
+            return self._random(rng, prev)
+        if self.s["cycle"]:
+            return self._next_in_order(prev)
+        return prev or self._next_in_order(None)
+
     def indices(self, k: int) -> tuple[int, ...]:
-        while len(self._sets) <= k:
-            j = len(self._sets)
-            prev = self._sets[-1] if self._sets else None
-            if j == 0:
-                self._sets.append(self._next_in_order(None))
-                continue
-            rng = random.Random(f"{self.seed}|{j}")
-            use_random = rng.random() * 100 < float(self.s["random_pct"])
-            if use_random:
-                self._sets.append(self._random(rng, prev))
-            elif self.s["cycle"]:
-                self._sets.append(self._next_in_order(prev))
-            else:
-                self._sets.append(prev or self._next_in_order(None))
-            if len(self._sets) > 4096:  # a very long look: keep the tail only
-                del self._sets[: len(self._sets) - 2048]
-                break
-        return self._sets[min(k, len(self._sets) - 1)]
+        return self._sets.get(k)
+
+    def _next_order(self, j: int, prev: list[int] | None) -> list[int]:
+        n = self.n
+        if j == 0 or prev is None:
+            return list(range(n))
+        rng = random.Random(f"{self.seed}|order|{j}")
+        if rng.random() * 100 >= float(self.s["random_pct"]):
+            return prev
+        for _ in range(20):
+            o = list(range(n))
+            rng.shuffle(o)
+            if o != prev:
+                return o
+        return prev
 
     def _order(self, k: int) -> list[int]:
         """For a whole-palette list: rolled (pairs / per light) or shuffled (random %), else as given."""
@@ -170,16 +209,7 @@ class Cycler:
             return [(i + r) % n for i in range(n)]
         if not self.s["random_pct"] or k == 0:
             return list(range(n))
-        rng = random.Random(f"{self.seed}|order|{k}")
-        if rng.random() * 100 >= float(self.s["random_pct"]):
-            return self._order(k - 1)
-        prev = self._order(k - 1)
-        for _ in range(20):
-            o = list(range(n))
-            rng.shuffle(o)
-            if o != prev:
-                return o
-        return prev
+        return list(self._orders.get(k))
 
     def colours(self, k: int) -> dict[str, Any]:
         """Slot param -> colour (or list) at change point k."""

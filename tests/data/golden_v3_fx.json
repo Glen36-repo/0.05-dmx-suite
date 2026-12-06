@@ -1,459 +1,459 @@
 {
  "ref|alternate": [
-  "6c942e4d62d5",
-  "6c942e4d62d5",
-  "6c942e4d62d5",
-  "e81091c330a6"
+  "5f3c827a1d78",
+  "5f3c827a1d78",
+  "5f3c827a1d78",
+  "23f74a969e3d"
  ],
  "ref|audience": [
-  "3aba72a2f029",
-  "834e2c80caee",
-  "21838c05d396",
-  "92b6584d4d32"
+  "96c97100ae17",
+  "c960b08cc2c6",
+  "c812fcccd346",
+  "09f953d88ba7"
  ],
  "ref|aurora": [
-  "a00080436e04",
-  "8a575d1bfbed",
-  "776bcdfcff4d",
-  "4ff0fd1ea4e1"
+  "04001b63ab2f",
+  "c0aafadd5d3b",
+  "285ba12c4ff2",
+  "557beabc9082"
  ],
  "ref|ballyhoo": [
-  "719c98a49476",
-  "39aeb9803e78",
-  "d3238912babe",
-  "e7fd8b929df9"
+  "6fd8b42bca5a",
+  "f2b9bbf7499b",
+  "92e81b423db0",
+  "e76985314dd1"
  ],
  "ref|bars": [
-  "6b8104c7bd7c",
-  "94b80fd7e642",
-  "8c729d1f6e27",
-  "8a3f506a75cc"
+  "7967f3689cfa",
+  "e275733f3f55",
+  "bd899e2e3f11",
+  "6f1ad1872d7f"
  ],
  "ref|beat_stabs": [
-  "b02d7d269b5a",
-  "b02d7d269b5a",
-  "a83381ae79a2",
-  "3ffb8370abb7"
+  "489b3b4d94c9",
+  "489b3b4d94c9",
+  "c436037e7744",
+  "637f43e33145"
  ],
  "ref|bounce": [
-  "b45df2518ac5",
-  "0c2fec6d45b0",
-  "5ebf79f9a255",
-  "8c345d8ebab4"
+  "bd37cc78cf9d",
+  "e693c713652e",
+  "336a14008bed",
+  "645e1d79a1c8"
  ],
  "ref|bounce_mixed": [
-  "60a500ee2be6",
-  "f8003af23f10",
-  "a118abfc55d6",
-  "875ca5acba06"
+  "87fc46bff685",
+  "5eb617bef3ed",
+  "fe7c9a689f18",
+  "6d6d17e79fe5"
  ],
  "ref|candle": [
-  "d194e6ab3a38",
-  "ee7dd1712700",
-  "017f23dcd5b1",
-  "ac360cd3e7e9"
+  "a27700d26d89",
+  "b0bcf9066d41",
+  "982f731bc4d9",
+  "b6c17d11482f"
  ],
  "ref|carousel": [
-  "80835e67f223",
-  "b89a21730887",
-  "2b9e6d4ec085",
-  "79cb67ac9252"
+  "0223ca566bc2",
+  "2dafec186867",
+  "d7a3607caece",
+  "34dea740a1a4"
  ],
  "ref|chase_in": [
-  "54d361240be1",
-  "3ac6433c87fb",
-  "048e562c2e3c",
-  "102f151a899c"
+  "d6197436ab26",
+  "9c2b5c1d6426",
+  "61dabd51d3f6",
+  "07cc7885b58e"
  ],
  "ref|chase_out": [
-  "f21609ef3a03",
-  "f8e61a12596e",
-  "49fd56b1efd6",
-  "22c6af3a86a0"
+  "3dd9245a94de",
+  "a3d45963b8fe",
+  "7724fc1f78af",
+  "b092514389e8"
  ],
  "ref|circle": [
-  "554b9fb864bd",
-  "f0aa68a2451c",
-  "6bf07e1fe3a9",
-  "5ad84e9294ae"
+  "cdefd9732d70",
+  "b1705c0e6d44",
+  "57c736b4d48c",
+  "8e56f8133f4c"
  ],
  "ref|collide_blend_h": [
-  "cc5d29a33ed8",
-  "c370b469e2a0",
-  "05cb45e8ff17",
-  "0cb223799fee"
+  "3c6c4aa98bba",
+  "a562306eb285",
+  "dd9f2bfee366",
+  "549680ca0dd2"
  ],
  "ref|collide_blend_v": [
-  "cc5d29a33ed8",
-  "18b7778edca0",
-  "753fd844f274",
-  "753fd844f274"
+  "3c6c4aa98bba",
+  "2926077e3131",
+  "1dba5fdc66ae",
+  "1dba5fdc66ae"
  ],
  "ref|collide_h": [
-  "7bbdc3f09d1f",
-  "618cb9b495d8",
-  "eb7f4f7deb93",
-  "fa7799596cec"
+  "1097b2b9ac63",
+  "b34df5c42783",
+  "27ef077d2bac",
+  "03134d107394"
  ],
  "ref|collide_v": [
-  "18b7778edca0",
-  "18b7778edca0",
-  "18b7778edca0",
-  "18b7778edca0"
+  "2926077e3131",
+  "2926077e3131",
+  "2926077e3131",
+  "2926077e3131"
  ],
  "ref|colour_chase": [
-  "80835e67f223",
-  "98fad625661f",
-  "8a7cb91913ca",
-  "b2568e8654a5"
+  "0223ca566bc2",
+  "d1e445244e88",
+  "71c7887f0efc",
+  "847ea3bd8abb"
  ],
  "ref|colour_fade": [
-  "ef108e139257",
-  "c34e34b38890",
-  "aa6ae155b1f2",
-  "d62da5000956"
+  "31727ca15808",
+  "af460a02ebbb",
+  "074bf9a7932b",
+  "35d9ab7a7943"
  ],
  "ref|comet": [
-  "8951490221fe",
-  "a9b7e458ec2e",
-  "a7068d2e03c5",
-  "0aa86e6da666"
+  "88fab05f22d6",
+  "0881681f56b3",
+  "c78f8fda2d34",
+  "32e924c9d675"
  ],
  "ref|contrast": [
-  "1b80acac6b1b",
-  "92cd9fe68ece",
-  "2e6121e0a640",
-  "0c43a7e81bcb"
+  "6a87e8cf50a8",
+  "537e99761751",
+  "1d867709abb4",
+  "17b8f64c0046"
  ],
  "ref|converge": [
-  "0ee5704da42b",
-  "f2cf46616832",
-  "361e5b440440",
-  "268e7acd184f"
+  "8a9185b161bb",
+  "cc65c5153428",
+  "944e0b51d17b",
+  "708b87c8493b"
  ],
  "ref|crossfire": [
-  "f75f2547fd4d",
-  "18843928f6bf",
-  "261d4b663684",
-  "27ec47324a87"
+  "99b107a850c8",
+  "154610baefa3",
+  "d566d8fa97b1",
+  "52c31a558ae6"
  ],
  "ref|dir_fill": [
-  "709f3f481fe1",
-  "27e6339007e6",
-  "8777dacdcc06",
-  "a34473e565b3"
+  "9bc59581901b",
+  "b91a52df60a0",
+  "d22fdaaf9c9a",
+  "f90779b17ee1"
  ],
  "ref|dir_wave": [
-  "77061fdca0b2",
-  "ea1accd274d2",
-  "e675f95e02a0",
-  "d0222759189b"
+  "b078bf8be274",
+  "b009ebf4ff57",
+  "90be6f53937a",
+  "01bbf5ff703e"
  ],
  "ref|dir_wave_dark": [
-  "cc5d29a33ed8",
-  "337fdb11fd98",
-  "a385d3715bf2",
-  "6bc49191a84c"
+  "3c6c4aa98bba",
+  "3b8186a517f6",
+  "c551678a1f23",
+  "cc47414bca3e"
  ],
  "ref|fan": [
-  "49af3c5ec7c7",
-  "6e551c8cf16d",
-  "6ce7ef66a3da",
-  "0132fdc81e2d"
+  "97d4995603a0",
+  "19ef6c4736b6",
+  "a0ad98c6a239",
+  "f37f28f001ee"
  ],
  "ref|figure8": [
-  "fcc9453d80ec",
-  "6aa927fc3c21",
-  "e74c2b13c387",
-  "086981f320cb"
+  "20f1fd5f7fe6",
+  "9b09e3817d69",
+  "7a61c227582c",
+  "0f8d18337d5a"
  ],
  "ref|fill": [
-  "342082c65b57",
-  "a59fd9ba6eac",
-  "efb14e30dd00",
-  "ab2a1b6845bd"
+  "78f2342399e2",
+  "007a5e7218ee",
+  "3a1b14092de1",
+  "a189562b8a3a"
  ],
  "ref|fire": [
-  "81f3713f77d8",
-  "1af2ca53a24d",
-  "ad0cf7711a61",
-  "1631d0ba5ca6"
+  "3009d6ed1a54",
+  "cff65681a5e0",
+  "90425fefa89f",
+  "d00bfac68a5c"
  ],
  "ref|float": [
-  "5448876938c1",
-  "bb3d1b43793d",
-  "c56473da693e",
-  "25de0b91303d"
+  "d1e0e02b1c59",
+  "28c800246cd5",
+  "b5eddc883941",
+  "e6a45bdf4ef0"
  ],
  "ref|fly_out": [
-  "d0e78296813b",
-  "515a0bbd8416",
-  "019e4e54ddf8",
-  "1f4be8f27940"
+  "48205204af78",
+  "8c27e5df105a",
+  "c180af7a584a",
+  "45b86ba948c8"
  ],
  "ref|follow": [
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df"
+  "bb12c803439f",
+  "bb12c803439f",
+  "bb12c803439f",
+  "bb12c803439f"
  ],
  "ref|glitter": [
-  "bfd29e71c69c",
-  "3935a0636427",
-  "e052b73c0b90",
-  "df027c7bd35b"
+  "d58763fd52a8",
+  "9f6efe173fbc",
+  "1807dcea13f9",
+  "71851b443c34"
  ],
  "ref|gradient": [
-  "b62b1e303e90",
-  "0a7f5958cf26",
-  "7a3a18bf9d39",
-  "079005d6a00d"
+  "e8314558d256",
+  "b42c789137b8",
+  "5a86400529f4",
+  "17d97e1dc6b9"
  ],
  "ref|kit": [
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df"
+  "bb12c803439f",
+  "bb12c803439f",
+  "bb12c803439f",
+  "bb12c803439f"
  ],
  "ref|lightning": [
-  "8e643da3a86c",
-  "cc5d29a33ed8",
-  "b6b4747ce857",
-  "b442f7054fa7"
+  "9c6f7ebd10a2",
+  "3c6c4aa98bba",
+  "98e0da388357",
+  "b85ed0a7cfd4"
  ],
  "ref|lissajous": [
-  "e313d4add261",
-  "74b01dc73eea",
-  "899ca6c4d6cd",
-  "67a2aec5e811"
+  "f0b342f15791",
+  "2915410096f9",
+  "254ed7b626b9",
+  "edee6452158c"
  ],
  "ref|mirror": [
-  "f75f2547fd4d",
-  "3c78376293e8",
-  "0538768bbc3f",
-  "c9c770247101"
+  "99b107a850c8",
+  "b84723abb164",
+  "21777b27ab7f",
+  "3792b8867a41"
  ],
  "ref|pan_sweep": [
-  "911b0d5b49cc",
-  "cad550cbd876",
-  "a25dc5ed357b",
-  "fe49b711a17c"
+  "10b84339cecf",
+  "5f2354cf1e63",
+  "c982f9d335cd",
+  "cbc5e10ddc80"
  ],
  "ref|par_bump": [
-  "d19970c66acd",
-  "3749021e55c3",
-  "036a7fdb48a3",
-  "ee1ec43f25fe"
+  "7d8a7fc1af6f",
+  "8e45d2e2f5e2",
+  "1573de5b26a6",
+  "1299596c91fc"
  ],
  "ref|par_bump_fast": [
-  "d19970c66acd",
-  "d6f5880821fd",
-  "0d7a1f9c5cf5",
-  "337bb835c533"
+  "7d8a7fc1af6f",
+  "f2a041c729a6",
+  "69fe0b22f1dc",
+  "40670b2f12fa"
  ],
  "ref|par_chase": [
-  "a66fd9200baf",
-  "a66fd9200baf",
-  "1355453b2225",
-  "43bea4403c57"
+  "f273662c6ef2",
+  "f273662c6ef2",
+  "f2c10916a744",
+  "38538be93e40"
  ],
  "ref|par_chase_fast": [
-  "bcaabcb760c1",
-  "bcaabcb760c1",
-  "aaebb0c53f08",
-  "433bf40fe505"
+  "63264147337b",
+  "63264147337b",
+  "5590b37f2e18",
+  "cc5d98ade197"
  ],
  "ref|par_chase_slow": [
-  "83891ad4882a",
-  "83891ad4882a",
-  "83891ad4882a",
-  "8b0d48a622c4"
+  "7c022b519af2",
+  "7c022b519af2",
+  "7c022b519af2",
+  "01723ff2ec69"
  ],
  "ref|pendulum": [
-  "ecdcb6850f53",
-  "f0aa4699cf37",
-  "c4ce521eecb7",
-  "50247a57680c"
+  "cb5421ef45b7",
+  "babfa4eedeab",
+  "d4d8ba87d0cf",
+  "cd04c14c04c8"
  ],
  "ref|plasma": [
-  "dd55962cfb60",
-  "504c0e8da059",
-  "6c053f04cac0",
-  "00392a09ae67"
+  "dc8560723806",
+  "5f934a69fb21",
+  "00add10aab62",
+  "914dcc534577"
  ],
  "ref|point_tour": [
-  "f2e1fc341523",
-  "f2e1fc341523",
-  "f2e1fc341523",
-  "f2e1fc341523"
+  "4c1540ffe708",
+  "4c1540ffe708",
+  "4c1540ffe708",
+  "4c1540ffe708"
  ],
  "ref|police": [
-  "bcaabcb760c1",
-  "bcaabcb760c1",
-  "bcaabcb760c1",
-  "ca043ad555d4"
+  "63264147337b",
+  "63264147337b",
+  "63264147337b",
+  "f114b229ae71"
  ],
  "ref|position": [
-  "0367a89c6012",
-  "0367a89c6012",
-  "0367a89c6012",
-  "0367a89c6012"
+  "57a1a13bab07",
+  "57a1a13bab07",
+  "57a1a13bab07",
+  "57a1a13bab07"
  ],
  "ref|pulse": [
-  "588b8af8e97b",
-  "987372391638",
-  "090e10f03109",
-  "343f12b6a0fd"
+  "d20b0921465d",
+  "568a6af8bcb8",
+  "973c84b9dc17",
+  "545fcd0d4e8f"
  ],
  "ref|radial": [
-  "735976960a5e",
-  "3e4f5a42703d",
-  "4e8896290d5c",
-  "e40273ea34a5"
+  "7de4ebf93bcf",
+  "7de9970b15c3",
+  "5f1155e531e8",
+  "e8b64cadcd59"
  ],
  "ref|rain": [
-  "f65498cc69d5",
-  "0167793a2de4",
-  "5438c430758a",
-  "bec7884542c7"
+  "0cb5253c789f",
+  "62c6beca3af1",
+  "b957deb20819",
+  "65765e5972c7"
  ],
  "ref|rainbow": [
-  "975c228fbb2d",
-  "cf6ee0f4b13e",
-  "d9094e658968",
-  "3308c41c138b"
+  "e3136487d280",
+  "fb7162af7bb6",
+  "5ca2f4ea46f8",
+  "c2b574de7648"
  ],
  "ref|random_fill": [
-  "226443670c9b",
-  "4d2caf68c7cb",
-  "33a34bd85c47",
-  "65c4b2c9dab2"
+  "91bfaae51d6d",
+  "739e009e8e87",
+  "ff73d82d57cd",
+  "3da6c6239eda"
  ],
  "ref|random_fill_mixed": [
-  "caf5fb7ccb25",
-  "8b46f56f454b",
-  "73339faef3c1",
-  "7f02c83c1d6d"
+  "58708c804f8d",
+  "58649248aea9",
+  "23bb89b5b515",
+  "3e4998fc3593"
  ],
  "ref|random_flash": [
-  "53dc5b4bc203",
-  "497d75ba23d8",
-  "ee92c8997823",
-  "192d4fd373c4"
+  "34a2a313461b",
+  "65e86ae8d498",
+  "b6c6dcaf3c07",
+  "8dc56d79c3ed"
  ],
  "ref|random_flash_mixed": [
-  "2f0b0dae8e97",
-  "d5306c2d3db6",
-  "e8a99bf32da7",
-  "5b34ab6a1985"
+  "39e9b4d023b8",
+  "19ec8659777a",
+  "41043ad3a007",
+  "21d8bf7ea053"
  ],
  "ref|random_points": [
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df"
+  "535ab3e0eef0",
+  "535ab3e0eef0",
+  "535ab3e0eef0",
+  "535ab3e0eef0"
  ],
  "ref|ripple": [
-  "2af9042e7031",
-  "9c41fb18a987",
-  "fd8a3dbcc392",
-  "d42ba91ed9dc"
+  "53116aa7f55c",
+  "3d0aafe8cfb5",
+  "143cec2b00de",
+  "a64605bca9cd"
  ],
  "ref|shape": [
-  "42fd7c6fdf86",
-  "24a5c8786b33",
-  "2b53a2dd195f",
-  "c6fad0f9582b"
+  "9304f0be4fef",
+  "2287773c70a7",
+  "648408657e50",
+  "3f6c8df76edb"
  ],
  "ref|sky_scan": [
-  "df023bd365ff",
-  "3ba436d09315",
-  "bbfaff78b420",
-  "b372178cbf7d"
+  "ec1a1241b1df",
+  "7d3f096f3e80",
+  "cb866da17ddc",
+  "919608adc9a6"
  ],
  "ref|sound_bars": [
-  "c67f0ce4e953",
-  "cbee943297eb",
-  "03364d567e52",
-  "a218209dbe08"
+  "1e4e230471d6",
+  "2ecfd767064f",
+  "d333add58fc9",
+  "daa263576160"
  ],
  "ref|sparkle": [
-  "1c0ead74cc43",
-  "a473c6df7a39",
-  "bcefe851e15f",
-  "75df9cb5feaf"
+  "e2a4b4cd25ea",
+  "709c7a3a3b8c",
+  "9338a250e207",
+  "9ffa7127ee7d"
  ],
  "ref|sparkle_dark": [
-  "94a69597b799",
-  "ddeb76bd6e8e",
-  "383708a5cb70",
-  "921f1cd9b386"
+  "42c74f7aa139",
+  "2ae6f835e62d",
+  "08b1151d551f",
+  "bd9238fdb49f"
  ],
  "ref|spiral": [
-  "c6b7886a2480",
-  "8ae79691fead",
-  "8f161c1970ff",
-  "c4b08888e5c4"
+  "7fa7bebf03d8",
+  "1f0a7accec00",
+  "24bc4310aeca",
+  "74c0f4caf444"
  ],
  "ref|split": [
-  "bcaabcb760c1",
-  "bcaabcb760c1",
-  "bcaabcb760c1",
-  "bcaabcb760c1"
+  "63264147337b",
+  "63264147337b",
+  "63264147337b",
+  "63264147337b"
  ],
  "ref|stack": [
-  "bb6d9c1c6868",
-  "2863939918b1",
-  "b9876559c7a8",
-  "e506a1d9f218"
+  "336c24f411cd",
+  "d72ca724282d",
+  "806440aaf2a5",
+  "4b6c059632e2"
  ],
  "ref|static": [
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df",
-  "9039da3bd8df"
+  "bb12c803439f",
+  "bb12c803439f",
+  "bb12c803439f",
+  "bb12c803439f"
  ],
  "ref|swim": [
-  "c0a167b1c3d1",
-  "6978e7ae71b1",
-  "7417647b91d7",
-  "e536f6880428"
+  "9d9829039fe1",
+  "ce5e32bc3f54",
+  "c7e178193c8e",
+  "484a93448484"
  ],
  "ref|theatre_chase": [
-  "435ea6903c3b",
-  "435ea6903c3b",
-  "34d58832a594",
-  "a7eea3c86b80"
+  "28afffe9f100",
+  "28afffe9f100",
+  "74bcf5c9e540",
+  "6d180140b3b2"
  ],
  "ref|tilt_nod": [
-  "7989939c137e",
-  "c5f55066a103",
-  "bae1b7151e48",
-  "315acdcd0d56"
+  "55fee0e4750a",
+  "4418529bb9df",
+  "eb91440d2458",
+  "f97b94cd9bac"
  ],
  "ref|tilt_sweep": [
-  "29c9c13ea2e4",
-  "80bfd7670fc3",
-  "2468c416fc6a",
-  "b65bfbe71c1d"
+  "66f213c643df",
+  "ff697ac42f99",
+  "b76e9c8391e7",
+  "6b391230b59d"
  ],
  "ref|twinkle": [
-  "1239a7331026",
-  "420a07df7238",
-  "fccaad86e558",
-  "1f9c653768bd"
+  "078c7af97c12",
+  "0452f0f691d4",
+  "630735fdf235",
+  "b282e930920d"
  ],
  "ref|wave": [
-  "4fba1b4ad0e1",
-  "364564e70a98",
-  "595058ea345a",
-  "95775d26b75c"
+  "77c7f4734049",
+  "b7eb9a0f3a82",
+  "e282a5ec1f64",
+  "5f91fe669ae9"
  ],
  "ref|wave_mixed": [
-  "08ddb58c7303",
-  "611ef9f4415e",
-  "348f7c054c95",
-  "274a0ff9330d"
+  "1bad8dfb9299",
+  "9d2b8c15f5f8",
+  "3620afbf34fb",
+  "af6c963061c5"
  ],
  "small|alternate": [
   "bd23f814f7c8",

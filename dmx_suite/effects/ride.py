@@ -147,10 +147,12 @@ class Move(Effect):
         Param("spread", "number", 0.0, lo=0, hi=1, help="how far apart the heads are in the cycle"),
         Param("mirror", "bool", False, help="heads on the right mirror the left"),
         Param("tags", "text", "", help="points to use, by tag (e.g. band,safe): point, random_points, crossfire"),
-        Param("dark_move_s", "number", 0.6, lo=0, label="dark move (s)", help="random_points: dark while moving"),
+        Param("dark_move_s", "number", 0.6, lo=0, label="dark move (s)",
+              help="random_points: dark while moving (0 = glide there lit)"),
         Param("seed", "text", lambda ctx: ctx.what),
         # v8 (item 11)
-        Param("beats", "number", 0.0, lo=0, hi=64, help="beat_stabs / tilt_nod: beats per move (0 = the period)"),
+        Param("beats", "number", 0.0, lo=0, hi=64,
+              help="beat_stabs / tilt_nod / random_points: beats per move (0 = the period)"),
         Param("on", "choice", "beat", choices=("beat", "snare"), help="beat_stabs: jump on the beat or on snare hits"),
         Param("shape", "choice", "square", choices=SHAPES, help="shape: the outline it traces"),
         Param("kit_point", "point", help="the kit (default: a point called kit / drum_kit, or tagged kit)"),
@@ -166,7 +168,8 @@ class Move(Effect):
         Param("centre_point", "point", help="stage space: a stage point the shape goes round (default: mid-stage)"),
         Param("floor_speed", "number", 0.0, lo=0, hi=20, label="floor speed (m/s)",
               help="stage space: circle / figure 8 / shape at this speed on the plane (0 = by the period)"),
-        Param("points", "points", [], help="follow: the stage points it travels between (default: all of them)"),
+        Param("points", "points", [], help="follow: the stage points it travels between (default: all of them); "
+              "random_points: jump between these points only (default: random positions round the centre)"),
         # v14: set by the Autopilot on its own Move layer only: the per-head Width / Throw trim applies (headtrim.py)
         Param("trim", "bool", None, help="Autopilot only: apply the head trim (Width / Throw)"),
         # v22: set by the Autopilot only: the Move FX master size (movemaster.py) - master or metres, and r / S
@@ -184,13 +187,18 @@ class Move(Effect):
         p["_points"] = {}
         if p["pattern"] in ROLE_PATTERNS:  # v8: kit / singer / audience sides
             p["_roles"] = _role_points(ctx, p, ROLE_PATTERNS[p["pattern"]])
-        if p["pattern"] in ("point", "random_points", "crossfire", "beat_stabs"):
+        if p["pattern"] == "random_points" and p.get("points"):  # v23 A1: only these points
+            pts = {n: ctx.pal.positions_for(n, ctx.targets, ctx.what) for n in p["points"] if n in ctx.pal.positions}
+            p["_points"] = {n: v for n, v in pts.items() if v}
+        elif p["pattern"] == "random_points" and not tags:
+            pass  # v23 A1: random positions round the centre, no saved points needed
+        elif p["pattern"] in ("point", "random_points", "crossfire", "beat_stabs"):
             for names in (_tagged(ctx, tags), _tagged(ctx, [])):  # by tag; else any point (a rig not tagged yet)
                 pts = {n: ctx.pal.positions_for(n, ctx.targets, ctx.what) for n in names}
                 p["_points"] = {n: v for n, v in pts.items() if v}
                 if p["_points"]:
                     break
-            if p["pattern"] in ("point", "random_points") and not p["_points"]:
+            if p["pattern"] == "point" and not p["_points"]:
                 # no head points on this rig yet: the heads stay where they are (store points on the Heads page)
                 ctx.pal.warnings.add(f"{ctx.what}: no head points for these heads yet; they stay where they are")
 
@@ -222,6 +230,9 @@ class Move(Effect):
             a = 2 * math.pi * ph
             cp, ct = self._centre(p, un.fid)
             side = -1.0 if p["mirror"] and un.fid in right else 1.0
+            if pat == "random_points":  # v23 A1: own timing (per head, staggered), stage or head space
+                self._random(p, run, un, rp, rt, cp, ct)
+                continue
             if stagemove.in_stage(p, un.fid):  # v9: in metres in the room
                 tgt = stagemove.target(p, un, ph, a, n, un.fid in right, run)
                 if tgt is not None:
@@ -254,7 +265,7 @@ class Move(Effect):
                 dp, dt = math.sin(a), -0.6
             elif pat == "crossfire":  # beams cross: left heads sweep right, right heads sweep left
                 dp = math.sin(a) * (-1.0 if un.fid in right else 1.0)
-            elif pat in ("point", "random_points"):
+            elif pat == "point":
                 self._points(p, run, un)
                 continue
             elif pat in V8_MOVES:
@@ -331,17 +342,70 @@ class Move(Effect):
 
     def _points(self, p: dict[str, Any], run: Run, un: Unit) -> None:
         names = [n for n, v in p["_points"].items() if un.fid in v]
-        if not names:
-            return  # a head no tagged point covers stays where it is
-        if p["pattern"] == "point":
+        if names:  # a head no tagged point covers stays where it is
             run.aim(un, *p["_points"][names[0]][un.fid])
-            return
-        period = p["period_s"]
-        slot = math.floor(run.t / period)
-        rng = random.Random(seed(p["seed"], un.fid if p["spread"] else "", slot))
-        run.aim(un, *p["_points"][rng.choice(names)][un.fid])
-        if slot > 0 and run.t - slot * period < p["dark_move_s"]:  # heads move between points dark
-            run.dark.add(un.fid)
+
+    def _random(self, p: dict[str, Any], run: Run, un: Unit, rp: float, rt: float, cp: float, ct: float) -> None:
+        """random_points (v23 A1): a new spot per head every period (or `beats`), staggered by `spread`. The spot
+        is one of the `points` / `tags` points when given (never the same twice in a row), else a random position
+        inside the size footprint round the centre: metres on the plane on calibrated heads (stage space), a share
+        of pan / tilt on the others. Snaps there dark for `dark_move_s`, or glides lit when that is 0. Limits and
+        zones still apply after (rule 8). Stateless: the spot for a slot comes from the seed, so it never drifts."""
+        slot_s = max(0.05, self._beat_s(p))
+        x = run.t / slot_s + p["spread"] * un.u
+        slot = math.floor(x)
+        into = (x - slot) * slot_s  # seconds since this head's last move
+        key = un.fid if p["spread"] else ""
+        names = [n for n, v in p["_points"].items() if un.fid in v]
+        stage = stagemove.in_stage(p, un.fid) and not names
+        geo = p.get("_geo")
+
+        def spot(k: int) -> tuple[float, float, float]:
+            if names:
+                pan, tilt = p["_points"][names[_deck(len(names), seed(p["seed"], key), k)]][un.fid]
+                return pan, tilt, 0.0
+            rng = random.Random(seed(p["seed"], key, k))
+            rad, ang = math.sqrt(rng.random()), 2 * math.pi * rng.random()  # even over the disc
+            u, v = rad * math.cos(ang), rad * math.sin(ang)
+            if stage:
+                r = p.get("size_m", 1.5)
+                return stagemove.plane(p, geo).point(stagemove.centre(p, geo), r * u, r * v)
+            return cp + rp * u, ct + rt * v, 0.0
+
+        new = spot(slot)
+        moved = run.t - into > 1e-6  # this slot started after the effect did (else there's nowhere it came from)
+        if moved and p["dark_move_s"] > 0:
+            if into < p["dark_move_s"]:
+                run.dark.add(un.fid)  # heads move between spots dark
+        elif moved:
+            glide = 0.4 * slot_s
+            k = _ease(into / glide)
+            old = spot(slot - 1)
+            new = (old[0] + (new[0] - old[0]) * k, old[1] + (new[1] - old[1]) * k, old[2] + (new[2] - old[2]) * k)
+        if stage:
+            run.aim(un, *stagemove.aim_head(p, un, new))
+        else:
+            run.aim(un, new[0], new[1])
+
+
+def _deck(n: int, sd: int, k: int) -> int:
+    """Index (0..n-1) for slot k, never the same twice in a row when n > 1: a fresh shuffle each n slots, the next
+    shuffle's first swapped when it would repeat the last one's end. Stateless (no recursion back to slot 0)."""
+    if n <= 1:
+        return 0
+    if n == 2:
+        return (k + sd) % 2
+
+    def order(c: int) -> list[int]:
+        o = list(range(n))
+        random.Random(seed(sd, c)).shuffle(o)
+        return o
+
+    c, i = divmod(k, n)
+    o = order(c)
+    if o[0] == order(c - 1)[-1]:  # (a swap at the front never changes the end: n > 2)
+        o[0], o[1] = o[1], o[0]
+    return o[i]
 
 
 # ---------------------------------------------------------------------- Colour FX
