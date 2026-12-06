@@ -205,6 +205,11 @@ v8 adds:
 - **Position**: hold on a saved point (one for all heads, or one each), with optional drift.
 - **Point tour**: round a list of saved points: in order, ping-pong or random (no repeats); hold (seconds, or beats with a tempo) and eased travel; **dark while travelling**; heads **together**, **offset** (each a step behind), **mirrored** (points named `…_l` / `…_r` swap sides at the centreline; no partner = together) or **per head** (own lists); **stagger**.
 
+v25 adds:
+- **Searchlight** (LOW / MID): glides lit from one random spot to the next (eased in and out), then holds still for **hold** of each step (0.45 by default), and glides on. The spots fall round the centre inside the Move master size. Unlike **Point tour** it needs no saved points and never travels dark; unlike **Random positions** it never moves dark.
+- **Beat step** (MID / HIGH): snaps between fixed spots round the centre (**steps**, 4 = a diamond: up, right, down, left), one step every 2 beats (or the period without a tempo), still between. **Spread** (Feel fan) puts the heads on different spots of the same round. Unlike **Beat stabs** it needs no kit / singer / audience points.
+- **Can-can** (MID / HIGH, 2+ heads): a tilt sweep with odd and even heads (left to right on stage) in opposition, half a cycle apart; pan stays at the centre (plus the head trim's width). In the scene builder it's `tilt_sweep` with **alternate** on.
+
 v9 adds **stage space** for calibrated heads (see [Calibrating moving heads](calibration.md#effects-in-stage-space)): the setting **space** is **auto** (stage on calibrated heads, else head), **head** (pan / tilt, as before) or **stage** (shapes and directions in metres in the room, the same on every head however it's mounted). And **Follow**: the heads travel together along a path through your stage points (a leg every **beats**), or track a live target Claude sets; it needs a calibrated head.
 
 The kit, singer and audience sides come from your saved points: a point picked in the FX settings, else one called `kit` / `drum_kit`, `singer`, `audience_l` / `stage_l`, `audience_r` / `stage_r`, else one tagged `kit`, `singer`, `left`, `right`, else a default spot. Beat-based moves follow the e-drum or tap tempo. Set up Position and Point tour in the FX settings panel (point dropdowns and lists) and **Duplicate** for more versions ("Position: singer", "Tour: audience sweep"). A Position or Point tour whose points aren't on this rig is greyed out; a missing point in a list is skipped (the show check says so).
@@ -234,6 +239,12 @@ MIDI pads and pedals follow the type: a Hit fires on the press, a Hold runs from
 There's no strobe rate limit: strobe and lightning run at the rate set.
 
 All of these are also ordinary effects in the scene builder (`move`, `palette`, `colour_fade`, `split`, `pulse`, `twinkle`, `comet`, `bounce`, `fill`, `fire`, `lightning`, `police`, `kick_pump`, `snare_hit`, `tom_roll`, `cymbal_shimmer`, `fill_build`, `velocity_colour`, `dir_sweep`, `random_flash`). In the scene builder, `dir_sweep` has **directions** (cycle, left_right, up_down, or one direction) and **gap** (the dark share of each pass); `random_flash` has flashes a second, **count** (started at a time), **tail** and **bit** (pixels per flash on a bar).
+
+### New and changed Colour FX (v25)
+
+- **Paparazzi** (every mood): camera flashes. Single pixels (or whole lights) flash on black, crisp and short, one at a time, each a palette colour. Feel size sets how many flash; Feel fade doesn't smear them. Darkness gates them out, and at full Darkness the rig is black. In the scene builder it's `random_flash` with `bit: 1`, `tail_s: 0.05`, `background: off`, `mixed: true`.
+- **Bar mirror** (MID / HIGH, pixel bars): a pulse runs from the middle of every pixel bar out to both ends at once, so each bar is mirrored round its own centre; **bounce** brings it back in. The pulse is the first palette colour on the second (both move on with palette cycling). Feel size sets the pulse width, Feel fade (or **soft**) softens its edges. Darkness narrows the pulse and leaves the rest black (not dimmed); other lights hold the palette. Scene builder: `bar_mirror` (colour, background, pass, width, bounce, soft).
+- **Directional sweep** has an **edge** setting: **hard** (crisp, the default, as before) or **soft**: the edge fades across about 15 % of the rig, and the whole edge crosses, so the hold is one clean colour. It works with every **clear** setting, follows Darkness (black sweeps stay black, never a dimmed colour) and palette cycling as before. There's no separate "Colour wipe": that's Directional sweep.
 
 ### New and changed Colour FX (v10)
 
@@ -266,7 +277,7 @@ One size in metres for every Autopilot Move FX, so they all draw the same size i
 | Move FX | Size is |
 |---|---|
 | Pan sweep, Mirror sweep, Audience sweep | the sweep's length across |
-| Tilt sweep | the sweep's length up / down stage |
+| Tilt sweep, Can-can | the sweep's length up / down stage |
 | Circle, Spiral | the diameter (Spiral: its widest ring) |
 | Figure 8, Ballyhoo | the width (Figure 8 is half as high; Ballyhoo 0.8 as deep) |
 | Fan out / in | the spread of the heads at full |
@@ -277,7 +288,8 @@ One size in metres for every Autopilot Move FX, so they all draw the same size i
 | Lissajous search | the width of the box it searches |
 | Tilt nod | the drift (the dip is a quarter of it) |
 | Contrast | the circle's diameter / the figure 8's width |
-| Random positions | the area the random spots fall in (its diameter, round the centre) |
+| Random positions, Searchlight | the area the random spots fall in (its diameter, round the centre) |
+| Beat step | the diamond's width (corner to corner) |
 | Centre / kit, Fly-out, Converge / split, Beat stabs, Point tour, Follow, Position, Sky scan | no size (they go to points; Sky scan sweeps the ceiling) |
 
 - **Feel size** scales it on top (×1 at the middle, ×0.4 to ×1.6), then the head trim. Head limits and room zones always win (**limited**).
@@ -297,7 +309,7 @@ Fit what the Autopilot's Move FX do to the room without editing any FX. A small 
 - **Width** (Narrower ↔ Wider, −100 … +100): how far every moving head moves about its centre aim, from half to double.
 - **Throw** (Stage ↔ Crowd, −100 … +100): moves where the heads aim, upstage or out to the audience. At full it's 3 m on a calibrated or matched head, and a tilt offset on the others.
 - 0 = as the FX are written. Double-click a slider to put it back to 0; **Reset** puts both back.
-- Only the Autopilot's shape Move FX are trimmed: the sweeps, circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan and contrast. Moves that go where they're told aren't trimmed: Centre / kit, Random positions, Fly-out, Converge / split, Beat stabs, Follow, Position and Point tour. Nor are manual aim, stage points, or FX played from Override or scenes.
+- Only the Autopilot's shape Move FX are trimmed: the sweeps (Can-can too), circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan and contrast. Moves that go where they're told aren't trimmed: Centre / kit, Random positions, Searchlight, Beat step, Fly-out, Converge / split, Beat stabs, Follow, Position and Point tour. Nor are manual aim, stage points, or FX played from Override or scenes.
 - Head limits and room zones always win. A wide or crowd setting stops at the limit or the audience zone, and the strip shows **Limited by zone**.
 - Changes glide in over about a second and are saved with the rig a second after the last change.
 - Works under gig lock (a performance trim, like the energy controls).

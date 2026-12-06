@@ -34,8 +34,11 @@ nearest the head's current pan / tilt wins, so a slow path never flips the head 
 from __future__ import annotations
 
 import math
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any
 
 Vec3 = tuple[float, float, float]
@@ -176,8 +179,9 @@ class HeadPose:
     pan_range: float = 540.0  # degrees
     tilt_range: float = 270.0
 
-    @property
+    @cached_property
     def matrix(self) -> Mat3:
+        # v25: worked out once per pose (the dataclass is frozen but has a __dict__, so cached_property works)
         return rotation(self.rot)
 
     @property
@@ -284,7 +288,49 @@ def aim(pose: HeadPose, target: Vec3, current: tuple[float, float] | None = None
     return _nearest_reachable(pose, d, limits, cur)
 
 
+# v25: the last few clamped results per pose. Stage-point targets don't move frame to frame, and the grid
+# search below costs ~2 ms, so a repeat of the same direction / limits / pose returns the remembered Aim.
+_NEAR_PER_POSE = 4
+_NEAR_POSES = 256
+_near_cache: OrderedDict[HeadPose, OrderedDict[tuple[Any, ...], Aim]] = OrderedDict()
+_near_lock = threading.Lock()
+
+
+def _near_key(d: Vec3, limits: Limits) -> tuple[Any, ...]:
+    (plo, phi_), (tlo, thi) = limits
+    return (round(d[0], 4), round(d[1], 4), round(d[2], 4), plo, phi_, tlo, thi)
+
+
+def clear_aim_cache() -> None:
+    with _near_lock:
+        _near_cache.clear()
+
+
 def _nearest_reachable(pose: HeadPose, d: Vec3, limits: Limits, cur: tuple[float, float]) -> Aim:
+    """The grid search below, remembered per pose (it doesn't depend on `cur`: the grid covers the whole box)."""
+    key = _near_key(d, limits)
+    with _near_lock:
+        per = _near_cache.get(pose)
+        if per is not None:
+            hit = per.get(key)
+            if hit is not None:
+                per.move_to_end(key)
+                _near_cache.move_to_end(pose)
+                return hit
+    res = _grid_nearest(pose, d, limits, cur)
+    with _near_lock:
+        per = _near_cache.get(pose)
+        if per is None:
+            per = _near_cache[pose] = OrderedDict()
+            while len(_near_cache) > _NEAR_POSES:
+                _near_cache.popitem(last=False)
+        per[key] = res
+        while len(per) > _NEAR_PER_POSE:
+            per.popitem(last=False)
+    return res
+
+
+def _grid_nearest(pose: HeadPose, d: Vec3, limits: Limits, cur: tuple[float, float]) -> Aim:
     (plo, phi_), (tlo, thi) = limits
 
     def err(p: float, t: float) -> float:

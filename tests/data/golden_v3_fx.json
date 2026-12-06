@@ -23,6 +23,12 @@
   "92e81b423db0",
   "e76985314dd1"
  ],
+ "ref|bar_mirror": [
+  "78f2342399e2",
+  "efd3d4c5b4f6",
+  "22899acc8634",
+  "66af925d7c11"
+ ],
  "ref|bars": [
   "7967f3689cfa",
   "e275733f3f55",
@@ -35,6 +41,12 @@
   "c436037e7744",
   "637f43e33145"
  ],
+ "ref|beat_step": [
+  "465cb0ec3f9e",
+  "465cb0ec3f9e",
+  "cc49ee521ee5",
+  "52ac0cc09568"
+ ],
  "ref|bounce": [
   "bd37cc78cf9d",
   "e693c713652e",
@@ -46,6 +58,12 @@
   "5eb617bef3ed",
   "fe7c9a689f18",
   "6d6d17e79fe5"
+ ],
+ "ref|can_can": [
+  "bb12c803439f",
+  "3a5325ffb520",
+  "26a2492de1f7",
+  "b952fabcb1a5"
  ],
  "ref|candle": [
   "a27700d26d89",
@@ -239,6 +257,12 @@
   "c982f9d335cd",
   "cbc5e10ddc80"
  ],
+ "ref|paparazzi": [
+  "06324084bfde",
+  "9f91f3fa2e9b",
+  "9f91f3fa2e9b",
+  "54f9484871ec"
+ ],
  "ref|par_bump": [
   "7d8a7fc1af6f",
   "8e45d2e2f5e2",
@@ -358,6 +382,12 @@
   "3d0aafe8cfb5",
   "143cec2b00de",
   "a64605bca9cd"
+ ],
+ "ref|searchlight": [
+  "3c91a6a784a3",
+  "8d3e2871075d",
+  "a081a855c7bb",
+  "46cf2d2c427a"
  ],
  "ref|shape": [
   "9304f0be4fef",
@@ -502,6 +532,12 @@
   "8ae7498b01f4",
   "42b5fa482f14",
   "8ae7498b01f4"
+ ],
+ "small|paparazzi": [
+  "419b747b41a4",
+  "8ae7498b01f4",
+  "8ae7498b01f4",
+  "477deb2313b1"
  ],
  "small|par_bump": [
   "477deb2313b1",
