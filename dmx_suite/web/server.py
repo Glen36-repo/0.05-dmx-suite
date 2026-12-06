@@ -506,6 +506,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
                 return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root),
                                         "colours": app.input_colours(),  # v12.1: Seen list group colours
+                                        "loops": app.midi_loops(),  # #72: MIDI thru loops between nodes
                                         "does_items": does_items()})  # v15: everything an input can do
             if path == "/api/heads/output":  # v22 pad readout: every moving head's output (after the rule layer)
                 return self._json(200, {"heads": {f.id: app.head_output(f.id) for f in app.calibration.heads()}})
@@ -685,6 +686,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
             app.require_unlocked("opening another show file")
             b = b or {}
+            app.flush_pack()  # v24 (#73): a waiting auto-save first
             if app.unsaved():
                 if b.get("save"):
                     try:

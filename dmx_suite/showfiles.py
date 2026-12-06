@@ -378,6 +378,100 @@ def check_all(root: str | Path) -> list[str]:
     return problems
 
 
+# v24 (#73): a change to inputs.yaml / midi_seen.yaml / a MIDI map is checked on its own (the MIDI page's Add, Tag,
+# Ignore, groups, Does), not by copying and loading the whole show folder. Anything it can't vouch for gets check_all.
+_LIGHT = ("inputs.yaml", "midi_seen.yaml")
+
+
+def _doc(text: str, kind: str, name: str) -> dict:
+    import yaml
+
+    from .versions import upgrade
+
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        raise ConfigError(f"{name}: not valid YAML: {e}") from e
+    return upgrade(data, kind, name)
+
+
+def _map_refs(mp: MidiMap) -> list[str]:
+    """What a map entry names outside inputs.yaml (fixtures, panels, shows, scenes, gear): checked by check_all."""
+    import json
+
+    return sorted(json.dumps(m.to_dict(), sort_keys=True, default=str) for m in mp.mappings
+                  if m.action in ("flash", "override") or "show" in m.params or "scene" in m.params
+                  or send_refs(m.params))
+
+
+def check_light(root: str | Path, changes: dict[str, str | None]) -> list[str] | None:
+    """Problems with a change to inputs.yaml, midi_seen.yaml and / or MIDI maps only (relative path -> new text,
+    None = delete), checked against the files they touch. None: not such a change (or one that removes an input, or
+    changes kits, or adds a map entry naming fixtures / panels / shows / scenes / gear): run check_all instead."""
+    root = Path(root)
+    if not changes or any(t is None or not (k in _LIGHT or (k.startswith("midi/") and k.endswith(".yaml")
+                                                            and k.count("/") == 1)) for k, t in changes.items()):
+        return None
+    problems: list[str] = []
+
+    def text(rel: str) -> str | None:
+        if rel in changes:
+            return changes[rel]
+        p = root / rel
+        return p.read_text(encoding="utf-8") if p.exists() else None
+
+    inputs: Inputs | None = None
+    if "inputs.yaml" in changes:
+        try:
+            old = load_inputs(root / "inputs.yaml")
+        except FILE_ERRORS:
+            return None  # the file was bad before: check everything
+        try:
+            from .midi.named import parse_inputs
+
+            inputs = parse_inputs(_doc(changes["inputs.yaml"] or "", "inputs", "inputs.yaml"))
+        except FILE_ERRORS as e:
+            return [f"inputs.yaml: {e}"]
+        if set(old.inputs) - set(inputs.inputs) or old.kits_data != inputs.kits_data or old.active_kit != inputs.active_kit:
+            return None  # an input gone (scenes, setlists, kits may name it) or a kit change (flash targets)
+    else:
+        try:
+            inputs = load_inputs(root / "inputs.yaml")
+        except FILE_ERRORS as e:
+            problems.append(f"inputs.yaml: {e}")
+    if "midi_seen.yaml" in changes:
+        try:
+            from .midi.seen import check_doc
+
+            check_doc(_doc(changes["midi_seen.yaml"] or "", "midi_seen", "midi_seen.yaml"))
+        except FILE_ERRORS as e:
+            problems.append(f"midi_seen.yaml: {e}")
+    maps = sorted({p.relative_to(root).as_posix() for p in (root / "midi").glob("*.yaml")}
+                  | {k for k in changes if k.startswith("midi/")}) if inputs is not None else []
+    for rel in maps:
+        t = text(rel)
+        if t is None:
+            continue
+        try:
+            from .midi.map import parse_map
+
+            mp = parse_map(_doc(t, "midi", Path(rel).name))
+            if rel in changes:
+                try:
+                    before = load_map(root / rel) if (root / rel).exists() else MidiMap("", [])
+                except FILE_ERRORS:
+                    return None
+                if sorted(set(_map_refs(mp)) - set(_map_refs(before))):
+                    return None  # a new entry naming a fixture / panel / show / scene / gear message
+            elif "inputs.yaml" not in changes:
+                continue  # neither the map nor what it names changed
+            if inputs is not None:
+                check_map_inputs(mp, inputs)
+        except FILE_ERRORS as e:
+            problems.append(f"{rel}: {e}")
+    return problems
+
+
 def load_scenes_file(path: Path, patch: Patch, pal: Palettes) -> Scene:
     from .scenes import parse_scene
 

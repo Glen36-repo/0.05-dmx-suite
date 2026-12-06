@@ -274,6 +274,10 @@ function drawFaultFind(v) {
   }
   $("#ff-answers").replaceChildren(...btns);
   $("#ff-history").replaceChildren(...(v.history || []).map((h) => el("li", { text: `${h.step}: ${h.result}${h.detail ? " · " + h.detail : ""}` })));
+  // v24 (#73): saves that took long (show folder on OneDrive, a virus scanner), by stage
+  const slow = (v.slow_saves || []).map((x) => `${x.note} ${Math.round(x.ms)} ms (${Object.entries(x.stages).map(([k, ms]) => `${k} ${Math.round(ms)}`).join(", ")})`);
+  $("#ff-slow").textContent = slow.length ? t("ff.slow_saves", { list: slow.join("; ") }) : "";
+  $("#ff-slow").classList.toggle("hidden", !slow.length);
 }
 
 async function ffDo(body) {

@@ -19,6 +19,7 @@ import shutil
 import tempfile
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -29,7 +30,7 @@ import yaml
 
 from .atomicio import TEMP_PATTERN, write_atomic
 from .fixtures import ConfigError, Kind
-from .showfiles import check_all
+from .showfiles import check_all, check_light
 from .versions import FORMAT, FormatError, format_of, kind_of, needs_upgrade, show_files, stamped, upgrade
 from .yamlio import plain_dump, update_text
 
@@ -114,6 +115,9 @@ class ShowStore:
         self._next_id = 1
         self._actor = threading.local()
         self.after_commit: Callable[[], None] | None = None  # e.g. pack the working copy into its .dms
+        # v24 (#73): how long each save took, by stage (copy, check, backup, write, after), newest last
+        self.timings: deque[dict[str, Any]] = deque(maxlen=50)
+        self._stages: dict[str, float] = {}
 
     @contextmanager
     def acting(self, who: str) -> Iterator[None]:
@@ -998,8 +1002,28 @@ class ShowStore:
         if why:
             raise LockedError(why if isinstance(why, str) else "gig lock is on: show files can't be changed")
 
+    def _stage(self, name: str, t0: float) -> float:
+        now = time.perf_counter()
+        self._stages[name] = self._stages.get(name, 0.0) + (now - t0) * 1000
+        log.debug("store %s: %.1f ms", name, (now - t0) * 1000)
+        return now
+
     def _validate(self, changes: dict[Path, str | None]) -> None:
-        """Apply changes to a scratch copy and check the whole folder. Raises with every problem."""
+        """Check the folder as it would be after the changes. Raises with every problem.
+
+        v24 (#73): a change to inputs.yaml / midi_seen.yaml / MIDI maps only is checked against what it touches
+        (showfiles.check_light); anything else is applied to a scratch copy and the whole folder is checked."""
+        t0 = time.perf_counter()
+        try:
+            quick = check_light(self.root, {p.relative_to(self.root).as_posix(): t for p, t in changes.items()})
+        except (ConfigError, OSError, ValueError):
+            quick = None
+        if quick is not None:
+            self._stage("check", t0)
+            problems = [p for p in quick if not p.startswith("warning")]
+            if problems:
+                raise StoreError("rejected: " + "; ".join(problems))
+            return
         with tempfile.TemporaryDirectory() as tmp:
             scratch = Path(tmp) / "shows"
             shutil.copytree(self.root, scratch, ignore=shutil.ignore_patterns(BACKUPS, ".state.json", TEMP_PATTERN))
@@ -1012,7 +1036,9 @@ class ShowStore:
                     target.write_text(text, encoding="utf-8")
             from .scenes import NOT_IN_PATCH, unknown_message
 
+            t0 = self._stage("copy", t0)
             found = check_all(scratch)
+            self._stage("check", t0)
             # v23 A2: an old scene naming a light no longer in the patch loads (skipped with a warning), but a scene
             # being saved must name real lights
             saving = {p.stem for p, t in changes.items() if t is not None and p.parent.name == "scenes"}
@@ -1023,6 +1049,7 @@ class ShowStore:
                 raise StoreError("rejected: " + "; ".join(problems))
 
     def _commit(self, changes: dict[Path, str | None], note: str) -> str:
+        t0 = time.perf_counter()
         stamp = time.strftime("%Y-%m-%d_%H%M%S")
         bdir = self.root / BACKUPS / stamp
         n = 0
@@ -1036,21 +1063,37 @@ class ShowStore:
                 shutil.copy2(path, dest)
         bdir.mkdir(parents=True, exist_ok=True)
         (bdir / "NOTE.txt").write_text(note + "\n", encoding="utf-8")
+        t0 = self._stage("backup", t0)
         for path, text in changes.items():
             if text is None:
                 path.unlink(missing_ok=True)
             else:
                 write_atomic(path, text, newline="")  # as given: no \r\n added on Windows; retried if held
+        t0 = self._stage("write", t0)
         if self.after_commit is not None:
             try:
                 self.after_commit()
             except Exception:  # the change is made; the owner reports the failed save (e.g. a .dms)
                 log.exception("after-save step failed")
+            self._stage("after", t0)
         return bdir.name
+
+    @contextmanager
+    def _timed(self, note: str) -> Iterator[None]:
+        """v24 (#73): time a save by stage; kept in `timings` (Monitor › Fault find shows the slow ones)."""
+        self._stages = {}
+        t0 = time.perf_counter()
+        try:
+            yield
+        finally:
+            total = (time.perf_counter() - t0) * 1000
+            self.timings.append({"at": time.time(), "note": note, "ms": round(total, 1),
+                                 "stages": {k: round(v, 1) for k, v in self._stages.items()}})
+            log.debug("store save %r: %.1f ms %s", note, total, self._stages)
 
     def apply(self, changes: dict[Path, str | None], note: str) -> str:
         """Validate then write. Returns the backup id."""
-        with self._lock:
+        with self._lock, self._timed(note):
             self._guard()
             self._validate(changes)
             before = {p: self._text(p) for p in changes}

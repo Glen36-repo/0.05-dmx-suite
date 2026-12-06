@@ -167,7 +167,8 @@ v1.2 (firmware 0.4) adds MIDI out from the laptop:
 
 - The node sends it (from USB MIDI_SEND) 3 times with one `seq`; MIDI nodes drop the repeats as for MIDI_MSG.
 - **DIN OUT source**, per MIDI node, stored in its flash: `0` Off, `1` Laptop (plays MIDI_TO), `2` Other MIDI nodes (plays MIDI_MSG: firmware 0.3's behaviour), `3` Both (default). Set with ASSIGN's universe byte (`0xFF` leaves it as it is). A 0.3 MIDI node ignores MIDI_TO (unknown kind), so mixed firmware is safe; it just doesn't play laptop MIDI.
-- A MIDI node never sends MIDI_TO back over the radio or up as MIDI in: no loops.
+- A MIDI node never sends MIDI_TO back over the radio or up as MIDI in: no loops through the radio alone.
+- **Thru guard (firmware 0.4.3)**: gear with MIDI THRU wired IN + OUT to one MIDI node closes a loop (DIN OUT -> gear -> DIN IN). The MIDI node keeps the last 16 messages it played out of DIN OUT (MIDI_MSG or MIDI_TO) with the time; a message on DIN IN that matches one within 250 ms (same status / channel / data; note-on velocity 0 = note-off, note-off velocity ignored) is dropped: not radioed, logged `echo` on USB serial. The match is used up, so a second real press of the same note inside the window is sent. Build flags `MIDI_THRU_GUARD` (1) and `MIDI_THRU_GUARD_MS` (250). No wire change. The app also drops a message that arrives on a second `0.05 MIDI <node>` port within 50 ms of the first (older firmware).
 - Its DIN OUT ring (256 bytes) is shared by MIDI_MSG and MIDI_TO; a packet goes in whole or is dropped and counted, so messages never interleave.
 - Its heartbeat gains a 5-byte tail: `din_out u8`, `midi_out_sent u16`, `midi_out_dropped u16` (packets, wrapping). The node passes the 42-byte record up as is; a 0.3 node drops 42-byte heartbeats, so the node and the MIDI nodes go to 0.4 together.
 
