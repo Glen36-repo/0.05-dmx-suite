@@ -9,6 +9,12 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **Auto-save** packs the `.dms` about a second after the last change (and straight away on Save, opening another file or quitting), so quick edits don't each re-zip the whole show.
 - **Monitor › Rig not responding** lists recent saves that took longer than 300 ms, by stage (copy, check, backup, write, pack).
 
+## Unreleased (v23.1: faders and top-bar keys)
+
+### Changed
+- **Masters and Haze faders look like console faders**: a moulded cap (shaded grip, ridges, white centre line) in a dark slot with tick marks every 10 %, a cyan fill from the bottom up to the cap, and a 0 / 50 / 100 scale (Speed: ×¼ / ×1 / ×4; hidden beside narrow faders on a phone). The Haze level fader uses the same style and now fits its strip. How the faders work is unchanged.
+- **Top-bar keys show their colour when off**: MASTER, DRUM, BLACKOUT, HAZE and AUTOPILOT are a dim outline in their own colour while off and solid while on. AUTOPILOT is now solid accent while on (was a green outline). The tempo readout is an amber key the same size as the others.
+
 ## Unreleased (v23: live fixes from 05/12)
 
 ### Fixed
