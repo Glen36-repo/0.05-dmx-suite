@@ -432,17 +432,39 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def list_points() -> str:
-        """Head position points per rig: description, tags, stage place and each head's pan/tilt (0-1).
-        The reference for aiming heads in scenes (`position: <point>`)."""
+        """v26: the show-wide stage points (every rig uses them): name, x / y / z in metres, tags, fine offsets,
+        fallback angles and where each head aims (pose / approximate / fallback); the zones (with type), safe park
+        and warnings (a point inside a zone). The reference for aiming heads in scenes (`position: <point>`)."""
         return t.list_points()
 
     @tool
     def save_point(rig: str, name: str, value_yaml: str) -> str:
-        """Add or replace a head point in a rig, e.g. '{description: Lead singer mic, tags: [band, safe],
-        stage: {x: centre, y: front, z: mid}, heads: {mh_a: {pan: 0.45, tilt: 0.4}}}'. A head outside its
-        head limits is refused (rule 8). v9: `at: [x, y, z]` (metres from front-centre at floor level; x left ->
-        right, y downstage -> upstage, z up) makes it a stage point every calibrated head aims at."""
+        """Add or replace a show-wide point (v26: every rig shares it; `rig` only picks whose head limits are checked),
+        e.g. '{name: Lead singer, x: 0, y: 1.0, z: 1.6, tags: [band], fallback: {mh_a: {pan: 0.45, tilt: 0.4}},
+        fine: {mh_b: {pan: 0.003, tilt: 0}}}' (metres from front-centre at floor level; x left -> right, y downstage
+        -> upstage, z up). A head with a pose solves its own aim to x / y / z and adds `fine`; one without uses
+        `fallback`. The old '{description, at: [x, y, z], heads: {...}}' still works (heads -> fallback). A head
+        outside its head limits is refused (rule 8)."""
         return t.save_point(rig, name, value_yaml)
+
+    @tool
+    def starter_points() -> str:
+        """v26: add the starter points made from the stage size (Front L / C / R, Kit (Callen), Jamie, Chris, Stew,
+        Glen, Audience L / R, Ceiling); ones already there are left alone. Not under gig lock."""
+        return t.starter_points()
+
+    @tool
+    def test_point(name: str) -> str:
+        """v26: every moving head to a point now (its own aim, or its fallback angles), held like the Heads page
+        (release_positions lets go). Not under gig lock or while a show / the Autopilot runs."""
+        return t.test_point(name)
+
+    @tool
+    def migrate_points() -> str:
+        """v26 (read-only): the report of moving every rig's points and room zones into the show-wide points.yaml
+        (edge points -> head limits, the Audience zone, safe park), or a preview of it when it hasn't run yet (it runs
+        when the app starts)."""
+        return t.migrate_points()
 
     @tool
     def aim(fixture: str, x: float, y: float, z: float = 0.0) -> str:
@@ -460,15 +482,17 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def list_room_zones() -> str:
-        """v9 room zones (rule 8): boxes in the room (metres) no moving head's beam may pass through, e.g. the
-        audience at eye height; black ones turn a head's colour off instead. And whether safe park is on."""
+        """Room zones (rule 8; v26: show-wide, points.yaml): boxes in the room (metres) with a type - keep_out (no
+        moving head's beam passes through, e.g. the audience at eye height), black (colour off instead), allowed
+        (beams stay inside). And whether safe park is on."""
         return t.room_zones()
 
     @tool
     def save_room_zone(zone_yaml: str, old_name: str = "") -> str:
-        """Add or replace a room zone, e.g. '{name: Audience eyes, x: [-5, 5], y: [-10, 0], z: [1.0, 2.0]}'
-        (metres: x left -> right, y downstage -> upstage from the stage edge, z up; black: true = colour off
-        instead of steering round). Only calibrated heads are guarded. Not under gig lock."""
+        """Add or replace a show-wide room zone, e.g. '{name: Audience eyes, type: keep_out, x: [-5, 5], y: [-10, 0],
+        z: [1.0, 2.0]}' (metres: x left -> right, y downstage -> upstage from the stage edge, z up; type keep_out |
+        black (colour off instead of steering round) | allowed (beams stay inside)). Only calibrated heads are
+        guarded. Not under gig lock."""
         import yaml
 
         return t.calibration("room_zone", zone=yaml.safe_load(zone_yaml), old_name=old_name or None)
@@ -905,8 +929,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def set_room(changes: dict, rig: str = "") -> str:
-        """The 3D room: {ceiling: m, walls: back|back+sides|none, width: m, depth: m, kick_logo: file in the show
-        folder}. Refused under gig lock."""
+        """The stage and 3D room: {stage_width: m, stage_depth: m (the stage plan's size, one source with Layout;
+        each kept separately, lights never move), width: m (the room's own width, at least the stage's; null = stage
+        + 2 m), ceiling: m, walls: back|back+sides|none, kick_logo: file in the show folder}. Refused under gig lock."""
         return t.set_room(changes, rig)
 
     @tool
@@ -1077,9 +1102,26 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def delete_fixture(fixture: str) -> str:
-        """Take a patched light out of the patch and every rig (layout, head limits). Refused if a scene or
-        look names it directly; not during gig lock. Backed up (undo_last_change)."""
+        """Take a patched light out of the patch, every rig (layout, head limits) and every MIDI map entry's fixtures
+        (v26: an entry left with none is removed; the result lists them). Refused if a look names it directly;
+        not during gig lock. One backup (undo_last_change restores all of it)."""
         return t.delete_fixture(fixture)
+
+    @tool
+    def list_raw_mappings() -> str:
+        """v26: MIDI map entries tied to a raw message (type, channel, number) instead of a named input. They don't
+        show as tiles on the MIDI page; `also` lists named inputs on the same message already doing the same thing
+        (a duplicate). Fix with edit_raw_mapping."""
+        return t.list_raw_mappings()
+
+    @tool
+    def edit_raw_mapping(action: str, type: str, channel: int = 0, number: int = 0, address: str = "",  # noqa: A002
+                         port: str = "", fixtures: list[str] | None = None) -> str:
+        """v26: one raw MIDI map entry (see list_raw_mappings), named by type (note / program_change / control_change /
+        osc), channel and number (or address). action: delete; fixtures (a flash's lights, `fixtures`); convert (to a
+        named input: an input already that message is used, else one is made; refused when that input already does the
+        same thing: delete the duplicate instead). Backed up; not during gig lock."""
+        return t.edit_raw_mapping(action, type, channel, number, address, port, fixtures)
 
     @tool
     def node_health() -> str:

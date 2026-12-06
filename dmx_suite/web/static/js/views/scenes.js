@@ -4,7 +4,7 @@
 // The scene is kept as the same data the file holds ({name, layers: [{fixtures, effect, ...}]}),
 // so what's saved is exactly what was previewed. Settings at their default aren't written.
 import { openWheel } from "../colourwheel.js";
-import { isSteps, keyDown as stepKey, renderSteps, selectionChanged, showStepCheck, toggleSteps } from "../stepedit.js";
+import { confirmLeave, isSteps, keyDown as stepKey, redrawStage, renderSteps, selectionChanged, showStepCheck, toggleSteps } from "../stepedit.js";
 import { api, attempt, get, toast } from "../api.js";
 import { $, el } from "../dom.js";
 import { LightGrid } from "../grid.js";
@@ -25,6 +25,7 @@ let current = -1; // layer being edited
 let group = "all";
 let previewTimer = null;
 let namedInputs = [];
+let lastHaze = null; // v26: the step editor's stage view keeps the live haze badge
 
 const dirty = () => JSON.stringify(doc) !== saved;
 const effect = (name) => fx?.effects.find((e) => e.name === name);
@@ -50,6 +51,10 @@ function setDoc(data, k) {
 }
 
 async function open(k) {
+  if (!(await confirmLeave())) { // v26: programmer values aren't dropped silently
+    $("#scene-pick").value = key || "";
+    return;
+  }
   if (dirty() && !confirm(t("scenes.discard"))) {
     $("#scene-pick").value = key || "";
     return;
@@ -413,6 +418,8 @@ function stepCtx() {
   const fixtures = (target) => expand([target]).map((id) => live.cat.fixtures.find((f) => f.id === id)).filter(Boolean);
   return {
     changed, swatch, fx, selectionNames, inputs: namedInputs, key: () => key,
+    touched: () => { renderBar(); clearTimeout(previewTimer); previewTimer = setTimeout(check, 250); }, // v26: a value edited in a step
+    drawStage: (fixtures) => grid.update(fixtures, lastHaze), // v26: the stage view shows the step, not the rig
     moves: (target) => fixtures(target).some((f) => f.moves),
     hasGobo: (target) => fixtures(target).some((f) => f.gobo),
     hasRole: (target, role) => fixtures(target).some((f) => (f.roles || []).includes(role)),
@@ -534,7 +541,13 @@ export function init() {
     else if (k === "v") { ev.preventDefault(); paste(); }
   });
   $("#scene-pick").onchange = (e) => open(e.target.value);
-  $("#scene-steps").onchange = (e) => { toggleSteps(doc, e.target.checked); changed(); };
+  $("#scene-steps").onchange = async (e) => {
+    const on = e.target.checked;
+    if (!on && !(await confirmLeave())) { e.target.checked = true; return; }
+    toggleSteps(doc, on);
+    changed();
+    if (!on && live.state) grid.update(live.state.fixtures, live.state.haze); // back to what the rig shows
+  };
   $("#scene-new").onclick = () => open("");
   $("#scene-save").onclick = save;
   $("#scene-dup").onclick = async () => {
@@ -584,10 +597,14 @@ export function init() {
   });
   onCatalogue((cat) => {
     grid.build(cat);
+    if (isSteps(doc)) redrawStage();
     buildTabs(cat);
     if (fx) renderBar();
   });
-  onState((s) => grid.update(s.fixtures, s.haze));
+  onState((s) => {
+    lastHaze = s.haze;
+    if (!isSteps(doc)) grid.update(s.fixtures, s.haze); // v26: a step scene's stage view draws the step instead
+  });
   onShow("scenes", async () => {
     get("/api/inputs").then((r) => { namedInputs = r.inputs; if (fx) renderAll(); }); // for step scenes; not needed to start
     if (!fx) {

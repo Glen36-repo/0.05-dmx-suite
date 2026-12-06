@@ -13,6 +13,14 @@ import { api, attempt, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { poseLight } from "./models.js";
+import { headCards } from "./headcards.js";
+
+// v26 B2: the Setup panel's tabs (remembered for the window's session)
+export const TABS = ["stage", "heads", "pz"];
+const TAB_KEY = "v3d.setup.tab";
+function loadTab() {
+  try { const v = sessionStorage.getItem(TAB_KEY); return TABS.includes(v) ? v : "stage"; } catch { return "stage"; }
+}
 
 const POSES = ["floor", "stand", "standing", "flat", "hung", "upright", "kick"];
 const PROP_KINDS = ["box", "cylinder", "person", "kit", "amp", "mic"];
@@ -32,7 +40,7 @@ export function partner(id, ids) {
 }
 
 export function install(view) {
-  const S = { selected: new Set(), setup: false, draft: null, undo: [], redo: [], dirty: false, lastSeq: -1 };
+  const S = { selected: new Set(), setup: false, draft: null, undo: [], redo: [], dirty: false, lastSeq: -1, tab: loadTab() };
   view.setup = S;
   const ray = new THREE.Raycaster();
   const floor = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
@@ -105,10 +113,10 @@ export function install(view) {
       if (S.setup && down.id && S.selected.has(down.id)) { // drag the selection on the floor
         drag = { start: floorAt(e), from: draftPlaces([...S.selected]) };
         v.camera.enabled = false;
-      } else if (!S.setup) {
+      } else if (!S.setup || S.tab === "pz") { // v26 B3: markers drag in Setup's Points & zones tab too
         const pt = pickPoint(e);
         if (pt && !v.live?.info?.gig_lock) { drag = { point: pt }; v.camera.enabled = false; }
-        else if (S.follow && !v.live?.info?.gig_lock) { drag = { follow: true }; v.camera.enabled = false; }
+        else if (!S.setup && S.follow && !v.live?.info?.gig_lock) { drag = { follow: true }; v.camera.enabled = false; }
       }
     }, true);
     cv.addEventListener("pointermove", (e) => {
@@ -327,9 +335,12 @@ export function install(view) {
     const room = view.data.room || {};
     const stage = view.data.stage;
     const roomBox = el("div", { class: "hz-block", "data-block": "room" }, el("h3", { text: t("v3d.room") }),
-      field(t("v3d.stage_width"), num(stage.width, (v) => roomSave({ width: v }), 0.1, { "data-room": "width" })),
-      field(t("v3d.stage_depth"), num(stage.depth, (v) => roomSave({ depth: v }), 0.1, { "data-room": "depth" })),
+      // v26 B1: width and depth are separate, and the same size as the stage plan (rig stage_size)
+      field(t("v3d.stage_width"), num(stage.width, (v) => roomSave({ stage_width: v }), 0.1, { "data-room": "stage_width", min: "1", max: "50" })),
+      field(t("v3d.stage_depth"), num(stage.depth, (v) => roomSave({ stage_depth: v }), 0.1, { "data-room": "stage_depth", min: "1", max: "50" })),
+      el("p", { class: "muted", "data-stage-note": "", text: t("v3d.stage_note") }),
       field(t("v3d.ceiling"), num(room.ceiling || 3, (v) => roomSave({ ceiling: v }), 0.1, { "data-room": "ceiling" })),
+      field(t("v3d.room_width"), num(room.width || stage.width + 2, (v) => roomSave({ width: v }), 0.1, { "data-room": "width", min: "1" })),
       field(t("v3d.walls"), el("select", { "data-room": "walls", onchange: (e) => roomSave({ walls: e.target.value }) },
         ...["back", "back+sides", "none"].map((w) => el("option", { value: w, selected: (room.walls || "back") === w || undefined }, t("v3d.walls_" + w.replace("+", "_")))))));
     const ids = [...S.selected];
@@ -361,8 +372,51 @@ export function install(view) {
       el("button", { id: "v3d-revert", disabled: !S.dirty || undefined, onclick: revert }, t("v3d.revert")),
       el("button", { id: "v3d-confirm", onclick: () => save(true) }, t("v3d.confirm")),
       el("button", { id: "v3d-tape", onclick: tape }, t("v3d.tape")));
-    side.replaceChildren(el("h2", { text: t("v3d.setup") }), actions, roomBox, lightBox, props);
+    const tabs = tabBar();
+    if (S.tab === "heads") {
+      const locked = !!view.live?.info?.gig_lock;
+      side.replaceChildren(el("h2", { text: t("v3d.setup") }), tabs,
+        el("div", { class: "v3d-tab-body", id: "v3d-heads-tab", role: "tabpanel" },
+          ...headCards(view, { locked, after: () => view.loadStatic() })));
+      return;
+    }
+    if (S.tab === "pz") {
+      const host = el("div", { class: "v3d-tab-body", id: "v3d-pz-host", role: "tabpanel" });
+      side.replaceChildren(el("h2", { text: t("v3d.setup") }), tabs, host);
+      view.pz?.render();
+      return;
+    }
+    const more = el("div", { class: "row wrap", "data-block": "stage-more" },
+      el("button", { class: "mini", id: "v3d-stage-points", onclick: () => setTab("pz") }, t("v3d.stage_points")),
+      el("label", { class: "check" }, el("input", { type: "checkbox", id: "v3d-stage-centre", checked: view.state.overlays.centrelines || undefined,
+        onchange: (e) => { view.setOverlay("centrelines", e.target.checked); const b = document.querySelector("[data-ov=centrelines]"); if (b) b.checked = e.target.checked; } }),
+      el("span", { text: t("v3d.ov_centrelines") })));
+    roomBox.append(more);
+    side.replaceChildren(el("h2", { text: t("v3d.setup") }), tabs,
+      el("div", { class: "v3d-tab-body", id: "v3d-stage-tab", role: "tabpanel" }, actions, roomBox, lightBox, props));
   }
+  function tabBar() {
+    return el("div", { class: "v3d-tabs", role: "tablist", "aria-label": t("v3d.setup") }, ...TABS.map((k) => el("button", {
+      type: "button", role: "tab", id: `v3d-tab-${k}`, "data-tab": k, class: S.tab === k ? "on" : "", "aria-selected": String(S.tab === k),
+      onclick: () => setTab(k) }, t("v3d.tab_" + k))));
+  }
+  function setTab(k) {
+    if (!TABS.includes(k)) return;
+    S.tab = k;
+    try { sessionStorage.setItem(TAB_KEY, k); } catch { /* private mode */ }
+    if (k === "pz") { // one Points & zones panel at a time; its markers and zone boxes shown
+      view.pz?.closeFloating?.();
+      view.pz?.preTick?.();
+      for (const ov of ["points", "zones"]) {
+        if (!view.state.overlays[ov]) view.setOverlay(ov, true);
+        const b = document.querySelector(`[data-ov=${ov}]`);
+        if (b) b.checked = true;
+      }
+    }
+    renderPanel();
+    if (k !== "pz") view.pz?.render?.(); // the panel's own state (aim mode) follows
+  }
+  view.setTab = setTab;
   view.hooks.static.push(() => { if (S.setup) renderPanel(); });
 
   async function roomSave(change) {

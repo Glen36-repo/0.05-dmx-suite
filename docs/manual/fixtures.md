@@ -10,7 +10,7 @@ The first time the app opens on a laptop, the setup wizard walks through:
 4. **A starter show** made for your lights, playing straight away.
 5. **A PIN** for phones (optional).
 
-Every step can be skipped. Run it again any time from the Setup page.
+Every step can be skipped. Run it again any time from the Setup page. It only opens by itself when this laptop hasn't finished it or pressed **Close (don't show again)** (kept in the app's settings, so a new browser tab, browser or phone asks the app, not the browser) and the open show isn't set up yet: a show with lights and outputs that isn't the untouched starter show never gets it uninvited (v26).
 
 ## The Fixtures page
 
@@ -22,7 +22,7 @@ Every step can be skipped. Run it again any time from the Setup page.
 - **Add lights** of a type (several at once); they go on the next free addresses.
 - **Auto-patch** gives every light the next free addresses in list order.
 - **Find** lights just that one light so you can see which it is.
-- ✕ removes a light from the patch and from every rig. If a scene names it directly, you're told which; change the scene first.
+- ✕ removes a light from the patch, from every rig and (v26) from every MIDI map entry and drum kit pad flash that names it; an entry left with no lights is removed, and the message says which. One Undo puts all of it back. If a look names it directly, you're told which; change the look first. Scenes that name it keep playing without it (a warning).
 
 ### Addresses
 

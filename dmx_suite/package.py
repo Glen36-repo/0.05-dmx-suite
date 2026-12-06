@@ -348,6 +348,29 @@ class DmsProject:
             unpack(self.dms, self.work)
             self._remember()
 
+    def mirror(self, live: Path) -> bool:
+        """v26 A1 (#85): make this working copy the same as `live` (the app's own working copy of the same .dms), so a
+        second reader (Claude's `-claude` copy) sees changes the app hasn't packed into the .dms yet (Manual save) and
+        never keeps lights the app deleted. True if anything changed. The state keeps the .dms stamp, so a later
+        replaced .dms is still picked up, and records the new content, so this isn't taken for unsaved changes."""
+        live = Path(live)
+        if not live.is_dir() or live.resolve() == self.work.resolve() or not show_files(live):
+            return False
+        if content_hash(live) == content_hash(self.work):
+            return False
+        want = set(show_files(live))
+        for rel in show_files(self.work):
+            if rel not in want:
+                (self.work / rel).unlink(missing_ok=True)
+        for rel in want:
+            dest = self.work / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(live / rel, dest)
+        st = self._state()
+        st["content"] = content_hash(self.work)
+        (self.work / self.STATE).write_text(json.dumps(st), encoding="utf-8")
+        return True
+
     def save_as(self, new: Path) -> None:
         """Save under a new name and carry on with that file."""
         new = Path(new).resolve()

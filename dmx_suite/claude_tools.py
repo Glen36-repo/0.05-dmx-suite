@@ -92,7 +92,9 @@ STAGE AND PATCH (v4): get_layout / set_layout place lights on the stage plan ({x
   the top left, back of the stage at the top; rot degrees; z height in metres; reverse for a bar mounted
   backwards). Spatial effects use these places, so lights in one place show the same part of an effect:
   get_layout lists overlaps and touching lights - spread them. delete_fixture takes a light out of the
-  patch and every rig.
+  patch, every rig and every MIDI map / kit flash (v26: an entry left with no lights goes; one undo).
+  RAW MIDI MAPPINGS (v26): list_raw_mappings = old map entries tied to a message, not a named input (flagged
+  when a named input already does the same); edit_raw_mapping delete / fixtures / convert (to an input).
 ROUTING AND DEVICES (v4): list_outputs = which universe goes out which interface (USB DMX by device
   identity, Art-Net/sACN, the 0.05 node link, each wireless node) with fps, frames, errors, last frame and
   an all-zero flag, plus problems (a universe with lights but no output ...). set_output changes one output
@@ -247,6 +249,15 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   Room zones (rule 8): save_room_zone / delete_room_zone / list_room_zones - boxes in metres no calibrated
   head's beam may pass through (e.g. the audience at eye height, z 1-2 m); safe park (wizard) points heads at
   the floor in front of them under blackout.
+  v26 POINTS & ZONES ARE SHOW-WIDE (points.yaml, every rig): a point is {name, x, y, z (metres), tags, fine:
+  {head: {pan, tilt}} (an offset on the solved aim), fallback: {head: {pan, tilt}} (used while a head has no pose)}.
+  A head with a pose (calibrated / matched / axis set, or approximate once its mount is set) solves its own aim to
+  x / y / z; one without uses fallback. list_points shows each head's aim; save_point {name, x, y, z, tags, fine,
+  fallback} (the old {description, at, heads} still works); starter_points adds Front L / C / R, Kit, Jamie, Chris,
+  Stew, Glen, Audience L / R, Ceiling from the stage size; test_point sends every head to a point (held).
+  Zones have type keep_out (beam slides round) | black (colour off) | allowed (beams stay inside), in
+  save_room_zone. A new show / the migration gets an Audience keep-out zone (1.0-2.0 m) and safe park on;
+  migrate_points shows the migration report (or a preview).
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -260,7 +271,9 @@ AUTO SHOW (v3.3): list_fx shows the FX banks for this rig (Move, Colour; v12.1: 
   from the 2D layout (which spatial effects keep using): get_view3d; set_place3d {fixture: {at: [x, y, z], pose,
   face, tilt, flip}}, confirm (flip, v14: a pixel bar upside down / reversed in the room - 3D picture only; effects
   running backwards on the real bar are the layout's reverse flag instead); save_prop / delete_prop; set_room
-  {ceiling, walls}. Seeded places (x from the layout, y / z by kind) are flagged not confirmed until the band
+  {stage_width, stage_depth, width, ceiling, walls} (v26: stage width / depth are the stage plan's size, one source
+  with Layout and stored separately - changing them never moves a light; width is the room's own width).
+  Seeded places (x from the layout, y / z by kind) are flagged not confirmed until the band
   confirms them; a calibrated head uses its calibration.
   Fixture types take size_m, beam_deg, lens (spot / wash / pixel), move_speed {pan_s, tilt_s} (save_fixture_type).
   open_3d {camera: audience | front | top | side | drummer} opens / focuses the 3D window (desktop app only);
@@ -298,7 +311,7 @@ Gig lock (set by the band at the laptop): read only, no preview, no haze changes
 TOOLS (every tool you have; after an app update, restart the Claude app so new ones load):
   read: get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx, get_quality_rules,
     autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets, get_alerts, list_inputs,
-    list_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
+    list_points, migrate_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
     list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
   shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
     preview_look, generate, save_preset, undo_last_change, restore_backup
@@ -307,7 +320,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     save_fx, set_fx_priority, set_fx_size, set_fx_moods, duplicate_fx, delete_fx
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
-    save_midi_group, delete_midi_group
+    save_midi_group, delete_midi_group, list_raw_mappings, edit_raw_mapping
   MIDI out gear v21: list_midi_outputs, save_midi_output, rename_midi_output, delete_midi_output,
     list_device_profiles, save_device_profile, send_midi_output, get_panels, save_panel
   fixtures / rig: save_fixture_type, save_fixture, delete_fixture, set_layout, save_layout_position,
@@ -318,7 +331,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel,
     axis_set_copy_pair,
     list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
-    save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone
+    save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone, starter_points,
+    test_point
   haze: set_haze, save_haze_settings
   outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
     stop_test_pattern, fault_find, check_outputs, test_output_methods
@@ -459,9 +473,14 @@ class DmxTools:
             return f"saved to the show files (backup {bid}); the engine isn't running"
 
     def refresh(self) -> None:
-        """Pick up a .dms show file saved by the app since the last call."""
+        """Pick up a .dms show file saved by the app since the last call; v26 A1 (#85): while the app has the file
+        open (its lock is live), follow the app's own working copy, saved into the .dms or not."""
         if self.project is not None:
             self.project.refresh()
+            from .package import lock_holder, work_dir
+
+            if lock_holder(self.project.dms) is not None:
+                self.project.mirror(work_dir(self.project.dms))
 
     def _offline(self, change: Any) -> Any:
         """An edit with the app closed; a .dms show file is locked while it's written."""
@@ -1054,7 +1073,9 @@ class DmxTools:
         return f"saved (backup {r['backup']})" + (f". {notes}" if notes else "")
 
     def delete_fixture(self, fixture: str) -> str:
-        return self._write("POST", "/api/store/fixture/remove", {"id": fixture}, lambda: self.local.remove_fixture(fixture))
+        notes: list[str] = []
+        r = self._write("POST", "/api/store/fixture/remove", {"id": fixture}, lambda: self.local.remove_fixture(fixture, notes))
+        return r + (". " + "; ".join(notes) if notes else "")  # offline: what came out of the MIDI maps (v26 A1)
 
     def get_alerts(self) -> str:
         return _dump(self._live("GET", "/api/alerts"))
@@ -1074,13 +1095,73 @@ class DmxTools:
         r = self._live("POST", "/api/midi/does", {"input": input, "does": items})
         return f"saved (backup {r['backup']}): {input} does {', '.join(x['id'] for x in items) or 'nothing'}"
 
+    def list_raw_mappings(self) -> str:
+        """v26 A1 (#85): MIDI map entries tied to a raw message, not a named input."""
+        try:
+            rows = self._call("GET", "/api/inputs").get("raw") or []
+        except Offline:
+            rows = [{"key": {k: m[k] for k in ("type", "channel", "number", "port", "address") if k in m},
+                     "action": m.get("action"), "fixtures": m.get("fixtures") or []}
+                    for m in self.local.raw_mappings("default")]
+        return _dump(rows) if rows else "no raw MIDI mappings: every entry names an input"
+
+    def edit_raw_mapping(self, action: str, type: str, channel: int = 0, number: int = 0, address: str = "",  # noqa: A002
+                         port: str = "", fixtures: Any = None) -> str:
+        key = {"type": type, "channel": channel, "number": number, "port": port, "address": address}
+        try:
+            r = self._call("POST", "/api/midi/raw", {"action": action, "key": key, "fixtures": fixtures})
+            return f"saved (backup {r['backup']}): {r['done']}"
+        except Offline:
+            out: list[str] = []
+
+            def change() -> str:
+                bid, done = self.local.edit_raw_mapping("default", action, key, fixtures)
+                out.append(done)
+                return bid
+
+            bid = self._offline(change)
+            return f"saved to the show files (backup {bid}): {out[0] if out else action}; the engine isn't running"
+
     def list_points(self) -> str:
-        out = {}
-        for r in self.local.names("rig"):
-            pts = self.local.read("rig", r).get("positions") or {}
-            if pts:
-                out[r] = pts
-        return _dump(out) if out else "no head points yet (Heads page: aim, then store to a point)"
+        """v26 B3: the show-wide points (points.yaml) with each head's aim, the zones, safe park, warnings; and any
+        legacy per-rig points not moved yet."""
+        try:
+            v = self._call("GET", "/api/points/show")
+        except Offline:
+            from .rig import load_rig
+            from .showpoints import view
+
+            v = view(load_rig(self.shows / "rigs" / f"{self._rig_name()}.yaml", load_patch(self.shows / "fixtures.yaml")))
+        legacy = {r: pts for r in self.local.names("rig") if (pts := self.local.read("rig", r).get("positions"))}
+        if not v["points"] and not legacy:
+            return "no points yet (3D Setup > Points & zones: + Add or Starter set; or save_point)"
+        out: dict[str, Any] = {"points": {p["id"]: {k: p[k] for k in ("name", "at", "tags", "fine", "fallback", "aims")}
+                                          for p in v["points"] if p["shared"]},
+                               "zones": v["zones"], "safe_park": v["safe_park"], "heads": v["heads"]}
+        if v["warnings"]:
+            out["warnings"] = v["warnings"]
+        if legacy:
+            out["legacy_rig_points"] = legacy
+        return _dump(out)
+
+    def migrate_points(self) -> str:
+        """v26 B3: the points migration's report - what it did (stored in points.yaml), or a read-only preview."""
+        doc = self.local.points_doc()
+        if doc.get("migration"):
+            m = doc["migration"]
+            return _dump({"migrated": m.get("date"), "report": m.get("report") or []})
+        r = self.local.migrate_points(self._rig_name(), dry_run=True)
+        return _dump({"preview (nothing written; it runs when the app next starts)": r["report"]})
+
+    def starter_points(self) -> str:
+        r = self._live("POST", "/api/points/show", {"action": "starter"})
+        if not r["added"]:
+            return "the starter points are all there already"
+        return f"added {', '.join(r['added'])} (backup {r['backup']})"
+
+    def test_point(self, name: str) -> str:
+        r = self._live("POST", "/api/points/show", {"action": "test", "id": name})
+        return "heads at " + name + ": " + ", ".join(f"{f} ({a['by']})" for f, a in r["aims"].items())
 
     def save_input(self, device: str, name: str, value_yaml: str, device_info_yaml: str = "") -> str:
         if not device:

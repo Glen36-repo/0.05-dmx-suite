@@ -138,6 +138,10 @@ def test_every_ui_text_key_exists():
     used |= {f"v3d.prop_{k}" for k in ("box", "cylinder", "person", "kit", "amp", "mic")}
     used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}
     used |= {"v3d.confirmed", "v3d.saved", "v3d.setup_tip"}
+    # v26 B2 / B3: Setup tabs, Moving heads cards, Points & zones fields and zone types built at run time
+    used |= {f"v3d.tab_{k}" for k in ("stage", "heads", "pz")} | {f"hc.f_{k}" for k in "xyz"} | {f"pz.f_{k}" for k in "xyz"}
+    used |= {f"hc.mount_{m}" for m in ("upright", "hung", "side")} | {"hc.badge_not_set"}
+    used |= {f"pz.type_{k}" for k in ("keep_out", "black", "allowed")}
     used |= {f"v3d.{k}" for k in ("orbit", "reduce_flash", "on_top", "caption")}  # Part F: check boxes (extras.js)
     # v12.1 Haze tab (views/haze.js): field labels, hints, blocks, modes, pause reasons built at run time
     hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
@@ -220,6 +224,12 @@ def test_every_ui_text_key_exists():
     used |= {f"layers.on_{k}" for k in ("song", "set")} | {f"layers.timing_{k}" for k in ("together", "staggered")}
     used |= {f"layers.sched_{k}" for k in ("every_s", "every_looks", "song", "set")}
     used |= {f"between.start_{k}" for k in ("first_hit", "count_in")}
+    # v26 C1 / C2: the step editor's write switch; the Heads page's chip, mount, status and room directions
+    used |= {f"steps.write_{k}{tip}" for k in ("step", "prog") for tip in ("", "_tip")}
+    used |= {f"heads.state_{k}" for k in ("show", "held", "limited")}
+    used |= {f"heads.mount_{k}" for k in ("upright", "hung", "side", "unknown")}
+    used |= {f"heads.badge_{k}" for k in ("calibrated", "matched", "axis", "approximate", "not_set")}
+    used |= {f"heads.dir_{k}" for k in ("stage_l", "stage_r")} | {"heads.toolbar"}  # (toolbar: data-i18n-aria-label)
     assert sorted(used - set(strings)) == []
     assert sorted(set(strings) - used) == []  # nothing left over either
 

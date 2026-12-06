@@ -13,7 +13,16 @@ from test_web import CLAUDE, SHOWS, call, running  # noqa: F401 - pytest fixture
 from dmx_suite.claude_tools import DmxTools
 from dmx_suite.fixtures import ConfigError, Kind
 from dmx_suite.layout import full_layout
-from dmx_suite.place3d import KIND_DEFAULTS, parse_place3d, parse_props, parse_room, placements, stage_size, type_figures
+from dmx_suite.place3d import (
+    KIND_DEFAULTS,
+    parse_place3d,
+    parse_props,
+    parse_room,
+    placements,
+    plan_size,
+    stage_size,
+    type_figures,
+)
 from dmx_suite.showfiles import load_show
 from dmx_suite.versions import FORMAT, FormatError, upgrade
 
@@ -63,7 +72,7 @@ def test_seeding_the_full_rig():
     assert pl["kick"]["pose"] == "kick" and pl["kick"]["at"][1:] == [2.6, 0.3]
     assert pl["smoke"]["haze"]
     s = stage_size(rig)
-    assert s["width"] >= 6 and s["depth"] >= 4
+    assert (s["width"], s["depth"]) == plan_size(rig)  # v26 B1: the stage plan's size (was a guess >= 6 x 4)
 
 
 def test_calibrated_head_ignores_place3d(tmp_path):
@@ -80,7 +89,7 @@ def test_calibrated_head_ignores_place3d(tmp_path):
     pl = placements(r)
     assert pl["mh_a"]["calibrated"] and pl["mh_a"]["at"] == [-2.0, 3.2, 2.1] and pl["mh_a"]["mount"] == "hung"
     assert pl["bar_1"]["at"] == [-3.0, 1.2, 0.0] and pl["bar_1"]["confirmed"] and not pl["bar_1"]["seeded"]
-    assert stage_size(r) == {"width": 6.0, "depth": 4.0}
+    assert tuple(stage_size(r).values()) == plan_size(r)  # v26 B1: the stage plan wins over the calibration's stage
 
 
 def test_type_figures_defaults_and_own():
@@ -128,7 +137,8 @@ def test_api_round_trip_and_gig_lock(running):
     assert call(url + "/api/view3d/prop", "POST", {"prop": {"name": "Riser", "kind": "box", "at": [0, 2.6, 0]}})[0] == 200
     assert call(url + "/api/view3d/room", "POST", {"changes": {"ceiling": 4.2, "walls": "back+sides"}})[0] == 200
     _, v = call(url + "/api/view3d")
-    assert v["props"][0]["name"] == "Riser" and v["room"] == {"ceiling": 4.2, "walls": "back+sides"}
+    assert v["props"][0]["name"] == "Riser"
+    assert {k: v["room"][k] for k in ("ceiling", "walls")} == {"ceiling": 4.2, "walls": "back+sides"}
     assert call(url + "/api/view3d/prop", "POST", {"delete": "Riser"})[0] == 200
     app.set_gig_lock(True)
     code, body = call(url + "/api/view3d/place", "POST", {"positions": {"bar_1": {"at": [0, 0, 0]}}})

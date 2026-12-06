@@ -166,3 +166,135 @@ def positions_to_points(palettes: dict[str, Any], rigs: dict[str, dict[str, Any]
             rig.pop("positions")
         out[rname] = rig
     return palettes, out
+
+
+# ---------------------------------------------------------------- v26 B3: rig points / zones -> points.yaml
+
+WORD_X = {"left": -1 / 3, "centre": 0.0, "right": 1 / 3}  # x share of the stage width
+WORD_Y = {"front": 0.15, "middle": 0.5, "back": 0.85}  # y share of the stage depth
+WORD_Z = {"floor": 0.0, "low": 0.5, "mid": 1.2, "high": 2.0}  # metres (ceiling: the room's)
+
+
+def _pct(v: float) -> float:
+    return round(v * 100, 2)
+
+
+def points_to_show(rigs: dict[str, dict[str, Any]], doc: dict[str, Any], sizes: dict[str, tuple[float, float, float]],
+                   running: str | None = None, date: str = "") -> tuple[dict[str, dict[str, Any]], dict[str, Any], list[str]]:
+    """Every rig's `positions:` and `room_zones:` into the show-wide points.yaml data (v26 B3).
+
+    `rigs`: current-format rig data by name; `doc`: points.yaml data so far; `sizes`: each rig's (stage width, depth,
+    ceiling). Returns (changed rigs only, the new points.yaml data with its `migration:` record, the report lines).
+    - Rigs in name order; a point id in more than one rig merges (first rig's place / name / tags; fallback angles
+      merged per head, first wins). A point with `at` keeps it; else its word place becomes metres from that rig's
+      stage size. Angles are kept as `fallback`.
+    - The Daslight edge points (pan_in_extent, pan_out_extent, front_edge, straight_down) become that rig's head limits
+      (pan between in / out, tilt between front edge / straight down, narrowed only) and are dropped as points.
+    - Rig room zones -> show-wide zones (by name, first wins); the Audience keep-out zone is added (from the running
+      rig's stage size) unless a zone named Audience exists; safe park on.
+    """
+    from .showpoints import EDGE_POINTS, audience_zone, point_doc
+
+    doc = copy.deepcopy(doc or {})
+    pts: dict[str, Any] = dict(doc.get("points") or {})
+    zones: list[Any] = [z for z in doc.get("zones") or [] if isinstance(z, dict)]
+    report: list[str] = []
+    changed: dict[str, dict[str, Any]] = {}
+    order = sorted(rigs)
+    for rn in order:
+        data = copy.deepcopy(rigs[rn])
+        touched = False
+        positions = data.get("positions") or {}
+        w, d, ceil = sizes.get(rn, (6.0, 4.0, 3.0))
+        if isinstance(positions, dict) and positions:
+            edges = {k: positions[k] for k in EDGE_POINTS if k in positions}
+            if edges:
+                limits = dict(data.get("head_limits") or {})
+                for axis, (a, b) in (("pan", ("pan_in_extent", "pan_out_extent")), ("tilt", ("front_edge", "straight_down"))):
+                    if a not in edges or b not in edges:
+                        continue
+                    ha, hb = (edges[a].get("heads") or {}), (edges[b].get("heads") or {})
+                    for fid in sorted(set(ha) & set(hb)):
+                        if fid == "*":
+                            continue
+                        lo, hi = sorted((float(ha[fid][axis]), float(hb[fid][axis])))
+                        cur = dict(limits.get(fid) or {})
+                        old = cur.get(axis)
+                        if isinstance(old, list) and len(old) == 2:
+                            nlo, nhi = max(lo, float(old[0]) / 100), min(hi, float(old[1]) / 100)
+                            if nlo >= nhi:
+                                report.append(f"rig {rn}: {fid} {axis} limit kept at {old[0]}-{old[1]} % ({a} / {b} "
+                                              f"give {_pct(lo)}-{_pct(hi)} %, which doesn't overlap)")
+                                continue
+                            lo, hi = nlo, nhi
+                        cur[axis] = [_pct(lo), _pct(hi)]
+                        limits[fid] = cur
+                        report.append(f"rig {rn}: {fid} {axis} limit {_pct(lo)}-{_pct(hi)} % (from {a} / {b})")
+                if limits:
+                    data["head_limits"] = limits
+                for k in edges:
+                    report.append(f"rig {rn}: point {k} dropped (it was a head limit)")
+            for pid, v in positions.items():
+                if pid in EDGE_POINTS or not isinstance(v, dict):
+                    continue
+                heads = {f: {"pan": float(x["pan"]), "tilt": float(x["tilt"])} for f, x in (v.get("heads") or {}).items()
+                         if isinstance(x, dict) and "pan" in x and "tilt" in x}
+                if pid in pts:
+                    fb = dict(pts[pid].get("fallback") or {})
+                    added = [f for f in heads if f not in fb]
+                    for f in added:
+                        fb[f] = heads[f]
+                    if fb:
+                        pts[pid]["fallback"] = fb
+                    report.append(f"point {pid}: merged from rig {rn}" + (f" (adds {', '.join(added)})" if added else ""))
+                    continue
+                if v.get("at") is not None:
+                    at = [float(c) for c in v["at"]]
+                    how = "metres kept"
+                else:
+                    st = v.get("stage") or {}
+                    zw = st.get("z", "floor")
+                    at = [WORD_X.get(st.get("x", "centre"), 0.0) * w, WORD_Y.get(st.get("y", "middle"), 0.5) * d,
+                          ceil if zw == "ceiling" else WORD_Z.get(zw, 0.0)]
+                    how = (f"from {st.get('x', 'centre')} / {st.get('y', 'middle')} / {zw} on a {w:g} x {d:g} m stage"
+                           if st else f"no place given: centre stage on a {w:g} x {d:g} m stage")
+                pts[pid] = point_doc(str(v.get("description") or pid), at, v.get("tags") or None, None, heads)
+                report.append(f"point {pid}: from rig {rn} at {', '.join(f'{c:.2f}' for c in at)} m ({how}); "
+                              f"its angles kept as the fallback")
+            data.pop("positions", None)
+            touched = True
+        rz = data.get("room_zones")
+        if isinstance(rz, list) and rz:
+            have = {z.get("name") for z in zones}
+            for z in rz:
+                if not isinstance(z, dict) or z.get("name") in have:
+                    if isinstance(z, dict):
+                        report.append(f"zone {z.get('name')}: rig {rn}'s copy dropped (already show-wide)")
+                    continue
+                nz = {k: x for k, x in z.items() if k != "black"}
+                nz["type"] = "black" if z.get("black") else z.get("type", "keep_out")
+                zones.append(nz)
+                have.add(z.get("name"))
+                report.append(f"zone {z.get('name')}: from rig {rn} ({nz['type'].replace('_', ' ')})")
+            data.pop("room_zones", None)
+            touched = True
+        cal = data.get("calibration")
+        if isinstance(cal, dict) and "safe_park" in cal:
+            cal.pop("safe_park")
+            if not cal:
+                data.pop("calibration")
+            touched = True
+        if touched:
+            changed[rn] = data
+    if not any(str(z.get("name", "")).lower() == "audience" for z in zones):
+        key = running if running in sizes else (order[0] if order else None)
+        w, d, _ = sizes.get(key or "", (6.0, 4.0, 3.0))
+        zones.append(audience_zone(w, d))
+        report.append(f"zone Audience: added (keep out, 1.0-2.0 m high, in front of a {w:g} x {d:g} m stage)")
+    doc["points"] = pts
+    doc["zones"] = zones
+    if doc.get("safe_park") is not True:
+        report.append("safe park on blackout: on")
+    doc["safe_park"] = True
+    doc["migration"] = {"date": date, "report": list(report)}
+    return changed, doc, report

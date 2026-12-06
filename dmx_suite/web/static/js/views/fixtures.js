@@ -191,7 +191,11 @@ async function removeFixture(f, i) {
     return renderPatch();
   }
   if (!confirm(t("fixtures.confirm_remove", { id: f.id }))) return;
-  if (await attempt(() => api("POST", "/api/store/fixture/remove", { id: f.id }), t("fixtures.removed", { id: f.id }))) await load();
+  const said = (r) => { // v26 A1: say which MIDI map entries lost it too
+    const midi = (r?.notes || []).filter((n) => n.startsWith("midi/"));
+    return midi.length ? t("fixtures.removed_midi", { id: f.id, list: midi.join("; ") }) : t("fixtures.removed", { id: f.id });
+  };
+  if (await attempt(() => api("POST", "/api/store/fixture/remove", { id: f.id }), said)) await load();
 }
 
 function addFixtures() {

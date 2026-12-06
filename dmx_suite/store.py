@@ -49,6 +49,16 @@ _BY_FIXTURE = (("place3d",), ("mount",), ("head_zones",), ("calibration", "heads
 _LISTS_OF_FIXTURES = (("auto", "exclude"), ("drum", "exclude"), ("profile", "master_exempt"))
 
 
+def _entry_text(m: dict[str, Any], where_of: Any) -> str:
+    """A MIDI map entry for people: `input snare`, `note ch10 #40`, `osc /x` (v26 A1)."""
+    from .midi.map import parse_map
+
+    try:
+        return str(where_of(parse_map({"mappings": [dict(m)]}).mappings[0]))
+    except Exception:  # noqa: BLE001 - a broken entry: say what it holds
+        return str(m.get("input") or f"{m.get('type', '?')} ch{m.get('channel', '?')} #{m.get('number', '?')}")
+
+
 def _drop_fixture(rig: dict[str, Any], fid: str) -> bool:
     """Take `fid` out of every rig setting keyed or listed by fixture id. True when anything changed."""
 
@@ -144,7 +154,7 @@ class ShowStore:
             return self.root / "panels.yaml"
         if kind == "inputs":
             return self.root / "inputs.yaml"
-        if kind in ("quality", "presets", "ratings", "midi_seen", "outputs", "stands"):
+        if kind in ("quality", "presets", "ratings", "midi_seen", "outputs", "stands", "points"):
             return self.root / f"{kind}.yaml"
         if kind == "device_profile":  # v21: a user profile copied into the show (travels in the .dms)
             self._check_name(name)
@@ -165,7 +175,8 @@ class ShowStore:
         """Current-format data, without `version:` (writes add it back)."""
         p = self.path(kind, name)
         if not p.exists():
-            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings", "midi_seen", "outputs", "stands"):
+            if kind in ("palettes", "panels", "inputs", "quality", "presets", "ratings", "midi_seen", "outputs", "stands",
+                        "points"):
                 return {}
             raise StoreError(f"no {kind} {name!r}")
         try:
@@ -223,6 +234,50 @@ class ShowStore:
                 return None, []
             names = [p.relative_to(self.root).as_posix() for p in changes]  # same on Windows and Linux
             return self._commit(changes, f"upgrade to file format {FORMAT}: {', '.join(names)}"), names
+
+    def migrate_points(self, running: str | None = None, dry_run: bool = False) -> dict[str, Any]:
+        """v26 B3: move every rig's points and room zones into the show-wide points.yaml, the Daslight edge points into
+        head limits, add the Audience zone and safe park (migrate.points_to_show). Runs once - when points.yaml has no
+        `migration:` record (a brand-new show copied from the starter shows too) - in one backed-up change. dry_run:
+        the report only, nothing written. Returns {ran, report, backup}."""
+        import datetime
+
+        from .fixtures import load_patch
+        from .migrate import points_to_show
+        from .paths import bundled_shows
+        from .place3d import stage_size
+        from .rig import parse_rig
+
+        if not dry_run and self.root.resolve() == bundled_shows().resolve():  # the starter shows stay as shipped: a
+            return {"ran": False, "backup": None,  # new show is a copy of them, migrated when it's first opened
+                    "report": ["the starter shows are left as shipped; a copy of them is moved when it's opened"]}
+        with self._lock:
+            doc = self.points_doc()
+            if doc.get("migration") is not None and not dry_run:
+                return {"ran": False, "report": list((doc["migration"] or {}).get("report") or []), "backup": None}
+            patch = load_patch(self.root / "fixtures.yaml")
+            rigs = {r: self.read("rig", r) for r in self.names("rig")}
+            sizes: dict[str, tuple[float, float, float]] = {}
+            for r, data in rigs.items():
+                try:
+                    rg = parse_rig(data, patch)
+                    st = stage_size(rg)
+                    sizes[r] = (st["width"], st["depth"], float((rg.room or {}).get("ceiling") or 3.0))
+                except (ConfigError, KeyError, TypeError, ValueError):
+                    sizes[r] = (6.0, 4.0, 3.0)
+            changed, new, report = points_to_show(rigs, doc, sizes, running, datetime.date.today().strftime("%d/%m/%Y"))
+            if dry_run:
+                return {"ran": False, "report": report, "backup": None, "preview": True}
+            changes: dict[Path, str | None] = {self.path("rig", r): self.text_for(self.path("rig", r), d)
+                                               for r, d in changed.items()}
+            changes.update(self._points_change(new))
+            try:
+                self._validate(changes)
+            except StoreError as e:
+                log.error("moving points to points.yaml was refused, nothing changed: %s", e)
+                return {"ran": False, "report": [f"not moved: {e}"], "backup": None}
+            bid = self._commit(changes, "points and zones move to points.yaml (show-wide), v26")
+            return {"ran": True, "report": report, "backup": bid}
 
     def _migrate_v15(self, staged: dict[Path, str | None], running: str | None) -> dict[Path, str | None]:
         """Format 15: the output curve lives on the fixture type only. Each rig's `curves: {type: {output}}` moves
@@ -907,64 +962,174 @@ class ShowStore:
         p = self.path("rig", rig)
         return self.apply({p: self.text_for(p, data)}, f"delete exclusion zone {name} ({head}), rig {rig}")
 
+    # ------------------------------------------------------------------ v26 B3: show-wide points and zones (points.yaml)
+
+    def points_doc(self) -> dict[str, Any]:
+        """points.yaml as data ({} when the show has none yet)."""
+        d = self.read("points")
+        return d if isinstance(d, dict) else {}
+
+    def _points_change(self, doc: dict[str, Any]) -> dict[Path, str | None]:
+        doc = {k: v for k, v in doc.items() if v not in (None, {}, [])}
+        p = self.path("points", "")
+        return {p: self.text_for(p, doc)}
+
     def put_point(self, rig: str, name: str, value: dict[str, Any], merge: bool = False) -> str:
-        """Add or replace head point `name` in a rig. merge=True keeps heads not in `value` (store
-        the heads just aimed). A head outside the rig's head limits is refused (rule 8)."""
+        """Add or replace show-wide point `name` (points.yaml; every rig uses it). `value` takes the v26 keys (name,
+        x, y, z, tags, fine, fallback) or the v3 / v9 ones (description, at, heads -> fallback). merge=True keeps
+        what isn't in `value` (store the heads just aimed). A legacy rig point of the same name moves into the show
+        file. A head outside rig `rig`'s head limits is refused (rule 8)."""
         from .fixtures import load_patch
         from .rig import parse_rig
+        from .showpoints import parse_point
 
         self._check_name(name)
         if not isinstance(value, dict):
-            raise StoreError("a point is {description, tags, stage, heads: {head: {pan, tilt}}}")
-        data = self.read("rig", rig)
-        points = data.get("positions") or {}
-        data["positions"] = points
-        old = dict(points.get(name) or {})
+            raise StoreError("a point is {name, x, y, z, tags, fine, fallback: {head: {pan, tilt}}}")
+        value = dict(value)
+        if "at" in value:
+            at = value.pop("at")
+            if at is not None:
+                if not isinstance(at, (list, tuple)) or len(at) not in (2, 3):
+                    raise StoreError(f"point {name} at: [x, y, z] in metres")
+                value.update(x=at[0], y=at[1], z=at[2] if len(at) > 2 else 0.0)
+        if "description" in value:
+            value.setdefault("name", value.pop("description"))
+        if "heads" in value:
+            value["fallback"] = value.pop("heads")
+        words = value.pop("stage", None)  # v3 word places: the point has metres now (converted below if it has none)
+        doc = self.points_doc()
+        pts = dict(doc.get("points") or {})
+        changes: dict[Path, str | None] = {}
+        old = dict(pts.get(name) or {})
+        if not old:  # a legacy rig point being edited moves into the show file (this rig's copy first)
+            for r in sorted(self.names("rig"), key=lambda n: n != rig):
+                data = self.read("rig", r)
+                legacy = (data.get("positions") or {}).get(name)
+                if legacy is None:
+                    continue
+                if not old:
+                    old = {"name": legacy.get("description") or name, "tags": legacy.get("tags") or [],
+                           "fallback": dict(legacy.get("heads") or {})}
+                    if legacy.get("at") is not None:
+                        old.update(x=legacy["at"][0], y=legacy["at"][1], z=legacy["at"][2])
+                else:  # another rig's angles fill the heads this one lacks
+                    old["fallback"] = {**(legacy.get("heads") or {}), **old["fallback"]}
+                data["positions"] = {k: v for k, v in data["positions"].items() if k != name}
+                if not data["positions"]:
+                    data.pop("positions")
+                rp = self.path("rig", r)
+                changes[rp] = self.text_for(rp, data)
         if merge:
-            heads = {**(old.get("heads") or {}), **(value.get("heads") or {})}
-            new = {**old, **{k: v for k, v in value.items() if k != "heads"}, "heads": heads}
+            new = {**old, **{k: v for k, v in value.items() if k not in ("fine", "fallback")}}
+            for k in ("fine", "fallback"):
+                if k in value or k in old:
+                    new[k] = {**(old.get(k) or {}), **(value.get(k) or {})}
         else:
-            new = dict(value)
-        new["heads"] = {f: {"pan": round(float(pv["pan"]), 5), "tilt": round(float(pv["tilt"]), 5)}
-                        for f, pv in (new.get("heads") or {}).items() if isinstance(pv, dict) and "pan" in pv and "tilt" in pv}
-        for k in ("description", "tags", "stage"):
+            new = value
+        if isinstance(words, dict) and words and "x" not in new and rig in self.names("rig"):
+            from .fixtures import load_patch as _lp
+            from .migrate import WORD_X, WORD_Y, WORD_Z
+            from .place3d import stage_size
+
+            try:
+                rg0 = parse_rig(self.read("rig", rig), _lp(self.root / "fixtures.yaml"))
+                st = stage_size(rg0)
+                ceil = float((rg0.room or {}).get("ceiling") or 3.0)
+            except (ConfigError, KeyError, TypeError, ValueError):
+                st, ceil = {"width": 6.0, "depth": 4.0}, 3.0
+            zw = words.get("z", "floor")
+            new.update(x=WORD_X.get(words.get("x", "centre"), 0.0) * st["width"],
+                       y=WORD_Y.get(words.get("y", "middle"), 0.5) * st["depth"],
+                       z=ceil if zw == "ceiling" else WORD_Z.get(zw, 0.0))
+        for k in ("fine", "fallback"):
+            if k in new:
+                new[k] = {f: {"pan": round(float(v["pan"]), 5), "tilt": round(float(v["tilt"]), 5)}
+                          for f, v in (new.get(k) or {}).items() if isinstance(v, dict) and "pan" in v and "tilt" in v}
+        for k in ("x", "y", "z"):
+            if k in new and new[k] is not None:
+                new[k] = round(float(new[k]), 3)
+        for k in ("name", "tags", "fine", "fallback"):
             if new.get(k) in (None, "", [], {}):
                 new.pop(k, None)
-        points[name] = new
-        r = parse_rig(data, load_patch(self.root / "fixtures.yaml"))
-        bad = [w for w in r.point_problems() if w.startswith(f"point {name}:")
-               and any(f" {f} is outside" in w for f in (value.get("heads") or {}))]
-        if bad:
-            raise StoreError(f"can't store inside the head limits' no-go zone (rule 8): {'; '.join(bad)}")
-        p = self.path("rig", rig)
-        return self.apply({p: self.text_for(p, data)}, f"point {name} on rig {rig}")
+        new.setdefault("name", name)
+        patch = load_patch(self.root / "fixtures.yaml")
+        try:
+            parse_point(name, new, patch)
+        except ConfigError as e:
+            raise StoreError(str(e)) from None
+        pts[name] = new
+        doc["points"] = pts
+        if rig in self.names("rig"):
+            rg = parse_rig(self.read("rig", rig), patch)
+            from .showpoints import apply_to_rig, parse_doc
+
+            apply_to_rig(rg, parse_doc(doc, patch))
+            bad = [w for w in rg.point_problems() if w.startswith(f"point {name}:")
+                   and any(f" {f} is outside" in w for f in (value.get("fallback") or {}))]
+            if bad:
+                raise StoreError(f"can't store inside the head limits' no-go zone (rule 8): {'; '.join(bad)}")
+        changes.update(self._points_change(doc))
+        return self.apply(changes, f"point {name} (show-wide)")
+
+    def add_points(self, points: dict[str, dict[str, Any]]) -> tuple[str | None, list[str]]:
+        """v26 B3: add show-wide points whose ids aren't taken (the Starter set), in one change. (backup, added)."""
+        doc = self.points_doc()
+        pts = dict(doc.get("points") or {})
+        legacy = {k for r in self.names("rig") for k in (self.read("rig", r).get("positions") or {})}
+        added = [k for k in points if k not in pts and k not in legacy]
+        if not added:
+            return None, []
+        for k in added:
+            pts[k] = points[k]
+        doc["points"] = pts
+        return self.apply(self._points_change(doc), f"starter points: {', '.join(added)}"), added
 
     def delete_point(self, rig: str, name: str) -> str:
-        data = self.read("rig", rig)
-        points = data.get("positions") or {}
-        if name not in points:
-            raise StoreError(f"rig {rig} has no point {name!r}")
-        others = [r for r in self.names("rig") if r != rig and name in (self.read("rig", r).get("positions") or {})]
-        if not others:
-            users = self.point_users(name)
-            if users:
-                raise StoreError(f"point {name} is still used: {', '.join(users)}")
-        del points[name]
-        if not points:
-            data.pop("positions")
-        p = self.path("rig", rig)
-        return self.apply({p: self.text_for(p, data)}, f"delete point {name} from rig {rig}")
+        """Delete a point: the show-wide one and any legacy rig copy (refused while a scene, look, show or panel uses
+        it)."""
+        doc = self.points_doc()
+        pts = dict(doc.get("points") or {})
+        changes: dict[Path, str | None] = {}
+        found = name in pts
+        for r in self.names("rig"):
+            data = self.read("rig", r)
+            if name in (data.get("positions") or {}):
+                found = True
+                data["positions"] = {k: v for k, v in data["positions"].items() if k != name}
+                if not data["positions"]:
+                    data.pop("positions")
+                rp = self.path("rig", r)
+                changes[rp] = self.text_for(rp, data)
+        if not found:
+            raise StoreError(f"no point {name!r}")
+        users = self.point_users(name)
+        if users:
+            raise StoreError(f"point {name} is still used: {', '.join(users)}")
+        if name in pts:
+            del pts[name]
+            doc["points"] = pts
+            changes.update(self._points_change(doc))
+        return self.apply(changes, f"delete point {name}")
 
     def rename_point(self, old: str, new: str) -> str:
-        """Rename a point in every rig and every scene, look, show and Override panel that names it."""
+        """Rename a point (show-wide and legacy rig copies) and every scene, look, show and Override panel that
+        names it."""
         self._check_name(new)
         changes: dict[Path, str | None] = {}
-        found = False
+        doc = self.points_doc()
+        pts = dict(doc.get("points") or {})
+        found = old in pts
+        if found:
+            if new in pts:
+                raise StoreError(f"there's already a point {new!r}")
+            doc["points"] = {(new if k == old else k): v for k, v in pts.items()}
+            changes.update(self._points_change(doc))
         for r in self.names("rig"):
             data = self.read("rig", r)
             points = data.get("positions") or {}
             if old in points:
-                if new in points:
+                if new in points or new in pts:
                     raise StoreError(f"rig {r} already has a point {new!r}")
                 data["positions"] = {(new if k == old else k): v for k, v in points.items()}
                 p = self.path("rig", r)
@@ -983,6 +1148,72 @@ class ShowStore:
             p = self.root / "panels.yaml"
             changes[p] = self.text_for(p, d)
         return self.apply(changes, f"rename point {old} -> {new}")
+
+    def put_zone(self, zone: dict[str, Any], old_name: str | None = None) -> str:
+        """Add or replace a show-wide zone by name (`old_name` renames); a legacy rig zone of either name goes."""
+        from .showpoints import zone_doc
+        from .stagecal import parse_room_zones
+
+        try:
+            box = parse_room_zones([dict(zone)])[0]
+        except ConfigError as e:
+            raise StoreError(str(e)) from None
+        names = {box.name, str(old_name or box.name)}
+        doc = self.points_doc()
+        zones = [z for z in doc.get("zones") or [] if isinstance(z, dict) and z.get("name") not in names]
+        doc["zones"] = [*zones, zone_doc(box)]
+        changes = self._legacy_zones_out(names)
+        changes.update(self._points_change(doc))
+        return self.apply(changes, f"zone {box.name}")
+
+    def set_zones(self, zones: Any, note: str = "") -> str:
+        """The whole list of show-wide zones (the v10 zone editor's auto-save); legacy rig zones go."""
+        from .showpoints import zone_doc
+        from .stagecal import parse_room_zones
+
+        if not isinstance(zones, list):
+            raise StoreError("zones: a list of room zones")
+        try:
+            boxes = parse_room_zones(zones)
+        except ConfigError as e:
+            raise StoreError(str(e)) from None
+        doc = self.points_doc()
+        doc["zones"] = [zone_doc(b) for b in boxes]
+        changes = self._legacy_zones_out(None)
+        changes.update(self._points_change(doc))
+        return self.apply(changes, note or "zones")
+
+    def delete_zone(self, name: str) -> str:
+        doc = self.points_doc()
+        zones = [z for z in doc.get("zones") or [] if isinstance(z, dict)]
+        keep = [z for z in zones if z.get("name") != name]
+        changes = self._legacy_zones_out({name})
+        if len(keep) == len(zones) and not changes:
+            raise StoreError(f"no zone {name!r}")
+        doc["zones"] = keep
+        changes.update(self._points_change(doc))
+        return self.apply(changes, f"delete zone {name}")
+
+    def _legacy_zones_out(self, names: set[str] | None) -> dict[Path, str | None]:
+        """Rig files with their legacy `room_zones:` of these names (None: all) taken out."""
+        out: dict[Path, str | None] = {}
+        for r in self.names("rig"):
+            data = self.read("rig", r)
+            zs = data.get("room_zones") or []
+            keep = [z for z in zs if names is not None and not (isinstance(z, dict) and z.get("name") in names)]
+            if len(keep) != len(zs):
+                if keep:
+                    data["room_zones"] = keep
+                else:
+                    data.pop("room_zones", None)
+                rp = self.path("rig", r)
+                out[rp] = self.text_for(rp, data)
+        return out
+
+    def set_safe_park(self, on: bool) -> str:
+        doc = self.points_doc()
+        doc["safe_park"] = bool(on)
+        return self.apply(self._points_change(doc), f"safe park {'on' if on else 'off'}")
 
     @contextmanager
     def recovery(self) -> Iterator[None]:
@@ -1249,11 +1480,13 @@ class ShowStore:
         p = self.path("fixtures", "")
         return self.apply({p: self.text_for(p, data)}, f"patch: {len(fixtures)} fixtures")
 
-    def remove_fixture(self, fid: str) -> str:
+    def remove_fixture(self, fid: str, notes: list[str] | None = None) -> str:
         """Take a fixture out of the patch and every rig in one change: layout, head limits, fixture lists and (v23
         A2) everything else a rig keys by fixture - head points, 3D place, calibration, mount, head zones, auto
-        classes / exclude, drum exclude and the profile's MASTER exemptions. Scenes that still name it load with the
-        layer skipping it (a warning); looks that name it directly refuse the change."""
+        classes / exclude, drum exclude and the profile's MASTER exemptions; (v26 A1) and out of every MIDI map
+        entry's fixtures (an entry left empty goes; `notes` gets what was removed). Scenes that still name it load
+        with the layer skipping it (a warning); looks that name it directly refuse the change."""
+        notes = [] if notes is None else notes
         data = self.read("fixtures")
         fx = [f for f in data.get("fixtures") or [] if f.get("id") != fid]
         if len(fx) == len(data.get("fixtures") or []):
@@ -1275,7 +1508,172 @@ class ShowStore:
             if touched:
                 rp = self.path("rig", name)
                 changes[rp] = self.text_for(rp, rig)
+        changes.update(self._midi_without(fid, notes))
         return self.apply(changes, f"remove fixture {fid}")
+
+    def remove_fixture_report(self, fid: str) -> tuple[str, list[str]]:
+        """v26 A1 (#85): remove_fixture, with what came out of the MIDI maps (for the UI / Claude)."""
+        notes: list[str] = []
+        return self.remove_fixture(fid, notes), notes
+
+    def _midi_without(self, fid: str, notes: list[str]) -> dict[Path, str | None]:
+        """v26 A1 (#85): every MIDI map entry's `fixtures:` list without `fid` (and its pixel selections, `bar_1:px3`);
+        an entry left with no fixtures goes. Named and raw (unnamed) entries alike."""
+        from .midi.map import where_of
+
+        out: dict[Path, str | None] = {}
+        for name in self.names("midi"):
+            data = self.read("midi", name)
+            maps = data.get("mappings")
+            if not isinstance(maps, list):
+                continue
+            keep: list[Any] = []
+            touched = False
+            for m in maps:
+                fx = m.get("fixtures") if isinstance(m, dict) else None
+                if isinstance(fx, str):
+                    fx = [fx]
+                if not isinstance(fx, list) or not any(str(x).partition(":")[0] == fid for x in fx):
+                    keep.append(m)
+                    continue
+                touched = True
+                left = [x for x in fx if str(x).partition(":")[0] != fid]
+                where = _entry_text(m, where_of)
+                if left:
+                    m["fixtures"] = left
+                    keep.append(m)
+                    notes.append(f"midi/{name}.yaml {where}: {fid} taken out of {m.get('action', 'flash')}")
+                else:
+                    notes.append(f"midi/{name}.yaml {where}: {m.get('action', 'flash')} entry removed (it only had {fid})")
+            if touched:
+                data["mappings"] = keep
+                mp = self.path("midi", name)
+                out[mp] = self.text_for(mp, data)
+        ip = self.path("inputs", "")  # drum kit pads' flashes (inputs.yaml kits) name fixtures the same way
+        if ip.exists():
+            data = self.read("inputs")
+            touched = False
+            for kid, kit in (data.get("kits") or {}).items():
+                for pid, piece in ((kit or {}).get("pieces") or {}).items():
+                    for zid, z in ((piece or {}).get("zones") or {}).items():
+                        fl = (z or {}).get("flash")
+                        fx = fl.get("fixtures") if isinstance(fl, dict) else None
+                        fx = [fx] if isinstance(fx, str) else fx
+                        if not isinstance(fx, list) or not any(str(x).partition(":")[0] == fid for x in fx):
+                            continue
+                        touched = True
+                        left = [x for x in fx if str(x).partition(":")[0] != fid]
+                        where = f"kit {kid} {pid} {zid}"
+                        if left and isinstance(fl, dict):
+                            fl["fixtures"] = left
+                            notes.append(f"inputs.yaml {where}: {fid} taken out of its flash")
+                        else:
+                            del z["flash"]
+                            notes.append(f"inputs.yaml {where}: flash removed (it only had {fid})")
+            if touched:
+                out[ip] = self.text_for(ip, data)
+        return out
+
+    # ------------------------------------------------------------------ v26 A1: raw (unnamed) MIDI map entries
+
+    @staticmethod
+    def _raw_key(m: Any) -> tuple[str, int, int, str] | None:
+        """A raw entry's message: (type, channel, number, port) or ("osc", 0, 0, address); None for named entries."""
+        if not isinstance(m, dict) or "input" in m:
+            return None
+        t = m.get("type")
+        if t == "osc":
+            return ("osc", 0, 0, str(m.get("address", "")))
+        if t in ("note", "program_change", "control_change"):
+            try:
+                return (str(t), int(m["channel"]), int(m["number"]), str(m.get("port") or "").lower())
+            except (KeyError, TypeError, ValueError):
+                return None
+        return None
+
+    @staticmethod
+    def raw_key_of(key: dict[str, Any]) -> tuple[str, int, int, str]:
+        """The key the UI / Claude sends ({type, channel, number, port} or {type: osc, address})."""
+        t = str(key.get("type", ""))
+        if t == "osc":
+            return ("osc", 0, 0, str(key.get("address", "")))
+        try:
+            return (t, int(key.get("channel", 0)), int(key.get("number", 0)), str(key.get("port") or "").lower())
+        except (TypeError, ValueError) as e:
+            raise StoreError("a raw mapping is named by type, channel and number (or an OSC address)") from e
+
+    def raw_mappings(self, map_name: str) -> list[dict[str, Any]]:
+        """The map's raw entries (as in the file)."""
+        return [dict(m) for m in self.read("midi", map_name).get("mappings") or [] if self._raw_key(m) is not None]
+
+    def edit_raw_mapping(self, map_name: str, action: str, key: dict[str, Any], fixtures: Any = None) -> tuple[str, str]:
+        """v26 A1 (#85): delete a raw entry, set a raw flash's fixtures, or convert it to a named input (inputs.yaml
+        gets the input when no input is already exactly that message; the entry then names it). Converting refuses
+        when the input already does the same thing (a map entry or the active kit's flash): delete the duplicate.
+        Returns (backup id, what was done)."""
+        from .midi.map import parse_map, where_of
+        from .midi.named import parse_inputs
+        from .migrate import mappings_to_inputs
+
+        if action not in ("delete", "fixtures", "convert"):
+            raise StoreError("raw mapping action must be delete, fixtures or convert")
+        want = self.raw_key_of(key)
+        data = self.read("midi", map_name)
+        maps = list(data.get("mappings") or [])
+        at = next((i for i, m in enumerate(maps) if self._raw_key(m) == want), None)
+        if at is None:
+            raise StoreError(f"midi/{map_name}.yaml has no raw mapping {want[0]} ch{want[1]} #{want[2]}"
+                             if want[0] != "osc" else f"midi/{map_name}.yaml has no raw mapping osc {want[3]}")
+        entry = dict(maps[at])
+        try:
+            where = where_of(parse_map({"mappings": [dict(entry)]}).mappings[0])
+        except Exception:  # noqa: BLE001 - a broken entry can still be deleted
+            where = f"{want[0]} ch{want[1]} #{want[2]}"
+        mp = self.path("midi", map_name)
+        changes: dict[Path, str | None] = {}
+        if action == "delete":
+            del maps[at]
+            done = f"deleted raw mapping {where}"
+        elif action == "fixtures":
+            if entry.get("action") != "flash":
+                raise StoreError(f"{where}: only a flash's fixtures can be edited here; convert it to an input instead")
+            fx = [x.strip() for x in fixtures.split(",")] if isinstance(fixtures, str) else list(fixtures or [])
+            fx = [str(x) for x in fx if str(x).strip()]
+            if not fx:
+                raise StoreError(f"{where}: a flash needs fixtures (or delete it)")
+            maps[at] = {**entry, "fixtures": fx}
+            done = f"{where}: flash {', '.join(fx)}"
+        else:
+            inputs = self.read("inputs") if self.path("inputs", "").exists() else {}
+            have = parse_inputs(inputs).candidates(want[0], want[1], want[2], want[3] if want[0] != "osc" else "",
+                                                   want[3] if want[0] == "osc" else "")
+            if have:  # an input (a device's or the kit's) already is this message: name it
+                rest = {k: v for k, v in entry.items() if k not in ("type", "channel", "number", "port", "address")}
+                new_inputs, conv = inputs, {"input": have[0].id, **rest}
+            else:
+                new_inputs, out = mappings_to_inputs(inputs, {"m": {"mappings": [entry]}})
+                conv = out["m"]["mappings"][0]
+            iid = conv.get("input")
+            if not iid:
+                raise StoreError(f"{where}: can't be made into an input")
+            act = entry.get("action")
+            dup = [m for i, m in enumerate(maps) if i != at and isinstance(m, dict) and m.get("input") == iid
+                   and m.get("action") == act]
+            ins = parse_inputs(new_inputs)
+            kit = ins.kits.get(ins.active_kit or "")
+            if act == "flash" and kit is not None and any(z.input == iid and z.flash for _, z in kit.zones()):
+                dup.append({"kit": kit})
+            if dup:
+                name = ins.inputs[iid].name if iid in ins.inputs else iid
+                raise StoreError(f"{where}: {name} already does {act}; delete this raw mapping instead")
+            maps[at] = conv
+            if new_inputs != inputs:
+                ip = self.path("inputs", "")
+                changes[ip] = self.text_for(ip, stamped(new_inputs))
+            done = f"{where} is now input {iid}"
+        data["mappings"] = maps
+        changes[mp] = self.text_for(mp, data)
+        return self.apply(changes, f"MIDI map {map_name}: {done}"), done
 
     # ------------------------------------------------------------------ groups
 

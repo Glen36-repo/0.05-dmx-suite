@@ -423,7 +423,10 @@ def room_at(page, x, y):
 
 
 def room_zones(app, root):
-    return rig(root, app.names[0]).get("room_zones") or []
+    """v26 B3: zones are show-wide (points.yaml), each with a type."""
+    p = root / "points.yaml"
+    zs = ((yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("zones") or []) if p.exists() else []
+    return [{k: v for k, v in z.items() if k != "type"} | ({"black": True} if z.get("type") == "black" else {}) for z in zs]
 
 
 def open_room(page):

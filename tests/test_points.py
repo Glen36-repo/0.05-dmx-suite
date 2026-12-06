@@ -142,10 +142,12 @@ def test_rename_and_delete_points(store):
     assert "spare" not in load_show(store.root).rig.points
 
 
-def test_points_are_per_rig(store):
+def test_points_are_show_wide(store):
+    """v26 B3 (#88): points were per rig; a point stored from one rig is now in every rig (points.yaml)."""
     store.put_point("full", "singer", {"description": "Lead vocal", "heads": {"mh_a": {"pan": 0.5, "tilt": 0.4}}})
     assert "singer" in load_show(store.root, rig="full").rig.points
-    assert "singer" not in load_show(store.root, rig="small").rig.points
+    small = load_show(store.root, rig="small").rig.points["singer"]
+    assert small.shared and small.heads == {"mh_a": (0.5, 0.4)} and small.label == "Lead vocal"
 
 
 def test_16_bit_points(engine, view):

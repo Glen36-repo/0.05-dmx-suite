@@ -188,6 +188,7 @@ def test_step_editor_lit(ui):
     page, app, root, _ = ui
     open_steps(page)
     page.click("#scene-group-tabs [data-group=bars]")
+    page.click("#write-prog")  # v26: in the programmer (test_ui_v26_steps covers Lit % written into the step)
     page.click("#step-programmer .swatches button[title=red]")
     page.wait_for_selector("#step-programmer input[data-lit]")
     page.eval_on_selector("#step-programmer input[data-lit]", "e => { e.value = 50; e.dispatchEvent(new Event('change')); }")

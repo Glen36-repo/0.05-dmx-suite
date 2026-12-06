@@ -132,8 +132,8 @@ class Calibrator:
             "points": [{"name": pt.name, "at": list(pt.at) if pt.at is not None else None,
                         "heads": sorted(pt.heads), "description": pt.description} for pt in rig.points.values()],
             "manual_mount": dict(rig.mount),
-            "room_zones": [{**room_zone_dict(b), "black": b.black} for b in rig.room_zones],
-            "safe_park": bool(rig.calibration.safe_park) if rig.calibration is not None else False,
+            "room_zones": [{**room_zone_dict(b), "black": b.black, "type": b.type} for b in rig.room_zones],
+            "safe_park": rig.safe_park,  # v26 B3: the show's setting (points.yaml), else the calibration's
             "blocked": self._blocked(),
             "beam_match": self.beam.status(),  # v14
             "axis_set": self.axis.status(),  # v22
@@ -322,54 +322,34 @@ class Calibrator:
 
     # v9 E: room zones (rule 8) and safe park - plain rig edits, so not tied to the show being stopped
     def put_room_zone(self, b: dict[str, Any]) -> None:
-        """Add or replace a room zone by name (`old_name` renames)."""
-        from .stagecal import parse_room_zones
-
+        """Add or replace a room zone by name (`old_name` renames). v26 B3: zones are show-wide (points.yaml)."""
         z = dict(b.get("zone") or {})
-        box = parse_room_zones([z])[0]  # a readable error before the rig check
-        data = self._data()
-        old = {box.name, str(b.get("old_name") or box.name)}
-        zones = [x for x in data.get("room_zones") or [] if isinstance(x, dict) and x.get("name") not in old]
-        data["room_zones"] = [*zones, room_zone_dict(box)]
-        self.app.store.put("rig", self.app.names[0], data, f"room zone {box.name}")
+        self.app.store.put_zone(z, b.get("old_name"))
         self.app.reload()
 
     def set_room_zones(self, b: dict[str, Any]) -> None:
-        """v10 zone editor (auto-save, undo / redo): the whole list of room zones."""
-        from .stagecal import parse_room_zones
-
+        """v10 zone editor (auto-save, undo / redo): the whole list of room zones (v26: show-wide)."""
         zs = b.get("zones")
         if not isinstance(zs, list):
             raise ValueError("zones: a list of room zones")
-        boxes = parse_room_zones(zs)  # a readable error before the rig check
-        data = self._data()
-        if boxes:
-            data["room_zones"] = [room_zone_dict(x) for x in boxes]
-        else:
-            data.pop("room_zones", None)
-        self.app.store.put("rig", self.app.names[0], data, str(b.get("note") or "room zones"))
+        self.app.store.set_zones(zs, str(b.get("note") or "room zones"))
         self.app.reload()
 
     def delete_room_zone(self, b: dict[str, Any]) -> None:
         name = str(b["name"])
-        data = self._data()
-        zones = [x for x in data.get("room_zones") or [] if isinstance(x, dict) and x.get("name") != name]
-        if len(zones) == len(data.get("room_zones") or []):
+        if not any(z.name == name for z in self.rig.room_zones):
             raise ValueError(f"no room zone {name!r}")
-        if zones:
-            data["room_zones"] = zones
-        else:
-            data.pop("room_zones", None)
-        self.app.store.put("rig", self.app.names[0], data, f"delete room zone {name}")
+        self.app.store.delete_zone(name)
         self.app.reload()
 
     def set_safe_park(self, b: dict[str, Any]) -> None:
+        """v26 B3: safe park is a show setting (points.yaml); the calibration's old flag is dropped."""
         cal = self._cal()
-        if b.get("on"):
-            cal["safe_park"] = True
-        else:
+        if "safe_park" in cal:
             cal.pop("safe_park", None)
-        self._write(cal, f"safe park {'on' if b.get('on') else 'off'}")
+            self._write(cal, "safe park moves to the show (points.yaml)")
+        self.app.store.set_safe_park(bool(b.get("on")))
+        self.app.reload()
 
     def clear(self, b: dict[str, Any]) -> None:
         """Start again: drop the aims (marks and stage kept). The saved calibration stays until Save."""

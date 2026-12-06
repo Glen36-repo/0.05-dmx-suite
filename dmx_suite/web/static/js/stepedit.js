@@ -9,6 +9,12 @@
 // Undo / redo inside the editor; YAML side panel round-trips through the server; copy / paste a
 // light's values or a whole step. Every change is checked (validate_scene) and problems are pinned to
 // their step.
+//
+// v26 (#91): editing a step edits that step. With the write switch on This step (the default) colour, level, beam,
+// position and pixel changes go straight into the selected step (one undo per burst of changes); Programmer keeps
+// the buffer and Record for building from it. Leaving a step, or the scene, with anything only in the programmer
+// asks Record / Discard / Cancel; a step switch clears the programmer. The stage view draws the selected step
+// (tracking and the programmer included) from /api/steps/render - nothing is sent to the rig unless Live is on.
 import { api, attempt, cmd, toast } from "./api.js";
 import { $, el, remember } from "./dom.js";
 import { t } from "./i18n.js";
@@ -31,6 +37,9 @@ let past = [], future = []; // editor undo / redo (doc snapshots)
 let lastSnap = "";
 let yamlOpen = false;
 let previewTimer = null;
+let writeTo = "step"; // v26: "step" = edits go into the selected step; "prog" = into the programmer buffer
+let snapTimer = null; // v26: a burst of step edits is one undo entry
+let stageTimer = null, stageKey = ""; // v26: the stage view's render of the step
 
 const STEP_CLIP = "dmx-suite.step";
 const VALUE_CLIP = "dmx-suite.values";
@@ -56,6 +65,7 @@ export function toggleSteps(doc, on) {
   }
   currentStep = 0;
   prog = {};
+  stageKey = "";
   past = [];
   future = [];
 }
@@ -63,6 +73,8 @@ export function toggleSteps(doc, on) {
 // ---------------------------------------------------------------- undo / redo (the editor's own)
 
 function snapshot() {
+  clearTimeout(snapTimer);
+  snapTimer = null;
   const s = JSON.stringify(docRef);
   if (s === lastSnap) return;
   if (lastSnap) past.push(lastSnap);
@@ -80,13 +92,55 @@ function restore(json) {
   ctxRef.changed(true);
 }
 
-export function undo() { if (past.length) { future.push(JSON.stringify(docRef)); restore(past.pop()); } }
-export function redo() { if (future.length) { past.push(JSON.stringify(docRef)); restore(future.pop()); } }
+function flushEdits() { if (snapTimer) snapshot(); }
+
+export function undo() { flushEdits(); if (past.length) { future.push(JSON.stringify(docRef)); restore(past.pop()); } }
+export function redo() { flushEdits(); if (future.length) { past.push(JSON.stringify(docRef)); restore(future.pop()); } }
 
 function changed() {
   snapshot();
   ctxRef.changed();
   sendLive();
+}
+
+// v26: a value edited in the step: list, panel and stage at once, one undo entry once the edits pause
+function stepEdited() {
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => { snapshot(); renderTransportOnly(); }, 400);
+  ctxRef.touched?.();
+  renderList();
+  renderProgrammer();
+  renderStage();
+  sendLive();
+}
+
+// ---------------------------------------------------------------- v26: never drop the programmer silently
+
+// resolves true to go on (recorded or discarded, or nothing to lose), false to stay
+export function confirmLeave() {
+  if (!docRef || !isSteps(docRef) || !Object.keys(prog).length) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    $("#prog-guard")?.remove();
+    const n = currentStep + 1;
+    const done = (ok) => { dlg.close(); dlg.remove(); resolve(ok); };
+    const dlg = el("dialog", { id: "prog-guard", class: "clear-dialog" },
+      el("h3", { text: t("steps.guard_title") }),
+      el("p", { text: t("steps.guard_text", { n: Object.keys(prog).length, step: n }) }),
+      el("div", { class: "row wrap" },
+        el("button", { type: "button", class: "primary", id: "guard-record", onclick: () => { record("merge"); done(true); } }, t("steps.guard_record", { n })),
+        el("button", { type: "button", class: "danger-text", id: "guard-discard", onclick: () => { prog = {}; done(true); } }, t("steps.guard_discard")),
+        el("button", { type: "button", id: "guard-cancel", onclick: () => done(false) }, t("steps.guard_cancel"))));
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
+
+// leave the selected step (another step, a new / removed / moved one): ask first, then a clean programmer
+async function leaveStep(fn) {
+  if (!(await confirmLeave())) return;
+  prog = {};
+  fn();
 }
 
 // ---------------------------------------------------------------- helpers
@@ -103,6 +157,15 @@ function numIn(value, onChange, opts = {}) {
 function select(options, value, onChange, attrs = {}) {
   return el("select", { ...attrs, onchange: (e) => onChange(e.target.value) },
     ...options.map(([v, label]) => el("option", { value: v, selected: v === value || undefined }, label)));
+}
+
+// v26: any colour (name, #hex, emitter mix, off) as an emitter mix 0-1, for the faders
+function rgbOf(c) {
+  if (c && typeof c === "object") return { ...c };
+  const h = hexOf(c);
+  if (!h || !/^#[0-9a-f]{6}$/i.test(h)) return {};
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  return Object.fromEntries([["red", r], ["green", g], ["blue", b]].filter(([, v]) => v > 0));
 }
 
 function hexOf(c) {
@@ -165,10 +228,32 @@ function play() {
 function stop() { attempt(() => api("POST", "/api/control", { cmd: "preview_end" })); }
 
 function go(i) {
-  currentStep = Math.max(0, Math.min(docRef.steps.length - 1, i));
-  ctxRef.changed(true);
-  sendLive();
+  const to = Math.max(0, Math.min(docRef.steps.length - 1, i));
+  if (to === currentStep) return;
+  leaveStep(() => {
+    currentStep = to;
+    ctxRef.changed(true);
+    sendLive();
+  });
 }
+
+// ---------------------------------------------------------------- v26: the stage view draws the step
+
+function renderStage() {
+  if (!docRef || !isSteps(docRef) || !ctxRef?.drawStage) return;
+  clearTimeout(stageTimer);
+  stageTimer = setTimeout(async () => {
+    const scene = stepData();
+    const key = JSON.stringify([scene, currentStep]);
+    if (key === stageKey) return;
+    stageKey = key;
+    try {
+      const r = await api("POST", "/api/steps/render", { scene, index: currentStep });
+      if (key === stageKey && isSteps(docRef) && r.ok) ctxRef.drawStage(r.fixtures);
+    } catch { stageKey = ""; } // a scene that doesn't check yet: the error shows on its step
+  }, 80);
+}
+export function redrawStage() { stageKey = ""; renderStage(); }
 
 // ---------------------------------------------------------------- set vs tracked (server's view)
 
@@ -187,9 +272,12 @@ async function loadView() {
 // the value a light shows for an attribute at this step, and where it comes from
 function shownValue(attr) {
   const ids = selIds();
-  for (const target of Object.keys(prog)) if (prog[target][attr] !== undefined && ctxRef.selectionNames().includes(target)) {
+  const names = ctxRef.selectionNames();
+  for (const target of Object.keys(prog)) if (prog[target][attr] !== undefined && names.includes(target)) {
     return { value: prog[target][attr], source: "programmer" };
   }
+  const own = docRef.steps[currentStep]?.set || {}; // v26: what this step sets, before the server's view catches up
+  for (const n of names) if (own[n]?.[attr] !== undefined) return { value: own[n][attr], source: "set", from_step: currentStep };
   for (const id of ids) {
     const e = view?.fixtures?.[id]?.[attr];
     if (e) return e;
@@ -199,9 +287,21 @@ function shownValue(attr) {
 
 // ---------------------------------------------------------------- the programmer
 
-function put(attr, value) {
+function put(attr, value, into = writeTo) {
   const names = ctxRef.selectionNames();
   if (!names.length) return toast(t("scenes.select_first"), true);
+  if (into === "step") { // v26: straight into the selected step
+    const st = docRef.steps[currentStep];
+    st.set ||= {};
+    for (const n of names) {
+      st.set[n] ||= {};
+      if (value === undefined) delete st.set[n][attr];
+      else st.set[n][attr] = JSON.parse(JSON.stringify(value));
+      if (!Object.keys(st.set[n]).length) delete st.set[n];
+      if (prog[n]) { delete prog[n][attr]; if (!Object.keys(prog[n]).length) delete prog[n]; }
+    }
+    return stepEdited();
+  }
   for (const n of names) {
     prog[n] ||= {};
     if (value === undefined) delete prog[n][attr];
@@ -209,6 +309,7 @@ function put(attr, value) {
     if (!Object.keys(prog[n]).length) delete prog[n];
   }
   renderProgrammer();
+  renderStage();
   sendLive();
 }
 
@@ -264,14 +365,18 @@ function colourTab(ids) {
   const fx = ctxRef.fx;
   const cur = shownValue("colour")?.value;
   const emit = new Set(ids.flatMap((id) => fixtureOf(id)?.emitters || []));
+  const base = rgbOf(cur); // v26: a swatch shows on the faders too (0-255)
   const faders = ["red", "green", "blue", "white", "amber", "uv"].filter((k) => emit.has(k)).map((k) => {
-    const base = typeof cur === "object" && cur ? cur : {};
-    return field(t("wheel." + k), el("input", { type: "range", min: 0, max: 1, step: 0.01, value: base[k] ?? 0, "data-fader": k,
+    const out = el("span", { class: "muted fader-val", text: String(Math.round((base[k] || 0) * 255)) });
+    return field(t("wheel." + k), el("span", { class: "slider" }, el("input", { type: "range", min: 0, max: 255, step: 1,
+      value: Math.round((base[k] || 0) * 255), "data-fader": k,
+      oninput: (e) => { out.textContent = e.target.value; },
       onchange: (e) => {
-        const c = typeof cur === "object" && cur ? { ...cur } : {};
-        c[k] = +e.target.value;
-        put("colour", c);
-      } }));
+        const c = { ...rgbOf(cur) };
+        c[k] = Math.round(+e.target.value) / 255;
+        for (const x of Object.keys(c)) if (!c[x]) delete c[x];
+        put("colour", Object.keys(c).length ? c : "off");
+      } }), out));
   });
   const pals = Object.entries(fx.palettes || {}).map(([k, p]) => el("div", { class: "pal-row" }, el("span", { class: "muted", text: p.name }),
     ...p.hex.map((h, i) => el("button", { class: "sw", style: `background:${h}`, title: p.colours[i], onclick: () => put("colour", p.colours[i]) }))));
@@ -366,7 +471,15 @@ function renderProgrammer() {
   const body = !ids.length ? [el("p", { class: "muted", text: t("steps.select_lights") })]
     : tab === "position" ? positionTab(ids) : tab === "beam" ? beamTab(ids) : tab === "pixels" ? pixelsTab(ids) : colourTab(ids);
   const progN = Object.keys(prog).length;
+  const names = ctxRef.selectionNames();
+  const editing = !ids.length ? t("steps.editing_none")
+    : t("steps.editing", { names: names.join(", ") + (names.some((n) => !ids.includes(n)) ? ` (${ids.join(", ")})` : "") });
+  const wbtn = (k) => el("button", { type: "button", id: "write-" + k, class: writeTo === k ? "on" : "", "aria-pressed": String(writeTo === k),
+    title: t("steps.write_" + k + "_tip"), onclick: () => { writeTo = k; renderProgrammer(); } }, t("steps.write_" + k));
   box.replaceChildren(
+    el("div", { class: "row wrap step-editing" }, el("b", { id: "step-editing", text: editing }),
+      el("span", { class: "seg write-to", role: "group", "aria-label": t("steps.write_to") }, el("span", { class: "muted", text: t("steps.write_to") }),
+        wbtn("step"), wbtn("prog"))),
     el("div", { class: "tabs prog-tabs", role: "tablist" }, ...tabs.map((k) => el("button", { class: k === tab ? "on" : "", "data-tab": k,
       onclick: () => { tab = k; remember.set("steps.tab", k); renderProgrammer(); } }, t("steps.tab_" + k)))),
     el("div", { class: "prog-body" }, ...body),
@@ -400,7 +513,7 @@ function pasteValues() {
   let vals = null;
   try { vals = JSON.parse(localStorage.getItem(VALUE_CLIP) || "null"); } catch {}
   if (!vals) return toast(t("scenes.nothing_copied"), true);
-  for (const [k, v] of Object.entries(vals)) put(k, v);
+  for (const [k, v] of Object.entries(vals)) put(k, v, "prog"); // v26: pasted values wait in the programmer
 }
 
 function copyStep(i) {
@@ -412,9 +525,11 @@ function pasteStep() {
   let st = null;
   try { st = JSON.parse(localStorage.getItem(STEP_CLIP) || "null"); } catch {}
   if (!st) return toast(t("scenes.nothing_copied"), true);
-  docRef.steps.splice(currentStep + 1, 0, st);
-  currentStep += 1;
-  changed();
+  leaveStep(() => {
+    docRef.steps.splice(currentStep + 1, 0, st);
+    currentStep += 1;
+    changed();
+  });
 }
 
 async function capture() {
@@ -482,20 +597,23 @@ function renderList() {
     el("button", { class: "link name", onclick: () => go(i) }, el("b", { text: `${i + 1}` }), ` ${st.name || ""}`),
     thumb(st), el("span", { class: "muted step-time", text: timing(st) }),
     el("span", { class: "tools" },
-      el("button", { class: "mini", title: t("steps.insert_after"), onclick: () => { steps.splice(i + 1, 0, { name: t("steps.step_n", { n: steps.length + 1 }), set: {} }); currentStep = i + 1; changed(); } }, "+"),
-      el("button", { class: "mini", title: t("steps.duplicate"), onclick: () => { steps.splice(i + 1, 0, JSON.parse(JSON.stringify(st))); currentStep = i + 1; changed(); } }, "⧉"),
+      el("button", { class: "mini", title: t("steps.insert_after"), onclick: () => leaveStep(() => { steps.splice(i + 1, 0, { name: t("steps.step_n", { n: steps.length + 1 }), set: {} }); currentStep = i + 1; changed(); }) }, "+"),
+      el("button", { class: "mini", title: t("steps.duplicate"), onclick: () => leaveStep(() => { steps.splice(i + 1, 0, JSON.parse(JSON.stringify(st))); currentStep = i + 1; changed(); }) }, "⧉"),
       el("button", { class: "mini", title: t("steps.copy_step"), onclick: () => copyStep(i) }, "⎘"),
       el("button", { class: "mini danger-text", title: t("scenes.remove"), disabled: steps.length < 2 || undefined,
-        onclick: () => { steps.splice(i, 1); currentStep = Math.max(0, Math.min(currentStep, steps.length - 1)); picked.clear(); changed(); } }, "✕")));
+        onclick: () => leaveStep(() => { steps.splice(i, 1); currentStep = Math.max(0, Math.min(currentStep, steps.length - 1)); picked.clear(); changed(); }) }, "✕")));
     li.addEventListener("dragstart", () => { dragFrom = i; });
     li.addEventListener("dragover", (e) => e.preventDefault());
     li.addEventListener("drop", (e) => {
       e.preventDefault();
       if (dragFrom === null || dragFrom === i) return;
-      steps.splice(i, 0, ...steps.splice(dragFrom, 1));
-      currentStep = i;
-      picked.clear();
-      changed();
+      const from = dragFrom;
+      leaveStep(() => {
+        steps.splice(i, 0, ...steps.splice(from, 1));
+        currentStep = i;
+        picked.clear();
+        changed();
+      });
     });
     return li;
   });
@@ -508,7 +626,7 @@ function renderList() {
     el("h2", {}, el("span", { text: t("steps.title") }), " ", infoButton("steps.list")),
     el("ol", { class: "steps-list" }, ...rows), bulk,
     el("div", { class: "row wrap" },
-      el("button", { id: "step-add", onclick: () => { steps.push({ name: t("steps.step_n", { n: steps.length + 1 }), set: {} }); currentStep = steps.length - 1; changed(); } }, t("steps.add")),
+      el("button", { id: "step-add", onclick: () => leaveStep(() => { steps.push({ name: t("steps.step_n", { n: steps.length + 1 }), set: {} }); currentStep = steps.length - 1; changed(); }) }, t("steps.add")),
       el("button", { class: "mini", onclick: pasteStep }, t("steps.paste_step"))));
 }
 
@@ -588,6 +706,7 @@ export function renderSteps(doc, ctx) {
     el("div", { id: "step-yaml", class: "step-yaml hidden" }));
   renderProgrammer();
   loadView();
+  renderStage();
   if (yamlOpen) renderYaml();
 }
 
@@ -612,4 +731,4 @@ export function keyDown(ev) {
   return false;
 }
 
-export const _test = { get prog() { return prog; }, get currentStep() { return currentStep; } };
+export const _test = { get prog() { return prog; }, get currentStep() { return currentStep; }, get doc() { return docRef; } };

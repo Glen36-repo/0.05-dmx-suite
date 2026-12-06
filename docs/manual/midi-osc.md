@@ -109,6 +109,8 @@ mappings:
 
 Mappings written the old way (`{type: note, channel: 10, number: 38, ...}`) still work. When a show folder from an older version is opened, they're turned into named inputs once, with a backup.
 
+**Raw mappings (v26).** An entry still written the old way (tied to a message, not a named input) shows on the MIDI page in its own **Raw mappings** card: "Raw: Note 40 ch 10 → Flash · bar_1, bar_4". Each row has **Convert to an input** (it uses the input that already is that message, or makes one, so it gets a tile and a Does list), **Edit lights** (a flash's fixtures) and **Delete**. A row flagged "also flashed by Snare" duplicates a named input's flash: delete it rather than convert it. Claude: `list_raw_mappings`, `edit_raw_mapping`.
+
 ### Follow from a fader or pedal (v9)
 
 `follow_x` and `follow_y` move the Follow Move FX's target with a CC or OSC fader: `follow_x` across the stage (0 = the left edge, 127 = the right edge), `follow_y` back (0 = the front edge, 127 = the back). Each keeps the other where it is, e.g. `{input: pedal_2, action: follow_x}`. They need calibrated heads.

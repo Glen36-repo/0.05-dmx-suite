@@ -331,6 +331,12 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
         upgraded = []
     if upgraded:
         out(f"show files upgraded to the current format (originals in .backups): {', '.join(upgraded)}")
+    try:  # v26 B3: rig points / room zones -> the show-wide points.yaml, once (backed up)
+        moved = upgrader.migrate_points(getattr(args, "rig", None))
+        if moved.get("ran"):
+            out(f"points and zones moved to points.yaml (backup {moved['backup']}): " + "; ".join(moved["report"]))
+    except Exception:  # read-only or broken: run as it is; the Points & zones tab shows the legacy points
+        pass
     problem = None
     try:
         show = load_show(args.shows, args.rig, args.look, args.midi)

@@ -260,6 +260,12 @@
         <button id="layout-fit" data-i18n="layout.fit" data-i18n-title="layout.fit_tip"></button>
         <label class="check"><input type="checkbox" id="show-names" checked><span data-i18n="layout.names"></span></label>
         <label class="check"><input type="checkbox" id="show-beams"><span data-i18n="layout.beams"></span></label>
+        <span class="centre-ctl stage-size-ctl" id="stage-size-ctl" data-i18n-title="layout.stage_size_tip">
+          <span data-i18n="layout.stage_size"></span>
+          <label><span data-i18n="layout.stage_w"></span> <input type="number" id="stage-w" step="0.25" min="1" max="50"></label>
+          <label><span data-i18n="layout.stage_d"></span> <input type="number" id="stage-d" step="0.25" min="1" max="50"></label>
+          <span class="muted" id="stage-cells"></span>
+        </span>
         <span class="centre-ctl" id="centre-ctl" data-i18n-title="layout.centre_tip">
           <span data-i18n="layout.centre"></span>
           <label>X <input type="number" id="centre-x" step="0.5" min="0" max="200" data-i18n-title="layout.centre_x"></label>
@@ -459,15 +465,22 @@
 
     <!-- HEADS -->
     <section id="page-heads" class="page">
-      <div class="row wrap">
-        <button id="fine" data-i18n="heads.fine" data-i18n-title="heads.fine_tip"></button>
-        <button data-cmd="release_positions" data-i18n="heads.release_all"></button>
+      <div class="row wrap heads-top"><span class="muted grow" id="heads-driver"></span>
+        <button id="heads-setup-3d" class="primary" data-i18n="heads.setup_3d" data-i18n-title="heads.setup_3d_tip"></button></div>
+      <div class="row wrap heads-toolbar" id="heads-toolbar" role="toolbar" data-i18n-aria-label="heads.toolbar">
+        <label class="check"><span data-i18n="heads.all_to"></span> <select id="heads-all-to"></select></label>
+        <button id="heads-all-go" data-i18n="heads.all_go"></button>
+        <button id="heads-fan" data-i18n="heads.fan" data-i18n-title="heads.fan_tip"></button>
+        <button id="heads-converge" data-i18n="heads.converge" data-i18n-title="heads.converge_tip"></button>
+        <button id="heads-mirror" data-i18n="heads.mirror" data-i18n-title="heads.mirror_tip"></button>
         <span class="sep-v"></span>
+        <button id="fine" data-i18n="heads.fine" data-i18n-title="heads.fine_tip"></button>
+        <span class="grow"></span>
+        <button data-cmd="release_positions" data-i18n="heads.release_all"></button>
         <button id="zones-mode" class="toggle" aria-pressed="false" data-i18n="zones.mode" data-i18n-title="zones.mode_tip"></button>
         <button type="button" class="info" data-info="heads.zones" aria-expanded="false">ⓘ</button>
       </div>
       <div class="row wrap zone-tools hidden" id="zone-tools"></div>
-      <div class="row wrap"><button id="heads-setup-3d" class="primary" data-i18n="heads.setup_3d" data-i18n-title="heads.setup_3d_tip"></button></div>
       <details class="section" id="other-cal" data-remember="heads.other_cal">
       <summary><span data-i18n="heads.other_cal_title"></span></summary>
       <div class="row wrap"><button id="cal-open" data-i18n="cal.open"></button></div>

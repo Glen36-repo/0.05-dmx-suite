@@ -152,10 +152,36 @@ const loopsOn = (d) => (inputs.loops || []).filter((lp) => d.port && lp.to.toLow
 function renderInputs() {
   // redraw-ok: from a timer only on a gig lock or Listen change, which must redraw the read-only panel (#71)
   const loops = (inputs.loops || []).map((lp) => el("div", { class: "midi-loop", "data-loop": lp.to, text: loopText(lp) }));
-  $("#inputs").replaceChildren(...loops, ...inputs.devices.map(card));
+  $("#inputs").replaceChildren(...loops, ...inputs.devices.map(card), ...rawCard());
   $("#profile-pick").replaceChildren(el("option", { value: "" }, t("midi.load_profile")),
     ...inputs.profiles.map((p) => el("option", { value: p.id }, `${p.name} (${p.inputs})`)));
   panel();
+}
+
+// v26 A1 (#85): raw (unnamed) MIDI map entries, each its own row: Convert to an input, Edit (a flash's lights), Delete
+const rawMsg = (k) => (k.type === "osc" ? `OSC ${k.address}` : `${t("seen.type_" + k.type)} ${k.number} ${t("midi.ch_short", { n: k.channel })}`);
+const rawDo = (action, r, extra = {}) => attempt(() => api("POST", "/api/midi/raw", { action, key: r.key, ...extra }), (x) => x.done).then(reload);
+
+function rawCard() {
+  const rows = inputs.raw || [];
+  if (!rows.length) return [];
+  const off = locked() || undefined;
+  return [el("section", { class: "ap-card device raw-maps", "data-raw-maps": "" },
+    el("div", { class: "row card-head" }, el("b", { text: t("midi.raw_title") }),
+      el("span", { class: "muted", text: t("midi.raw_help") }), el("span", { class: "grow" })),
+    el("table", { class: "raw-rows" }, el("tbody", {}, ...rows.map((r) => el("tr", { "data-raw": rawMsg(r.key) },
+      el("td", {}, el("b", { text: t("midi.raw_row", { msg: rawMsg(r.key), does: r.label }) }),
+        ...(r.also.length ? [el("span", { class: "badge warn raw-dup", text: t(r.action === "flash" ? "midi.raw_also_flash" : "midi.raw_also", { names: r.also.join(", ") }) })] : [])),
+      el("td", { class: "row wrap" },
+        el("button", { class: "mini primary", "data-raw-convert": "", disabled: off, title: t("midi.raw_convert_tip"),
+          onclick: () => rawDo("convert", r) }, t("midi.raw_convert")),
+        ...(r.action === "flash" ? [el("button", { class: "mini", "data-raw-edit": "", disabled: off, onclick: () => {
+          const v = prompt(t("midi.raw_edit_prompt"), r.fixtures.join(", "));
+          if (v !== null) rawDo("fixtures", r, { fixtures: v });
+        } }, t("midi.raw_edit"))] : []),
+        el("button", { class: "mini danger-text", "data-raw-delete": "", disabled: off, onclick: () => {
+          if (confirm(t("midi.raw_confirm_delete", { msg: rawMsg(r.key) }))) rawDo("delete", r);
+        } }, t("midi.raw_delete"))))))))];
 }
 
 // a pedal-board pedal in a bank not on screen: show its bank (true if the cards were redrawn)

@@ -2,15 +2,27 @@
 
 Each head needs different pan/tilt values to hit the same spot, so aim points are stored **per head**, as named **head points** in the rig file. Scenes, busk buttons and the auto show use the point's name, so re-aiming a point updates everything that uses it. Rooms differ, so points belong to a rig config.
 
+## The Heads page (v26)
+
+The Heads page is for live control; a head's mount, facing and place are set in the 3D window (**Set up in 3D**). The line at the top says when the Autopilot or a show is driving the heads.
+
+- **Head cards** sit in a grid (two across on a laptop, one on a phone). Each card's header has the head's name, its live angles, its mount and set-up status (e.g. "Upright · Approximate", read-only), and a **state chip**: **Show** (green, following the show), **Held by you** (amber, with **Release** beside it) or **Limited** (a limit or zone is holding it back).
+- **⋯** holds **Clear calibration…** (the v22 confirm listing what's affected, then **Undo**) and **Calibrate…** (opens Set up head in the 3D window for that head). Clear no longer sits next to Release.
+- The **pad** is drawn in room directions: up is up, the audience is at the bottom and, on a head with a pose, the sides are marked **stage L** / **stage R**. Grey is outside the pan extent; the dot is the head; crosshairs are your points.
+- **Beam is near** names the stage point closest to the beam (heads with a pose, points placed in metres).
+- **Go to** buttons send the head to each point it has.
+- Under the extent sliders the **values** are a labelled table: **Coarse 0–255**, **Fine** and **Angle**. On a head with a pose the angle reads from the front (pan: 0° = straight at the audience, + towards stage left; tilt: degrees below level); otherwise from centre. The extent labels give degrees of the full range ("257–469° of 540°"), and tilt says **no audience limit set** when the head has no tilt limit and the rig has no room zone.
+- The toolbar works on every head: **All to** \<point\> + **Go**, **Fan** (spread across the middle of each head's pan extent, left to right on the layout), **Converge** (heads set up in 3D aim at centre stage, 1 m up; others go where the first head points), **Mirror pairs** (in layout order, the second head of each pair mirrors the first's pan), **Fine**, **Release all** and **Zones**.
+
 ## Aiming
 
 On the **Heads** page, drag on a head's pad to hold it at a spot. **Fine** makes a drag move the head a tenth as far, for small adjustments. Where a head type has its pan/tilt range set, the pad shows degrees. **Release** hands the head back to the show.
 
 Beside each pad (v22) the **readout** shows the head's pan and tilt as actually sent: DMX coarse / fine and degrees from centre, with **limited** in amber when a limit or zone is holding it back. Type a value and press Enter, use − / +, or the mouse wheel over a number (Shift = the fine byte). **Other heads** lists the other moving heads live, with **Copy from**. The Heads page readout works under gig lock, like the pad.
 
-**Clear** on a pad (v22) drops that head's calibration (any kind) so it goes back to head angles. The confirm lists what changes, including any room zones that stop protecting it; **Undo** puts it back. See [Axis set › Clear](axis-set.md#clear).
+**Clear calibration** (under **⋯** on the card since v26; v22) drops that head's calibration (any kind) so it goes back to head angles. The confirm lists what changes, including any room zones that stop protecting it; **Undo** puts it back. See [Axis set › Clear](axis-set.md#clear).
 
-The pads are big (v8): full width on a phone, two across on a wide screen. On each pad, from the bottom up: the area outside the head's limits (shaded), exclusion zones (red hatch), your saved points (crosshairs) and the head itself (the dot).
+The pads fill their card (v26: 220 px high): full width on a phone, two across on a wide screen. On each pad, from the bottom up: the area outside the head's limits (shaded), exclusion zones (red hatch), your saved points (crosshairs) and the head itself (the dot).
 
 ## Head limits (v8)
 

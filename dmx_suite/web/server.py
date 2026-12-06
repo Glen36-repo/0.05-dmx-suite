@@ -50,7 +50,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 DEFAULT_PORT = 8505
 # what Claude's token may change (everything else is the people at the laptop's call)
 MAX_UPLOAD = 20 * 1024 * 1024
-CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view",
+CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view", "/api/steps/render",
                  "/api/routing/output", "/api/claude/haze",
                  "/api/haze/settings", "/api/devices/set",
                  "/api/nodes/assign", "/api/validate/scene", "/api/undo/claude", "/api/ride/check",
@@ -64,6 +64,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/move_master",  # v22 Move FX master size (a live control, like the head trim)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
                  "/api/aim",  # v9: point calibrated heads at a spot in metres (refused under gig lock)
+                 "/api/points/show",  # v26 B3: Test / Fine-tune / Starter set / migrate (refused under gig lock)
                  "/api/calibration",  # v9 calibration wizard (moves and lights heads; refused under gig lock)
                  "/api/curves", "/api/curves/match", "/api/fadetest",  # v10 intensity curves (refused under gig lock)
                  "/api/layout/look",  # v10 layout size / shape (a store edit)
@@ -72,6 +73,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/midi/seen",  # v12: MIDI Seen list tag / group / clear (refused under gig lock)
                  "/api/midi_out",  # v21: gear edits (refused under gig lock); send_midi_output (allowed)
                  "/api/midi/does",  # v15: what an input does (a store edit, refused under gig lock)
+                 "/api/midi/raw",  # v26 A1: raw MIDI map entries (store edits, refused under gig lock)
                  "/api/view3d/place", "/api/view3d/prop", "/api/view3d/room",  # v13: 3D places (store edits)
                  "/api/view3d/open", "/api/view3d/snapshot",  # v13 F: open_3d / snapshot_3d (camera only)
                  "/api/autopilot/settings")  # v7: layer timing, between songs, darkness (a store edit)
@@ -404,8 +406,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/effects":
                 return self._json(200, app.effects_catalogue())
             if path == "/api/settings":
+                first, set_up = settings.first_run(), app.show_set_up()
                 return self._json(200, {"settings": settings.load(), "themes": settings.themes(),
-                                        "first_run": settings.first_run()})
+                                        "first_run": first, "show_set_up": set_up,
+                                        "offer_wizard": first and not set_up})  # v26 A2 (#90)
             if path == "/api/update":  # only when the user asks (UI button); check only, nothing installed
                 from ..update import check
 
@@ -507,7 +511,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"devices": devices, "inputs": input_rows, "profiles": device_profiles(app.files.root),
                                         "colours": app.input_colours(),  # v12.1: Seen list group colours
                                         "loops": app.midi_loops(),  # #72: MIDI thru loops between nodes
-                                        "does_items": does_items()})  # v15: everything an input can do
+                                        "does_items": does_items(),  # v15: everything an input can do
+                                        "raw": app.raw_mappings_view()})  # v26 A1: unnamed MIDI map entries
             if path == "/api/heads/output":  # v22 pad readout: every moving head's output (after the rule layer)
                 return self._json(200, {"heads": {f.id: app.head_output(f.id) for f in app.calibration.heads()}})
             if path == "/api/calibration":  # v9: the calibration wizard's state
@@ -520,6 +525,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.curves_view())
             if path == "/api/zones":  # v7: the running rig's exclusion zones and which heads are held at one
                 return self._json(200, app.zones_view())
+            if path == "/api/points/show":  # v26 B3: show-wide points, zones, safe park, migration report
+                from ..showpoints import view as points_show_view
+
+                return self._json(200, points_show_view(app.engine.rig))
             if path == "/api/points":  # head points of the running rig, plus what each is used by
                 rig = app.engine.rig
                 from ..stagepoints import points_view
@@ -982,6 +991,23 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 t = body.get("fixture") or body.get("fixtures") or "all"
                 return self._json(200, {"ok": True, **aim_at(app, [t] if isinstance(t, str) else list(t),
                                                               float(body["x"]), float(body["y"]), float(body.get("z", 0)))})
+            if path == "/api/points/show" and method == "POST":  # v26 B3: the Points & zones tab's actions
+                from .. import showpoints as spm
+
+                a = str(body.get("action", ""))
+                if a == "test":
+                    return self._json(200, {"ok": True, **spm.test_point(app, str(body["id"]))})
+                if a == "fine":
+                    return self._json(200, {"ok": True, **spm.nudge_fine(app, str(body["id"]), str(body["head"]),
+                                                                        float(body.get("pan", 0)), float(body.get("tilt", 0)))})
+                if a == "starter":
+                    return self._json(200, {"ok": True, **spm.add_starter(app)})
+                if a in ("migrate", "migrate_preview"):
+                    r = app.store.migrate_points(app.names[0], dry_run=a == "migrate_preview")
+                    if r.get("ran"):
+                        app.reload()
+                    return self._json(200, {"ok": True, **r})
+                raise ApiError(400, "points action: test, fine, starter, migrate or migrate_preview")
             if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
                 from ..stagepoints import set_follow
 
@@ -1059,6 +1085,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 if not isinstance(data, dict):
                     raise ApiError(400, "a scene is a mapping (name, type, steps ...)")
                 return self._json(200, {"data": data})
+            if path == "/api/steps/render" and method == "POST":  # v26: the step editor's stage view (nothing sent)
+                try:  # a scene still being written: no drawing, no error (the check pins it to its step)
+                    return self._json(200, {"ok": True, **app.step_render(body.get("scene") or {}, int(body.get("index", 0)))})
+                except (ValueError, KeyError, TypeError) as e:
+                    return self._json(200, {"ok": False, "error": str(e)})
             if path == "/api/steps/view" and method == "POST":  # v4 step editor: set vs tracked per light
                 return self._json(200, app.step_view(body.get("scene") or {}, int(body.get("index", 0))))
             if path == "/api/steps/edit" and method == "POST":  # one step of a saved step scene (Claude, editor)
@@ -1190,6 +1221,12 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/midi/test_input" and method == "POST":  # v16 Test (refused under gig lock)
                 try:
                     return self._json(200, {"ok": True, "result": app.test_input(str(body.get("input", "")))})
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
+            if path == "/api/midi/raw" and method == "POST":  # v26 A1: raw mapping Delete / Edit / Convert (gig-locked)
+                try:
+                    return self._json(200, app.edit_raw_mapping(str(body.get("action", "")), body.get("key") or {},
+                                                                body.get("fixtures")))
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
             if path == "/api/midi/does" and method == "POST":  # v15: the Does column (refused under gig lock)
@@ -1485,12 +1522,13 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
         def _store(self, method: str, parts: list[str], b: dict) -> dict:
             s = app.store
+            done: list[str] = []  # v26 A1: what a change also took out (MIDI map entries), shown with the result
             if parts == ["restore"] and method == "POST":
                 bid = s.restore(b["backup"], b["file"])
             elif parts == ["fixture"] and method == "POST":
                 bid = s.put_fixture(b["entry"])
             elif parts == ["fixture", "remove"] and method == "POST":
-                bid = s.remove_fixture(str(b.get("id", "")))
+                bid, done = s.remove_fixture_report(str(b.get("id", "")))
             elif parts == ["patch"] and method == "PUT":
                 bid = s.put_patch(b.get("fixtures"))
             elif parts == ["input"] and method == "POST":  # named inputs (v3)
@@ -1599,7 +1637,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 bid = s.duplicate(parts[0], parts[1], b["to"])
             else:
                 raise ApiError(404, "unknown store request")
-            notes = app.reload()
+            notes = done + app.reload()
             return {"ok": True, "backup": bid, "notes": notes}
 
     return Handler

@@ -64,8 +64,8 @@ def test_stage_points_step_and_crosshairs(ui):
     page.click("[data-convert='spot']")
     page.wait_for_function("document.querySelector(\"[data-point='spot']\")?.innerText.includes('at 0.4')")
     page.click("#cal-close")
-    rig = lambda: yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))  # noqa: E731
-    before = rig()["positions"]["spot"]
+    pts = lambda: yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8"))["points"]  # noqa: E731 - v26
+    before = pts()["spot"]
     page.evaluate("location.reload()")
     page.wait_for_selector("body.ready", timeout=10000)
     go(page, "heads")
@@ -79,7 +79,7 @@ def test_stage_points_step_and_crosshairs(ui):
     page.mouse.move(box["x"] + 80, box["y"] + 60, steps=5)
     page.mouse.up()
     page.wait_for_timeout(300)
-    assert rig()["positions"]["spot"] == before  # not dragged: the stage point decides it
+    assert pts()["spot"] == before  # not dragged: the stage point decides it
 
 
 def test_room_zones_step(ui):
@@ -92,12 +92,14 @@ def test_room_zones_step(ui):
     page.wait_for_selector("[data-zone-row='Audience eyes']")
     page.wait_for_selector("[data-room-zones] [data-zone='Audience eyes']", state="attached")  # v10: the zone editor
     page.check("#cal-safe-park")
+    show: dict = {}
     for _ in range(50):  # the save lands a moment after the tick
-        rig = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))
-        if (rig.get("calibration") or {}).get("safe_park"):
+        p = root / "points.yaml"  # v26 B3: zones and safe park are show-wide
+        show = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
+        if show.get("safe_park"):
             break
         page.wait_for_timeout(100)
-    assert rig["room_zones"][0]["z"] == [1.0, 2.0] and rig["calibration"]["safe_park"] is True
+    assert show["zones"][0]["z"] == [1.0, 2.0] and show["safe_park"] is True
     page.click("#cal-close")
 
 
@@ -161,12 +163,14 @@ def test_layout_stage_layer_and_drags(ui):
     assert page.locator("#layout-grid .stage-layer [data-stage-head='mh_a']").count() == 1
     assert page.locator("#layout-grid .stage-layer [data-zone='Riser']").count() == 1
     drag(page, "#layout-grid .stage-layer [data-stage-point='spot'] circle", 60, 0)
-    moved = poll(page, lambda: rig_file(app, root)["positions"]["spot"]["at"][0] > 0.6)
-    assert moved, rig_file(app, root)["positions"]["spot"]
+    show = lambda: yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8")) \
+        if (root / "points.yaml").exists() else {}  # noqa: E731 - v26 B3: points and zones are show-wide
+    moved = poll(page, lambda: (show().get("points") or {}).get("spot", {}).get("x", 0) > 0.6)
+    assert moved, show()
     page.wait_for_timeout(500)  # the layer redraws once the saved point comes back
     page.wait_for_selector("#layout-grid .stage-layer [data-zone-hit='Riser']", state="attached")
     drag(page, "#layout-grid .stage-layer [data-zone-hit='Riser']", 0, -40, edge=True)  # by its edge, upstage
-    assert poll(page, lambda: rig_file(app, root)["room_zones"][0]["y"][0] > 1.05), rig_file(app, root)["room_zones"]
+    assert poll(page, lambda: ((show().get("zones") or [{}])[0].get("y") or [0])[0] > 1.05), show()
 
 
 def test_live_has_no_stage_or_follow_v15(ui):
