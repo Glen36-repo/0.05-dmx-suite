@@ -127,7 +127,7 @@ def test_every_ui_text_key_exists():
     used |= {f"match.badge_{b}" for b in ("matched", "calibrated", "approximate", "axis")}
     # v22.2 Set up head (view3d/headsetup.js): Z step per mount, step tabs; readout field names (padreadout.js)
     used |= {f"axis.do_z_{m}" for m in ("hung", "upright", "side")}
-    used |= {f"hs.step_{s}" for s in ("loc", "height", "mount", "point", "check")}
+    used |= {f"hs.step_{s}" for s in ("place", "mount", "point", "check")}
     used |= {f"pz.shape_{s}" for s in ("box", "circle")}  # v22.1 Points & zones
     used |= {f"readout.{a}_{b}" for a in ("pan", "tilt") for b in ("coarse", "fine")}
     used |= {f"trim.{k}{e}" for k in ("width", "throw") for e in ("", "_lo", "_hi")}
@@ -137,7 +137,7 @@ def test_every_ui_text_key_exists():
     used |= {f"v3d.pose_{k}" for k in ("floor", "stand", "standing", "flat", "hung", "upright", "kick")}
     used |= {f"v3d.prop_{k}" for k in ("box", "cylinder", "person", "kit", "amp", "mic")}
     used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}
-    used |= {"v3d.confirmed", "v3d.saved", "v3d.setup_tip", "v3d.aim_tip"}
+    used |= {"v3d.confirmed", "v3d.saved", "v3d.setup_tip"}
     used |= {f"v3d.{k}" for k in ("orbit", "reduce_flash", "on_top", "caption")}  # Part F: check boxes (extras.js)
     # v12.1 Haze tab (views/haze.js): field labels, hints, blocks, modes, pause reasons built at run time
     hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",

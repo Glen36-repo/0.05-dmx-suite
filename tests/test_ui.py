@@ -75,6 +75,12 @@ def go(page, name):
     page.wait_for_selector(f"#page-{name}.on")
 
 
+def open_cal(page):
+    """v24: the tape-mark wizard sits in Heads > Other calibration methods (folded)."""
+    page.evaluate("document.getElementById('other-cal').open = true")
+    page.click("#cal-open")
+
+
 def cell_fill(page, grid, fid, i=0):
     return page.eval_on_selector(f"{grid} [data-id='{fid}'] .cell >> nth={i}", "e => e.style.fill")
 

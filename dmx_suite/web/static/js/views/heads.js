@@ -11,6 +11,7 @@ import { clearCalibration } from "../clearcal.js";
 import { applyFlip, flipped, miniView, up, updateMini } from "../headmount.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
+import { open3d } from "../open3d.js";
 import { padReadout } from "../padreadout.js";
 import { live, onCatalogue, onState, refreshCatalogue } from "../state.js";
 import { createZoneEditor, inside as zoneInside } from "../zoneedit.js";
@@ -482,6 +483,7 @@ function render(s) {
 }
 
 export function init() {
+  $("#heads-setup-3d").onclick = () => open3d("1", { setup: "heads" }); // v24: the main way to set up heads
   $("#point-store").onclick = () => store();
   $("#point-walk").onclick = () => startFocus([...points]);
   $("#fine").onclick = () => { fine = !fine; $("#fine").classList.toggle("sel", fine); };

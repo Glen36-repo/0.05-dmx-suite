@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from test_access import call, remote, server  # noqa: F401 - pytest fixture
-from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 
 from dmx_suite import manual
 
@@ -364,7 +364,7 @@ def test_every_button_on_every_page(ui):
     seen |= check_visible_buttons(page, "#fx-panel")
     page.click("#fxp-close")
     go(page, "heads")  # v9: the calibration wizard's own
-    page.click("#cal-open")
+    open_cal(page)
     page.wait_for_selector("#calibrate:not(.hidden)")
     seen |= check_visible_buttons(page, "#calibrate")
     page.click("#cal-close")

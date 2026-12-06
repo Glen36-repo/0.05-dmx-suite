@@ -2,14 +2,14 @@
 """v10 item 12 in the browser: Heads > Calibrate heads - marks redraw while typing (focus kept, duplicate names
 block Save), every aimed head goes to the mark picked in the aim grid, above-mark / back-wall marks."""
 
-from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 
 
 def open_marks(page, app):
     app.calibration.action({"action": "stage", "width": 6, "depth": 4})
     app.calibration.action({"action": "marks", "standard": True})
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.click("[data-step='marks']")
     page.wait_for_selector("#cal-marks-frame svg")
 
@@ -71,7 +71,7 @@ def test_aim_click_lights_every_head_aimed_at_the_mark(ui):
     act({"action": "skip", "fixture": "mh_b", "mark": "M2"})
     act({"action": "aim", "fixture": "mh_a", "mark": "M1", "pan": 0.2, "tilt": 0.6})
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.click("[data-step='aim']")
     app.engine.override_position("mh_a", 0.9, 0.9)  # wherever the head was left
     page.click("[data-cell='mh_a|M1']")

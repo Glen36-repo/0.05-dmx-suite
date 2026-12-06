@@ -3,7 +3,7 @@
 the Calibrate heads steps."""
 
 import yaml
-from test_ui import browser, fixtures_page, go, ui  # noqa: F401 - pytest fixtures
+from test_ui import browser, fixtures_page, go, open_cal, ui  # noqa: F401 - pytest fixtures
 from test_ui_v5 import open_ui  # noqa: F401 - pytest fixture
 
 
@@ -56,7 +56,7 @@ def test_fault_find_skip_and_back(open_ui):
 def test_calibration_back_and_skip_step(ui):
     page, app, root, errors = ui
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.wait_for_selector("#calibrate:not(.hidden) #cal-width")
     assert page.is_disabled("#cal-back")
     page.click("#cal-skip")  # to Marks without saving the stage

@@ -2,6 +2,15 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v24 — Moving-head setup usability)
+
+### Changed
+- **3D Set up head is four steps**: **1 Place** (From a stand… at the top, then x, y, height and Click the floor under the head), **2 Mount**, **3 Point**, **4 Check**. Location and Height were two steps; the stand picker moved from Mount to the top of Place (Apply still fills the place and mount and goes straight to Point).
+- **Enter = Set** while jogging in Point: with the jog pad focused, Enter sets the current axis (Beam match's pad is unchanged).
+- **Aim lives in Points & zones**: the 3D toolbar's **Aim** button is gone; **Points & zones › Aim** aims only the heads you tick (none ticked to start, so a click aims nothing until you pick; heads selected in Setup are pre-ticked; All / None; kept for the session). Shift-click still saves a stage point.
+- **Heads › Set up heads in 3D** is the main way in: it opens the 3D window (or brings it forward, desktop app included) with Setup on and Set up head open on the first moving head not yet set up (`/3d?setup=heads&head=<id>`). The tape-mark wizard and the two-mark beam match moved under a folded **Other calibration methods**. Checked by touch on a phone and a tablet.
+- **Target ring in Check**: after **Point at front centre** the 3D view marks front centre (x 0, y 0) with an orange ring and dot, so you can see where the beam should land. It goes when you leave Check, cancel, save or close.
+
 ## Unreleased (v25 — New Move & Colour FX)
 
 ### Added

@@ -5,8 +5,8 @@
 // Setup (not under gig lock): the stage / room, every light's x / y / z, pose, face, tilt (drag on the floor snaps
 // 5 cm, Shift = free; PageUp / PageDown = height; arrow keys nudge; several at once), helpers (Row, Mirror, Copy
 // height, All bars standing), props, Confirm, Undo / Redo / Save / Revert, a tape-measure list for load-in.
-// Aim (calibrated heads, show stopped, not gig lock): click the floor / wall / a prop = aim the selected heads there;
-// Shift-click = save that spot as a stage point. Follow: drag the target on the floor. Stage points drag on the floor;
+// v24: aiming (and Shift-click = save a stage point) is Points & zones' Aim mode (pointszones.js); the toolbar's
+// Aim button is gone. Follow: drag the target on the floor. Stage points drag on the floor;
 // room zones get face handles to drag. Every write goes through the same API (and rules) as the 2D pages.
 import * as THREE from "../vendor/three.module.min.js";
 import { api, attempt, toast } from "../api.js";
@@ -32,7 +32,7 @@ export function partner(id, ids) {
 }
 
 export function install(view) {
-  const S = { selected: new Set(), setup: false, aim: false, draft: null, undo: [], redo: [], dirty: false, lastSeq: -1 };
+  const S = { selected: new Set(), setup: false, draft: null, undo: [], redo: [], dirty: false, lastSeq: -1 };
   view.setup = S;
   const ray = new THREE.Raycaster();
   const floor = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
@@ -150,7 +150,6 @@ export function install(view) {
       if (v.match?.active() && !down.id) v.match.room(pickRoom(e)); // v14: a mark / test spot for the beam match
       else if (v.axis?.active() && v.axis.listening && !down.id) v.axis.room(pickRoom(e)); // v22.2 Set up head: Test / location
       else if (v.pz?.active() && !down.id) await v.pz.room(e); // v22.1: Points & zones: add a point / zone corner
-      else if (S.aim && !down.id) await aimAt(e);
       else if (down.id) select([down.id], e.ctrlKey || e.metaKey || e.shiftKey);
       else if (!S.setup) select([]);
       down = null;
@@ -190,20 +189,6 @@ export function install(view) {
     tip.style.left = `${e.clientX + 14}px`;
     tip.style.top = `${e.clientY + 14}px`;
     tip.classList.remove("hidden");
-  }
-
-  async function aimAt(e) {
-    const p = pickRoom(e);
-    if (!p) return;
-    const heads = [...S.selected].filter((id) => view.data.fixtures.find((f) => f.id === id)?.place.calibrated);
-    if (!heads.length) return toast(t("v3d.aim_pick_heads"), true);
-    const at = [+p.x.toFixed(3), +p.y.toFixed(3), +Math.max(0, p.z).toFixed(3)];
-    if (e.shiftKey) { // save the spot as a stage point
-      const name = (prompt(t("v3d.point_name")) || "").trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
-      if (name) await attempt(() => api("POST", "/api/store/point", { action: "store", name, value: { at } }), t("v3d.point_saved", { name }));
-      return;
-    }
-    await attempt(() => api("POST", "/api/aim", { fixtures: heads, x: at[0], y: at[1], z: at[2] }), t("v3d.aimed"));
   }
 
   // ------------------------------------------------------------ Setup: the draft, undo / redo, save
@@ -414,15 +399,21 @@ export function install(view) {
     w.print?.();
   }
 
-  // ------------------------------------------------------------ toolbar: Setup, Aim, Follow
+  // ------------------------------------------------------------ toolbar: Setup, Follow
   function lockState(locked) {
-    for (const id of ["v3d-setup", "v3d-aim"]) {
-      const b = document.getElementById(id);
-      if (b) { b.disabled = !!locked; b.title = locked ? t("v3d.locked") : t(id === "v3d-setup" ? "v3d.setup_tip" : "v3d.aim_tip"); }
-    }
+    const b = document.getElementById("v3d-setup");
+    if (b) { b.disabled = !!locked; b.title = locked ? t("v3d.locked") : t("v3d.setup_tip"); }
     if (locked && S.setup) { S.setup = false; renderPanel(); document.getElementById("v3d-setup")?.classList.remove("on"); }
-    if (locked && S.aim) { S.aim = false; document.getElementById("v3d-aim")?.classList.remove("on"); }
   }
+  // v24: Setup on / off from code (the Heads page's "Set up heads in 3D" deep link)
+  view.setSetup = (on) => {
+    if (S.setup === !!on || (on && view.live?.info?.gig_lock)) return S.setup;
+    S.setup = !!on;
+    document.getElementById("v3d-setup")?.classList.toggle("on", S.setup);
+    renderPanel();
+    return S.setup;
+  };
+  view.selected = () => [...S.selected];
   function toolbarButtons(v) {
     const box = document.getElementById("v3d-extra");
     if (!box || document.getElementById("v3d-setup")) return;
@@ -432,10 +423,9 @@ export function install(view) {
       if (S.setup && window.innerWidth < 900) try { window.resizeBy(340, 0); } catch {} // the window widens for the panel
       renderPanel();
     } }, t("v3d.setup"));
-    const aimBtn = el("button", { id: "v3d-aim", class: "toggle", title: t("v3d.aim_tip"), onclick: () => { S.aim = !S.aim; aimBtn.classList.toggle("on", S.aim); } }, t("v3d.aim"));
     const follow = el("label", { class: "check", title: t("v3d.follow_tip") }, el("input", { type: "checkbox", id: "v3d-follow",
       onchange: (e) => { S.follow = e.target.checked; if (!S.follow) api("POST", "/api/follow", { clear: true }).catch(() => {}); } }), el("span", { text: t("v3d.follow") }));
-    box.append(setupBtn, aimBtn, follow);
+    box.append(setupBtn, follow);
     lockState(v.live?.info?.gig_lock);
   }
 }

@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import logging
+import re
 import sys
 import time
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, quote, urlencode
 
 import yaml
 
@@ -31,6 +34,16 @@ log = logging.getLogger(__name__)
 
 def ui_url(port: int) -> str:
     return f"http://127.0.0.1:{port}/"
+
+
+DEEP_KEYS = ("setup", "head")
+DEEP_VALUE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+
+
+def deep_query(query: str) -> str:
+    """v24: the 3D window's deep link from the page (setup=heads&head=<id>), cleaned: known keys and plain ids only."""
+    pairs = parse_qsl(str(query or ""), keep_blank_values=False)
+    return urlencode([(k, v) for k, v in pairs if k in DEEP_KEYS and DEEP_VALUE.match(v)])
 
 
 def running_ui(port: int, timeout: float = 1.0) -> bool:
@@ -101,9 +114,10 @@ class Bridge:
             return False
         return bool(webbrowser.open(url))
 
-    def open_3d(self, view: str = "1") -> bool:
-        """v13: the 3D button / Ctrl+3 in the desktop app opens (or focuses) the 3D window."""
-        return self._desktop.open_3d(str(view))
+    def open_3d(self, view: str = "1", query: str = "") -> bool:
+        """v13: the 3D button / Ctrl+3 in the desktop app opens (or focuses) the 3D window. v24: `query` is a deep
+        link (setup=heads&head=<id>, the Heads page's "Set up heads in 3D")."""
+        return self._desktop.open_3d(str(view), str(query or ""))
 
     def full_3d(self, view: str = "1") -> bool:
         return self._desktop.full_3d(str(view))
@@ -204,23 +218,28 @@ class Desktop:
         except Exception:  # noqa: BLE001 - an older pywebview: no screen list (open on the main screen)
             return []
 
-    def open_3d(self, view: str = "1") -> bool:
+    def open_3d(self, view: str = "1", query: str = "") -> bool:
         """Open the 3D window for `view`, or bring it to the front if it's open. A second native window on the same
-        server (same WebView2 profile, so the same sign-in); where it was last time if that screen is still there."""
+        server (same WebView2 profile, so the same sign-in); where it was last time if that screen is still there.
+        v24: `query` (a deep link, see deep_query) goes on the new window's URL, or to the open window's page."""
         from . import settings
 
         view = str(view or "1")
+        deep = deep_query(query)
         w = self.windows3d.get(view)
         if w is not None:
             try:
                 w.show()
                 w.restore()
+                if deep:
+                    w.evaluate_js(f"window.__v3dDeep && window.__v3dDeep({json.dumps(dict(parse_qsl(deep)))})")
                 return True
             except Exception:  # noqa: BLE001 - it was closed under us: open a new one
                 self.windows3d.pop(view, None)
         saved = settings.view3d_window(view)
         place = settings.place_on_screen(saved.get("window"), self.screens())
-        url = ui_url(self.port or self.args.port).rstrip("/") + "/3d" + (f"?view={view}" if view != "1" else "")
+        q = "&".join(x for x in (f"view={quote(view)}" if view != "1" else "", deep) if x)
+        url = ui_url(self.port or self.args.port).rstrip("/") + "/3d" + (f"?{q}" if q else "")
         title = f"{TITLE} — 3D" + (f" {view}" if view != "1" else "")
         w = self.webview.create_window(title, url, js_api=Bridge(self), x=place["x"], y=place["y"], width=place["width"],
                                        height=place["height"], on_top=bool(saved.get("on_top")), min_size=(480, 320),

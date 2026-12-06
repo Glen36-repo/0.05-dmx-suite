@@ -5,7 +5,7 @@ dot, gig lock, touch."""
 
 import pytest
 import yaml
-from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
@@ -428,7 +428,7 @@ def room_zones(app, root):
 
 def open_room(page):
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.click("[data-step='zones']")
     page.wait_for_selector(f"{ROOM} svg.zones", state="attached")
     page.wait_for_selector("#room-zone-tools [data-zone-tool=select].on")

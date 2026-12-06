@@ -22,7 +22,7 @@ Everything is measured in metres from the **front edge of the stage at its centr
 - **Back**: towards the drums (upstage).
 - **Up**: height above the stage floor (0 for a mark on the floor).
 
-Open **Heads > Calibrate heads** and type the stage's width and depth.
+Open **Heads › Other calibration methods** (folded; v24) and press **Calibrate heads**, then type the stage's width and depth.
 
 ## Tape marks
 

@@ -1,8 +1,9 @@
 # ruff: noqa: F811 - pytest fixtures imported from other tests are used as arguments
-"""v22.2 Set up head in the 3D window: one panel, five steps (Location, Height, Mount, Point, Check). Steps 1-3 save
-at once (x / y typed or picked, height, the mount writes the rig mount and the model's pose); Point is the Axis set
-session (Z, then X and Y anywhere along their line); Save waits for Point at front centre answered Yes; No offers the
-fixes. Also: the stand shortcut in step 3 and Save as stand, Clear with the room-zone warning and Undo, gig lock."""
+"""v22.2 Set up head in the 3D window: one panel, four steps since v24 (Place, Mount, Point, Check). Place and
+Mount save at once (x / y typed or picked, height, the mount writes the rig mount and the model's pose); Point is the
+Axis set session (Z, then X and Y anywhere along their line; Enter = Set); Save waits for Point at front centre
+answered Yes (a target ring there); No offers the fixes. Also: the stand shortcut at the top of Place and Save as
+stand, Clear with the room-zone warning and Undo, gig lock."""
 
 import yaml
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
@@ -10,6 +11,8 @@ from test_ui_v13_setup import _wait
 from test_ui_v13_view3d import open3d
 
 from dmx_suite import stagegeo as g
+
+TARGET = 'window.__v3d.stageScene.scene.children.some((c) => c.name === "hs-target")'  # v24: the Check ring
 
 
 def _rig(app, root):
@@ -42,7 +45,8 @@ def _jog(app, truth, fid, target):
 
 
 def _point(page, app, truth, fid="mh_a"):
-    """Step 4: Z, X on the wall straight ahead, Y on the floor line under its arrow; solves itself -> step 5."""
+    """Step 3: Z, X on the wall straight ahead, Y on the floor line under its arrow; solves itself -> step 4.
+    The last touch is set with Enter on the jog pad (v24)."""
     page.click("[data-hs-step=point]")
     page.wait_for_selector("#v3d-hs-panel [data-axis-tab=z]")
     assert page.evaluate("window.__v3d.stageScene.scene.children.some((c) => c.userData.gizmo)")
@@ -55,7 +59,11 @@ def _point(page, app, truth, fid="mh_a"):
         else:
             target = g.add(truth.pos, g.scale(vec, 5.0))
         _jog(app, truth, fid, target)
-        page.click("#v3d-axis-set")
+        if axis == "y":
+            page.focus("#v3d-hs-panel .match-pad")
+            page.keyboard.press("Enter")  # v24: Enter = Set
+        else:
+            page.click("#v3d-axis-set")
     page.wait_for_selector("#v3d-hs-panel [data-hs-step=check].on")
     page.wait_for_selector("#v3d-hs-panel [data-axis-good='1']")
     assert page.locator("#v3d-hs-panel [data-axis-row]").count() == 3
@@ -63,21 +71,26 @@ def _point(page, app, truth, fid="mh_a"):
 
 def _check_and_save(page, app, truth, fid="mh_a"):
     assert page.is_disabled("#v3d-axis-save")  # Save waits for the front check
+    assert not page.evaluate(TARGET)
     page.click("#v3d-hs-front")
     page.wait_for_selector("#v3d-hs-yes")
+    assert page.evaluate(TARGET)  # v24: the ring at front centre
     pan, tilt = app.engine.position_override[fid]
     assert g.norm(g.sub(g.beam_hit(truth, pan, tilt), (0.0, 0.0, 0.0))) < 0.1  # the real head lands on front centre
     assert page.is_disabled("#v3d-axis-save")
     page.click("#v3d-hs-yes")
     page.click("#v3d-axis-save")
+    page.wait_for_selector("#v3d-hs-panel", state="detached")
+    assert not page.evaluate(TARGET)  # freed on save
 
 
-def test_steps_1_to_3_save_at_once(ui):
+def test_place_and_mount_save_at_once(ui):
     page, app, root, errors = ui
     _open(page)
     page.click("#v3d-hs-open")
-    page.wait_for_selector("#v3d-hs-panel [data-hs-step=loc].on")
-    assert "stage left" in page.inner_text("[data-hs-help=loc]")
+    page.wait_for_selector("#v3d-hs-panel [data-hs-step=place].on")
+    assert page.locator("#v3d-hs-panel [data-hs-step]").count() == 4
+    assert "stage left" in page.inner_text("[data-hs-help=place]")
     assert page.is_disabled("[data-hs-step=point]") and page.is_disabled("[data-hs-step=check]")  # no mount yet
     page.fill("#v3d-hs-x", "-1.5")
     page.dispatch_event("#v3d-hs-x", "change")
@@ -86,13 +99,12 @@ def test_steps_1_to_3_save_at_once(ui):
     page.click("#v3d-hs-pick")  # then a click on the floor under the head
     page.evaluate("window.__v3d.axis.room({x: -2.0, y: 2.5, z: 0})")
     assert _wait(page, lambda: place().get("at", [0, 0])[:2] == [-2.0, 2.5])
-    page.click("#v3d-hs-next")
-    page.fill("#v3d-hs-z", "3.2")
+    page.fill("#v3d-hs-z", "3.2")  # height on the same step
     page.dispatch_event("#v3d-hs-z", "change")
     assert _wait(page, lambda: place().get("at", [0, 0, 0])[2] == 3.2)
     page.click("#v3d-hs-next")
     page.wait_for_selector("#v3d-hs-panel [data-hs-step=mount].on")
-    assert page.is_disabled("#v3d-hs-next")  # step 3 needs a mount
+    assert page.is_disabled("#v3d-hs-next")  # step 2 needs a mount
     page.click("[data-mount=hung]")
     assert _wait(page, lambda: (_rig(app, root).get("mount") or {}).get("mh_a") == "hung")
     assert place().get("pose") == "hung"  # one setting: the calibration mount and the model
@@ -132,10 +144,12 @@ def test_no_at_front_centre_offers_the_fixes(ui):
     page.click("#v3d-hs-no")
     page.wait_for_selector("#v3d-hs-why")
     assert page.is_disabled("#v3d-axis-save")
-    for fix in ("x", "mount", "z", "loc"):
+    for fix in ("x", "mount", "z", "place"):
         assert page.locator(f"#v3d-hs-why [data-hs-fix={fix}]").count() == 1
+    assert page.evaluate(TARGET)
     page.click("[data-hs-fix=x]")
     page.wait_for_selector("#v3d-hs-panel [data-hs-step=point].on")
+    assert not page.evaluate(TARGET)  # off the step
     page.wait_for_selector("#v3d-hs-panel [data-axis-tab=x].on")
     assert not errors
 
@@ -157,7 +171,7 @@ def test_stand_save_and_apply(ui):
     page.evaluate("window.__v3d.select(['mh_b'])")
     page.wait_for_selector("[data-block=headsetup][data-head=mh_b]")
     page.click("#v3d-hs-open")
-    page.click("[data-hs-step=mount]")
+    page.wait_for_selector("#v3d-hs-panel [data-hs-step=place].on")  # v24: stands sit at the top of Place
     page.wait_for_selector("#v3d-hs-stand option[value='MHL36 left']", state="attached")
     page.select_option("#v3d-hs-stand", "MHL36 left")
     page.click("#v3d-hs-panel [data-stand=apply]")

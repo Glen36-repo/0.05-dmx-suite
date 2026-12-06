@@ -43,7 +43,7 @@ Two dashed lines on the stage: the **vertical** one is stage centre (left / righ
 
 ### The stage in metres (v9)
 
-Once moving heads are calibrated (Heads > Calibrate heads), the stage view also shows the stage in metres: its outline, the **room zones** (red boxes), the **stage points** (green dots), where each calibrated head is (a diamond with its height), and each calibrated head's beam from there to where it meets the floor.
+Once moving heads are calibrated (Heads › Set up heads in 3D, or Other calibration methods), the stage view also shows the stage in metres: its outline, the **room zones** (red boxes), the **stage points** (green dots), where each calibrated head is (a diamond with its height), and each calibrated head's beam from there to where it meets the floor.
 
 The picture is lined up on the **stage centrelines**: their crossing is taken as the middle of the stage, 4 grid cells to the metre. Put the centrelines on the middle of the stage for the metres to sit over your lights.
 
