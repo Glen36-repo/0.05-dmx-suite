@@ -35,6 +35,12 @@
   "c436037e7744",
   "637f43e33145"
  ],
+ "ref|beat_step": [
+  "465cb0ec3f9e",
+  "465cb0ec3f9e",
+  "cc49ee521ee5",
+  "52ac0cc09568"
+ ],
  "ref|bounce": [
   "bd37cc78cf9d",
   "e693c713652e",
@@ -46,6 +52,12 @@
   "5eb617bef3ed",
   "fe7c9a689f18",
   "6d6d17e79fe5"
+ ],
+ "ref|can_can": [
+  "bb12c803439f",
+  "3a5325ffb520",
+  "26a2492de1f7",
+  "b952fabcb1a5"
  ],
  "ref|candle": [
   "a27700d26d89",
@@ -358,6 +370,12 @@
   "3d0aafe8cfb5",
   "143cec2b00de",
   "a64605bca9cd"
+ ],
+ "ref|searchlight": [
+  "3c91a6a784a3",
+  "8d3e2871075d",
+  "a081a855c7bb",
+  "46cf2d2c427a"
  ],
  "ref|shape": [
   "9304f0be4fef",

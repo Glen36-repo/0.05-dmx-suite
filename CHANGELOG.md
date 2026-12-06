@@ -4,6 +4,11 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ## Unreleased (v25 — New Move & Colour FX)
 
+### Added
+- **Searchlight** (Move FX, LOW / MID): glides lit from one random spot to the next, eased, holds still for **hold** (0.45 of each step), then glides on. Spots round the centre inside the Move master size (metres on calibrated heads, pan / tilt on the others). Needs no saved points and never goes dark (unlike Point tour and Random positions).
+- **Beat step** (Move FX, MID / HIGH): snaps between fixed spots round the centre (**steps**, 4 = a diamond) every 2 beats (the period without a tempo), still between; spread puts heads on different spots. Needs no saved points (unlike Beat stabs).
+- **Can-can** (Move FX, MID / HIGH, 2+ heads): tilt sweep with odd / even heads (left to right on stage) half a cycle apart. Scene builder: `tilt_sweep` with the new **alternate** setting.
+
 ### Changed
 - **Aim performance**: a head aimed at a stage point outside its limits (pan / tilt or zones clamp it) worked out the nearest reachable spot again every frame (~2.3 ms per head). Each head's position matrix is now worked out once, and the last few clamped results per head are remembered, so a held stage-point target costs well under 0.1 ms per frame after the first. Results are identical; the search grid is unchanged.
 

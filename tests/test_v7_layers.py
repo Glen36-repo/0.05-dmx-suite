@@ -71,7 +71,8 @@ V8_TYPES = ("fly_out", "converge", "beat_stabs", "pendulum", "spiral", "shape", 
             "rain", "random_fill", "random_fill_mixed", "dir_fill", "random_flash_mixed", "bounce_mixed", "wave_mixed",
             "ripple", "stack", "sparkle_dark", "theatre_chase", "collide_v", "collide_h", "collide_blend_v",
             "collide_blend_h", "glitter", "aurora", "candle", "alternate",
-            "sound_bars")  # v10
+            "sound_bars",  # v10
+            "searchlight", "beat_step", "can_can")  # v25
 
 
 def test_together_replays_the_v6_decisions(app):

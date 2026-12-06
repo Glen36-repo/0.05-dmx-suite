@@ -102,6 +102,11 @@ ITEMS: list[Item] = [
     _m("contrast", "Contrast", "contrast", 0.6, "mid", ("mid", "high"), 6, 0.18, {"heads": 2}),
     # v9 (Part D): heads track a path through the stage points together (calibrated heads only)
     _m("follow", "Follow", "follow", 0.4, "slow", ("low", "mid"), 8, 0.2, {"calibrated": 1}, beats=8),
+    # v25: lit glide and hold between random spots (no points, never dark); snaps between fixed spots on the beat;
+    # tilt sweep with odd / even heads in opposition
+    _m("searchlight", "Searchlight", "searchlight", 0.35, "slow", ("low", "mid"), 10, 0.2, hold_ratio=0.45),
+    _m("beat_step", "Beat step", "beat_step", 0.65, "fast", ("mid", "high"), 4, 0.2, beats=2, steps=4),
+    _m("can_can", "Can-can", "tilt_sweep", 0.55, "mid", ("mid", "high"), 4, 0.2, {"heads": 2}, alternate=True),
     # v8 (item 15): on the rig's saved points; set up in the FX settings panel, Duplicate for more versions
     Item("position", "move", "Position", {"effect": "move_points", "kind": "position"}, {"heads": 1}, 0.05, "still",
          MOODS, "heads"),
