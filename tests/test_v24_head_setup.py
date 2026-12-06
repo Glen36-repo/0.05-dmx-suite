@@ -69,3 +69,83 @@ def test_target_ring_made_and_disposed():
     assert "drawTarget(false)" in block_after(s, "function close()")  # cancel and save both close()
     assert "close()" in block_after(s, "async function cancel()")
     assert "close()" in block_after(s, "async function save()")
+
+
+# ---------------------------------------------------------------- Batch 2
+
+
+def test_aim_mode_in_points_and_zones():
+    s = src("view3d/pointszones.js")
+    assert 'P.mode === "aim"' in s and 'setMode("aim")' in s
+    assert "ticks: new Set(loadTicks())" in s and "sessionStorage" in s  # none ticked unless remembered
+    assert 'disabled: lock || !heads.length || undefined' in block_after(s, 'el("button", { id: "v3d-pz-aim"')
+    aim = block_after(s, "async function aimAt(e)")
+    assert "const heads = aimHeads();" in aim and '"/api/aim", { fixtures: heads' in aim
+    assert "e.shiftKey" in aim and "/api/store/point" in aim  # Shift-click = stage point (moved from setup.js)
+    assert "calibrated().filter((id) => P.ticks.has(id))" in s
+    assert "view.selected?.()" in block_after(s, "function toggle(")  # Setup's selection pre-ticks
+
+
+def test_setup_has_no_aim_button():
+    s = src("view3d/setup.js")
+    assert "v3d-aim" not in s and "aimAt" not in s and "S.aim" not in s
+    for gone in ("v3d.aim", "v3d.aim_tip", "v3d.aim_pick_heads", "v3d.aimed"):
+        assert gone not in EN
+
+
+def test_open3d_builds_the_setup_link():
+    s = src("open3d.js")
+    assert "export function open3d(view = \"1\", opts = {})" in s
+    assert 'q.set("setup", setup)' in s and 'q.set("head", head)' in s
+    assert "api.open_3d(view, deep.toString())" in s
+    m = src("view3d/main.js")
+    assert 'params.get("setup")' in m and 'params.get("head")' in m and "window.__v3dDeep" in m
+    assert "H.deep = (want)" in src("view3d/headsetup.js")
+    assert 'open3d("1", { setup: "heads" })' in src("views/heads.js")
+
+
+def test_heads_page_markup():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    fold = html[html.index('<details class="section" id="other-cal" data-remember="heads.other_cal">'):]
+    fold = fold[:fold.index("</details>")]
+    assert 'id="cal-open"' in fold and 'id="calibrate"' in fold
+    assert html.index('id="heads-setup-3d"') < html.index('id="other-cal"')
+    assert 'class="primary" data-i18n="heads.setup_3d"' in html
+    assert EN["heads.setup_3d"] == "Set up heads in 3D" and EN["heads.other_cal_title"] == "Other calibration methods"
+
+
+def test_desktop_open_3d_passes_the_deep_link():
+    import types
+
+    from dmx_suite import desktop
+
+    assert desktop.deep_query("setup=heads&head=mh_a") == "setup=heads&head=mh_a"
+    assert desktop.deep_query("setup=heads&head=<x>&evil=1") == "setup=heads"
+    made, js = [], []
+
+    class Win:
+        def __init__(self, title, url, **kw):
+            self.url, self.events = url, None
+
+        def show(self):
+            pass
+
+        def restore(self):
+            pass
+
+        def evaluate_js(self, code):
+            js.append(code)
+
+    def create_window(title, url, **kw):
+        made.append(Win(title, url, **kw))
+        return made[-1]
+
+    d = desktop.Desktop(types.SimpleNamespace(port=8505), types.SimpleNamespace(create_window=create_window, screens=[]),
+                        lambda a: None)
+    d.port = 8505
+    assert desktop.Bridge(d).open_3d("1", "setup=heads&head=mh_b")
+    assert made[-1].url == "http://127.0.0.1:8505/3d?setup=heads&head=mh_b"
+    assert d.open_3d("1", "setup=heads&head=mh_a")  # open already: brought forward and sent there, no second window
+    assert len(made) == 1 and js == ['window.__v3dDeep && window.__v3dDeep({"setup": "heads", "head": "mh_a"})']
+    d.open_3d("2", "setup=heads")
+    assert made[-1].url.endswith("/3d?view=2&setup=heads")

@@ -2,7 +2,7 @@
 
 Tell the app where a moving head is, how it's mounted and which way its beam goes, without tape marks. It takes one panel and four steps (v24; was five). The beam direction comes from three touches (**Axis set**): each one is a jog and a button press.
 
-Use this when there's no time or room for marks. Use [Beam match](beam-match.md) (under **Other methods ▸**) when you can see two spots on the floor clearly, and the full wizard (Heads › Calibrate heads) when accuracy matters most. All three save the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams use the head straight away.
+Use this when there's no time or room for marks. Use [Beam match](beam-match.md) (under **Other methods ▸**) when you can see two spots on the floor clearly, and the full wizard (Heads › Other calibration methods › Calibrate heads) when accuracy matters most. All three save the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams use the head straight away.
 
 ## Which way is which
 
@@ -18,7 +18,7 @@ Use this when there's no time or room for marks. Use [Beam match](beam-match.md)
 
 ## Open it
 
-In the 3D window press **Setup** and click the head. Its block shows the badge (Axis set, Matched, Calibrated or Approximate), **Set up head** (**Resume set up** if you left it part way), **Clear** and **Other methods ▸**.
+**Heads › Set up heads in 3D** (v24) opens the 3D window with Setup on and this panel open on the first moving head not yet set up. Or, in the 3D window, press **Setup** and click the head. Its block shows the badge (Axis set, Matched, Calibrated or Approximate), **Set up head** (**Resume set up** if you left it part way), **Clear** and **Other methods ▸**.
 
 Pose, Face and Tilt aren't shown for moving heads: step 2 sets them. Bars, PARs and other lights keep those fields.
 
@@ -86,10 +86,11 @@ Moving a saved head's position marks it **Approximate**.
 Once heads are calibrated (Set up head, Beam match or the wizard), set stage points and room zones in metres. Either:
 
 - **3D window › Points & zones** (toolbar):
+  - **Aim** (v24): tick the heads (none to start), then click the floor, a wall or a prop: only the ticked heads aim there. Shift-click saves the spot as a stage point.
   - **Add point**: click the floor, a wall or a prop, then name it. Every calibrated head can aim there; **Go** aims them now.
   - **Add zone**: pick **Box** or **Circle** and the **From / To** heights (m), then click two spots on the floor: opposite corners for a box, the centre then the edge for a circle. Name it. No calibrated head's beam passes through it (rule 8; head limits and exclusion zones still apply).
   - **✕** deletes a point or zone (Undo in Files › Backups).
-- **Heads › Calibrate heads**: when heads are already calibrated it opens on **Stage points**; the wizard steps show **Stage points** / **Room zones** buttons to skip the marks.
+- **Heads › Other calibration methods › Calibrate heads**: when heads are already calibrated it opens on **Stage points**; the wizard steps show **Stage points** / **Room zones** buttons to skip the marks.
 
 Both places edit the same points and zones. Off under gig lock.
 

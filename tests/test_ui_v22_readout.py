@@ -5,7 +5,7 @@ heads' live values and Copy from; on all four pads (Heads, Calibrate aim, 3D Bea
 keeps working under gig lock. 8-bit exactness at the rule layer (every coarse value round-trips)."""
 
 import pytest
-from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_setup import _wait
 from test_ui_v13_view3d import open3d
 
@@ -89,7 +89,7 @@ def test_readout_on_the_calibrate_pad(ui):
     app.calibration.set_stage({"width": 6, "depth": 4})
     app.calibration.set_marks({"standard": True})
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.click("#cal-steps button:nth-child(3)")  # the aim step
     page.click(".cal-cell >> nth=0")
     page.wait_for_selector(".cal-cell.on")  # the app has moved the head: the step is redrawn by then

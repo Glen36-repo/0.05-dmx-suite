@@ -383,5 +383,17 @@ export function install(view) {
     document.body.append(box);
   }
   H.render = render;
+  // v24: the Heads page's "Set up heads in 3D" (/3d?setup=heads&head=<id>): Setup on and Set up head on that head,
+  // or the first moving head with no saved setup (else the first moving head)
+  H.deep = (want) => {
+    const heads = (view.data?.fixtures || []).filter((f) => isHead(f.id));
+    if (!heads.length) return null;
+    const f = heads.find((h) => h.id === want) || heads.find((h) => !h.place?.calibrated) || heads[0];
+    if (blocked()) { toast(blocked(), true); return null; }
+    view.setSetup?.(true);
+    view.select([f.id]);
+    open(f.id);
+    return f.id;
+  };
   view.hooks.static.push(() => { if (H.head && !fx(H.head)) close(); });
 }

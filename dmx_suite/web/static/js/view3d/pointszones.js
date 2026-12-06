@@ -5,6 +5,9 @@
 // then the edge), from / to heights in metres, then a name; beams then never pass through it (rule 8).
 // Every write goes through the same API as the Calibrate page (stage points: /api/store/point; room zones:
 // /api/calibration room_zone / room_zone_delete), so both pages show the same list. Refused under gig lock.
+// v24 Aim (was the toolbar's Aim button): tick calibrated heads (none ticked to start; heads selected in Setup are
+// pre-ticked when the panel opens; the ticks last the session), then a click on the floor / a wall / a prop aims
+// only the ticked heads there (/api/aim); Shift-click saves the spot as a stage point.
 import * as THREE from "../vendor/three.module.min.js";
 import { disposeTree } from "./dispose.js";
 import { api, attempt, toast } from "../api.js";
@@ -25,14 +28,26 @@ export function zoneFrom(shape, a, b, lo, hi, name) {
   return { name, x: span(a[0], b[0]), y: span(a[1], b[1]), z };
 }
 
+const TICKS_KEY = "v3d.pz.aim";
+function loadTicks() {
+  try { return JSON.parse(sessionStorage.getItem(TICKS_KEY) || "[]"); } catch { return []; }
+}
+
 export function install(view) {
-  const P = { open: false, mode: null, corner: null, shape: "box", lo: "0", hi: "2.2" };
+  const P = { open: false, mode: null, corner: null, shape: "box", lo: "0", hi: "2.2", ticks: new Set(loadTicks()) };
   view.pz = P;
   let marker = null;
 
   const locked = () => !!(P.lock ?? view.live?.info?.gig_lock);
   const calibrated = () => (view.data?.fixtures || []).filter((f) => f.place?.calibrated).map((f) => f.id);
   P.active = () => P.open && !!P.mode;
+  const saveTicks = () => { try { sessionStorage.setItem(TICKS_KEY, JSON.stringify([...P.ticks])); } catch { /* private mode */ } };
+  const aimHeads = () => calibrated().filter((id) => P.ticks.has(id)); // only the ticked heads, never the rest
+  function tick(ids, on) {
+    for (const id of ids) if (on) P.ticks.add(id); else P.ticks.delete(id);
+    saveTicks();
+    render();
+  }
 
   function setMode(m) {
     P.mode = P.mode === m ? null : m;
@@ -58,6 +73,7 @@ export function install(view) {
   P.room = async (e) => {
     if (!P.active()) return;
     if (locked()) return toast(t("pz.locked"), true);
+    if (P.mode === "aim") return aimAt(e);
     if (P.mode === "point") {
       const p = view.pickRoom(e);
       if (!p) return;
@@ -92,6 +108,22 @@ export function install(view) {
     } else render();
   };
 
+  async function aimAt(e) { // v24 (moved from setup.js): aim the ticked heads; Shift-click = save a stage point
+    const p = view.pickRoom(e);
+    if (!p) return;
+    const at = [r3(p.x), r3(p.y), r3(Math.max(0, p.z))];
+    if (e.shiftKey) {
+      const name = slug(prompt(t("v3d.point_name")));
+      if (!name) return;
+      if (!NAME.test(name)) return toast(t("cal.point_name_bad"), true);
+      if (await attempt(() => api("POST", "/api/store/point", { action: "store", name, value: { at } }), t("v3d.point_saved", { name }))) await reload();
+      return;
+    }
+    const heads = aimHeads();
+    if (!heads.length) return toast(t("pz.aim_none"), true);
+    await attempt(() => api("POST", "/api/aim", { fixtures: heads, x: at[0], y: at[1], z: at[2] }), t("pz.aimed_n", { n: heads.length }));
+  }
+
   async function go(name, at) {
     const heads = calibrated();
     if (!heads.length) return toast(t("pz.need_heads"), true);
@@ -117,7 +149,8 @@ export function install(view) {
     const heads = calibrated(), lock = locked();
     const points = Object.entries(view.data?.points || {});
     const zones = view.data?.room_zones || [];
-    const help = P.mode === "point" ? t("pz.help_point")
+    const help = P.mode === "aim" ? t(aimHeads().length ? "pz.help_aim" : "pz.help_aim_none")
+      : P.mode === "point" ? t("pz.help_point")
       : P.mode === "zone" ? t(P.corner ? (P.shape === "circle" ? "pz.help_edge" : "pz.help_corner2") : (P.shape === "circle" ? "pz.help_centre" : "pz.help_corner1"))
         : null;
     const body = [
@@ -126,6 +159,16 @@ export function install(view) {
       heads.length ? el("p", { class: "muted", text: t("pz.heads", { n: heads.length, heads: heads.join(", ") }) })
         : el("p", { class: "warn", id: "v3d-pz-need", text: t("pz.need_heads") }),
       lock ? el("p", { class: "warn", text: t("pz.locked") }) : null,
+      el("button", { id: "v3d-pz-aim", class: P.mode === "aim" ? "on" : "primary", disabled: lock || !heads.length || undefined,
+        title: !heads.length ? t("pz.need_heads") : lock ? t("pz.locked") : t("pz.aim_tip"),
+        "aria-pressed": String(P.mode === "aim"), onclick: () => setMode("aim") }, t(P.mode === "aim" ? "pz.aiming" : "pz.aim")),
+      P.mode === "aim" ? el("div", { class: "row wrap pz-aim-heads", id: "v3d-pz-aim-heads" },
+        el("span", { class: "muted", text: t("pz.aim_heads") }),
+        ...heads.map((id) => el("label", { class: "check", "data-pz-aim-head": id },
+          el("input", { type: "checkbox", value: id, checked: P.ticks.has(id) || undefined, onchange: (e) => tick([id], e.target.checked) }),
+          el("span", { text: id }))),
+        el("button", { class: "mini", id: "v3d-pz-aim-all", onclick: () => tick(heads, true) }, t("pz.all")),
+        el("button", { class: "mini", id: "v3d-pz-aim-none", onclick: () => tick(heads, false) }, t("pz.none"))) : null,
       help ? el("p", { class: "pz-help", id: "v3d-pz-help", text: help }) : null,
       el("h3", { text: t("pz.points") }),
       points.length ? el("div", { class: "pz-list", id: "v3d-pz-points" }, ...points.map(([name, at]) => el("div", { class: "row", "data-pz-point": name },
@@ -159,6 +202,11 @@ export function install(view) {
   P.render = render;
 
   function toggle(on = !P.open) {
+    if (on && !P.open) { // v24: heads selected in Setup are pre-ticked for Aim
+      const cal = new Set(calibrated());
+      const sel = (view.selected?.() || []).filter((id) => cal.has(id));
+      if (sel.length) { P.ticks = new Set(sel); saveTicks(); }
+    }
     P.open = on;
     if (!on) { P.mode = null; P.corner = null; drawMarker(null); }
     render();
@@ -181,7 +229,7 @@ export function install(view) {
     const lock = !!d.gig_lock;
     if (P.lock === lock) return;
     P.lock = lock;
-    if (lock) { P.mode = null; P.corner = null; drawMarker(null); }
+    if (lock) { P.mode = null; P.corner = null; drawMarker(null); } // Aim mode too
     if (P.open) render();
   });
   view.hooks.static?.push?.(() => P.open && render());

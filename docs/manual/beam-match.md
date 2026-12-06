@@ -2,7 +2,7 @@
 
 Get a moving head's beam direction right at load-in in about a minute per head, without the full calibration wizard. The head's **position** comes from Setup in the 3D window (x / y / height). The beam match works out **which way it faces**: the turn about its base, tilt zero, and whether pan or tilt runs the other way.
 
-Use the full wizard (Heads › Calibrate heads) when accuracy matters more than time. No room for marks? [Set up a moving head](axis-set.md) (v22.2) needs no marks: three touches along the head's axes from its measured place. In the 3D window Beam match is under the head's **Other methods ▸**. The beam match and the wizard write the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams all use a matched head straight away.
+Use the full wizard (Heads › Other calibration methods › Calibrate heads) when accuracy matters more than time. No room for marks? [Set up a moving head](axis-set.md) (v22.2) needs no marks: three touches along the head's axes from its measured place. In the 3D window Beam match is under the head's **Other methods ▸**. The beam match and the wizard write the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams all use a matched head straight away.
 
 ## 1. Mount first
 

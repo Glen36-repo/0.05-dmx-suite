@@ -5,7 +5,6 @@ click-to-aim on a calibrated head, hover shows the light."""
 
 import yaml
 from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
-from test_ui_v13_beams import _calibrate
 from test_ui_v13_view3d import open3d
 
 
@@ -91,7 +90,7 @@ def test_gig_lock_camera_only(ui):
     app.set_gig_lock(True)
     open3d(page)
     page.wait_for_function("document.querySelector('#v3d-setup') && document.querySelector('#v3d-setup').disabled")
-    assert page.is_disabled("#v3d-aim")
+    assert page.locator("#v3d-aim").count() == 0  # v24: aiming is Points & zones' Aim mode
     page.click("[data-cam=side]")  # the camera still works
     assert page.evaluate("window.__v3d.camera.preset") == "side"
     app.set_gig_lock(False)
@@ -119,17 +118,4 @@ def test_selection_shared_both_ways_and_hover(ui, browser):
                   "body: JSON.stringify({ids: ['bar_2'], by: 'main'})})")
     page.wait_for_function("window.__v3d.setup.selected.has('bar_2') && !window.__v3d.setup.selected.has('wash_r')")
     main.close()
-    assert not errors
-
-
-def test_click_to_aim_a_calibrated_head(ui):
-    page, app, root, errors = ui
-    _calibrate(app, root)
-    open3d(page)
-    page.click("[data-cam=top]")
-    page.evaluate("window.__v3d.select(['mh_a'])")
-    page.click("#v3d-aim")
-    w, h = page.viewport_size["width"], page.viewport_size["height"]
-    page.mouse.click(w * 0.5, h * 0.55)
-    assert _wait(page, lambda: "mh_a" in app.engine.position_override)
     assert not errors

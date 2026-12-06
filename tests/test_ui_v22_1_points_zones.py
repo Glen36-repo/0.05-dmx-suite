@@ -8,7 +8,7 @@ Axis set head opens on Stage points with its Axis set badge, and the wizard step
 import copy
 
 import yaml
-from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_beams import CAL
 from test_ui_v13_setup import _wait
 from test_ui_v13_view3d import open3d
@@ -124,7 +124,7 @@ def test_calibrate_page_opens_on_points_for_an_axis_set_head(ui):
     page, app, root, errors = ui
     _calibrate(app, root, "axis")
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.wait_for_selector("#cal-steps [data-step=points][aria-pressed=true]")
     page.wait_for_selector("#cal-beam-head option[value=mh_a]", state="attached")
     page.click("#cal-steps [data-step=solve]")

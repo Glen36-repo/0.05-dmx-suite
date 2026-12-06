@@ -101,7 +101,7 @@ Claude: `list_head_zones`, `save_head_zone` (scope `head`, `type` or `all`), `de
 
 ## Calibrating heads
 
-**Calibrate heads** (above the pads) teaches the app where each head is in the room and how it's mounted, from a few tape marks. See [Calibrating moving heads](calibration.md). A head that aims from a **stage point** shows that point's crosshair in green: tap it to send the head there; it doesn't drag (see [Stage points](calibration.md#stage-points)).
+**Set up heads in 3D** (above the pads, v24) is the main way to tell the app where each head is and how it's mounted: it opens the 3D window on Set up head, no tape marks. See [Set up a moving head](axis-set.md). **Other calibration methods** (folded underneath) holds **Calibrate heads**, the tape-mark wizard (with the two-mark beam match): see [Calibrating moving heads](calibration.md). A head that aims from a **stage point** shows that point's crosshair in green: tap it to send the head there; it doesn't drag (see [Stage points](calibration.md#stage-points)).
 
 ## The pad and how a head is mounted (v9)
 

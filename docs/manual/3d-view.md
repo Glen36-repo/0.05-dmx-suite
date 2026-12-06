@@ -27,7 +27,7 @@ Honest limits: no gobos, prisms or colour-wheel optics yet (a colour wheel shows
 
 A moving head's Setup panel has its badge, **Set up head**, **Clear** and **Other methods ▸** (Beam match); Pose, Face and Tilt aren't shown for heads. Set up head is one panel in four steps: Place (a stand, or x / y / height), Mount, Point (three axis touches; the gizmo shows X red toward stage left, Y green, Z blue, down for a hung head) and Check (**Point at front centre**, then Save). See [Set up a moving head](axis-set.md).
 
-**Points & zones** (toolbar, v22.1) adds, aims at and deletes stage points and room zones in the room: click to place a point; two floor clicks for a box or circle zone with from / to heights. Off under gig lock. See [Set up a moving head › Next](axis-set.md#next-stage-points-and-room-zones).
+**Points & zones** (toolbar, v22.1) aims the ticked heads (v24 **Aim**), and adds, aims at and deletes stage points and room zones in the room: click to place a point; two floor clicks for a box or circle zone with from / to heights. Off under gig lock. See [Set up a moving head › Next](axis-set.md#next-stage-points-and-room-zones).
 
 ## Camera and display
 
@@ -55,7 +55,7 @@ The first time, places are **seeded**: left / right from the 2D layout through t
 - **Props** (boxes, a person, drum kit, amp, mic stand...) catch light pools, so "aimed at the drum kit" is visible.
 - **Undo / Redo**, **Save** (backed up like every rig save), **Revert to saved**, **Confirm all** (clears the not-confirmed flags), and **Tape list**: a printable load-in list (light, x from centre, y from the stage front, height).
 
-A calibrated moving head takes its place from the calibration. v14: its place can still be edited here, which marks it **approximate** until it's matched again. An uncalibrated head is badged **approximate**: its beam direction is a guess until it's calibrated (Heads › Calibrate heads) or matched.
+A calibrated moving head takes its place from the calibration. v14: its place can still be edited here, which marks it **approximate** until it's matched again. An uncalibrated head is badged **approximate**: its beam direction is a guess until it's set up (Set up head, or Heads › Other calibration methods › Calibrate heads) or matched.
 
 **Moving heads (v14)**: the head's panel starts with its **Mount** (Upright, Hung, Side left / right) and badge (**Matched**, **Calibrated** or **Approximate**). **Facing** is the way the front of the base points, shown by the amber arrow and blue display face on the model. **Match beam** / **Re-match** sets its direction from two marks: see [Beam match](beam-match.md).
 
@@ -64,7 +64,7 @@ Fixture types can carry their real size, beam angle, lens and travel time (Fixtu
 ## Using it
 
 - **Select**: click a light; the Layout page's selection follows, and the other way round. Hover for its id, type, address, colour and pan / tilt.
-- **Aim** (calibrated heads, show stopped, not under gig lock): select heads, turn on **Aim**, click the floor, a wall or a prop - the heads point there. Shift-click saves the spot as a stage point.
+- **Aim** (v24: in **Points & zones**, was its own toolbar button; calibrated heads, show stopped, not under gig lock): press **Aim**, tick the heads to aim (none are ticked to start, so a click aims nothing until you tick some; heads selected in Setup are ticked for you; **All** / **None**; the ticks are kept until the window closes), then click the floor, a wall or a prop - only the ticked heads point there. Shift-click saves the spot as a stage point.
 - **Follow**: with the Follow Move FX running, tick **Follow** and drag the target on the floor.
 - **Stage points** can be dragged on the floor (calibrated heads follow). Room zones (boxes and circles) are drawn here; add and delete them with **Points & zones**, and edit them in the calibration wizard / zone editor.
 - A beam drawn **red** with a warning crosses a room zone: rule 8 should never let that happen - report it.

@@ -206,5 +206,9 @@ export const view = new View();
 const parts = ["./live.js", "./beams.js", "./setup.js", "./extras.js", "./match.js", "./headsetup.js", "./pointszones.js"]; // v14 beam match, v22.2 Set up head (was v22 Axis set), v22.1 Points & zones
 Promise.all(parts.map((p) => import(p).then((m) => m.install?.(view)).catch((e) => {
   if (!String(e).includes("Failed to fetch dynamically imported module") && !String(e).includes("404")) console.error(e);
-}))).then(() => view.boot()).catch((e) => { console.error(e); view.stopped?.(); });
+}))).then(() => view.boot()).then(() => {
+  // v24: deep links (/3d?setup=heads&head=<id>); the desktop app sends the same to an open 3D window
+  window.__v3dDeep = (q = {}) => (q.setup === "heads" && view.stageScene ? view.axis?.deep(q.head || null) : null);
+  if (params.get("setup")) window.__v3dDeep({ setup: params.get("setup"), head: params.get("head") });
+}).catch((e) => { console.error(e); view.stopped?.(); });
 export { OVERLAYS };

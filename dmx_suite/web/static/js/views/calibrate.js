@@ -36,6 +36,8 @@ async function call(action, args = {}) {
 }
 
 async function open() {
+  const fold = $("#other-cal"); // v24: the wizard sits in Heads > Other calibration methods
+  if (fold) fold.open = true;
   $("#calibrate").classList.remove("hidden");
   $("#cal-open").classList.add("hidden");
   draft = null;

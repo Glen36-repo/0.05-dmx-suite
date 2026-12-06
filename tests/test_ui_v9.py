@@ -5,7 +5,7 @@ solve, see each head's mount and error, save."""
 import math
 
 import yaml
-from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 
 from dmx_suite import stagegeo as g
 from dmx_suite.calibration import STANDARD
@@ -17,7 +17,7 @@ TRUE = {"mh_a": g.HeadPose((-2.0, 3.5, 3.0), (math.pi, 0.0, 0.2)),
 def test_calibration_wizard(ui):
     page, app, root, _errors = ui
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.wait_for_selector("#calibrate:not(.hidden) #cal-width")
     page.fill("#cal-width", "6")
     page.fill("#cal-depth", "4")
@@ -59,7 +59,7 @@ def test_stage_points_step_and_crosshairs(ui):
     app.store.put("rig", app.names[0], data, "test")
     app.reload()
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.click("[data-step='points']")
     page.click("[data-convert='spot']")
     page.wait_for_function("document.querySelector(\"[data-point='spot']\")?.innerText.includes('at 0.4')")
@@ -86,7 +86,7 @@ def test_room_zones_step(ui):
     """v9 E: add the audience box and turn safe park on in the wizard's Room zones step."""
     page, app, root, _errors = ui
     go(page, "heads")
-    page.click("#cal-open")
+    open_cal(page)
     page.click("[data-step='zones']")
     page.click("#cal-audience")
     page.wait_for_selector("[data-zone-row='Audience eyes']")
