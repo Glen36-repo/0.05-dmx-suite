@@ -405,8 +405,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/effects":
                 return self._json(200, app.effects_catalogue())
             if path == "/api/settings":
+                first, set_up = settings.first_run(), app.show_set_up()
                 return self._json(200, {"settings": settings.load(), "themes": settings.themes(),
-                                        "first_run": settings.first_run()})
+                                        "first_run": first, "show_set_up": set_up,
+                                        "offer_wizard": first and not set_up})  # v26 A2 (#90)
             if path == "/api/update":  # only when the user asks (UI button); check only, nothing installed
                 from ..update import check
 

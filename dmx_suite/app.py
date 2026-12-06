@@ -4167,6 +4167,29 @@ class App:
         self.reload_inputs()  # v24 (#73)
         return bid
 
+    def show_set_up(self) -> bool:
+        """v26 A2 (#90): the open show is already set up (the first-run wizard isn't offered over it): it has lights
+        and outputs, and isn't an untouched copy of the starter show (same fixtures.yaml and the same outputs in every
+        rig as the shipped show: a new show file is made from it)."""
+        from .paths import bundled_shows
+
+        rig = self.engine.rig
+        if not rig.patch.fixtures or not rig.outputs:
+            return False
+        root, ship = self.files.root, bundled_shows()
+        try:
+            if (root / "fixtures.yaml").read_bytes() != (ship / "fixtures.yaml").read_bytes():
+                return True
+            shipped = ShowStore(ship)
+            for p in sorted((root / "rigs").glob("*.yaml")):
+                if not (ship / "rigs" / p.name).exists():
+                    return True
+                if self.store.read("rig", p.stem).get("outputs") != shipped.read("rig", p.stem).get("outputs"):
+                    return True
+            return False
+        except (OSError, ValueError, StoreError, ConfigError):
+            return True  # can't compare: it's someone's show, don't offer the wizard over it
+
     def raw_mappings_view(self) -> list[dict[str, Any]]:
         """v26 A1 (#85): the running MIDI map's raw (unnamed) entries for the MIDI page: message, label, the key to
         edit it by, and `also`: named inputs on the same message that already do the same action (a duplicate, e.g.

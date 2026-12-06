@@ -10,7 +10,7 @@ The first time the app opens on a laptop, the setup wizard walks through:
 4. **A starter show** made for your lights, playing straight away.
 5. **A PIN** for phones (optional).
 
-Every step can be skipped. Run it again any time from the Setup page.
+Every step can be skipped. Run it again any time from the Setup page. It only opens by itself when this laptop hasn't finished it or pressed **Close (don't show again)** (kept in the app's settings, so a new browser tab, browser or phone asks the app, not the browser) and the open show isn't set up yet: a show with lights and outputs that isn't the untouched starter show never gets it uninvited (v26).
 
 ## The Fixtures page
 

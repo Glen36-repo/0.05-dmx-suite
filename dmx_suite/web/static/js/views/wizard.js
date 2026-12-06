@@ -1,5 +1,6 @@
 // First-run setup wizard: DMX interface, lights, rule profile, starter show, PIN. Opens by itself
-// on a laptop that hasn't finished or skipped it, and from the Setup page any time. Every step can
+// on a laptop that hasn't finished or closed it (app settings) when the open show isn't set up yet (v26 A2),
+// and from the Setup page any time. Every step can
 // be skipped; each one saves through the same checked, backed-up, undoable store calls as the
 // rest of the app.
 import { api, attempt, get, toast } from "../api.js";
@@ -154,11 +155,13 @@ async function render() {
 
 export function init() {
   $("#wizard-open").onclick = open;
-  // a laptop that hasn't been through it yet: offer it once the page is up
+  // v26 A2 (#90): offered by itself only when this laptop's app settings say it hasn't been finished or closed
+  // ("Close (don't show again)") and the open show isn't set up yet (no lights or outputs, or the untouched starter
+  // show). Nothing is kept in the browser, so a new tab, browser or phone asks the app the same question.
   setTimeout(async () => {
     try {
       const s = await get("/api/settings");
-      if (s.first_run && !document.body.dataset.noWizard) open();
+      if (s.offer_wizard && !document.body.dataset.noWizard) open();
     } catch {}
   }, 800);
 }

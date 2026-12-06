@@ -31,11 +31,14 @@ Playwright + Chromium so the UI tests run). CHANGELOG lines under **v26**.
    changes).
 
 ### A2. Wizard-done state in app settings (#90)
-- `settings.py` gains `wizard_done` (app settings, not the browser). `/api/state` (or the wizard endpoint) reports
-  it with whether the open show is set up (has outputs and fixtures).
-- `views/wizard.js` offers the wizard uninvited only when the setting is off **and** the show is not set up; the
-  browser `localStorage` flag is no longer consulted. Setup › "Run setup wizard" still opens it. "Close (don't
-  show again)" and finishing write the setting.
+- Found: the done / closed state was already in app settings (`settings.json` `wizard`: done / skipped), not the
+  browser. The wizard still opened in a new tab because it was offered whenever that setting was unset, whatever
+  the open show (closing it with Esc never writes it). So the fix is the second half of the brief: never offer it
+  over a set-up show.
+- `App.show_set_up()`: lights and outputs, and not an untouched copy of the starter show (a new show file is made
+  from the shipped show, which has placeholder outputs and lights, so "has outputs and fixtures" alone would never
+  offer the wizard to a new user). `/api/settings` adds `show_set_up` and `offer_wizard`; `views/wizard.js` uses
+  `offer_wizard`. Setup › "Run setup wizard" still opens it; "Close (don't show again)" writes the setting.
 - Tests: fresh browser context + set-up show → no wizard; empty new show → wizard; setting persists across a
   restart (settings file).
 
@@ -44,3 +47,9 @@ Playwright + Chromium so the UI tests run). CHANGELOG lines under **v26**.
   converted entry gets the full Does editor).
 - No automatic removal of legacy raw flashes from existing shows: they show as raw rows flagged as duplicates, so
   nothing changes without the user seeing it.
+- The Fixtures page **Save** of the whole patch table (`put_patch`) still refuses a patch that drops a light a MIDI
+  entry names; the per-row ✕ (`remove_fixture`) is the delete and now cleans up. Left as is: Save is an edit of
+  the table, not a delete.
+- Gate: ruff + mypy + the touched / related tests after each commit, and the full `pytest` (Playwright UI tests
+  included) on each committed head in a separate worktree (the cloud box has 2 CPUs; the full suite takes ~40 min).
+
