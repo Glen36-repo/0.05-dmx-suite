@@ -28,7 +28,7 @@ def test_x_touch_text_matches_axis_target():
 
 
 def test_location_help_says_plus_x_is_stage_left():
-    assert "+ is stage left" in TEXT["hs.loc_help"]
+    assert "+ is stage left" in TEXT["hs.place_help"]
 
 
 @pytest.mark.parametrize("mount", ["side_l", "side_r"])

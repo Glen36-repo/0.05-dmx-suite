@@ -201,7 +201,8 @@ export function install(view) {
 }
 
 // v22: the jog pad, shared by Beam match and Axis set. S: {pos: [pan, tilt], fine}; send(force) sends S.pos.
-export function jogPad(S, send) {
+// v24: onEnter (Set up head's Point step) runs on Enter while the pad has focus; Beam match passes nothing.
+export function jogPad(S, send, { onEnter } = {}) {
   const dot = el("span", { class: "cal-dot" });
   const area = el("div", { class: "match-pad", tabindex: 0, role: "slider", "aria-label": t("match.pad") }, dot);
   const place = () => { dot.style.left = `${S.pos[0] * 100}%`; dot.style.top = `${(1 - S.pos[1]) * 100}%`; };
@@ -220,7 +221,8 @@ export function jogPad(S, send) {
   });
   area.addEventListener("pointermove", (ev) => { if (start) { S.pos = at(ev); place(); send(); } });
   area.addEventListener("pointerup", (ev) => { if (start) { S.pos = at(ev); place(); send(true); } start = null; });
-  area.addEventListener("keydown", (ev) => { // arrow keys nudge (Shift = finer)
+  area.addEventListener("keydown", (ev) => { // arrow keys nudge (Shift = finer); Enter = onEnter
+    if (ev.key === "Enter") { ev.preventDefault(); onEnter?.(); return; }
     const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
     if (!k) return;
     ev.preventDefault();

@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v24 — Moving-head setup usability)
+
+### Changed
+- **3D Set up head is four steps**: **1 Place** (From a stand… at the top, then x, y, height and Click the floor under the head), **2 Mount**, **3 Point**, **4 Check**. Location and Height were two steps; the stand picker moved from Mount to the top of Place (Apply still fills the place and mount and goes straight to Point).
+- **Enter = Set** while jogging in Point: with the jog pad focused, Enter sets the current axis (Beam match's pad is unchanged).
+- **Target ring in Check**: after **Point at front centre** the 3D view marks front centre (x 0, y 0) with an orange ring and dot, so you can see where the beam should land. It goes when you leave Check, cancel, save or close.
+
 ## Unreleased (v23: live fixes from 05/12)
 
 ### Fixed

@@ -1,12 +1,13 @@
-// 3D view Set up head (v22.2): one panel, five steps, for a moving head - replaces the v22 Axis set panel and the
-// Setup panel's Mount block.
-//   1 Location   x (+ = stage left, the audience's right) and y, typed or a click on the floor under the head
-//   2 Height     floor to the middle of the yoke
-//   3 Mount      Upright / Hung / Side left / Side right - ONE setting: the calibration mount and the 3D pose;
-//                From a stand... fills steps 1-3 (and which way pan turns)
-//   4 Point      Z -> X -> Y (side mounts Z -> Y -> Down), coloured like the gizmo arrows: jog the beam along each
+// 3D view Set up head (v22.2, v24: four steps): one panel for a moving head - replaces the v22 Axis set panel and
+// the Setup panel's Mount block.
+//   1 Place      From a stand... (fills place and mount, and which way pan turns, then on to Point); else x
+//                (+ = stage left, the audience's right) and y, typed or a click on the floor under the head, and the
+//                height (floor to the middle of the yoke)
+//   2 Mount      Upright / Hung / Side left / Side right - ONE setting: the calibration mount and the 3D pose
+//   3 Point      Z -> X -> Y (side mounts Z -> Y -> Down), coloured like the gizmo arrows: jog the beam along each
 //                arrow and Set. X / Y anywhere along the arrow's line (the wall ahead or the floor line under it)
-//   5 Check      Point at front centre (the unsaved result), "did it land on your centre mark?" - Save waits for
+//                (Enter = Set while the pad has focus)
+//   4 Check      Point at front centre (a target ring on the floor there) (the unsaved result), "did it land on your centre mark?" - Save waits for
 //                Yes, because a mirrored X or a wrong mount fit the touches perfectly and only this shows them.
 //                Test (click in the room), the per-touch errors, Copy to pair.
 // The touches ride on the v22 Axis set session (axisset.py), so rule 8 applies to every jog and test. Off under gig
@@ -16,20 +17,22 @@ import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { clearCalibration } from "../clearcal.js";
 import { padReadout } from "../padreadout.js";
+import * as THREE from "../vendor/three.module.min.js";
 import { disposeTree } from "./dispose.js";
 import { AXIS_COLOURS, axisGizmo } from "./extras.js";
 import { badgeOf, jogPad } from "./match.js";
 
-const STEPS = ["loc", "height", "mount", "point", "check"];
+const STEPS = ["place", "mount", "point", "check"];
 const MOUNTS = ["upright", "hung", "side_l", "side_r"];
 const r3 = (v) => Math.round(v * 1000) / 1000;
 export const axisLabel = (a) => (a === "down" ? t("axis.down") : a.toUpperCase());
 
 export function install(view) {
-  const H = { head: null, step: "loc", st: null, axis: null, pos: [0.5, 0.5], fine: false, testing: false, picking: false,
+  const H = { head: null, step: "place", st: null, axis: null, pos: [0.5, 0.5], fine: false, testing: false, picking: false,
     checked: null, stands: {}, started: false };
   view.axis = H; // setup.js sends room clicks here (Test, the location pick)
   let gizmo = null;
+  let target = null; // v24: the Check step's ring at front centre
 
   const fx = (id) => view.data?.fixtures.find((f) => f.id === id);
   const isHead = (id) => { const f = fx(id), ty = f && view.data.types[f.type]; return !!ty && ty.style === "head" && !ty.colour_only; };
@@ -74,7 +77,7 @@ export function install(view) {
     if (H.head && H.head !== id) close();
     H.head = id;
     const p = place();
-    H.step = !p.mount_set ? "loc" : (H.st?.touches?.[id] ? "point" : "loc");
+    H.step = !p.mount_set ? "place" : (H.st?.touches?.[id] ? "point" : "place");
     H.checked = null; H.testing = false; H.picking = false;
     render();
     if (H.step === "point") startPoint();
@@ -86,6 +89,7 @@ export function install(view) {
   function close() {
     H.head = null; H.st = null; H.started = false; H.testing = false; H.picking = false;
     drawGizmo(null);
+    drawTarget(false);
     document.getElementById("v3d-hs-panel")?.remove();
   }
   H.active = () => !!H.head;
@@ -96,7 +100,7 @@ export function install(view) {
   };
   Object.defineProperty(H, "listening", { get: () => H.testing || H.picking });
 
-  // ---------------------------------------------------------------- steps 1-3: place and mount (saved at once)
+  // ---------------------------------------------------------------- steps 1-2: place and mount (saved at once)
   async function savePlace({ x, y, z }) {
     const at = [...(place().at || [0, 0, 0])];
     if (x !== undefined) at[0] = x;
@@ -133,7 +137,7 @@ export function install(view) {
     } catch (e) { toast(e.message, true); }
   }
 
-  // ---------------------------------------------------------------- step 4: point (the Axis set session)
+  // ---------------------------------------------------------------- step 3: point (the Axis set session)
   async function startPoint() {
     if (H.started && H.st?.head === H.head) return render();
     try {
@@ -183,7 +187,26 @@ export function install(view) {
     } catch (e) { toast(e.message, true); render(); }
   }
 
-  // ---------------------------------------------------------------- step 5: check and save
+  // v24: a high-contrast ring and dot at front centre (axisset.FRONT_CENTRE = 0, 0, 0; the scene is z-up) while the
+  // Check step has pointed there; freed with disposeTree on leaving the step, cancel, save and close
+  function drawTarget(on) {
+    if (on && target) return;
+    if (target) { disposeTree(target); view.stageScene.scene.remove(target); target = null; }
+    if (!on) return;
+    const mat = () => new THREE.MeshBasicMaterial({ color: 0xffb020, side: THREE.DoubleSide, depthWrite: false, transparent: true });
+    target = new THREE.Group();
+    target.name = "hs-target";
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.24, 32), mat());
+    ring.position.set(0, 0, 0.01);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), mat());
+    dot.position.set(0, 0, 0.012);
+    target.add(ring, dot);
+    target.renderOrder = 10;
+    view.stageScene.scene.add(target);
+  }
+  H.target = () => target; // for tests
+
+  // ---------------------------------------------------------------- step 4: check and save
   async function checkFront() {
     try { await call("axis_set_check_front"); H.checked = "asked"; H.testing = false; render(); } catch (e) { toast(e.message, true); }
   }
@@ -210,6 +233,7 @@ export function install(view) {
 
   // ---------------------------------------------------------------- the panel
   function go(step) {
+    if (step !== "check") H.checked = null;
     H.step = step;
     H.testing = false; H.picking = false;
     if (step === "point") return startPoint();
@@ -217,7 +241,7 @@ export function install(view) {
   }
   const done = (s) => {
     const p = place();
-    if (s === "loc" || s === "height") return !!p.confirmed || !!p.calibrated;
+    if (s === "place") return !!p.confirmed || !!p.calibrated;
     if (s === "mount") return !!p.mount_set;
     if (s === "point") return !!H.st?.result || (!H.started && p.source === "axis");
     return p.source === "axis" && !H.started;
@@ -225,43 +249,41 @@ export function install(view) {
   const num = (value, on, attrs = {}) => el("input", { type: "number", class: "num", step: "0.05", value: r3(+value || 0),
     onchange: (e) => on(+e.target.value), ...attrs });
 
-  function stepLoc() {
-    const p = place(), at = p.at || [0, 0, 0];
+  function standRow() { // v24: From a stand... at the top of Place (moved from Mount)
+    if (!Object.keys(H.stands).length) return null;
+    const sel = el("select", { id: "v3d-hs-stand", "aria-label": t("axis.stand") },
+      el("option", { value: "" }, t("axis.stand_pick")), ...Object.keys(H.stands).map((n) => el("option", { value: n }, n)));
+    return el("div", { class: "row wrap stand-row" }, el("span", { class: "muted", text: t("hs.from_stand") }), sel,
+      el("button", { class: "mini", "data-stand": "apply", disabled: blocked() || undefined,
+        onclick: () => sel.value && applyStand(sel.value) }, t("axis.stand_apply")),
+      el("button", { class: "mini", "data-stand": "rename", disabled: blocked() || undefined, onclick: () => {
+        const o = sel.value, n = o && prompt(t("axis.stand_rename"), o);
+        if (n) stand("rename_stand", { name: o, new_name: n }, t("v3d.saved"));
+      } }, t("axis.stand_rename")),
+      el("button", { class: "mini", "data-stand": "delete", disabled: blocked() || undefined, onclick: () => {
+        const o = sel.value;
+        if (o && confirm(t("axis.stand_delete_q", { stand: o }))) stand("delete_stand", { name: o }, t("v3d.saved"));
+      } }, t("axis.stand_delete")));
+  }
+  function stepPlace() {
+    const at = place().at || [0, 0, 0];
     return [
-      el("p", { "data-hs-help": "loc", text: t("hs.loc_help") }),
+      standRow(),
+      el("p", { "data-hs-help": "place", text: t("hs.place_help") }),
       el("label", { class: "hz-field" }, el("span", { text: t("hs.x") }), num(at[0], (v) => savePlace({ x: v }), { id: "v3d-hs-x" })),
       el("label", { class: "hz-field" }, el("span", { text: t("hs.y") }), num(at[1], (v) => savePlace({ y: v }), { id: "v3d-hs-y" })),
+      el("label", { class: "hz-field" }, el("span", { text: t("hs.height") }), num(at[2], (v) => savePlace({ z: v }), { id: "v3d-hs-z", min: "0" })),
       el("button", { id: "v3d-hs-pick", class: H.picking ? "on" : "", "aria-pressed": String(H.picking),
         onclick: () => { H.picking = !H.picking; render(); } }, t(H.picking ? "hs.picking" : "hs.pick")),
     ];
   }
-  function stepHeight() {
-    const at = place().at || [0, 0, 0];
-    return [
-      el("p", { "data-hs-help": "height", text: t("hs.height_help") }),
-      el("label", { class: "hz-field" }, el("span", { text: t("hs.height") }), num(at[2], (v) => savePlace({ z: v }), { id: "v3d-hs-z", min: "0" })),
-    ];
-  }
   function stepMount() {
     const mount = place().mount_set || null;
-    const sel = el("select", { id: "v3d-hs-stand", "aria-label": t("axis.stand") },
-      el("option", { value: "" }, t("axis.stand_pick")), ...Object.keys(H.stands).map((n) => el("option", { value: n }, n)));
     return [
       el("p", { "data-hs-help": "mount", text: t("hs.mount_help") }),
       el("div", { class: "mount-row" }, ...MOUNTS.map((m) => el("button", { type: "button", class: "mount-btn" + (mount === m ? " on" : ""),
         "data-mount": m, "aria-pressed": String(mount === m), title: t("match.mount_" + m + "_tip"), disabled: blocked() || undefined,
         onclick: () => setMount(m) }, el("span", { class: "mount-pic", "data-pic": m }), el("span", { text: t("match.mount_" + m) })))),
-      Object.keys(H.stands).length ? el("div", { class: "row wrap stand-row" }, el("span", { class: "muted", text: t("hs.from_stand") }), sel,
-        el("button", { class: "mini", "data-stand": "apply", disabled: blocked() || undefined,
-          onclick: () => sel.value && applyStand(sel.value) }, t("axis.stand_apply")),
-        el("button", { class: "mini", "data-stand": "rename", disabled: blocked() || undefined, onclick: () => {
-          const o = sel.value, n = o && prompt(t("axis.stand_rename"), o);
-          if (n) stand("rename_stand", { name: o, new_name: n }, t("v3d.saved"));
-        } }, t("axis.stand_rename")),
-        el("button", { class: "mini", "data-stand": "delete", disabled: blocked() || undefined, onclick: () => {
-          const o = sel.value;
-          if (o && confirm(t("axis.stand_delete_q", { stand: o }))) stand("delete_stand", { name: o }, t("v3d.saved"));
-        } }, t("axis.stand_delete"))) : null,
     ];
   }
   async function stand(action, args, msg) { // stand list upkeep: rename / delete / Save as stand
@@ -288,7 +310,7 @@ export function install(view) {
     if (H.axis) {
       out.push(el("p", { "data-axis-help": H.axis }, el("span", { class: "axis-chip", "data-axis-chip": H.axis, style: `--axis-col: ${AXIS_COLOURS[H.axis]}`,
         text: axisLabel(H.axis) }), " ", instruction(H.axis)),
-      el("div", { class: "match-jog" }, jogPad(H, send),
+      el("div", { class: "match-jog" }, jogPad(H, send, { onEnter: () => !blocked() && H.axis && touch() }),
         el("div", {}, el("label", { class: "check" }, el("input", { type: "checkbox", checked: H.fine || undefined, onchange: (e) => { H.fine = e.target.checked; } }),
           el("span", { text: t("match.fine") })),
         padReadout({ fid: H.head, send: (pan, tilt) => { H.pos = [pan, tilt]; send(true); document.querySelector("#v3d-hs-panel .match-pad")?.place?.(); },
@@ -322,7 +344,7 @@ export function install(view) {
         el("div", { class: "row wrap" },
           el("button", { class: "mini", "data-hs-fix": "mount", onclick: () => go("mount") }, t("hs.check_mount")),
           el("button", { class: "mini", "data-hs-fix": "z", onclick: () => { H.axis = "z"; go("point"); } }, t("hs.retouch_z")),
-          el("button", { class: "mini", "data-hs-fix": "loc", onclick: () => go("loc") }, t("hs.check_loc")))));
+          el("button", { class: "mini", "data-hs-fix": "place", onclick: () => go("place") }, t("hs.check_loc")))));
     }
     const pair = el("select", { id: "v3d-axis-pair", "aria-label": t("axis.pair") },
       ...view.data.fixtures.filter((o) => o.id !== H.head && isHead(o.id)).map((o) => el("option", { value: o.id, selected: o.id === mirrorOf(H.head) || undefined }, o.id)));
@@ -341,12 +363,13 @@ export function install(view) {
     const i = STEPS.indexOf(H.step);
     const tabs = el("div", { class: "row hs-steps", role: "tablist" }, ...STEPS.map((s, j) => el("button", { role: "tab",
       class: "mini" + (s === H.step ? " on" : ""), "data-hs-step": s, "data-done": done(s) ? "1" : "0", "aria-selected": String(s === H.step),
-      disabled: (j >= 3 && !place().mount_set) || undefined, onclick: () => go(s) }, `${done(s) ? "✓ " : ""}${j + 1}. ${t("hs.step_" + s)}`)));
-    const body = { loc: stepLoc, height: stepHeight, mount: stepMount, point: stepPoint, check: stepCheck }[H.step]();
+      disabled: (j >= 2 && !place().mount_set) || undefined, onclick: () => go(s) }, `${done(s) ? "✓ " : ""}${j + 1}. ${t("hs.step_" + s)}`)));
+    drawTarget(H.step === "check" && !!H.checked);
+    const body = { place: stepPlace, mount: stepMount, point: stepPoint, check: stepCheck }[H.step]();
     const nav = el("div", { class: "row wizard-nav" },
       el("button", { id: "v3d-hs-back", disabled: i <= 0 || undefined, onclick: () => go(STEPS[i - 1]) }, t("hs.back")),
       el("span", { class: "spacer" }),
-      i < 3 ? el("button", { id: "v3d-hs-next", class: "primary", disabled: (i === 2 && !place().mount_set) || undefined,
+      i < 2 ? el("button", { id: "v3d-hs-next", class: "primary", disabled: (i === 1 && !place().mount_set) || undefined,
         onclick: () => go(STEPS[i + 1]) }, t("hs.next")) : null);
     const at = box ? { left: box.style.left, top: box.style.top } : { left: "12px", top: "56px" };
     box?.remove();

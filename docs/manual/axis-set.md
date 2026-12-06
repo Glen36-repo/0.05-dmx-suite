@@ -1,6 +1,6 @@
 # Set up a moving head (3D window)
 
-Tell the app where a moving head is, how it's mounted and which way its beam goes, without tape marks. It takes one panel and five steps. The beam direction comes from three touches (**Axis set**): each one is a jog and a button press.
+Tell the app where a moving head is, how it's mounted and which way its beam goes, without tape marks. It takes one panel and four steps (v24; was five). The beam direction comes from three touches (**Axis set**): each one is a jog and a button press.
 
 Use this when there's no time or room for marks. Use [Beam match](beam-match.md) (under **Other methods ▸**) when you can see two spots on the floor clearly, and the full wizard (Heads › Calibrate heads) when accuracy matters most. All three save the same kind of calibration, so aiming, room zones, Follow, stage-space Move FX and the 3D beams use the head straight away.
 
@@ -20,31 +20,27 @@ Use this when there's no time or room for marks. Use [Beam match](beam-match.md)
 
 In the 3D window press **Setup** and click the head. Its block shows the badge (Axis set, Matched, Calibrated or Approximate), **Set up head** (**Resume set up** if you left it part way), **Clear** and **Other methods ▸**.
 
-Pose, Face and Tilt aren't shown for moving heads: step 3 sets them. Bars, PARs and other lights keep those fields.
+Pose, Face and Tilt aren't shown for moving heads: step 2 sets them. Bars, PARs and other lights keep those fields.
 
-The panel's tabs show the five steps, with ✓ on the ones done. **Back** and **Next** move between them, or click a tab. ✕ cancels; – hides the panel and **Resume set up** brings it back.
+The panel's tabs show the four steps, with ✓ on the ones done. **Back** and **Next** move between them, or click a tab. ✕ cancels; – hides the panel and **Resume set up** brings it back.
 
-## 1 Location
+## 1 Place
 
-x and y in metres. Type them, or press **Click the floor under the head** and click the floor under the head. Saved at once; the head moves in the room.
+**From a stand…** (at the top, once a stand is saved): pick a stand and **Apply** to fill the place and the mount from it and go straight to Point (see Stands below). **Rename** and **Delete** sit beside it.
 
-## 2 Height
+Otherwise: x and y in metres, typed or with **Click the floor under the head** (then click the floor under the head), and the height (**Height (z, m)**): floor to the middle of the yoke (hung: about 0.3 m under the truss pipe). Each is saved at once; the head moves in the room.
 
-Metres from the floor to the middle of the yoke (hung: about 0.3 m under the truss pipe). Saved at once.
+## 2 Mount
 
-## 3 Mount
-
-**Upright**, **Hung**, **Side left** or **Side right**. One setting: it's the mount the maths uses and how the 3D model is drawn. Changing it on a calibrated head clears that head (you're asked first). Picking a mount goes on to step 4.
+**Upright**, **Hung**, **Side left** or **Side right**. One setting: it's the mount the maths uses and how the 3D model is drawn. Changing it on a calibrated head clears that head (you're asked first). Picking a mount goes on to step 3. Point and Check stay greyed until a mount is set.
 
 Side left: the yoke (out of the base) points toward stage left. Side right: toward stage right.
 
-**From a stand…**: pick a stand and **Apply** to fill steps 1–3 from it (see Stands below).
-
-## 4 Point
+## 3 Point
 
 The head lights white and holds still. The room shows a gizmo at the head: **X** red, **Y** green, **Z** blue (down for a hung head), labelled at their tips, with dashed floor lines through the point under the head. The tabs, the instruction and **Set** are coloured like the arrow you aim along.
 
-For each touch, jog the beam with the pad (drag; **Fine** for small moves; arrow keys, Shift = finer) or type the DMX values in the readout, then press **Set**.
+For each touch, jog the beam with the pad (drag; **Fine** for small moves; arrow keys, Shift = finer) or type the DMX values in the readout, then press **Set**. With the pad focused (click it or Tab to it), **Enter** is Set, so the whole touch can be done from the keyboard.
 
 | Touch | Hung / upright head | Side-mounted head |
 |---|---|---|
@@ -57,18 +53,18 @@ Aim far enough out along X and Y: a touch almost straight under the head is refu
 
 A touch takes where the head really points (after head limits and zones). If a limit or zone is holding the head back the touch is refused: move the limit or pick another spot.
 
-After the last touch it solves by itself and goes to step 5. The touches are kept per head until you save, cancel or clear, so you can switch heads and come back.
+After the last touch it solves by itself and goes to step 4. The touches are kept per head until you save, cancel or clear, so you can switch heads and come back.
 
-## 5 Check and save
+## 4 Check and save
 
 Each touch shows its error in degrees and in cm at the spot: green 2° or under, amber over 2° with **Re-touch**.
 
-**Point at front centre** aims the real head at x 0, y 0 on the floor with the unsaved result. Did the spot land there?
+**Point at front centre** aims the real head at x 0, y 0 on the floor with the unsaved result, and the 3D view marks that spot with an orange ring. Did the spot land there?
 
 - **Yes**: **Save** is now on. Save badges the head **Axis set**, and the toolbar's **Points & zones** lights up as the next step (below).
 - **No**: the panel lists the likely causes, each with a button:
   - landed on the other side of the head, left / right mirrored: X was touched the wrong way (**Re-touch X**);
-  - nowhere near: check the mount (step 3), re-touch Z, or check the location (step 1).
+  - nowhere near: check the mount (step 2), re-touch Z, or check the place (step 1).
 
 Save waits for this check because the touches alone can't show a mirrored X or a wrong mount: both fit perfectly.
 
@@ -102,7 +98,7 @@ Both places edit the same points and zones. Off under gig lock.
 A stand keeps a head's place, facing, mount and pose so you can set it up the same way at every gig.
 
 - **Save as stand…** (the head's block, once it's badged Axis set): saved on this laptop, with a copy in the show so the `.dms` carries it to another laptop.
-- Step 3 › **From a stand…**: pick one and **Apply**. The head is badged **Approximate** and the panel goes to step 4: touch only **Z** and **X** (the stand already knows which way pan turns), check front centre and save.
+- Step 1 (Place) › **From a stand…**: pick one and **Apply**. The head is badged **Approximate** and the panel goes to step 3 (Point): touch only **Z** and **X** (the stand already knows which way pan turns), check front centre and save.
 - **Rename** and **Delete** are beside it. Deleting a stand leaves the heads set from it alone. A stand made for another fixture type can be applied, with a warning: that type's ranges are used.
 
 ## Clear
