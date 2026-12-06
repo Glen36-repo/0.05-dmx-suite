@@ -77,6 +77,7 @@ function card(d) {
     ...(d.channel ? [el("span", { class: "chip", text: t("midi.channel", { n: d.channel }) })] : []),
     ...(lst ? [el("span", { class: "badge listening", text: t("midi.listening_tag") }), el("span", { class: "muted", text: t("midi.listening_hint") })]
       : [el("span", { class: "muted", text: t("midi.n_inputs", { n: list.length }) })]),
+    ...loopsOn(d).map((lp) => el("span", { class: "badge warn", "data-loop-badge": lp.to, title: loopText(lp), text: t("midi.loop_tag") })),
     el("span", { class: "grow" }));
   const sort = sortOf(d);
   head.append(el("select", { class: "mini card-sort", "data-sort": d.id, "aria-label": t("midi.sort"), title: t("midi.sort"),
@@ -143,8 +144,14 @@ async function putDevice(d, change) { // only the device's own settings; its inp
   await attempt(() => api("POST", "/api/store/device", { action: "update", device: d.id, value: v }), t("midi.does_saved")).then(reload);
 }
 
+// #72: MIDI node ports in a thru loop ("0.05 MIDI FCB1010" -> "FCB1010")
+const nodeOf = (port) => String(port || "").replace(/^0\.05 MIDI /i, "");
+const loopText = (lp) => t("midi.loop", { from: nodeOf(lp.from), to: nodeOf(lp.to), n: lp.count });
+const loopsOn = (d) => (inputs.loops || []).filter((lp) => d.port && lp.to.toLowerCase().includes(d.port.toLowerCase()));
+
 function renderInputs() {
-  $("#inputs").replaceChildren(...inputs.devices.map(card));
+  const loops = (inputs.loops || []).map((lp) => el("div", { class: "midi-loop", "data-loop": lp.to, text: loopText(lp) }));
+  $("#inputs").replaceChildren(...loops, ...inputs.devices.map(card));
   $("#profile-pick").replaceChildren(el("option", { value: "" }, t("midi.load_profile")),
     ...inputs.profiles.map((p) => el("option", { value: p.id }, `${p.name} (${p.inputs})`)));
   panel();
@@ -316,7 +323,7 @@ function updateTicked() {
 async function pollHeard() {
   const v = await get("/api/midi/seen?sort=last").catch(() => null);
   if (!v) return;
-  const rows = v.rows.filter((r) => !r.named && !r.tag?.name && !r.tag?.input && !r.tag?.ignore && !r.muted);
+  const rows = v.rows.filter((r) => !r.named && !r.tag?.name && !r.tag?.input && !r.tag?.ignore && !r.muted && !r.echo_only);
   $("#heard-locked").classList.toggle("hidden", !v.locked);
   const body = $("#heard-rows");
   for (const [id, tr] of heardRows) if (!rows.some((r) => r.id === id)) { tr.remove(); heardRows.delete(id); ticked.delete(id); }
