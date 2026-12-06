@@ -213,6 +213,8 @@ class App:
         self.alerts: list[dict[str, Any]] = []  # node dropped / weak, newest last
         self._alerts_lock = threading.Lock()  # node reader threads append, the web thread reads
         self.show_problem: dict[str, str] | None = None  # running the last good show files (cli start-up)
+        self._pack_lock = threading.RLock()
+        self._pack_timer: threading.Timer | None = None  # v24 (#73): the waiting .dms pack
         self.files_rev = 0  # up after every reload (edit, undo, restore, rig switch): open screens fetch again
         self.osc: Any = None  # osc.OscServer, when the rig turns OSC on
         self.osc_error: str | None = None
@@ -286,20 +288,53 @@ class App:
 
         return str(settings.load().get("save_mode") or "auto")
 
+    PACK_DELAY = 1.0  # v24 (#73): seconds after the last saved change before the .dms is packed again
+
     def _after_commit(self) -> None:
         p = self.project
         if p is None:
             return
         if self.save_mode() == "manual":
             p.dirty = True  # in the working copy; written to the .dms on Save
-        else:
-            p.save()
+            return
+        # v24 (#73): packed in the background once the edits stop (and on Save, switch and quit), so quick edits
+        # don't each zip the whole show again on the request thread
+        with self._pack_lock:
+            if self._pack_timer is not None:
+                self._pack_timer.cancel()
+            self._pack_timer = threading.Timer(self.PACK_DELAY, self._pack_now)
+            self._pack_timer.daemon = True
+            self._pack_timer.start()
+
+    def _pack_now(self) -> None:
+        with self._pack_lock:
+            self._pack_timer = None
+            p = self.project
+            if p is None or getattr(p, "read_only", False):
+                return
+            try:
+                p.save()
+            except Exception:  # noqa: BLE001 - save_error says so (Show file status)
+                log.exception("packing the show file failed")
+
+    def flush_pack(self) -> None:
+        """Pack a waiting auto-save now (Save, switching show file, quit)."""
+        with self._pack_lock:
+            timer = self._pack_timer
+            if timer is not None:
+                timer.cancel()
+        if timer is not None:
+            self._pack_now()
 
     def save_project(self) -> dict[str, Any]:
         """v7 Save (Ctrl+S): pack the working copy into the .dms now."""
         if self.project is None:
             raise ValueError("this show is a folder: every change is saved as it's made")
-        self.project.save()
+        with self._pack_lock:
+            if self._pack_timer is not None:
+                self._pack_timer.cancel()
+                self._pack_timer = None
+            self.project.save()
         return self.project_info() or {}
 
     def unsaved(self) -> bool:
@@ -2136,6 +2171,33 @@ class App:
             return self._do_reload()
         finally:  # after the new files are in place, so a screen that sees the new number fetches them
             self._load_seen_doc(self.files.root)
+            self.files_rev += 1
+
+    def reload_inputs(self) -> None:
+        """v24 (#73): after a change to inputs.yaml, the MIDI map and / or midi_seen.yaml only: those are loaded again
+        into the router and the Seen list; the rig, scenes and shows aren't (a full reload re-parses every file)."""
+        from .midi.map import load_map
+        from .midi.named import load_inputs
+        from .showfiles import add_kit_flashes, check_map_inputs
+
+        with self._lock:
+            files = self.files
+            try:
+                inputs = load_inputs(files.root / "inputs.yaml")
+                mp = load_map(files.midimap_path)
+                add_kit_flashes(mp, inputs)
+                check_map_inputs(mp, inputs)
+                for m in mp.mappings:
+                    if m.action == "flash":
+                        files.patch.resolve(m.params["fixtures"])
+            except Exception:  # noqa: BLE001 - the full reload reports it (or runs the last good files)
+                log.debug("inputs-only reload fell back to a full reload", exc_info=True)
+                self._reload()
+                return
+            files.inputs, files.midimap = inputs, mp
+            self.router.map = mp
+            self.router.inputs = inputs
+            self._load_seen_doc(files.root)
             self.files_rev += 1
 
     def _load_seen_doc(self, root: Path) -> None:
@@ -4102,7 +4164,7 @@ class App:
             ip = self.store.path("inputs", "")
             bid = self.store.apply({path: self.store.text_for(path, mapdoc), ip: self.store.text_for(ip, stamped(data))},
                                    f"input {input_id}: does {', '.join(str(x.get('id')) for x in does or []) or 'nothing'}")
-        self.reload()
+        self.reload_inputs()  # v24 (#73)
         return bid
 
     def seen_add(self, rid: str, name: str, device: str, does: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -4126,22 +4188,29 @@ class App:
         did = known.id if known else (slug(want) or "learned")
         if not known and did in devs:
             raise ValueError(f"{want} is a drum kit: add its pads on the Drum page")
-        with self.store.edit():  # read and write as one step: Listen can add several at once
-            out = self._seen_add_rows(rows, did, want)
-        self.reload()
+        from .midi.seen import check_doc
 
-        def tag(doc: dict[str, Any]) -> None:
+        with self.store.edit():  # read and write as one step: Listen can add several at once
+            data = self.store.read("inputs")
+            out = self._seen_add_rows(rows, did, want, data)
+            # v24 (#73): inputs.yaml and midi_seen.yaml (the tags) as one checked, backed-up change
+            doc = check_doc(self.store.read("midi_seen") or None)
             for o in out:
                 doc["tags"][o["id"]] = {"name": o["name"], "input": o["input"]}
-
-        self._seen_doc_edit(tag, f"MIDI Seen list: {len(out)} added to {did}")
+            doc = check_doc(doc)
+            ip, sp = self.store.path("inputs", ""), self.store.path("midi_seen", "")
+            with self.store.acting("ui"):
+                self.store.apply({ip: self.store.text_for(ip, data),
+                                  sp: self.store.text_for(sp, {k: v for k, v in doc.items() if v})},
+                                 f"add {', '.join(o['input'] for o in out)} to {did}")
+        self.reload_inputs()
         return out
 
-    def _seen_add_rows(self, rows: list[dict[str, Any]], did: str, want: str) -> list[dict[str, Any]]:
+    def _seen_add_rows(self, rows: list[dict[str, Any]], did: str, want: str, data: dict[str, Any]) -> list[dict[str, Any]]:
+        """Add the rows to `data` (inputs.yaml as read); the caller writes it."""
         import re as _re
 
         slug = lambda x: _re.sub(r"[^a-z0-9_]+", "_", x.lower()).strip("_")[:40]  # noqa: E731
-        data = self.store.read("inputs")
         taken = set(self.router.inputs.inputs) | {k for v in (data.get("devices") or {}).values()
                                                  for k in ((v or {}).get("inputs") or {})}
         out: list[dict[str, Any]] = []
@@ -4163,8 +4232,6 @@ class App:
                    "address": r.get("address", "")}
             self._write_input(iid, msg, device=did, label=label, data=data, device_name=want or None)
             out.append({"id": rid, "input": iid, "device": did, "name": label})
-        with self.store.acting("ui"):
-            self.store.put("inputs", "", data, f"add {', '.join(o['input'] for o in out)} to {did}")
         return out
 
     # ------------------------------------------------------------------ v16: MIDI page tiles (counts, suggestions,
@@ -4307,15 +4374,18 @@ class App:
         self._seen_doc_edit(ignore, f"MIDI Seen list: ignore {rid}")
         return {"id": rid, "ignored": True}
 
-    def save_midi_map(self) -> str:
-        """Save the running MIDI map, with any inputs MIDI learn made, as one checked change."""
-        self.require_unlocked("saving the MIDI map")
+    def _map_changes(self, extra: Any = None, data: dict[str, Any] | None = None) -> dict[Path, str | None]:
+        """The running MIDI map (plus `extra`, a Mapping) and any inputs MIDI learn made, as file texts. `data`:
+        inputs.yaml as already read and changed by the caller."""
         from .versions import stamped
 
         path = self.files.midimap_path
-        changes: dict[Any, str | None] = {path: self.store.text_for(path, self.router.map.to_dict())}
+        mapdoc = self.router.map.to_dict()
+        if extra is not None:
+            mapdoc["mappings"].append(extra.to_dict())
+        changes: dict[Path, str | None] = {path: self.store.text_for(path, mapdoc)}
         if self.router.new_inputs:
-            data = self.store.read("inputs")
+            data = data if data is not None else self.store.read("inputs")
             devices = data.setdefault("devices", {}) or {}
             data["devices"] = devices
             for iid in self.router.new_inputs:
@@ -4326,9 +4396,14 @@ class App:
                 dev.setdefault("inputs", {})[iid] = inp.to_dict(dev.get("channel"), dev.get("port"))
             ip = self.store.path("inputs", "")
             changes[ip] = self.store.text_for(ip, stamped(data))
-        bid = self.store.apply(changes, f"save MIDI map {path.stem}")
+        return changes
+
+    def save_midi_map(self) -> str:
+        """Save the running MIDI map, with any inputs MIDI learn made, as one checked change."""
+        self.require_unlocked("saving the MIDI map")
+        bid = self.store.apply(self._map_changes(), f"save MIDI map {self.files.midimap_path.stem}")
         self.router.new_inputs = []
-        self.reload()
+        self.reload_inputs()  # v24 (#73)
         return bid
 
     def learn_input(self, name: str, device: str | None = None, add: bool = False) -> str:
@@ -4395,7 +4470,7 @@ class App:
             return
         with self.store.acting("ui"):
             self.store.put("inputs", "", data, f"learn input {name}")
-        self.reload()
+        self.reload_inputs()
 
     # ------------------------------------------------------------------ v12: MIDI Seen list
 
@@ -4442,15 +4517,18 @@ class App:
                 "counts_since": self.seen.tonight_since,  # v16
                 "locked": bool(self.gig_lock), "roles": list(TAG_ROLES), "cc_roles": list(CONTINUOUS_ROLES)}
 
-    def _seen_doc_edit(self, change: Any, note: str) -> str:
-        """Read midi_seen.yaml, change it, write it (backed up; refused under gig lock), then reload the list."""
+    def _seen_doc_edit(self, change: Any, note: str, also: dict[Path, str | None] | None = None) -> str:
+        """Read midi_seen.yaml, change it, write it (backed up; refused under gig lock), then reload the list.
+        v24 (#73): `also` (other files' new text) goes in the same change."""
         from .midi.seen import check_doc
 
         with self.store.edit():
             doc = check_doc(self.store.read("midi_seen") or None)
             change(doc)
             doc = check_doc(doc)
-            bid = self.store.put("midi_seen", "", {k: v for k, v in doc.items() if v}, note)
+            sp = self.store.path("midi_seen", "")
+            bid = self.store.apply({**(also or {}), sp: self.store.text_for(sp, {k: v for k, v in doc.items() if v})},
+                                   note)
         self._load_seen_doc(self.files.root)
         return bid
 
@@ -4480,27 +4558,8 @@ class App:
         if group and group not in self.seen.doc["groups"]:
             raise ValueError(f"no group {group!r}")
         out: dict[str, Any] = {"id": rid}
-        if label or role:
-            # a message a named input already claims (e.g. an FCB1010 pedal the device file names) re-tags that
-            # input rather than adding a second one that would clash with it
-            have = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
-            devs = (self.store.read("inputs").get("devices") or {}).values()
-            own = {k for v in devs for k in ((v or {}).get("inputs") or {})}
-            iid = next((i.id for i in have if i.id in own), None)
-            kit = next((i.id for i in have if i.id not in own), None)
-            if iid is None and kit is not None and not action:
-                iid = kit  # a drum kit pad: the kit page owns it, the tag just names the row
-            else:
-                if iid is None:
-                    iid = _re.sub(r"[^a-z0-9_]+", "_", (label or f"{role}_{r['number']}").lower()).strip("_")[:40] or "input"
-                msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
-                       "address": r.get("address", "")}
-                self._write_input(iid, msg, device=None, roles=[role] if role else None, label=label or None)
-            out["input"] = iid
-            if action:  # and map it in one step: input -> action in the running MIDI map, saved
-                self.router.map.add(Mapping("input", 0, 0, action, {}, input=iid))
-                self.save_midi_map()
-                out["action"] = action
+        # v24 (#73): the input, the MIDI-map entry and the tag go in as one checked, backed-up change
+        changes: dict[Path, str | None] = {}
 
         def change(doc: dict[str, Any]) -> None:
             if label or role:
@@ -4512,7 +4571,34 @@ class App:
                     raise ValueError(f"no group {group!r}")
                 doc["rows"][rid] = group
 
-        out["backup"] = self._seen_doc_edit(change, f"Seen list: tag {rid}")
+        with self.store.edit():
+            if label or role:
+                # a message a named input already claims (e.g. an FCB1010 pedal the device file names) re-tags that
+                # input rather than adding a second one that would clash with it
+                have = self.router.inputs.match(r["type"], r["channel"], r["number"], r["port"], address=r.get("address", ""))
+                data = self.store.read("inputs")
+                own = {k for v in (data.get("devices") or {}).values() for k in ((v or {}).get("inputs") or {})}
+                iid = next((i.id for i in have if i.id in own), None)
+                kit = next((i.id for i in have if i.id not in own), None)
+                if iid is None and kit is not None and not action:
+                    iid = kit  # a drum kit pad: the kit page owns it, the tag just names the row
+                else:
+                    if iid is None:
+                        iid = _re.sub(r"[^a-z0-9_]+", "_", (label or f"{role}_{r['number']}").lower()).strip("_")[:40] or "input"
+                    msg = {"type": r["type"], "channel": r["channel"], "number": r["number"], "port": r["port"],
+                           "address": r.get("address", "")}
+                    self._write_input(iid, msg, device=None, roles=[role] if role else None, label=label or None, data=data)
+                    ip = self.store.path("inputs", "")
+                    changes[ip] = self.store.text_for(ip, data)
+                out["input"] = iid
+                if action:  # and map it in one step: input -> action in the MIDI map, saved with it
+                    changes.update(self._map_changes(Mapping("input", 0, 0, action, {}, input=iid), data))
+                    out["action"] = action
+            out["backup"] = self._seen_doc_edit(change, f"Seen list: tag {rid}", changes)
+        if action and (label or role):
+            self.router.new_inputs = []  # saved with the map
+        if changes:
+            self.reload_inputs()
         return out
 
     def seen_set_group(self, ids: list[str], group: str | None) -> dict[str, Any]:

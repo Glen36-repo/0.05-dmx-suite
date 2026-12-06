@@ -39,7 +39,7 @@ Every USB DMX (Open) interface is checked at start, when something is plugged in
 
 ### Rig not responding
 
-**Rig not responding** (DMX out pane, or tap a red or amber DMX tile in the status bar) walks the likely causes one at a time: one instruction, a **Run test** where there is one, and **Pass** (works now: stop here) or **Fail** (next likely cause).
+**Rig not responding** (DMX out pane, or tap a red or amber DMX tile in the status bar) walks the likely causes one at a time: one instruction, a **Run test** where there is one, and **Pass** (works now: stop here) or **Fail** (next likely cause). Under the steps it lists recent show-file saves that took longer than 300 ms, by stage (copy, check, backup, write, after = packing the `.dms`): slow saves usually mean the show folder is on a synced or virus-scanned drive.
 
 1. The interface checks, automatically. A fail stops here with its fix.
 2. **Are the lights in auto / sound / standalone mode?**

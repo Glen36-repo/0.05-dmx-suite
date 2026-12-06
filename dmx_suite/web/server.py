@@ -686,6 +686,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
 
             app.require_unlocked("opening another show file")
             b = b or {}
+            app.flush_pack()  # v24 (#73): a waiting auto-save first
             if app.unsaved():
                 if b.get("save"):
                     try:

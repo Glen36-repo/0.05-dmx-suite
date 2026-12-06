@@ -307,6 +307,7 @@ class Session:
         return self.app.engine
 
     def stop(self) -> None:
+        self.app.flush_pack()  # v24 (#73): a waiting auto-save is packed before the app goes
         if self.real:
             self.real.close()
         if self.osc:
