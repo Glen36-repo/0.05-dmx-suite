@@ -105,26 +105,56 @@ def test_removing_a_fixture_drops_what_aimed_at_it(app):
     app.engine.output()  # renders fine without it
 
 
-def test_patch_save_and_fixture_removal_across_rigs(app):
+def test_patch_save_and_fixture_removal_across_rigs(app, tmp_path):
     data = app.store.read("fixtures")
     rows = data["fixtures"]
     rows.append({"id": "par_1", "type": "starcolor72", "universe": 0, "address": 400})
     app.store.put_patch(rows)
     app.reload()
     assert "par_1" in app.engine.rig.patch.fixtures
-    rig = app.store.read("rig", "full")
-    rig.setdefault("head_limits", {})["uking_r"] = {"pan": [5, 95]}
-    app.store.put("rig", "full", rig)
     app.store.remove_fixture("par_1")
     assert "par_1" not in {f["id"] for f in app.store.read("fixtures")["fixtures"]}
     with pytest.raises(Exception, match="no fixture"):
         app.store.remove_fixture("par_1")
-    # a light a scene names directly can't go: the scene must change first
-    with pytest.raises(Exception, match="rejected"):
-        app.store.remove_fixture("mh_a")
-    app.store.remove_fixture("uking_r")  # used only through groups: goes, and leaves the rigs too
-    rig = app.store.read("rig", "full")
-    assert "uking_r" not in (rig.get("head_limits") or {}) and "uking_r" not in (rig.get("layout") or {})
+
+
+def test_removing_the_ukings_from_an_old_show(tmp_path):
+    """v23 A2: an old show's U'Kings come out in the app (Fixtures page: remove) although scenes name them, and
+    every rig setting keyed by them goes too; the show still loads and plays."""
+    from dmx_suite.showfiles import check_all
+    from dmx_suite.store import ShowStore
+
+    from conftest import old_show
+
+    root = old_show(tmp_path / "shows")
+    s = ShowStore(root)
+    rig = s.read("rig", "full")
+    rig.setdefault("head_limits", {})["uking_r"] = {"pan": [5, 95]}
+    rig.setdefault("layout", {})["uking_l"] = {"x": 3, "y": 3}
+    rig["place3d"] = {"uking_l": {"at": [1.0, 2.0, 0.0], "pose": "upright"}}
+    rig.setdefault("auto", {})["exclude"] = ["uking_l", "kick"]
+    rig.setdefault("drum", {})["exclude"] = ["uking_r"]
+    s.put("rig", "full", rig)
+    scene = s.read("scene", "opera")
+    scene["layers"].append({"fixtures": ["uking_l", "bars"], "colour": "red"})  # named directly, not by group
+    s.put("scene", "opera", scene)
+    s.remove_fixture("uking_l")
+    s.remove_fixture("uking_r")
+    rig = s.read("rig", "full")
+    for key in ("head_limits", "layout", "place3d"):
+        assert not {"uking_l", "uking_r"} & set(rig.get(key) or {}), key
+    assert rig["auto"]["exclude"] == ["kick"] and rig["drum"]["exclude"] == []
+    found = check_all(root)
+    assert not [p for p in found if not p.startswith("warning")], found
+    assert any("blue_chase layer" in p and "ukings not in the patch (skipped)" in p for p in found)
+    assert any("opera layer" in p and "uking_l not in the patch (skipped)" in p for p in found)
+    a = App(load_show(root), [LogDriver()])  # loads and plays
+    try:
+        a.ctl.select_show("band", "mid")
+        a.engine.tick()
+        assert "uking_l" not in a.engine.rig.patch.fixtures
+    finally:
+        a.engine.stop()
 
 
 def test_overlapping_patch_refused(app):

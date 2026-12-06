@@ -7,6 +7,18 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 ### Changed
 - **Masters and Haze faders look like console faders**: a moulded cap (shaded grip, ridges, white centre line) in a dark slot with tick marks every 10 %, a cyan fill from the bottom up to the cap, and a 0 / 50 / 100 scale (Speed: ×¼ / ×1 / ×4; hidden beside narrow faders on a phone). The Haze level fader uses the same style and now fits its strip. How the faders work is unchanged.
 - **Top-bar keys show their colour when off**: MASTER, DRUM, BLACKOUT, HAZE and AUTOPILOT are a dim outline in their own colour while off and solid while on. AUTOPILOT is now solid accent while on (was a green outline). The tempo readout is an amber key the same size as the others.
+## Unreleased (v23: live fixes from 05/12)
+
+### Fixed
+- **Random positions** moves the heads: a new random spot per head every period (or beats), staggered by spread, round the centre inside the Move master size (metres on calibrated heads, pan / tilt on the others), dark while moving (glides lit at dark move 0). It no longer needs saved head points; set **points** to jump between those only. Its size follows the Move master (was size 0 / no size).
+- **Palette cycling with Random %** on a long held look: whole-palette effects (Rainbow, Sparkle...) slowed every frame and crashed after about an hour (RecursionError at ~1500 change points), and two-colour effects slowed and lost their place after 4096 change points. Both now cost the same every frame however long the look runs.
+- **save_fixture (Claude)**: a key the patch doesn't use (e.g. `colour_only`, a fixture type setting) is refused instead of written and ignored; a mount for a light that can't take one is refused before anything is saved (it saved the patch, then failed); the reply says what mount / facing changed (it said "saved 0 3D place(s)").
+- **Removing a light** clears it from every rig setting (3D place, mount, head zones, calibration, Autopilot classes and excludes, drum exclude, MASTER exempt, head points).
+
+### Changed
+- **U'Kings off the 0.05 rig**: uking_l / uking_r and the `ukings` group are gone from the shipped show and the Blue chase scene. The U'King Mini type stays in the library, colour only (rule 7).
+- **Lights no longer in the patch**: a saved scene naming a light or group that's gone loads and plays without it (a warning, not an error), so old shows that still name the U'Kings keep working and a light or group can be deleted while scenes use it. The scene editor and saves still refuse unknown names.
+- **Version 0.23.0** (was 0.1.0 for every build): the installer (`0.05-DMX-Suite-Setup-0.23.0.exe`), About and the update check now tell builds apart. Not tagged until Parts A and B are merged.
 
 ## Unreleased (firmware 0.4.2: radio hardening)
 

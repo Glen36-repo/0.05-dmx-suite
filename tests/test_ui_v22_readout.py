@@ -23,6 +23,7 @@ def _type(page, fid, axis, byte, value, within=""):
     page.press(sel, "Enter")
 
 
+@pytest.mark.old_show  # v23: needs the U'Kings
 def test_dmx_to_position_is_exact_8_and_16_bit(ui):
     page, app, root, errors = ui
     rig = app.engine.rig

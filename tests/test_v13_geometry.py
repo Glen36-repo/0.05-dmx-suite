@@ -1,3 +1,4 @@
+# ruff: noqa: F811 - pytest fixtures imported from test_v13_decode are used as arguments
 """v13 Part D: the 3D view's geometry (js/view3d/geom3d.js, run in Node) against stagegeo.py - beam end on the
 floor for 200 random poses / pan / tilt within 1 cm at 10 m, pool centre = the beam / plane hit, travel time, the
 view's haze model, the room-zone test."""
@@ -6,7 +7,7 @@ import math
 import random
 
 import pytest
-from test_v13_decode import NODE, run_js
+from test_v13_decode import NODE, node, run_js  # noqa: F401 - pytest fixtures: one Node worker per module
 
 from dmx_suite import stagegeo as g
 
@@ -25,7 +26,7 @@ def _poses(n, seed=13):
     return out
 
 
-def test_floor_hits_match_stagegeo_200_poses():
+def test_floor_hits_match_stagegeo_200_poses(run_js):
     poses = _poses(200)
     items = [{"pose": {"pos": list(p.pos), "rot": list(p.rot), "tilt_zero": p.tilt_zero, "pan_range": p.pan_range,
                        "tilt_range": p.tilt_range}, "pan": pan, "tilt": tilt} for p, pan, tilt in poses]
@@ -44,7 +45,7 @@ def test_floor_hits_match_stagegeo_200_poses():
     assert checked > 50
 
 
-def test_pool_centre_is_the_beam_plane_hit():
+def test_pool_centre_is_the_beam_plane_hit(run_js):
     poses = _poses(60, seed=7)
     planes = [{"normal": [0, 0, 1], "offset": 0, "name": "floor"}, {"normal": [0, -1, 0], "offset": -4.0, "name": "wall"}]
     items = [{"pose": {"pos": list(p.pos), "rot": list(p.rot), "tilt_zero": p.tilt_zero, "pan_range": p.pan_range,
@@ -65,7 +66,7 @@ def test_pool_centre_is_the_beam_plane_hit():
     assert n > 20
 
 
-def test_travel_and_haze_model():
+def test_travel_and_haze_model(run_js):
     # full travel 2.5 s at speed 1: half the range in 1.25 s
     assert run_js("view3d/geom3d.js", "travel", 0.0, 0.5, 1.25, 2.5, 1) == pytest.approx(0.5)  # half way in 1.25 s
     assert run_js("view3d/geom3d.js", "travel", 0.0, 0.5, 0.5, 2.5, 1) == pytest.approx(0.2)
@@ -79,7 +80,7 @@ def test_travel_and_haze_model():
     assert after == pytest.approx(0.8 * math.exp(-1), abs=1e-6)  # decays over ~3 minutes, never from the machine
 
 
-def test_room_zone_segment():
+def test_room_zone_segment(run_js):
     box = {"x": [-4, 4], "y": [-6, 0], "z": [1, 2], "name": "Audience eyes"}
     assert run_js("view3d/geom3d.js", "segmentHitsZone", [0, 2, 3], [0, -3, 1.5], box) is True
     assert run_js("view3d/geom3d.js", "segmentHitsZone", [0, 2, 3], [0, 1, 0], box) is False

@@ -40,7 +40,12 @@ def browser():
 @pytest.fixture
 def ui(browser, tmp_path, request):
     root = tmp_path / "shows"
-    shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups", ".state.json", ".giglock"))
+    if request.node.get_closest_marker("old_show"):  # v23: the rig with the U'Kings (colour-only heads, rule 7)
+        from conftest import old_show
+
+        old_show(root)
+    else:
+        shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups", ".state.json", ".giglock"))
     app = App(load_show(root), [LogDriver()])
     app.engine.start()
     if not request.node.get_closest_marker("first_run"):
@@ -116,6 +121,7 @@ def test_group_tab_selects_its_lights(ui):
     assert "4 selected" in page.inner_text("#layout-sel")
 
 
+@pytest.mark.old_show  # v23: needs the U'Kings
 def test_box_select_and_lasso(ui):
     page, *_ = ui
     go(page, "layout")
@@ -310,7 +316,7 @@ def test_open_a_scene_shows_its_layers(ui):
     page, *_ = ui
     go(page, "scenes")
     page.select_option("#scene-pick", "blue_chase")
-    page.wait_for_function("document.querySelectorAll('#layers li').length === 5")
+    page.wait_for_function("document.querySelectorAll('#layers li').length === 4")
     assert "Pixel chase" in page.inner_text("#layers li >> nth=0")
     assert page.input_value("#scene-name") == "Blue chase"
 
@@ -343,6 +349,7 @@ def test_build_save_and_preview_a_scene(ui):
     assert app.snapshot()["preview_s"] is None
 
 
+@pytest.mark.old_show  # v23: needs the U'Kings
 def test_rule_breaking_layer_is_marked(ui):
     page, *_ = ui
     go(page, "scenes")
@@ -510,6 +517,7 @@ def test_undo_a_scene_edit(ui):
     assert (root / "scenes" / "ui_undo.yaml").exists()
 
 
+@pytest.mark.old_show  # v23: needs the U'Kings
 def test_paste_maps_a_look_by_what_each_light_can_do(ui):
     page, *_ = ui
     go(page, "scenes")
@@ -593,7 +601,7 @@ def test_layer_picks_its_group_tab(ui):
     page, *_ = ui
     go(page, "scenes")
     page.select_option("#scene-pick", "blue_chase")
-    page.wait_for_function("document.querySelectorAll('#layers li').length === 5")
+    page.wait_for_function("document.querySelectorAll('#layers li').length === 4")
     page.click("#layers li >> nth=0 >> button.name")
     page.wait_for_selector("#scene-group-tabs [data-group=bars].on")
     assert page.locator("#scene-swatches, .swatches").first.locator(".sw[title=off]").count() <= 1
@@ -826,6 +834,7 @@ def test_store_a_head_point(ui):
 # ------------------------------------------------------------------ v3.2
 
 
+@pytest.mark.old_show  # v23: needs the U'Kings
 def test_build_a_step_scene(ui):
     # v4 editor: select lights, set values in the programmer, Record into the step
     page, app, root, _ = ui

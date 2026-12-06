@@ -489,6 +489,9 @@ def _midi_14_to_15(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+AFTER_20 = ("random_points",)  # v23 A1: sized by Master after format 20; it had no size to keep before
+
+
 def _rig_19_to_20(d: dict[str, Any]) -> dict[str, Any]:
     """v22 Part C: Autopilot Move FX follow one Master size in metres. An older rig keeps exactly what it drew:
     every Move FX that draws a shape (built-ins and variants) gets `size: as_before` (its old size / size_m params,
@@ -505,7 +508,7 @@ def _rig_19_to_20(d: dict[str, Any]) -> dict[str, Any]:
     fx = ap.get("fx")
     fx = ap["fx"] = dict(fx) if isinstance(fx, dict) else {}
     for it in BY_ID.values():
-        if it.bank == "move" and has_size(it.layer):
+        if it.bank == "move" and has_size(it.layer) and it.id not in AFTER_20:
             cur = fx.get(it.id)
             cur = dict(cur) if isinstance(cur, dict) else {}
             cur.setdefault("size", "as_before")
@@ -514,7 +517,7 @@ def _rig_19_to_20(d: dict[str, Any]) -> dict[str, Any]:
     if isinstance(var, dict):
         for v in var.values():
             of = BY_ID.get(str(v.get("of"))) if isinstance(v, dict) else None
-            if of is not None and of.bank == "move" and has_size(of.layer):
+            if of is not None and of.bank == "move" and has_size(of.layer) and of.id not in AFTER_20:
                 v.setdefault("size", "as_before")
     if not isinstance(ap.get("move_master"), dict):
         ap["move_master"] = {"size_m": DEFAULTS["size_m"]}

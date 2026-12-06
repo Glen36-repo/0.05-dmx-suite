@@ -250,12 +250,15 @@ def test_layer_fallback_moves_to_whats_there(files):
     assert "bar_2" not in full.fixtures  # fallback unused when the fixtures are there
 
 
-def test_fallback_still_checks_rule7(files):
+def test_fallback_still_checks_rule7(tmp_path):
     from dmx_suite.look import LookError
 
+    from conftest import old_show
+
+    old = load_show(old_show(tmp_path / "shows"))  # v23: U'Kings only in an old show now
     with pytest.raises(LookError, match="rule 7"):
         parse_scene({"layers": [{"fixtures": ["movers"], "position": "centre", "fallback": ["ukings"]}]},
-                    files.patch, files.palettes)
+                    old.patch, old.palettes)
 
 
 def test_set_pedal_switches_to_a_show_that_has_the_set(ctl):

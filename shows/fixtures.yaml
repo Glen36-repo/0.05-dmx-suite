@@ -80,7 +80,7 @@ types:
     name: U'King mini moving head
     kind: head
     colour_mix: "off"           # colours sent as given (types from before colour mixing)
-    colour_only: true            # rule 7: never moves
+    colour_only: true            # rule 7: colour only (channel map unverified; not on the 0.05 rig since v23)
     verified: false
     home: {pan: 0.5, tilt: 0.5}
     channels:
@@ -117,7 +117,5 @@ fixtures:
   - {id: bar_4,    type: lcb803,      address: 99,  groups: [bars]}
   - {id: wash_l,   type: starcolor72, address: 123, groups: [washes]}
   - {id: wash_r,   type: starcolor72, address: 129, groups: [washes]}
-  - {id: uking_l,  type: uking_mini,  address: 135, groups: [heads, ukings]}
-  - {id: uking_r,  type: uking_mini,  address: 144, groups: [heads, ukings]}
   - {id: kick,     type: kick_rgb,    address: 153}
   - {id: smoke,    type: smoke,       address: 156}

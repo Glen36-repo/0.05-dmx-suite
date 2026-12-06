@@ -74,7 +74,7 @@ def test_patterns_heads_only_and_bars_only(files):
         if pattern == "heads_only":
             assert lit("mh_a") and not lit("bar_1") and not lit("wash_l")
         else:
-            assert lit("bar_1") and not lit("mh_a") and not lit("uking_l")
+            assert lit("bar_1") and not lit("mh_a")
 
 
 def test_kit_pattern_is_static_on_the_kit(files):

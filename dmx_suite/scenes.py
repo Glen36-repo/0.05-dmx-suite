@@ -141,15 +141,51 @@ def _wheel(v: Any, patch: Patch, targets: list[str], what: str) -> dict[str, int
     return dict.fromkeys(targets, n)
 
 
+NOT_IN_PATCH = "not in the patch (skipped)"
+
+
+def _in_patch(names: list[Any], patch: Patch, pal: Palettes, what: str) -> list[Any]:
+    """v23 A2: the target names this patch has. A light or group taken out of the patch (an old show still naming
+    it) is skipped with a warning, not an error, so the show still loads and the rest of the layer plays. Saving a
+    scene that names one is still refused (store._validate)."""
+    gone = [n for n in names if not patch.knows(n)]
+    if gone:
+        pal.warnings.add(f"{what}: {', '.join(map(str, gone))} {NOT_IN_PATCH}")
+    return [n for n in names if patch.knows(n)]
+
+
+def parse_scene_strict(data: dict, patch: Patch, pal: Palettes, name: str = "scene") -> Scene:
+    """parse_scene for a scene being edited or saved: a light or group the patch doesn't have is an error (an old
+    scene on disk only warns). Uses its own warning set, so the show's palettes aren't touched."""
+    import copy
+
+    mine = copy.copy(pal)
+    mine.warnings = set()
+    sc = parse_scene(data, patch, mine, name)
+    pal.warnings |= {w for w in mine.warnings if NOT_IN_PATCH not in w}
+    for w in sorted(mine.warnings):
+        if NOT_IN_PATCH in w:
+            raise LookError(unknown_message(w))
+    return sc
+
+
+def unknown_message(warning: str) -> str:
+    """A NOT_IN_PATCH warning as the error a scene being saved gets."""
+    what, _, names = warning.removeprefix("warning: ").partition(": ")
+    return f"{what}: unknown fixture or group {names.removesuffix(' ' + NOT_IN_PATCH)}"
+
+
 def parse_layer(d: dict, patch: Patch, pal: Palettes, what: str) -> Layer:
     _forbid(d, what)
     if "fixtures" not in d:
         raise LookError(f"{what}: needs fixtures")
     names = d["fixtures"] if isinstance(d["fixtures"], list) else [d["fixtures"]]
+    names = _in_patch(names, patch, pal, what)
     sel = patch.resolve_targets(names)  # v4: `bar_1:px1-4`, `bars:odd`, pixel groups
     fids = list(sel)
     mask = {f: px for f, px in sel.items() if px is not None}
-    fb = patch.resolve(d["fallback"] if isinstance(d.get("fallback"), list) else [d["fallback"]]) if "fallback" in d else []
+    fbn = d["fallback"] if isinstance(d.get("fallback"), list) else [d["fallback"]] if "fallback" in d else []
+    fb = patch.resolve(_in_patch(fbn, patch, pal, f"{what} fallback")) if fbn else []
     targets = fids + [f for f in fb if f not in fids]  # params cover both, checks apply to both
     name = d.get("effect")
     eff = effects.get(name) if name is not None else None

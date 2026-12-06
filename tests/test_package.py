@@ -144,9 +144,12 @@ def test_failed_save_leaves_the_old_file(dms, tmp_path, monkeypatch):
     assert [p.name for p in dms.parent.iterdir()] == [dms.name]  # no temp file left behind
 
 
-def test_golden_frames_from_a_packed_show(dms, tmp_path):
+def test_golden_frames_from_a_packed_show(tmp_path):
+    from conftest import old_show
     from golden import GOLDEN, capture
 
+    dms = tmp_path / "Gig.dms"
+    pack(old_show(tmp_path / "old"), dms)  # v1 golden frames are the rig with the U'Kings (v23)
     out = tmp_path / "unpacked"
     unpack(dms, out)
     assert capture(root=out) == json.loads(GOLDEN.read_text(encoding="utf-8"))

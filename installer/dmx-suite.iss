@@ -1,6 +1,6 @@
 ; Inno Setup script for the 0.05 DMX Suite Windows installer.
 ; Build after PyInstaller (see installer/build.ps1):
-;   iscc /DAppVersion=0.1.0 installer\dmx-suite.iss
+;   iscc /DAppVersion=0.23.0 installer\dmx-suite.iss
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"

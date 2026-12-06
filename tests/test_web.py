@@ -55,7 +55,7 @@ def call(url, method="GET", body=None, token=TOKEN, host=None):
 def test_state_and_page(running):
     app, url, _ = running
     status, s = call(url + "/api/state")
-    assert status == 200 and s["now"]["show"] == "band" and len(s["fixtures"]) == 12
+    assert status == 200 and s["now"]["show"] == "band" and len(s["fixtures"]) == 10
     with urllib.request.urlopen(url + "/") as r:
         html = r.read().decode()
     assert TOKEN in html and "/static/themes/neutral/theme.css" in html and "<title>DMX Suite</title>" in html
@@ -97,7 +97,7 @@ def test_control_commands(running):
     mh = next(f for f in app.fixture_view() if f["id"] == "mh_a")
     assert mh["override"] and mh["tilt"] == pytest.approx(0.75, abs=0.01)  # head limit still applies
     status, err = call(url + "/api/control", "POST", {"cmd": "position", "fixture": "uking_l", "pan": 0.2, "tilt": 0.2})
-    assert status == 400 and "rule 7" in err["error"]
+    assert status == 400 and "not in this rig" in err["error"]  # v23: off the 0.05 rig (rule 7: test_v23_ukings_removed)
     status, err = call(url + "/api/control", "POST", {"cmd": "chan", "channel": 156, "value": 255})
     assert status == 400 and "rule 5" in err["error"]
     assert call(url + "/api/control", "POST", {"cmd": "nope"})[0] == 400
@@ -168,7 +168,7 @@ def test_claude_tools_online(running):
     assert "mh_a" in t.list_fixtures()
     scene = "name: Slow purple\nlayers:\n  - {fixtures: [bars], colour: purple}\n  - {fixtures: [movers], position: drum_kit}"
     assert t.validate_scene(scene).startswith("ok")
-    assert "rule 7" in t.validate_scene("layers:\n  - {fixtures: [ukings], effect: random_move}")
+    assert "unknown fixture or group ukings" in t.validate_scene("layers:\n  - {fixtures: [ukings], effect: random_move}")
     assert t.save("scene", "slow_purple", scene).startswith("saved (backup")
     assert "slow_purple" in app.files.scenes
     assert "previewing Slow purple" in t.preview_scene("slow_purple", 3)
@@ -262,7 +262,7 @@ def test_validate_scene_points_at_the_layer(running):
     bad = {"name": "T", "layers": [{"fixtures": ["bars"], "colour": "blue"}, {"fixtures": ["ukings"], "effect": "circle",
                                                                                  "centre": "drum_kit"}]}
     r = call(url + "/api/validate/scene", "POST", {"data": bad})[1]
-    assert not r["ok"] and r["layer"] == 2 and "rule 7" in r["error"]
+    assert not r["ok"] and r["layer"] == 2 and "unknown fixture or group ukings" in r["error"]  # v23: off the rig
     r = call(url + "/api/validate/scene", "POST", {"data": {"layers": [{"fixtures": ["bars"], "colour": "blue",
                                                                          "intensity": 0.5}]}})[1]
     assert not r["ok"] and "rule 1" in r["error"]

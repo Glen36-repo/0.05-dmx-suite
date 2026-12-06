@@ -163,7 +163,7 @@ def test_compose_targets_and_palette():
     data = compose(Pick(move="circle", colour="comet", palette="fire"), ar, pal_colours("fire"))
     fixtures = [ly["fixtures"] for ly in data["layers"]]
     assert ["bar_1", "bar_2", "bar_3", "bar_4"] in fixtures  # comet on the pixels
-    assert any("mh_a" in f and "wash_l" in f and "uking_l" in f for f in fixtures)  # the rest hold the palette
+    assert any("mh_a" in f and "wash_l" in f and "wash_r" in f for f in fixtures)  # the rest hold the palette
     assert any(ly.get("effect") == "move" and ly["fixtures"] == ["mh_a", "mh_b"] for ly in data["layers"])
     assert not any("smoke" in f for f in fixtures)
     assert ["kick"] in fixtures and not any("kick" in f and len(f) > 1 for f in fixtures)  # v7: own layer
