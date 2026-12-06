@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v25 — New Move & Colour FX)
+
+### Changed
+- **Aim performance**: a head aimed at a stage point outside its limits (pan / tilt or zones clamp it) worked out the nearest reachable spot again every frame (~2.3 ms per head). Each head's position matrix is now worked out once, and the last few clamped results per head are remembered, so a held stage-point target costs well under 0.1 ms per frame after the first. Results are identical; the search grid is unchanged.
+
 ## Unreleased (v23: live fixes from 05/12)
 
 ### Fixed
