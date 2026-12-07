@@ -139,16 +139,29 @@ def main(out: Path) -> None:
         steps = pg.locator("#cal-steps button, .cal-steps button")
         names = [steps.nth(i).inner_text() for i in range(steps.count())]
         print("calibration steps:", names)
-        for i, n in enumerate(names):
-            if "Stage points" in n:
-                steps.nth(i).click()
-        shot("11-cal-points")
-        for i, n in enumerate(names):
-            if "Room zones" in n or "Solve" in n:
-                steps.nth(i).click()
-                if "Room zones" in n:
-                    break
-        shot("12-cal-zones-or-last")
+        if any("Stage points" in n for n in names):  # before: the wizard's own points / zones steps
+            for i, n in enumerate(names):
+                if "Stage points" in n:
+                    steps.nth(i).click()
+            shot("11-cal-points")
+            for i, n in enumerate(names):
+                if "Room zones" in n or "Solve" in n:
+                    steps.nth(i).click()
+                    if "Room zones" in n:
+                        break
+            shot("12-cal-zones-or-last")
+        else:  # v26.1: five steps; points and zones moved to 3D Setup > Points & zones (/3d?setup=pz)
+            for i, n in enumerate(names):
+                if "Solve" in n:
+                    steps.nth(i).click()
+            shot("11-cal-points")
+            open3d("&setup=pz")
+            pg.wait_for_selector("[data-pz-zone-pick]")
+            pg.locator("[data-pz-zone-pick]").first.click()
+            pg.evaluate("document.getElementById('v3d-side').scrollTop = 1e6")
+            shot("12-cal-zones-or-last")
+            pg.goto(f"{base}/?t={TOKEN}")
+            pg.wait_for_selector("body.ready")
         # 13: Layout
         pg.click("#menu [data-page=layout]")
         pg.wait_for_selector("#page-layout.on")
