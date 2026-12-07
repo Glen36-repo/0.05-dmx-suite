@@ -21,7 +21,6 @@ from typing import Any
 
 from . import stagegeo as g
 from .look import FixtureLook, Look
-from .stagecal import room_zone_dict
 
 STANDARD = {"M1": (-1.0, 1.0, 0.0), "M2": (1.0, 1.0, 0.0), "M3": (1.0, 3.0, 0.0), "M4": (-1.0, 3.0, 0.0)}
 STANDARD_M5 = (0.0, 3.5, 0.0)
@@ -110,12 +109,18 @@ class Calibrator:
     # ------------------------------------------------------------------ status
 
     def status(self) -> dict[str, Any]:
+        """v26.1: `stage` is the rig's one stage size (stage plan, Layout, 3D Stage; `stage_set` when the rig has
+        `stage_size:`); stage points and room zones are no longer here (show-wide: 3D Setup › Points & zones, MCP
+        list_points / list_room_zones)."""
+        from .place3d import stage_size
+
         cal = self._cal()
         rig = self.rig
         marks = self._marks(cal)
         saved = rig.calibration.heads if rig.calibration is not None else {}
         return {
-            "stage": cal.get("stage"),
+            "stage": stage_size(rig),
+            "stage_set": getattr(rig, "stage_dims", None) is not None,
             "marks": {k: list(v) for k, v in marks.items()},
             "standard": {k: list(v) for k, v in STANDARD.items()},
             "can_refine": g.can_refine(marks),
@@ -129,10 +134,8 @@ class Calibrator:
             "quick": {"aims": self.quick_aims, "result": self.quick_result},
             "lit": self.lit,
             "held": {f: list(v) for f, v in self.engine.position_override.items()},
-            "points": [{"name": pt.name, "at": list(pt.at) if pt.at is not None else None,
-                        "heads": sorted(pt.heads), "description": pt.description} for pt in rig.points.values()],
+            "points_and_zones": "show-wide: 3D Setup › Points & zones (/3d?setup=pz); MCP list_points / list_room_zones",
             "manual_mount": dict(rig.mount),
-            "room_zones": [{**room_zone_dict(b), "black": b.black, "type": b.type} for b in rig.room_zones],
             "safe_park": rig.safe_park,  # v26 B3: the show's setting (points.yaml), else the calibration's
             "blocked": self._blocked(),
             "beam_match": self.beam.status(),  # v14
@@ -192,12 +195,17 @@ class Calibrator:
                              "axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel, "
                              "axis_set_copy_pair or close")
         fn(b)
+        if a in ("room_zone", "room_zone_delete", "room_zones"):  # v26.1: the zone list only with a zone edit
+            from .stagecal import room_zone_dict
+
+            zones = [{**room_zone_dict(z), "black": z.black, "type": z.type} for z in self.rig.room_zones]
+            return {**self.status(), "room_zones": zones}
         return self.status()
 
     def set_stage(self, b: dict[str, Any]) -> None:
-        cal = self._cal()
-        cal["stage"] = {"width": float(b["width"]), "depth": float(b["depth"])}
-        self._write(cal, "calibration: stage size")
+        """v26.1: the wizard's Stage step writes the rig's one stage size (`stage_size:`, as Layout and 3D Stage do);
+        the calibration's own `stage` is no longer written (still read for an old rig without `stage_size:`)."""
+        self.app.set_room({"stage_width": float(b["width"]), "stage_depth": float(b["depth"])})
 
     def set_marks(self, b: dict[str, Any]) -> None:
         if b.get("standard"):

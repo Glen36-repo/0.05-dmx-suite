@@ -247,11 +247,39 @@ def zone_warnings(rig: Any) -> list[str]:
     return out
 
 
+def _pose_aim(rig: Any, fid: str, pose: Any, at: Any, fine: tuple[float, float] = (0.0, 0.0)) -> dict[str, Any]:
+    """One head with a pose aimed at `at`: pan / tilt (inside its limits, + fine), reachable, and the preview beam
+    (v26.1): `from` the head, `end` where that pan / tilt reaches at the point's distance (the point itself when
+    reachable; else the nearest the head can reach)."""
+    from . import stagegeo as g
+
+    lim = rig.limit(fid)
+    a = g.aim_point(pose, at, (lim.pan, lim.tilt))
+    pan, tilt = lim.clamp("pan", a.pan + fine[0]), lim.clamp("tilt", a.tilt + fine[1])
+    dist = g.norm(g.sub(tuple(at), pose.pos))
+    end = g.add(pose.pos, g.scale(g.beam(pose, pan, tilt), dist))
+    return {"pan": round(pan, 5), "tilt": round(tilt, 5), "reachable": a.reachable,
+            "by": "pose" if rig.pose(fid) is not None else "approximate",
+            "from": [round(v, 3) for v in pose.pos], "end": [round(v, 3) for v in end]}
+
+
+def preview_aims(rig: Any, at: Any) -> dict[str, dict[str, Any]]:
+    """v26.1: the preview beams for a spot (a point marker being dragged): every head with a pose, nothing moves."""
+    at = tuple(float(v) for v in at)
+    if len(at) != 3:
+        raise ValueError("at: [x, y, z] in metres")
+    out: dict[str, dict[str, Any]] = {}
+    for f in rig.fixtures:
+        if f.type.has("pan") and not f.type.colour_only:
+            pose = rig.aim_pose(f.id)
+            if pose is not None:
+                out[f.id] = _pose_aim(rig, f.id, pose, at)
+    return out
+
+
 def head_aims(rig: Any, pid: str) -> dict[str, dict[str, Any]]:
     """Where each moving head goes for point `pid`: {head: {pan, tilt, by: pose | approximate | fallback, reachable}}.
     Heads with neither a pose nor a fallback are left out."""
-    from . import stagegeo as g
-
     pt = rig.points.get(pid)
     if pt is None:
         raise ConfigError(f"no point {pid!r}")
@@ -262,11 +290,7 @@ def head_aims(rig: Any, pid: str) -> dict[str, dict[str, Any]]:
         pose = rig.aim_pose(f.id)
         lim = rig.limit(f.id)
         if pose is not None and pt.at is not None:
-            a = g.aim_point(pose, pt.at, (lim.pan, lim.tilt))
-            dp, dt = pt.fine.get(f.id, (0.0, 0.0))
-            pan, tilt = lim.clamp("pan", a.pan + dp), lim.clamp("tilt", a.tilt + dt)
-            out[f.id] = {"pan": round(pan, 5), "tilt": round(tilt, 5), "reachable": a.reachable,
-                         "by": "pose" if rig.pose(f.id) is not None else "approximate"}
+            out[f.id] = _pose_aim(rig, f.id, pose, pt.at, pt.fine.get(f.id, (0.0, 0.0)))
         elif f.id in pt.heads or "*" in pt.heads:
             pan, tilt = pt.heads.get(f.id) or pt.heads["*"]
             out[f.id] = {"pan": round(lim.clamp("pan", pan), 5), "tilt": round(lim.clamp("tilt", tilt), 5),

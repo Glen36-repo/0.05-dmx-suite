@@ -6,7 +6,9 @@ What it's for: later in v9, points, movement effects and "never into the audienc
 
 A calibration is saved in the rig, so it belongs to the venue. The previous one is kept in the backups (Files > Backups) whenever you save a new one.
 
-Already set heads with [Set up head](axis-set.md) (Axis set) or Beam match? You don't need the tape marks: the page opens on **Stage points**, and the first four steps show **Stage points** / **Room zones** buttons. The 3D window's **Points & zones** does the same in the room.
+The wizard has five steps: **Stage**, **Tape marks**, **Aim**, **Solve** and **Quick check**. Stage points, room zones and Safe park are set in the 3D window's **Setup › Points & zones** (see [3D view](3d-view.md)); after **Save** the wizard shows a **Next** line with **Open Points & zones in 3D**.
+
+Already set heads with [Set up head](axis-set.md) (Axis set) or Beam match? You don't need the tape marks: the page opens on **Solve**, and the first four steps show a **Points & zones in 3D** button.
 
 ## Before you start
 
@@ -22,7 +24,7 @@ Everything is measured in metres from the **front edge of the stage at its centr
 - **Back**: towards the drums (upstage).
 - **Up**: height above the stage floor (0 for a mark on the floor).
 
-Open **Heads › Other calibration methods** (folded; v24) and press **Calibrate heads**, then type the stage's width and depth.
+Open **Heads › Other calibration methods** (folded; v24) and press **Calibrate heads**, then type the stage's width and depth. This is the one stage size, the same as Layout and 3D **Setup › Stage** (the size shows as "8 × 3 m" and the picture redraws as you type); changing it never moves a light.
 
 ## Tape marks
 
@@ -73,7 +75,7 @@ Heads with fine (16-bit) pan / tilt channels give the best result; the wizard wa
 
 A stage point is a spot on the stage in metres, saved once for every head: each calibrated head works out how to hit it. Use them like any head point (scenes, Move FX, Position, Point tour). If you move a head and re-calibrate, its stage points follow; heads that aren't calibrated keep the pan / tilt you stored for them.
 
-In the wizard, **Stage points** lists the rig's points:
+Stage points are listed and edited in 3D **Setup › Points & zones** (v26.1; the wizard's Stage points step went):
 
 - **Convert** turns a point you aimed head by head into a stage point: where the calibrated heads' beams meet. It shows how far apart they were; a few cm is fine, more means one head was aimed at a different spot.
 - **New stage point from a head's beam**: pick a calibrated head, aim its spot with the pad, type a name and the **height** of the spot (0 for the floor, about 1.6 for a singer's face), then **Save here**.
@@ -99,10 +101,10 @@ Moves that use points (Centre / kit, Random positions when given points, Fly-out
 
 Room zones are boxes in the room that no head's beam may pass through: the audience at eye height, a mirror, the bar, a doorway. They're part of the always-on safety rules (rule 8), like the head limits, so every scene, effect, Override button and Claude obeys them.
 
-In the wizard, **Room zones** (step 7):
+Draw them in 3D **Setup › Points & zones** (v26.1; the wizard's Room zones step went):
 
-- **Add audience box (eye height)** adds a box the width of the stage plus 2 m each side, from the stage edge 10 m out, 1.0 to 2.0 m up. Change the numbers to suit the room.
-- **Add a zone** adds a small box to edit: across, back (negative = in front of the stage) and up, in metres, then **Save**.
+- **+ Draw zone**: drag a rectangle on the floor, drag the handle on its top for the height, then Enter (or **Save zone**) and name it. **⋯ › Draw a circle** for a round one.
+- Select a zone in the list to change its From / To (metres) or delete it.
 - **Colour off**: the head isn't steered round this box; it goes dark while its beam crosses it.
 
 A head heading into a zone goes round it (never faster than the zone speed, and always the same way round, so it doesn't flip across), and while what it's aiming at is inside a zone it waits at the edge it came from. The zones are drawn on the stage picture.
@@ -111,7 +113,7 @@ Room zones guard **calibrated heads only**: checking the show files warns about 
 
 ## Safe park
 
-Tick **Safe park** (step 7) and, on **BLACKOUT**, each calibrated head points at the floor half a metre in front of itself (or the nearest spot it can reach), never through a room zone. When blackout ends it goes back to what it was doing. It's off unless you turn it on.
+Tick **Safe park** (3D **Setup › Points & zones**) and, on **BLACKOUT**, each calibrated head points at the floor half a metre in front of itself (or the nearest spot it can reach), never through a room zone. When blackout ends it goes back to what it was doing. It's off unless you turn it on.
 
 ## Seeing it
 

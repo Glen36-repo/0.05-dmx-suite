@@ -1002,12 +1002,14 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                                                                         float(body.get("pan", 0)), float(body.get("tilt", 0)))})
                 if a == "starter":
                     return self._json(200, {"ok": True, **spm.add_starter(app)})
+                if a == "preview":  # v26.1: preview beams while a marker is dragged (nothing moves)
+                    return self._json(200, {"ok": True, "aims": spm.preview_aims(app.engine.rig, body["at"])})
                 if a in ("migrate", "migrate_preview"):
                     r = app.store.migrate_points(app.names[0], dry_run=a == "migrate_preview")
                     if r.get("ran"):
                         app.reload()
                     return self._json(200, {"ok": True, **r})
-                raise ApiError(400, "points action: test, fine, starter, migrate or migrate_preview")
+                raise ApiError(400, "points action: test, fine, starter, preview, migrate or migrate_preview")
             if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
                 from ..stagepoints import set_follow
 

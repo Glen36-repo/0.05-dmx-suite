@@ -153,3 +153,32 @@ def test_old_daslight_tags_have_colours():
     assert tag_colour(["safe", "floor"]) == tag_colour(["floor"]) == TAG_COLOURS["stage"]
     assert tag_colour(["band", "safe"]) == TAG_COLOURS["band"]
     assert tag_colour([]) == tag_colour(["odd"]) == "#33d17a"
+
+
+# ---------------------------------------------------------------- item 7: preview beams
+
+def test_preview_beams_end_on_the_point(app):
+    from dmx_suite import showpoints
+
+    _mirror_heads(app)
+    rig = app.engine.rig
+    for pid in ("kit", "front_c", "jamie", "audience_l"):
+        at = rig.points[pid].at
+        for fid, a in showpoints.head_aims(rig, pid).items():
+            assert a["from"] and a["end"]
+            if a["reachable"]:
+                assert max(abs(e - t) for e, t in zip(a["end"], at)) < 0.03, (pid, fid, a)
+    assert not app.engine.position_override  # a preview never moves a head
+    out = showpoints.preview_aims(rig, [0.5, 1.0, 0.0])
+    assert set(out) == {"mh_a", "mh_b"}
+    assert all(max(abs(e - t) for e, t in zip(a["end"], (0.5, 1.0, 0.0))) < 0.03 for a in out.values() if a["reachable"])
+
+
+def test_preview_beam_of_an_unreachable_point_stops_short(app):
+    from dmx_suite import showpoints
+
+    _mirror_heads(app)
+    out = showpoints.preview_aims(app.engine.rig, [-2.5, 3.0, 0.0])  # straight down under an upright head: past 135°
+    a = out["mh_a"]
+    assert a["reachable"] is False
+    assert max(abs(e - t) for e, t in zip(a["end"], (-2.5, 3.0, 0.0))) > 0.1

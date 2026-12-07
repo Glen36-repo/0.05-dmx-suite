@@ -84,7 +84,7 @@ def test_aim_mode_in_points_and_zones():
     assert "e.shiftKey" in aim and "/api/store/point" in aim  # Shift-click = stage point (moved from setup.js)
     assert "aimable().filter((id) => P.ticks.has(id))" in s  # v26: calibrated + approximate heads, ticked only
     assert "view.selected?.()" in block_after(s, "function preTick(")  # Setup's selection pre-ticks
-    assert "preTick();" in block_after(s, "function toggle(")
+    assert "view.pz?.preTick?.();" in block_after(src("view3d/setup.js"), "function setTab(")  # v26.1: the tab opens
 
 
 def test_setup_has_no_aim_button():

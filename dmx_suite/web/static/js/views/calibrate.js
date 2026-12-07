@@ -2,25 +2,30 @@
 // solve (where each head is and how it's mounted), check (every head to one mark), save; plus a quick re-cal
 // from 2 marks. The maths runs in the app (/api/calibration); this page only steps through it.
 // The aim pad here is its own small pad (drag, Fine, arrow keys) so the Heads page code stays as it is.
+// v26.1 (item 8): five steps, Stage · Marks · Aim · Solve and check · Quick re-cal. Stage points and room zones
+// are 3D Setup › Points & zones (show-wide; the wizard's last two steps went): after Save a Next line opens the 3D
+// window there (/3d?setup=pz). The Stage step reads and writes the rig's one stage size (`stage_size:`, the same as
+// Layout and 3D Setup › Stage), drawn to scale.
 import { api, cmd, toast } from "../api.js";
 import { $, el, svg } from "../dom.js";
 import { t } from "../i18n.js";
 import { clearCalibration } from "../clearcal.js";
 import { padReadout } from "../padreadout.js";
+import { open3d } from "../open3d.js";
 import { live, onState } from "../state.js";
-import { createZoneEditor } from "../zoneedit.js";
 
 let st = null; // last status from the app
 let padSend = null; // v22: the aim pad's sender (the readout moves the same dot)
-let step = "stage"; // stage | marks | aim | solve | points | zones | quick
+let step = "stage"; // stage | marks | aim | solve | quick
 let head = null; // head being aimed
 let mark = null; // mark being aimed at
 let fine = false;
 let pos = {}; // head id -> [pan, tilt] as sent
 let draft = null; // marks being edited: [{name, x, y, z}]
 let raised = { of: null, up: "2", x: "0", h: "1.8", y: null };
-let opened = false; // v22.1: the first open goes straight to Stage points when heads are already calibrated // v10: the above-mark / back-wall boxes, kept across redraws
-const STEPS = ["stage", "marks", "aim", "solve", "points", "zones", "quick"];
+let opened = false; // the first open goes to Solve and check when heads are already set up
+let justSaved = false; // v26.1: the Next line after a Save
+const STEPS = ["stage", "marks", "aim", "solve", "quick"];
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 async function call(action, args = {}) {
@@ -44,8 +49,8 @@ async function open() {
   raised.y = null; // the back wall starts at the stage depth each time
   await call("status");
   if (!st) return;
-  if (!opened && savedHeads().length && !Object.keys(st.aims || {}).length) step = "points"; // v22.1: Axis set / Beam match
-  else if (!Object.keys(st.marks).length && ["stage", "marks"].includes(step)) step = st.stage ? "marks" : "stage";
+  if (!opened && savedHeads().length && !Object.keys(st.aims || {}).length) step = "solve"; // set up already: the badges
+  else if (!Object.keys(st.marks).length && ["stage", "marks"].includes(step)) step = st.stage_set ? "marks" : "stage";
   opened = true;
   render();
 }
@@ -63,16 +68,22 @@ function render() {
   const parts = [];
   if (st.blocked) parts.push(el("p", { class: "warn", text: st.blocked }));
   const saved = savedHeads();
-  if (saved.length && ["stage", "marks", "aim", "solve"].includes(step)) { // v22.1: no need for the wizard
-    const go = (s) => { step = s; render(); };
+  if (saved.length && !justSaved && ["stage", "marks", "aim", "solve"].includes(step)) { // v22.1: no need for the wizard
     parts.push(el("div", { class: "row wrap cal-already", id: "cal-already" },
       el("span", { class: "muted", text: t("cal.already", { heads: saved.map((h) => `${h.id} (${t("match.badge_" + badgeOf(h.saved))})`).join(", ") }) }),
-      el("button", { id: "cal-go-points", onclick: () => go("points") }, t("cal.go_points")),
-      el("button", { id: "cal-go-zones", onclick: () => go("zones") }, t("cal.go_zones"))));
+      el("button", { id: "cal-go-pz", onclick: () => open3d("1", { setup: "pz" }) }, t("cal.go_pz"))));
   }
-  parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, points: pointsStep, zones: zonesStep, quick: quickStep }[step]());
+  parts.push({ stage: stageStep, marks: marksStep, aim: aimStep, solve: solveStep, quick: quickStep }[step]());
+  if (justSaved && ["solve", "quick"].includes(step)) parts.push(nextLine());
   parts.push(stepNav());
   box.replaceChildren(...parts);
+}
+
+// v26.1: after Save - stage points and zones are next, in the 3D window
+function nextLine() {
+  return el("div", { class: "row wrap cal-next", id: "cal-next" },
+    el("span", { text: t("cal.next_pz") }),
+    el("button", { class: "primary", id: "cal-next-pz", onclick: () => open3d("1", { setup: "pz" }) }, t("cal.open_pz")));
 }
 
 // v14 / v22: how a saved head was set (the badge): the wizard, a beam match, Axis set (or a stand + Axis set), or
@@ -102,11 +113,22 @@ function $$steps() {
 // ---------------------------------------------------------------- 1. stage
 
 function stageStep() {
-  const w = el("input", { type: "number", step: "0.1", min: "0.5", id: "cal-width", value: st.stage?.width ?? 6 });
-  const d = el("input", { type: "number", step: "0.1", min: "0.5", id: "cal-depth", value: st.stage?.depth ?? 4 });
+  const w = el("input", { type: "number", step: "0.1", min: "0.5", id: "cal-width", value: st.stage?.width ?? 6, oninput: redraw });
+  const d = el("input", { type: "number", step: "0.1", min: "0.5", id: "cal-depth", value: st.stage?.depth ?? 4, oninput: redraw });
+  const size = el("strong", { id: "cal-stage-size" });
+  let pic = null;
+  function redraw() { // drawn to scale as you type
+    const W = +w.value > 0 ? +w.value : 1, D = +d.value > 0 ? +d.value : 1;
+    size.textContent = t("cal.stage_size", { w: +W.toFixed(2), d: +D.toFixed(2) });
+    const next = frame(W, D, st.marks);
+    if (pic) pic.replaceWith(next);
+    pic = next;
+  }
+  redraw();
   return el("div", {},
     el("p", { class: "muted", text: t("cal.stage_help") }),
-    frame(st.stage?.width ?? 6, st.stage?.depth ?? 4, st.marks),
+    el("p", { class: "muted", id: "cal-stage-one" }, size, " · ", t("cal.stage_one")),
+    pic,
     el("div", { class: "row wrap" },
       el("label", { class: "ap-field" }, el("span", { text: t("cal.width") }), w),
       el("label", { class: "ap-field" }, el("span", { text: t("cal.depth") }), d),
@@ -450,110 +472,7 @@ function solveStep() {
       el("span", { text: t("cal.check") }), chk,
       el("button", { onclick: () => call("check", { mark: chk.value }) }, t("cal.check_go")),
       el("button", { class: "primary", id: "cal-save", disabled: !Object.values(solved).some((r) => r.pose),
-        onclick: async () => { if (await call("save")) toast(t("cal.saved")); } }, t("common.save"))));
-}
-
-// ---------------------------------------------------------------- stage points
-
-async function pointAction(action, args) {
-  try {
-    const r = await api("POST", "/api/store/point", { action, ...args });
-    toast(r.spread_cm !== undefined ? t("cal.converted", { at: r.at.join(", "), cm: r.spread_cm }) : t("cal.point_saved", { at: r.at.join(", ") }));
-    await call("status");
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-function pointsStep() {
-  const calibrated = st.heads.filter((h) => h.saved).map((h) => h.id);
-  if (!calibrated.length) return el("p", { class: "warn", text: t("cal.points_need") });
-  const list = el("table", { class: "cal-points" }, el("tbody", {}, ...st.points.map((p) => el("tr", { "data-point": p.name },
-    el("th", { text: p.name }),
-    el("td", { text: p.at ? t("cal.point_at", { at: p.at.join(", ") }) : t("cal.point_heads") }),
-    el("td", {}, p.heads.length ? el("button", { "data-convert": p.name, onclick: () => pointAction("convert", { name: p.name }) },
-      t(p.at ? "cal.reconvert" : "cal.convert")) : null)))));
-  head = calibrated.includes(head) ? head : calibrated[0];
-  const pick = el("select", { id: "cal-beam-head", onchange: (e) => { head = e.target.value; call("select", { fixture: head }); } },
-    ...calibrated.map((h) => el("option", { value: h, selected: h === head, text: h })));
-  const p = pos[head] || [0.5, 0.5];
-  const dot = el("div", { class: "pt", style: `left:${p[0] * 100}%;top:${(1 - p[1]) * 100}%` });
-  const area = el("div", { class: "area", id: "cal-pad", tabindex: "0", role: "slider", "aria-label": t("cal.beam_pad", { head }) }, dot);
-  padEvents(area, dot);
-  const name = el("input", { id: "cal-point-name", maxlength: "40", placeholder: t("cal.point_name") });
-  const height = el("input", { id: "cal-point-height", type: "number", step: "0.1", value: "0" });
-  return el("div", {},
-    el("p", { class: "muted", text: t("cal.points_help") }),
-    list,
-    el("h3", { text: t("cal.from_beam") }),
-    el("div", { class: "row wrap" }, pick,
-      el("button", { onclick: () => call("select", { fixture: head }) }, t("cal.light_head"))),
-    el("div", { class: "pad cal-pad" }, el("div", { class: "head-row" }, el("b", { text: head }),
-      el("span", { class: "muted", id: "cal-pos", text: `${(p[0] * 100).toFixed(2)} % / ${(p[1] * 100).toFixed(2)} %` })), area),
-    el("div", { class: "row wrap" }, name,
-      el("label", { class: "ap-field" }, el("span", { text: t("cal.height") }), height),
-      el("button", { class: "primary", id: "cal-from-beam", onclick: () => {
-        if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name.value)) return toast(t("cal.point_name_bad"), true);
-        pointAction("from_beam", { name: name.value, fixture: head, height: +height.value });
-      } }, t("cal.save_point"))));
-}
-
-// ---------------------------------------------------------------- room zones and safe park (v9 E)
-
-// v10: drawn and edited with the shared zone editor (zoneedit.js), in metres on the stage drawing. Its parts
-// (toolbar, drawing, zone list) are kept between renders so a save never takes the focus away.
-let rz = null; // {ed, toolbar, wrap, overlay, panel, frame}
-let rzSig = "";
-
-function roomEditor() {
-  if (rz) return rz;
-  const toolbar = el("div", { class: "row wrap zone-tools", id: "room-zone-tools" });
-  const overlay = svg("svg", { class: "zones room-zones", "aria-hidden": "true" });
-  const wrap = el("div", { class: "cal-zone-wrap", "data-room-zones": "" }, overlay);
-  const panel = el("div", { class: "zone-side", "data-zone-side": "room" });
-  const ed = createZoneEditor({
-    kind: "room", toolbar, locked: () => !!live.state?.gig_lock,
-    save: async (changed) => {
-      st = await api("POST", "/api/calibration", { action: "room_zones", zones: changed.room, note: t("cal.zones_note") });
-      return st;
-    },
-    reload: () => call("status"),
-  });
-  rz = { ed, toolbar, wrap, overlay, panel, frame: null };
-  ed.surface("room", { area: wrap, overlay, panel, labels: true,
-    fromEvent: (ev) => mapRoom().from(ev), toLocal: (x, y) => mapRoom().to(x, y) });
-  return rz;
-}
-
-function mapRoom() { // metres <-> px on the stage drawing (frame(): viewBox 0 -0.5 W H, no letterbox: height auto)
-  const w = st.stage?.width ?? 6, d = st.stage?.depth ?? 4, pad = 0.6, W = w + 2 * pad, H = d + 2 * pad + 1.5;
-  const r = rz.wrap.getBoundingClientRect(), cw = rz.wrap.clientWidth || 1, ch = rz.wrap.clientHeight || 1;
-  return {
-    to: (x, y) => [((x + w / 2 + pad) / W) * cw, ((d + pad - y + 0.5) / H) * ch],
-    from: (ev) => [((ev.clientX - r.left) / r.width) * W - w / 2 - pad, d + pad + 0.5 - ((ev.clientY - r.top) / r.height) * H],
-  };
-}
-
-function zonesStep() {
-  const w = st.stage?.width ?? 6, d = st.stage?.depth ?? 4;
-  const r = roomEditor();
-  const fr = frame(w, d, st.marks, {});
-  if (r.frame) r.frame.replaceWith(fr); else r.wrap.prepend(fr);
-  r.frame = fr;
-  const sig = JSON.stringify(st.room_zones || []);
-  if (sig !== rzSig && !r.ed.dirty()) { rzSig = sig; r.ed.load({ room: st.room_zones || [] }); }
-  requestAnimationFrame(() => r.ed.draw()); // once the drawing has its size
-  const park = el("input", { type: "checkbox", id: "cal-safe-park", checked: !!st.safe_park,
-    onchange: (e) => call("safe_park", { on: e.target.checked }) });
-  return el("div", {},
-    el("p", { class: "muted", text: t("cal.zones_help") }),
-    r.toolbar,
-    el("div", { class: "zone-edit-row" }, r.wrap, r.panel),
-    el("div", { class: "row wrap" },
-      el("button", { id: "cal-audience", onclick: () => call("room_zone", { zone: {
-        name: t("cal.audience_name"), x: [-(w / 2 + 2), w / 2 + 2], y: [-10, 0], z: [1.0, 2.0] } }) }, t("cal.add_audience"))),
-    el("label", { class: "chip" }, park, el("span", { text: t("cal.safe_park") })),
-    st.heads.some((h) => !h.saved) ? el("p", { class: "warn", text: t("cal.zones_uncal") }) : null);
+        onclick: async () => { if (await call("save")) { justSaved = true; render(); toast(t("cal.saved")); } } }, t("common.save"))));
 }
 
 // ---------------------------------------------------------------- quick re-cal
@@ -566,7 +485,7 @@ function quickStep() {
     el("div", { class: "row wrap" },
       el("button", { id: "cal-quick-solve", onclick: () => call("quick_solve") }, t("cal.solve")),
       r ? el("span", { text: t("cal.quick_result", { x: r.moved.x, y: r.moved.y, turn: r.moved.turn, cm: r.error_cm }) }) : null,
-      r ? el("button", { class: "primary", onclick: async () => { if (await call("quick_save")) toast(t("cal.saved")); } }, t("common.save")) : null));
+      r ? el("button", { class: "primary", onclick: async () => { if (await call("quick_save")) { justSaved = true; render(); toast(t("cal.saved")); } } }, t("common.save")) : null));
 }
 
 export function init() {

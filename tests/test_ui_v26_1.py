@@ -2,7 +2,8 @@
 """v26.1 (docs/v26.1-brief.md) in the browser: the 3D toolbar, zones, point labels, the Setup tabs (Stage, Lights,
 Moving heads, Points & zones), Draw zone, preview beams, the Calibrate heads wizard, the Heads pads and Layout."""
 
-from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
+import yaml
+from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 from test_v26_1 import _mirror_heads
 
 
@@ -257,4 +258,190 @@ def test_wizard_and_match_open_inside_the_card(ui):
     page.click("#v3d-match-cancel")
     page.wait_for_selector("[data-hc=mh_b] [data-hc-match]")
     assert page.query_selector("#v3d-match-panel") is None
+    assert not errors
+
+
+# ---------------------------------------------------------------- item 6: Points & zones as P1
+
+def test_points_and_zones_is_one_panel_in_p1_order(ui):
+    from test_ui_v13_view3d import open3d
+
+    page, app, root, errors = ui
+    _mirror_heads(app)
+    open3d(page)
+    page.click("#v3d-pz")  # the toolbar button opens Setup on the tab
+    page.wait_for_selector("#v3d-tab-pz.on")
+    page.wait_for_selector("#v3d-pz-host #v3d-pz-panel")
+    assert page.locator(".v3d-match, body > #v3d-pz-panel").count() == 0  # no floating panel anywhere
+    assert page.locator("[data-pz-go]").count() == 0  # Test lives in the card
+    page.click("[data-pz-pick=kit]")
+    page.wait_for_selector("#v3d-pz-card[data-pz-card=kit]")
+    order = page.evaluate("""() => ['v3d-pz-points-head', 'v3d-pz-points', 'v3d-pz-card', 'v3d-pz-add-zone', 'v3d-pz-zones',
+      'v3d-pz-safe', 'v3d-pz-aim-sec'].map((id) => { const e = document.getElementById(id);
+      return e ? e.getBoundingClientRect().top + document.getElementById('v3d-side').scrollTop : null; })""")
+    assert None not in order and order == sorted(order), order
+    heights = page.eval_on_selector_all("[data-pz-pick]", "(e) => e.map((b) => b.getBoundingClientRect().height)")
+    assert heights and all(35 <= h <= 38 for h in heights), heights
+    assert not page.evaluate("document.getElementById('v3d-pz-aim-sec').open")  # Aim by clicking: folded
+    assert not page.is_visible("[data-pz-del-point=kit]")  # Delete is in the card's ⋯ menu
+    page.click("#v3d-pz-point-more summary")
+    assert page.is_visible("[data-pz-del-point=kit]")
+    assert page.locator("#v3d-pz-lo").count() == 0  # From / To only while drawing or for a selected zone
+    page.click("[data-pz-zone-pick=Audience]")
+    page.wait_for_selector("[data-pz-zone=Audience] #v3d-pz-lo")
+    # the Points header stays at the top while the panel scrolls
+    page.eval_on_selector("#v3d-side", "(e) => { e.scrollTop = 400; }")
+    page.wait_for_timeout(100)
+    top = page.evaluate("document.getElementById('v3d-pz-points-head').getBoundingClientRect().top")
+    side = page.evaluate("document.getElementById('v3d-side').getBoundingClientRect().top")
+    assert abs(top - side) < 12
+    page.click("#v3d-pz")  # and closes it again
+    page.wait_for_selector("#v3d-side.hidden", state="attached")
+    assert not errors
+
+
+def test_deep_link_opens_points_and_zones(ui):
+    from test_ui_v13_view3d import open3d
+
+    page, app, root, errors = ui
+    open3d(page, "?setup=pz")
+    page.wait_for_selector("#v3d-tab-pz.on")
+    page.wait_for_selector("#v3d-pz-host #v3d-pz-panel")
+    assert not errors
+
+
+SCREEN = """([x, y, z]) => { const v = window.__v3d, r = v.renderer.domElement.getBoundingClientRect();
+  const p = new v.THREE.Vector3(x, y, z).project(v.cam3);
+  return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }"""
+
+
+def test_draw_zone_drag_then_height_handle(ui):
+    from test_ui_v13_view3d import go_cam, open3d
+
+    page, app, root, errors = ui
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open3d(page)
+    go_cam(page, "top")
+    page.click("#v3d-pz")
+    page.wait_for_selector("#v3d-pz-host #v3d-pz-panel")
+    page.click("#v3d-pz-add-zone")
+    page.wait_for_selector("#v3d-pz-help")
+    a, b = (300, 520), (480, 640)
+    fa = page.evaluate(f"window.__v3d.floorAt({{clientX: {a[0]}, clientY: {a[1]}}}).toArray()")
+    fb = page.evaluate(f"window.__v3d.floorAt({{clientX: {b[0]}, clientY: {b[1]}}}).toArray()")
+    page.mouse.move(*a)
+    page.mouse.down()
+    page.mouse.move(*b, steps=6)
+    page.mouse.up()
+    page.wait_for_selector("#v3d-pz-zone-save:not([disabled])")
+    assert page.evaluate("window.__v3d.pz.draw.hi") == 2.2 and page.evaluate("window.__v3d.pz.draw.lo") == 0
+    go_cam(page, "front")  # the handle is easier to pull from the front
+    page.wait_for_timeout(300)
+    h = page.evaluate("window.__v3d.pz.handle()")
+    hx, hy = page.evaluate(SCREEN, h)
+    page.mouse.move(hx, hy)
+    page.mouse.down()
+    page.mouse.move(hx, hy - 60, steps=6)
+    page.mouse.up()
+    hi = page.evaluate("window.__v3d.pz.draw.hi")
+    assert hi > 2.2 and abs(hi * 10 - round(hi * 10)) < 1e-9  # pulled up, on 0.1 m steps
+    assert page.input_value("#v3d-pz-hi") == f"{hi:.1f}"
+    page.click("#v3d-pz-panel h3")
+    page.once("dialog", lambda d: d.accept("Drawn"))
+    page.keyboard.press("Enter")
+    def zones():
+        p = root / "points.yaml"
+        doc = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
+        return {z["name"]: z for z in doc.get("zones") or []}
+
+    from test_ui_v13_setup import _wait
+
+    assert _wait(page, lambda: "Drawn" in zones())
+    z = zones()["Drawn"]
+    near = lambda u, v: abs(u - v) < 0.002  # noqa: E731
+    assert near(z["x"][0], min(fa[0], fb[0])) and near(z["x"][1], max(fa[0], fb[0]))
+    assert near(z["y"][0], min(fa[1], fb[1])) and near(z["y"][1], max(fa[1], fb[1]))
+    assert z["z"] == [0.0, hi]
+    page.wait_for_selector("[data-pz-zone=Drawn].on")
+    assert not errors
+
+
+# ---------------------------------------------------------------- item 7: preview beams; item 3: labels
+
+def test_preview_beams_on_the_selected_point(ui):
+    page, app, root, errors = ui
+    app.ctl.select_look()
+    _mirror_heads(app)
+    _setup_tab(page, "pz")
+    page.click("[data-pz-pick=kit]")
+    page.wait_for_function("window.__v3d.pz.beams().length === 2")
+    at = app.engine.rig.points["kit"].at
+    for b in page.evaluate("window.__v3d.pz.beams()"):
+        assert b["reachable"] and max(abs(e - t) for e, t in zip(b["end"], at)) < 0.03, b
+    assert not app.engine.position_override  # nothing moved: a preview
+    page.evaluate("window.__v3d.pz.dragging('kit', [1, 1, 0])")  # a marker being dragged: the beams follow
+    page.wait_for_function("window.__v3d.pz.beams().every((b) => Math.abs(b.end[0] - 1) < 0.03 && Math.abs(b.end[1] - 1) < 0.03)")
+    assert not app.engine.position_override
+    # a point no head can reach: straight down under the upright mh_a -> its beam red and short, a note in the card
+    app.store.put_point(app.names[0], "under_a", {"x": -2.5, "y": 3.0, "z": 0.0, "name": "Under A"})
+    app.reload()
+    page.evaluate("window.__v3d.loadStatic()")
+    page.wait_for_selector("[data-pz-pick=under_a]")
+    page.click("[data-pz-pick=under_a]")
+    page.wait_for_selector("#v3d-pz-card [data-pz-cant=mh_a]")
+    assert "mh_a can't reach this inside its limits" in page.inner_text("[data-pz-cant=mh_a]")
+    page.wait_for_function("window.__v3d.pz.beams().some((b) => b.head === 'mh_a' && !b.reachable)")
+    assert not errors
+
+
+def test_point_labels_small_and_clear_of_light_names(ui):
+    from test_ui_v13_view3d import go_cam
+
+    page, app, root, errors = ui
+    _mirror_heads(app)
+    _setup_tab(page, "pz")
+    go_cam(page, "audience")
+    page.wait_for_timeout(500)
+    d = page.evaluate("""() => { const s = window.__v3d.stageScene, cam = window.__v3d.cam3;
+      const sz = window.__v3d.renderer.getSize(new window.__v3d.THREE.Vector2());
+      s.declutter(cam, sz.x, sz.y, null);
+      const fovK = 2 * Math.tan(Math.PI / 180 * cam.fov / 2);
+      const box = (o) => { const p = o.getWorldPosition(new window.__v3d.THREE.Vector3()); const d = cam.position.distanceTo(p);
+        const q = p.clone().project(cam); const ph = o.scale.y / (d * fovK) * sz.y, pw = ph * o.scale.x / o.scale.y;
+        const x = (q.x + 1) / 2 * sz.x, y = (1 - q.y) / 2 * sz.y; return [x - pw / 2, y - ph / 2, x + pw / 2, y + ph / 2]; };
+      const pts = s.overlays.points.children.filter((c) => c.userData.pointLabel);
+      return { h: pts.map((c) => c.scale.y), lights: s.overlays.names.children.map(box),
+               shown: pts.filter((c) => c.visible).map(box), hidden: pts.filter((c) => !c.visible).length,
+               counts: s.overlays.points.children.filter((c) => c.userData.pointCount).length }; }""")
+    assert d["h"] and all(abs(h - 0.09) < 1e-9 for h in d["h"])  # half a light name (0.18)
+    over = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]  # noqa: E731
+    for p in d["shown"]:
+        assert not any(over(p, q) for q in d["lights"]), "a point label on a light name"
+    for i, p in enumerate(d["shown"]):
+        assert not any(over(p, q) for q in d["shown"][i + 1:]), "two point labels overlap"
+    assert d["hidden"] == 0 or d["counts"] > 0  # a hidden label is counted ("+n") on the one it hit
+    assert not errors
+
+
+def test_calibration_wizard_is_five_steps_on_the_one_stage_size(ui):
+    """Item 8: Stage, Tape marks, Aim, Solve, Quick check; the Stage step shows the one stage size (Layout and
+    3D Setup › Stage) and saves to it."""
+    from dmx_suite import place3d
+
+    page, app, root, errors = ui
+    go(page, "heads")
+    open_cal(page)
+    page.wait_for_selector("#cal-steps [data-step]")
+    assert page.eval_on_selector_all("#cal-steps [data-step]", "(b) => b.map((x) => x.dataset.step)") == [
+        "stage", "marks", "aim", "solve", "quick"]
+    page.click("#cal-steps [data-step=stage]")
+    size = place3d.stage_size(app.engine.rig)
+    want = f"{round(size['width'], 2):g} × {round(size['depth'], 2):g} m"  # shown to 2 places
+    page.wait_for_function(f"document.querySelector('#cal-stage-size')?.textContent === {want!r}")
+    page.fill("#cal-width", "8")
+    page.fill("#cal-depth", "3")
+    page.wait_for_function("document.querySelector('#cal-stage-size').textContent === '8 × 3 m'")  # redrawn as you type
+    page.click("#cal-body button.primary")
+    page.wait_for_selector("#cal-steps [data-step=marks][aria-pressed=true]")
+    assert place3d.stage_size(app.engine.rig) == {"width": 8.0, "depth": 3.0}
     assert not errors

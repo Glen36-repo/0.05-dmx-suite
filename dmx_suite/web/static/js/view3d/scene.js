@@ -15,7 +15,7 @@ const FLOOR = keep(new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 
 const AUDIENCE = keep(new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 1 }));
 const WALL = keep(new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 1, side: THREE.DoubleSide }));
 
-export function textSprite(text, colour = "#d8d8e0") {
+export function textSprite(text, colour = "#d8d8e0", h = 0.18) {
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d");
   const px = 40;
@@ -31,12 +31,14 @@ export function textSprite(text, colour = "#d8d8e0") {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  const h = 0.18;
   s.scale.set((h * c.width) / c.height, h, 1);
   s.renderOrder = 10;
   s.geometry.userData.shared = true; // three's one quad, used by every sprite: disposeTree frees the label's texture only
   return s;
 }
+
+export const POINT_LABEL_H = 0.09; // v26.1 item 3 (a light name is 0.18)
+const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
 export class StageScene {
   constructor() {
@@ -57,6 +59,7 @@ export class StageScene {
 
   build(data, shown) {
     this.data = data;
+    this._countKey = null; // v26.1: the overlays are rebuilt, the "+n" counts with them
     for (const g of [this.room, this.props, this.rigGroup, this.outlines, ...Object.values(this.overlays)]) {
       disposeTree(g); // v23: free the old models' and labels' GPU memory (shared materials are kept)
       g.clear();
@@ -146,8 +149,10 @@ export class StageScene {
       const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour) }));
       s.position.set(...at);
       s.userData.point = name;
-      const lab = textSprite(info[name]?.name || name, colour);
-      lab.position.set(at[0], at[1], at[2] + 0.25);
+      const lab = textSprite(info[name]?.name || name, colour, POINT_LABEL_H); // v26.1: half a light name's size
+      lab.position.set(at[0], at[1], at[2] + 0.18);
+      lab.userData.pointLabel = name;
+      lab.userData.baseZ = at[2] + 0.18;
       this.overlays.points.add(s, lab);
     }
     for (const z of data.room_zones || []) {
@@ -188,6 +193,67 @@ export class StageScene {
   }
 
   // v26.1: the zones' faint fill - on only while `fill` (the Points & zones tab) and never for a zone the camera is in
+  // v26.1 item 3: point labels never sit on a light name (light names win) or on each other. A point label that
+  // overlaps moves up (twice at most), else hides and its count goes on the label it hit ("+2"). The selected
+  // point's label is always shown, on top. Called every few frames (main.js).
+  declutter(cam, w, h, selected = null) {
+    const fovK = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+    const box = (s) => {
+      s.getWorldPosition(_v);
+      const d = cam.position.distanceTo(_v);
+      _w.copy(_v).project(cam);
+      if (_w.z > 1 || d < 1e-3) return null;
+      const ph = (s.scale.y / (d * fovK)) * h, pw = (ph * s.scale.x) / s.scale.y;
+      const x = ((_w.x + 1) / 2) * w, y = ((1 - _w.y) / 2) * h;
+      return { x: x - pw / 2, y: y - ph / 2, r: x + pw / 2, b: y + ph / 2 };
+    };
+    const over = (a, b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+    const placed = [];
+    if (this.overlays.names.visible) {
+      for (const s of this.overlays.names.children) { const b = s.visible !== false && box(s); if (b) placed.push(b); }
+    }
+    const labs = this.overlays.points.children.filter((c) => c.userData.pointLabel);
+    labs.sort((a, b) => (b.userData.pointLabel === selected) - (a.userData.pointLabel === selected));
+    const counts = new Map();
+    for (const s of labs) {
+      const sel = s.userData.pointLabel === selected;
+      s.position.z = s.userData.baseZ;
+      s.visible = true;
+      s.renderOrder = sel ? 11 : 10;
+      let b = box(s);
+      if (!b) continue;
+      for (let i = 0; !sel && i < 2 && placed.some((p) => over(b, p)); i++) {
+        s.position.z += s.scale.y * 1.15;
+        b = box(s) || b;
+      }
+      const hit = sel ? null : placed.find((p) => over(b, p));
+      if (hit) {
+        s.visible = false;
+        if (hit.owner) counts.set(hit.owner, (counts.get(hit.owner) || 0) + 1);
+        continue;
+      }
+      placed.push({ ...b, owner: s });
+    }
+    const key = [...counts].map(([s, n]) => `${s.userData.pointLabel}:${n}`).join(",");
+    if (key !== this._countKey) {
+      this._countKey = key;
+      for (const c of this.overlays.points.children.filter((m) => m.userData.pointCount)) { disposeTree(c); this.overlays.points.remove(c); }
+      for (const [s, n] of counts) {
+        const c = textSprite(`+${n}`, "#d8d8e0", POINT_LABEL_H);
+        c.userData.pointCount = s.userData.pointLabel;
+        c.userData.of = s;
+        this.overlays.points.add(c);
+      }
+    }
+    const right = _w.setFromMatrixColumn(cam.matrixWorld, 0);
+    for (const c of this.overlays.points.children) {
+      if (!c.userData.pointCount) continue;
+      const s = c.userData.of;
+      c.position.copy(s.position).addScaledVector(right, (s.scale.x + c.scale.x) / 2 + 0.02);
+      c.visible = s.visible;
+    }
+  }
+
   zoneFaces(cam, fill) {
     for (const m of this.overlays.zones.children) {
       if (!m.userData.zoneFill) continue;

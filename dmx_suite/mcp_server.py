@@ -720,8 +720,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def calibration_status() -> str:
-        """v9 moving-head calibration: stage, tape marks, aims taken, solved and saved heads (position, mount,
-        error in cm), and why it's blocked if it is (gig lock, a show or the Autopilot running)."""
+        """v9 moving-head calibration (five steps, v26.1): stage size, tape marks, aims taken, solved and saved heads
+        (position, mount, error in cm), and why it's blocked if it is (gig lock, a show or the Autopilot running)."""
         return t.calibration("status")
 
     @tool

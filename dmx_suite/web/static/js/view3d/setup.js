@@ -69,6 +69,7 @@ export function install(view) {
     return ray.ray.intersectPlane(floor, p) ? p : null;
   };
   view.floorAt = floorAt; // v22.1: Points & zones draws room zones on the floor
+  view.rayAt = (e) => { ray.setFromCamera(ndc(e), view.cam3); return ray.ray.clone(); }; // v26.1: the zone height handle
 
   // ------------------------------------------------------------ selection (shared with the main window)
   const highlight = () => {
@@ -119,6 +120,7 @@ export function install(view) {
     cv.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       down = { x: e.clientX, y: e.clientY, id: pickLight(e) };
+      if (S.setup && S.tab === "pz" && v.pz?.down?.(e)) { drag = { pz: true }; v.camera.enabled = false; return; } // v26.1 Draw zone
       if (S.setup && S.tab === "lights" && down.id && S.selected.has(down.id) && !locked()) { // drag the selection on the floor
         drag = { start: floorAt(e), from: draftPlaces([...S.selected]) };
         v.camera.enabled = false;
@@ -129,6 +131,7 @@ export function install(view) {
       }
     }, true);
     cv.addEventListener("pointermove", (e) => {
+      if (drag?.pz) { v.pz.move(e); return; }
       if (drag?.from && drag.start) {
         const p = floorAt(e);
         if (!p) return;
@@ -138,7 +141,11 @@ export function install(view) {
       }
       if (drag?.point) {
         const p = floorAt(e);
-        if (p) drag.to = p;
+        if (p) {
+          drag.to = p;
+          const at = drag.point.userData.at; // v26.1: the selected ring and the preview beams follow
+          v.pz?.dragging?.(drag.point.userData.point, [+p.x.toFixed(3), +p.y.toFixed(3), at[2]]);
+        }
         return;
       }
       if (drag?.follow) {
@@ -155,6 +162,8 @@ export function install(view) {
     cv.addEventListener("pointerup", async (e) => {
       const moved = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4;
       v.camera.enabled = true;
+      if (drag?.pz) { drag = null; down = null; v.pz.up(e); return; }
+      if (drag?.point && !drag.to) v.pz?.pick?.(drag.point.userData.point); // v26.1: a click on a marker picks it
       if (drag?.from) { drag = null; down = null; await saveDraft(); return; } // v26.1: a drag saves on release
       if (drag?.point && drag.to) {
         const at = drag.point.userData.at;
@@ -345,7 +354,8 @@ export function install(view) {
     side.classList.toggle("hidden", !S.setup);
     document.body.classList.toggle("v3d-side-on", S.setup); // v26.1: the toolbar ends at the panel's left edge
     showPx1(S.setup);
-    if (!S.setup) return;
+    document.getElementById("v3d-pz")?.classList.toggle("on", S.setup && S.tab === "pz");
+    if (!S.setup) { view.pz?.render?.(); return; } // v26.1: the Points & zones drawing / beams go with the tab
     const lock = locked();
     // v26.1: under gig lock Setup opens read-only - the tabs work, every edit is disabled (a disabled fieldset)
     const body = (id, ...kids) => el("fieldset", { class: "v3d-tab-body", id, role: "tabpanel", disabled: lock || undefined }, ...kids);
@@ -440,8 +450,7 @@ export function install(view) {
     if (!TABS.includes(k)) return;
     S.tab = k;
     try { sessionStorage.setItem(TAB_KEY, k); } catch { /* private mode */ }
-    if (k === "pz") { // one Points & zones panel at a time; its markers and zone boxes shown
-      view.pz?.closeFloating?.();
+    if (k === "pz") { // its markers and zone boxes shown
       view.pz?.preTick?.();
       for (const ov of ["points", "zones"]) {
         if (!view.state.overlays[ov]) view.setOverlay(ov, true);

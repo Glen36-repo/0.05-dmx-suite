@@ -25,8 +25,10 @@ def _two_heads(app, root):
 
 
 def _aim_mode(page):
-    page.click("#v3d-pz")
-    page.wait_for_selector("#v3d-pz-panel")
+    page.click("#v3d-pz")  # v26.1: Setup's Points & zones tab; Aim by clicking is folded at the bottom
+    page.wait_for_selector("#v3d-pz-host #v3d-pz-panel")
+    if not page.evaluate("document.getElementById('v3d-pz-aim-sec').open"):
+        page.click("#v3d-pz-aim-sec summary")
     page.click("#v3d-pz-aim")
     page.wait_for_selector("#v3d-pz-aim-heads")
 
@@ -69,7 +71,7 @@ def test_ticks_kept_and_setup_selection_pre_ticks(ui):
     _aim_mode(page)
     assert page.is_checked("[data-pz-aim-head=mh_a] input") and not page.is_checked("[data-pz-aim-head=mh_b] input")
     page.check("[data-pz-aim-head=mh_b] input")
-    page.click("#v3d-pz-close")
+    page.click("#v3d-pz")  # v26.1: the toolbar button closes Setup again
     page.evaluate("window.__v3d.select([])")
     _aim_mode(page)  # remembered for the session
     assert page.locator("#v3d-pz-aim-heads input:checked").count() == 2
@@ -86,7 +88,7 @@ def test_shift_click_saves_a_stage_point(ui):
     page.once("dialog", lambda d: d.accept("Spot A"))
     w, h = page.viewport_size["width"], page.viewport_size["height"]
     page.keyboard.down("Shift")
-    page.mouse.click(w * 0.85, h * 0.85)
+    page.mouse.click(w * 0.35, h * 0.7)  # clear of the Setup panel
     page.keyboard.up("Shift")
     pts = lambda: (yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8")) or {}).get("points", {}) \
         if (root / "points.yaml").exists() else {}  # noqa: E731 - v26 B3: points are show-wide
