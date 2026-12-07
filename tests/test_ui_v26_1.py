@@ -291,12 +291,13 @@ def test_points_and_zones_is_one_panel_in_p1_order(ui):
     assert page.locator("#v3d-pz-lo").count() == 0  # From / To only while drawing or for a selected zone
     page.click("[data-pz-zone-pick=Audience]")
     page.wait_for_selector("[data-pz-zone=Audience] #v3d-pz-lo")
-    # the Points header stays at the top while the panel scrolls
+    # the Points header stays at the top, under the tab bar, while the panel scrolls
     page.eval_on_selector("#v3d-side", "(e) => { e.scrollTop = 400; }")
     page.wait_for_timeout(100)
-    top = page.evaluate("document.getElementById('v3d-pz-points-head').getBoundingClientRect().top")
+    head = page.evaluate("document.getElementById('v3d-pz-points-head').getBoundingClientRect().toJSON()")
+    tabs = page.evaluate("document.querySelector('.v3d-tabs').getBoundingClientRect().toJSON()")
     side = page.evaluate("document.getElementById('v3d-side').getBoundingClientRect().top")
-    assert abs(top - side) < 12
+    assert abs(tabs["top"] - side) < 12 and abs(head["top"] - tabs["bottom"]) < 6
     page.click("#v3d-pz")  # and closes it again
     page.wait_for_selector("#v3d-side.hidden", state="attached")
     assert not errors
