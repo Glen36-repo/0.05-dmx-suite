@@ -18,9 +18,11 @@ export function attachStage(grid, opts = {}) {
   const st = { g: null, edit: !!opts.edit, lastSend: 0 };
   grid.stageLayer = st;
 
+  // v26.1 item 10: the stage, points and zones always (catalogue `stage_plan`); heads and beams only when calibrated
+  const plan = () => grid.cat?.stage_plan || null;
   const stage = () => grid.cat?.stage || null;
   const centre = () => grid.centreNow();
-  const cell = (x, y) => toCells(stage(), centre(), x, y);
+  const cell = (x, y) => toCells(plan() || stage(), centre(), x, y);
 
   function draw() {
     if (!grid.root) return;
@@ -28,7 +30,7 @@ export function attachStage(grid, opts = {}) {
     // above the lights (points stay grabbable), zones grabbed by their edge so lights inside stay selectable
     if (st.g.parentNode !== grid.root) grid.root.insertBefore(st.g, grid.gArrow || null);
     st.g.replaceChildren();
-    const s = stage();
+    const s = plan() || stage();
     if (!s) return;
     const [ax, ay] = cell(-s.width / 2, s.depth), [bx, by] = cell(s.width / 2, 0);
     st.g.append(svg("rect", { class: "st-outline", x: ax * C, y: ay * C, width: (bx - ax) * C, height: (by - ay) * C }));
@@ -39,7 +41,7 @@ export function attachStage(grid, opts = {}) {
       const geo = (cls, attrs) => (circle
         ? svg("ellipse", { class: cls, ...attrs, cx: ((zx0 + zx1) / 2) * C, cy: ((zy0 + zy1) / 2) * C, rx: ((zx1 - zx0) / 2) * C, ry: ((zy1 - zy0) / 2) * C })
         : svg("rect", { class: cls, ...attrs, x: zx0 * C, y: zy0 * C, width: (zx1 - zx0) * C, height: (zy1 - zy0) * C }));
-      const r = geo(`st-zone${z.black ? " black" : ""}`, { "data-zone": z.name });
+      const r = geo(`st-zone${z.black ? " black" : ""} ${z.type || "keep_out"}`, { "data-zone": z.name, "data-type": z.type || "keep_out" });
       st.g.append(r, svg("text", { class: "st-label", x: zx0 * C + 4, y: zy0 * C + 14 }, z.name));
       if (st.edit) { // a wide invisible outline to grab (the inside stays free for picking lights)
         const hit = geo("st-zone-hit", { "data-zone-hit": z.name });
@@ -47,14 +49,16 @@ export function attachStage(grid, opts = {}) {
         dragZone(hit, z, [r, hit]);
       }
     }
-    for (const [name, at] of Object.entries(s.points || {})) {
+    for (const [name, pt] of Object.entries(s.points || {})) {
+      const at = Array.isArray(pt) ? pt : pt.at; // v9 stage view: [x, y, z]; v26.1 plan: {at, name, colour}
       const [px, py] = cell(at[0], at[1]);
       const m = svg("g", { class: "st-point", "data-stage-point": name, transform: `translate(${px * C} ${py * C})` },
-        svg("circle", { r: 7 }), svg("text", { class: "st-label", x: 10, y: 4 }, name));
+        svg("circle", { r: 6, style: pt.colour ? `fill:${pt.colour}` : null }),
+        svg("text", { class: "st-label st-point-name", x: 9, y: 4 }, pt.name || name));
       st.g.append(m);
       if (st.edit) dragPoint(m, name, at);
     }
-    for (const [fid, p] of Object.entries(s.heads || {})) {
+    for (const [fid, p] of Object.entries(stage()?.heads || {})) {
       const [hx, hy] = cell(p.pos[0], p.pos[1]);
       st.g.append(svg("path", { class: "st-head", "data-stage-head": fid, d: `M${hx * C} ${hy * C - 8}l8 8l-8 8l-8 -8z` }),
         svg("text", { class: "st-label", x: hx * C + 10, y: hy * C - 6 }, `${fid} ${p.pos[2].toFixed(1)} m`));
@@ -64,7 +68,7 @@ export function attachStage(grid, opts = {}) {
   // pointer helpers: the grid's own handler never sees these presses
   const metresAt = (ev) => {
     const [cx, cy] = grid.toCells(ev);
-    return toMetres(stage(), centre(), cx, cy);
+    return toMetres(plan() || stage(), centre(), cx, cy);
   };
 
   function dragPoint(m, name, at) {
@@ -118,8 +122,8 @@ export function attachStage(grid, opts = {}) {
         r.removeEventListener("pointerup", up);
         if (!d) return;
         const zone = circle
-          ? { name: z.name, shape: "circle", centre: [round(z.centre[0] + d[0]), round(z.centre[1] + d[1])], radius: z.radius, z: z.z, black: !!z.black }
-          : { name: z.name, x: z.x.map((v) => round(v + d[0])), y: z.y.map((v) => round(v + d[1])), z: z.z, black: !!z.black };
+          ? { name: z.name, shape: "circle", centre: [round(z.centre[0] + d[0]), round(z.centre[1] + d[1])], radius: z.radius, z: z.z, black: !!z.black, ...(z.type ? { type: z.type } : {}) }
+          : { name: z.name, x: z.x.map((v) => round(v + d[0])), y: z.y.map((v) => round(v + d[1])), z: z.z, black: !!z.black, ...(z.type ? { type: z.type } : {}) };
         try {
           await api("POST", "/api/calibration", { action: "room_zone", old_name: z.name, zone });
           await refreshCatalogue();

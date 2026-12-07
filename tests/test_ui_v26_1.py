@@ -6,6 +6,8 @@ import yaml
 from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 from test_v26_1 import _mirror_heads
 
+from dmx_suite.showpoints import starter_points
+
 
 def test_heads_pads_draw_mirrored_heads_mirrored(ui):
     page, app, root, errors = ui
@@ -444,4 +446,33 @@ def test_calibration_wizard_is_five_steps_on_the_one_stage_size(ui):
     page.click("#cal-body button.primary")
     page.wait_for_selector("#cal-steps [data-step=marks][aria-pressed=true]")
     assert place3d.stage_size(app.engine.rig) == {"width": 8.0, "depth": 3.0}
+    assert not errors
+
+
+def test_layout_draws_the_stage_points_and_zones_uncalibrated(ui):
+    """Item 10: the 8 × 3 m stage is a 32 × 12 cell outline on Layout with the points (dot by tag, small name) and
+    the zones (outline by type), calibrated or not; heads only when calibrated."""
+    page, app, root, errors = ui
+    app.store.migrate_points(app.names[0])
+    app.reload()
+    app.set_room({"stage_width": 8.0, "stage_depth": 3.0})
+    app.store.add_points(starter_points(8.0, 3.0))
+    app.calibration.action({"action": "room_zone", "zone": {"name": "Bar", "x": [-1, 1], "y": [-4, -3], "z": [0, 2],
+                                                             "type": "allowed"}})
+    app.reload()
+    assert app.catalogue()["stage"] is None  # not calibrated
+    go(page, "layout")
+    page.wait_for_selector("#layout-grid .stage-layer .st-outline", state="attached")
+    w, h = page.eval_on_selector("#layout-grid .stage-layer .st-outline",
+                                 "(r) => [+r.getAttribute('width') / 24, +r.getAttribute('height') / 24]")
+    assert (round(w, 3), round(h, 3)) == (32, 12)
+    placed = {pid: p for pid, p in app.engine.rig.points.items() if p.at is not None}
+    assert placed
+    drawn = page.eval_on_selector_all("#layout-grid .stage-layer [data-stage-point]", """(gs) => gs.map((g) =>
+      [g.dataset.stagePoint, g.querySelector('text').textContent, g.querySelector('circle').style.fill])""")
+    assert {d[0] for d in drawn} == set(placed)
+    pid, name, fill = next(d for d in drawn if d[0] in placed)
+    assert name == (placed[pid].label or pid) and fill
+    assert page.locator("#layout-grid .stage-layer [data-zone='Bar'][data-type=allowed]").count() == 1
+    assert page.locator("#layout-grid .stage-layer [data-stage-head]").count() == 0
     assert not errors

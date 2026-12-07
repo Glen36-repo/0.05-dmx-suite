@@ -205,3 +205,18 @@ def view(rig: Any, geo: StageGeo | None = None) -> dict[str, Any] | None:
             "points": {n: list(a) for n, a in g_.at.items()},
             "room_zones": [room_zone_dict(b) for b in rig.room_zones],
             "follow": list(geo.follow) if geo is not None and geo.follow is not None else None}
+
+
+def plan(rig: Any) -> dict[str, Any]:
+    """v26.1 item 10: what the Layout page's stage layer always draws, calibrated or not: the one stage size, the
+    points that have a place (dot coloured by tag, short name) and the room zones with their type. Heads and beams
+    stay in `view` (calibrated heads only)."""
+    from .place3d import stage_size
+    from .showpoints import tag_colour
+    from .stagecal import room_zone_dict
+
+    size = stage_size(rig)
+    return {"width": size["width"], "depth": size["depth"],
+            "points": {pid: {"at": list(p.at), "name": p.label or pid, "colour": tag_colour(list(p.tags))}
+                       for pid, p in rig.points.items() if p.at is not None},
+            "room_zones": [{**room_zone_dict(z), "type": z.type} for z in rig.room_zones]}

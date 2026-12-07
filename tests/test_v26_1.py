@@ -182,3 +182,25 @@ def test_preview_beam_of_an_unreachable_point_stops_short(app):
     a = out["mh_a"]
     assert a["reachable"] is False
     assert max(abs(e - t) for e, t in zip(a["end"], (-2.5, 3.0, 0.0))) > 0.1
+
+
+def test_layout_stage_plan_without_calibration(app):
+    """Item 10: the catalogue always carries the stage plan (the one stage size, points with a place coloured by tag,
+    zones with their type), calibrated or not; `stage` (heads and beams) stays null until a head is calibrated."""
+    from dmx_suite.showpoints import tag_colour
+
+    data = app.store.read("rig", app.names[0])
+    data["stage_size"] = {"width": 8, "depth": 3}
+    app.store.put("rig", app.names[0], data, "test")
+    app.reload()
+    rig = app.engine.rig
+    cat = app.catalogue()
+    assert cat["stage"] is None
+    plan = cat["stage_plan"]
+    assert (plan["width"], plan["depth"]) == (8.0, 3.0)
+    placed = {pid: p for pid, p in rig.points.items() if p.at is not None}
+    assert set(plan["points"]) == set(placed)
+    for pid, p in placed.items():
+        assert plan["points"][pid]["at"] == list(p.at) and plan["points"][pid]["colour"] == tag_colour(list(p.tags))
+    assert [z["name"] for z in plan["room_zones"]] == [z.name for z in rig.room_zones]
+    assert all("type" in z for z in plan["room_zones"])
