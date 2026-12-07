@@ -40,9 +40,8 @@ def test_upside_down_puts_pixel_1_on_top(ui):
     page.wait_for_selector("[data-f=flip]")
     assert page.locator("[data-f=flip] + span").inner_text() == "Upside down"
     assert page.locator("[data-f=flip-note]").count() == 1  # points at the layout reverse flag for effects
-    page.check("[data-f=flip]")
-    assert _lens_z(page, "bar_1", 0) > _lens_z(page, "bar_1", n - 1)  # pixel 1 now at the top, straight away
-    page.click("#v3d-save")
+    page.check("[data-f=flip]")  # v26.1: saved at once, the model rebuilt from the saved place
+    assert _wait(page, lambda: _lens_z(page, "bar_1", 0) > _lens_z(page, "bar_1", n - 1))  # pixel 1 now at the top
     assert _wait(page, lambda: (_rig(app, root).get("place3d") or {}).get("bar_1", {}).get("flip") is True)
     page.wait_for_function("window.__v3d.data.fixtures.find(f => f.id === 'bar_1').place.flip")
     page.click("#v3d-setup")  # leave Setup: the reloaded model keeps the flip
@@ -78,15 +77,15 @@ def test_flip_selected_and_gig_lock(ui):
     open3d(page)
     page.click("#v3d-setup")
     page.wait_for_selector("#v3d-side:not(.hidden)")
+    page.click("#v3d-tab-lights")  # v26.1: the helpers are on the Lights tab and save at once
     page.evaluate("window.__v3d.select(['bar_1', 'bar_2'])")
     page.click("[data-helper=flip]")
-    page.click("#v3d-save")
     assert _wait(page, lambda: all((_rig(app, root).get("place3d") or {}).get(b, {}).get("flip") for b in ("bar_1", "bar_2")))
     page.evaluate("window.__v3d.select(['bar_1', 'bar_2'])")
     page.click("[data-helper=flip]")  # all on -> all off
-    page.click("#v3d-save")
     assert _wait(page, lambda: not any((_rig(app, root).get("place3d") or {}).get(b, {}).get("flip") for b in ("bar_1", "bar_2")))
     app.set_gig_lock(True)
-    page.wait_for_selector("#v3d-side.hidden", state="attached", timeout=5000)  # Setup closes under gig lock
+    page.wait_for_selector("#v3d-readonly", timeout=5000)  # v26.1: Setup stays open, read-only, under gig lock
+    assert page.is_disabled("[data-helper=flip]")
     app.set_gig_lock(False)
     assert not errors

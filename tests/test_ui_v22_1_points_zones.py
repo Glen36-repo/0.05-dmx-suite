@@ -148,12 +148,12 @@ def test_calibrate_page_opens_on_points_for_an_axis_set_head(ui):
 
 
 def test_axis_set_colours_match_the_gizmo(ui):
-    from test_ui_v22_axisset import _open, _truth
+    from test_ui_v22_axisset import _open, _truth, _wizard
 
     page, app, root, errors = ui
     _truth(app)  # mh_a hung
     _open(page)
-    page.click("#v3d-hs-open")
+    _wizard(page)
     page.click("[data-hs-step=point]")
     page.wait_for_selector("#v3d-hs-panel [data-axis-chip=z]")
     labels = page.evaluate("""() => { const g = window.__v3d.stageScene.scene.children.find((c) => c.userData.gizmo);

@@ -42,11 +42,12 @@ body.v3d-idle .v3d-toolbar, body.v3d-idle .v3d-status { opacity: 0; pointer-even
 body { --v3d-side-w: 320px; }
 .v3d-side { position: fixed; top: 0; right: 0; bottom: 24px; width: var(--v3d-side-w); overflow: auto; background: var(--panel);
   border-left: 1px solid var(--line); padding: 10px; z-index: 6; box-sizing: border-box; }
-/* v26.1: a phone - the panel covers the picture under the full-width toolbar */
+/* v26.1: a phone - the panel opens under the full-width toolbar, over the top 60 % of the picture (the rest stays
+   tappable: Pick on floor, a zone, a point) */
 @media (max-width: 700px) {
   body { --v3d-side-w: 100vw; }
   body.v3d-side-on .v3d-toolbar { right: 0; }
-  .v3d-side { top: 46px; border-left: 0; }
+  .v3d-side { top: 46px; bottom: auto; max-height: 60vh; border-left: 0; border-bottom: 1px solid var(--line); }
 }
 .v3d-status .sim { color: #ffd23a; border: 1px solid #ffd23a; border-radius: var(--radius); padding: 0 6px; background: #3a2a00; }
 .v3d-labels { position: fixed; inset: 0; pointer-events: none; }
@@ -109,24 +110,41 @@ body { --v3d-side-w: 320px; }
 /* v26 B2: the Setup panel's tabs (Stage / Moving heads / Points & zones) and the Moving heads cards */
 @media (min-width: 900px) { body { --v3d-side-w: 360px; } }
 .v3d-tabs { display: flex; border-bottom: 1px solid var(--line); margin: 0 -10px 8px; position: sticky; top: -10px; background: var(--panel); z-index: 1; }
-.v3d-tabs [role=tab] { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
-  min-height: 44px; padding: 8px 4px; color: var(--muted); }
+.v3d-tabs [role=tab] { flex: 1 1 0; min-width: 0; white-space: nowrap; font-size: var(--fs-meta); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  min-height: 44px; padding: 8px 2px; color: var(--muted); }
 .v3d-tabs [role=tab].on { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
-.v3d-tab-body { display: grid; gap: 8px; }
+.v3d-tab-body { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+/* v26.1 artboard A: two fields side by side, labels above the inputs */
+.v3d-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.v3d-cell { display: grid; gap: 3px; font-size: var(--fs-meta); }
+.v3d-cell input, .v3d-cell select { width: 100%; min-width: 0; box-sizing: border-box; }
+.v3d-readonly { margin: 0; }
+.hc-card.on { border-color: var(--accent); }
 .v3d-pz.in-tab { display: grid; gap: 6px; }
 .hc-card { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
 .hc-head { align-items: center; gap: 8px; }
 .hc-mounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hc-mount { flex-direction: column; min-height: 56px; justify-content: center; }
 .hc-label { font-size: var(--fs-meta); }
-.hc-facing { align-items: center; gap: 10px; }
+.hc-facing { display: flex; align-items: center; gap: 10px; }
+.hc-facing-body { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.hc-turn { display: flex; align-items: center; gap: 6px; }
+.hc-turn button, .hc-actions button, .hc-mount, .hc-side button { min-height: 44px; }
 .hc-facing input { width: 4.5em; text-align: center; }
+.hc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.hc-more { gap: 6px; }
+.badge.pill { border-radius: 999px; padding: 1px 8px; font-size: var(--fs-meta); }
+/* v26.1: Full wizard / Match beam inside the head's card (never over the 3D view) */
+.hc-wizard { position: static; display: grid; gap: 6px; width: auto; max-height: none; box-shadow: none; padding: 0; border: 0; background: none; }
+.hc-wizard p { margin: 0; font-size: var(--fs-meta); }
+.hc-busy { border-color: var(--accent); }
+.hc-wizard-title { font-size: var(--fs-meta); }
 .hc-dial { flex: none; color: var(--accent); }
 .hc-dial-face { fill: var(--panel-2); stroke: var(--line); }
 .hc-audience { stroke: #4c9aff; }
 .hc-hub { fill: var(--accent); }
 .hc-xyz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.hc-xyz input { width: 100%; min-width: 0; }
+.hc-xyz input { width: 100%; min-width: 0; box-sizing: border-box; font-variant-numeric: tabular-nums; padding-left: 4px; padding-right: 2px; }
 .hc-mirror { border-style: dashed; min-height: 44px; }
 .badge[data-badge=not_set] { background: var(--panel-2); color: var(--muted); }
 .badge[data-badge=calibrated], .badge[data-badge=axis] { background: color-mix(in srgb, var(--ok) 30%, var(--panel)); }
@@ -142,3 +160,6 @@ body { --v3d-side-w: 320px; }
 .pz-zone[data-type=keep_out] .pz-sq { background: #ff7a7a; }
 .pz-zone[data-type=black] .pz-sq { background: #8a8a9a; }
 .pz-zone[data-type=allowed] .pz-sq { background: #33d17a; }
+.hc-wizard input.num, .hc-wizard input[type=number] { width: 6em; min-width: 6em; }
+.hc-wizard .match-jog { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.hc-wizard .match-pad { width: 100%; max-width: 260px; }

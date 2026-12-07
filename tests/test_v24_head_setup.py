@@ -65,7 +65,7 @@ def test_target_ring_made_and_disposed():
     assert "0xffb020" in draw and "depthWrite: false" in draw
     assert "dot.position.set(0, 0, 0.012)" in draw
     assert "disposeTree(target)" in draw and "scene.remove(target)" in draw
-    assert 'drawTarget(H.step === "check" && !!H.checked)' in block_after(s, "function render()")
+    assert 'drawTarget(H.step === "check" && !!H.checked)' in block_after(s, "function build()")  # v26.1: built into the card
     assert "drawTarget(false)" in block_after(s, "function close()")  # cancel and save both close()
     assert "close()" in block_after(s, "async function cancel()")
     assert "close()" in block_after(s, "async function save()")

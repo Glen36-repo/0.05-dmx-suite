@@ -109,12 +109,11 @@ def test_aim_off_under_gig_lock(ui):
 def test_deep_link_opens_set_up_head(ui):
     page, app, root, errors = ui
     open3d(page, "?setup=heads&head=mh_b")
-    page.wait_for_selector("#v3d-hs-panel")
-    assert "mh_b" in page.inner_text("#v3d-hs-panel strong")
+    page.wait_for_selector("[data-hc=mh_b] #v3d-hs-panel")  # v26.1: inside mh_b's card
     assert page.evaluate("window.__v3d.setup.setup")  # Setup is on
     assert page.evaluate("window.__v3d.setup.selected.has('mh_b')")
     page.evaluate("window.__v3dDeep({setup: 'heads', head: 'mh_a'})")  # the desktop app's open window
-    page.wait_for_function("document.querySelector('#v3d-hs-panel strong').textContent.includes('mh_a')")
+    page.wait_for_selector("[data-hc=mh_a] #v3d-hs-panel")
     assert not errors
 
 
@@ -122,8 +121,7 @@ def test_deep_link_without_a_head_picks_the_first_not_set_up(ui):
     page, app, root, errors = ui
     _calibrate(app, root)  # mh_a only
     open3d(page, "?setup=heads")
-    page.wait_for_selector("#v3d-hs-panel")
-    assert "mh_b" in page.inner_text("#v3d-hs-panel strong")
+    page.wait_for_selector("[data-hc=mh_b] #v3d-hs-panel")
     assert not errors
 
 

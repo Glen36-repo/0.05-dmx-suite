@@ -11,8 +11,8 @@ import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { padReadout } from "../padreadout.js";
 import { disposeTree } from "./dispose.js";
+import { placeInCard } from "./headcards.js";
 
-const MOUNTS = ["upright", "hung", "side_l", "side_r"];
 const SNAP_M = 0.15;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -37,34 +37,6 @@ export function install(view) {
   }
   const blocked = () => view.live?.info?.gig_lock ? t("match.gig_lock") : null;
 
-  // ---------------------------------------------------------------- Setup panel: mount, facing, badge, match
-  M.panel = (id) => {
-    if (!isHead(id)) return [];
-    const f = fx(id), p = f.place;
-    const mount = p.mount_set || null; // the rig's mount: (the person's; null = not confirmed)
-    const badge = badgeOf(p);
-    const btn = (m) => el("button", { type: "button", class: "mount-btn" + (mount === m ? " on" : ""), "data-mount": m,
-      "aria-pressed": mount === m ? "true" : "false", title: t("match.mount_" + m + "_tip"),
-      onclick: () => setMount(id, m, p) }, el("span", { class: "mount-pic", "data-pic": m }), el("span", { text: t("match.mount_" + m) }));
-    const why = !mount ? t("match.no_mount") : blocked();
-    return [el("div", { class: "hz-block", "data-block": "match" },
-      el("h3", {}, t("match.mount"), badge ? el("span", { class: "badge", "data-badge": badge, text: t("match.badge_" + badge) }) : null),
-      el("div", { class: "mount-row" }, ...MOUNTS.map(btn)),
-      el("p", { class: "muted", text: t("match.facing_help") }),
-      el("button", { class: "primary", id: "v3d-match", disabled: why || undefined, title: why || "",
-        onclick: () => start(id) }, t(p.calibrated ? "match.rematch" : "match.start")),
-      why ? el("p", { class: "muted", "data-match-why": "", text: why }) : null)];
-  };
-
-  async function setMount(id, m, place) {
-    if (place.calibrated && !confirm(t("match.mount_clears"))) return;
-    try {
-      await api("POST", "/api/calibration", { action: "mount", fixture: id, mount: m });
-      await view.loadStatic();
-      view.setup && view.select([id], false, false);
-    } catch (e) { toast(e.message, true); }
-  }
-
   // ---------------------------------------------------------------- the match panel
   async function start(id) {
     M.head = id; M.spot = null; M.testing = false;
@@ -74,7 +46,7 @@ export function install(view) {
   async function cancel() {
     try { await call("beam_match_cancel"); } catch { /* closing anyway */ }
     M.head = null; M.st = null; clearGroup();
-    document.getElementById("v3d-match-panel")?.remove();
+    view.refreshSetup?.(); // v26.1: the card shows its normal body again
   }
   M.active = () => !!M.head;
   M.start = start; // v22.2: from Set up head's Other methods
@@ -137,9 +109,11 @@ export function install(view) {
     });
   }
 
+  // v26.1: built into the head's card on Setup › Moving heads (headcards.placeInCard), never over the 3D view
   function render() {
-    let box = document.getElementById("v3d-match-panel");
-    if (!M.head) return box?.remove();
+    if (M.head) placeInCard(view, M.head, build());
+  }
+  function build() {
     const st = M.st || { marks: {} };
     const n = Object.keys(st.marks).length;
     const r = st.result;
@@ -181,20 +155,17 @@ export function install(view) {
           onclick: () => { M.testing = !M.testing; render(); } }, t("match.test")),
         el("button", { class: "primary", id: "v3d-match-save", onclick: save }, t("beammatch.save"))));
     }
-    const at = box ? { left: box.style.left, top: box.style.top } : { left: "12px", top: "56px" };
-    box?.remove();
-    box = el("div", { id: "v3d-match-panel", class: "v3d-match", role: "dialog" }, ...body.filter(Boolean));
-    box.style.left = at.left; box.style.top = at.top;
-    document.body.append(box);
+    return el("div", { id: "v3d-match-panel", class: "hc-wizard v3d-match-in", role: "region" }, ...body.filter(Boolean));
   }
+  M.build = build;
 
   async function save() {
     try {
       await call("beam_match_save");
       toast(t("beammatch.saved", { head: M.head }));
       M.head = null; M.st = null; clearGroup();
-      document.getElementById("v3d-match-panel")?.remove();
       await view.loadStatic();
+      view.refreshSetup?.();
       view.pz?.nudge(); // v22.1: next, stage points and room zones
     } catch (e) { toast(e.message, true); }
   }

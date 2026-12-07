@@ -105,6 +105,7 @@ def test_facing_turns_wrap_and_xyz_save(ui):
     page.fill("[data-hc-face=mh_b]", "400")
     page.dispatch_event("[data-hc-face=mh_b]", "change")
     assert _wait(page, lambda: _rig(app, root)["place3d"]["mh_b"]["face"] == 40)
+    page.wait_for_selector("[data-hc-face=mh_b][value='40']")  # the card redrawn after the save
     page.fill("[data-hc=mh_b] [data-hc-at=z]", "2.4")
     page.dispatch_event("[data-hc=mh_b] [data-hc-at=z]", "change")
     assert _wait(page, lambda: _rig(app, root)["place3d"]["mh_b"]["at"][2] == 2.4)
@@ -137,13 +138,14 @@ def test_optional_buttons_and_gig_lock(ui):
     page, app, root, errors = ui
     _heads_tab(page)
     assert page.is_disabled("[data-hc=mh_a] [data-hc-match]")  # Match beam needs a mount
-    page.click("[data-hc=mh_a] [data-hc-wizard]")  # Full wizard: v24 Set up head
-    page.wait_for_selector("#v3d-hs-panel")
-    page.click("#v3d-tab-heads")
+    page.click("[data-hc=mh_a] [data-hc-wizard]")  # Full wizard: v24 Set up head, inside the card (v26.1)
+    page.wait_for_selector("[data-hc=mh_a] #v3d-hs-panel")
+    page.click("#v3d-hs-cancel")
     page.click("[data-hc=mh_a] [data-hc-mount=upright]")
     assert _wait(page, lambda: (_rig(app, root).get("mount") or {}).get("mh_a") == "upright")
     page.wait_for_function("!document.querySelector('[data-hc=mh_a] [data-hc-match]').disabled")
     app.set_gig_lock(True)
-    page.wait_for_function("document.querySelector('#v3d-setup')?.disabled")  # Setup (and its tabs) close under gig lock
+    page.wait_for_selector("#v3d-readonly")  # v26.1: Setup stays open read-only under gig lock
+    assert page.is_disabled("[data-hc=mh_a] [data-hc-mount=hung]") and page.is_disabled("[data-hc=mh_a] [data-hc-match]")
     app.set_gig_lock(False)
     assert not errors

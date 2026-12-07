@@ -150,3 +150,111 @@ def test_zones_are_edges_and_no_faces_from_the_audience(ui):
     faces = page.evaluate(ZONE_FACES)
     assert "Audience" in faces and "Round me" not in faces
     assert not errors
+
+
+# ---------------------------------------------------------------- items 4 + 5: Stage / Lights / Moving heads tabs
+
+def _setup_tab(page, tab):
+    from test_ui_v13_view3d import open3d
+
+    if not page.url.endswith("/3d"):
+        open3d(page)
+    if not page.is_visible("#v3d-tab-stage"):
+        page.click("#v3d-setup")
+    page.click(f"#v3d-tab-{tab}")
+    page.wait_for_selector(f"#v3d-tab-{tab}.on")
+
+
+def test_stage_tab_holds_stage_room_props_only(ui):
+    page, app, root, errors = ui
+    _setup_tab(page, "stage")
+    blocks = page.eval_on_selector_all("#v3d-stage-tab [data-block]", "(e) => e.map((b) => b.dataset.block)")
+    assert blocks == ["stage", "room", "props"]
+    for gone in ("#v3d-save", "#v3d-undo", "#v3d-redo", "[data-block=headsetup]", "[data-block=light]", "#v3d-light-pick"):
+        assert page.query_selector(gone) is None, gone
+    assert page.is_visible("[data-room=stage_width]") and page.is_visible("[data-room=stage_depth]")
+    page.click("#v3d-stage-points")  # Stage points: the Points & zones tab
+    page.wait_for_selector("#v3d-tab-pz.on")
+    assert not errors
+
+
+def test_lights_edits_save_at_once_and_undo_through_the_app(ui):
+    from test_ui_v26_heads_tab import _rig
+
+    page, app, root, errors = ui
+    _setup_tab(page, "lights")
+    page.select_option("#v3d-light-pick", "wash_l")
+    page.wait_for_selector("#v3d-lights-tab [data-f=x]")
+    before = page.evaluate("window.__v3d.data.fixtures.find((f) => f.id === 'wash_l').place.at[0]")
+    page.fill("#v3d-lights-tab [data-f=x]", "1.25")
+    page.press("#v3d-lights-tab [data-f=x]", "Enter")
+    page.wait_for_function("window.__v3d.data.fixtures.find((f) => f.id === 'wash_l').place.at[0] === 1.25")
+    assert _rig(app, root)["place3d"]["wash_l"]["at"][0] == 1.25  # saved, no Save button
+    page.click("#v3d-side h2")  # focus off the field: Ctrl+Z is the app's undo
+    page.keyboard.press("Control+z")
+    page.wait_for_function(f"window.__v3d.data.fixtures.find((f) => f.id === 'wash_l').place.at[0] === {before}")
+    page.keyboard.press("Control+y")
+    page.wait_for_function("window.__v3d.data.fixtures.find((f) => f.id === 'wash_l').place.at[0] === 1.25")
+    assert not errors
+
+
+def test_selecting_a_head_opens_its_card_and_gig_lock_is_read_only(ui):
+    page, app, root, errors = ui
+    _setup_tab(page, "stage")
+    page.evaluate("window.__v3d.select(['mh_b'])")
+    page.wait_for_selector("#v3d-tab-heads.on")
+    page.wait_for_selector("[data-hc=mh_b].on")
+    page.evaluate("window.__v3d.select(['wash_l'])")  # another light: the Lights tab
+    page.wait_for_selector("#v3d-tab-lights.on")
+    app.set_gig_lock(True)
+    page.wait_for_selector("#v3d-readonly")  # open, read-only: the tabs work, edits are disabled
+    assert page.is_disabled("#v3d-lights-tab [data-f=x]")
+    page.click("#v3d-tab-heads")
+    assert page.is_disabled("[data-hc=mh_a] [data-hc-wizard]")
+    app.set_gig_lock(False)
+    page.wait_for_function("!document.getElementById('v3d-readonly')")
+    assert not errors
+
+
+def test_minus_ten_shows_in_full(ui):
+    page, app, root, errors = ui
+    app.set_place3d({"mh_a": {"at": [-10.0, 3.0, 1.8]}})
+    app.reload()
+    _setup_tab(page, "heads")
+    sel = "[data-hc=mh_a] [data-hc-at=x]"
+    page.wait_for_function(f"document.querySelector('{sel}').value === '-10'")
+    fits = page.evaluate(f"""() => {{
+      const i = document.querySelector('{sel}'), cs = getComputedStyle(i);
+      const c = document.createElement('canvas').getContext('2d'); c.font = cs.font;
+      const room = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 16; // the spinner
+      return c.measureText('-10.00').width <= room;
+    }}""")
+    assert fits
+    assert not errors
+
+
+def _inside(page, inner, outer):
+    a = page.eval_on_selector(inner, "(e) => e.getBoundingClientRect().toJSON()")
+    b = page.eval_on_selector(outer, "(e) => e.getBoundingClientRect().toJSON()")
+    return b["left"] - 1 <= a["left"] and a["right"] <= b["right"] + 1
+
+
+def test_wizard_and_match_open_inside_the_card(ui):
+    page, app, root, errors = ui
+    _mirror_heads(app)
+    _setup_tab(page, "heads")
+    page.click("[data-hc=mh_a] [data-hc-wizard]")
+    page.wait_for_selector("[data-hc=mh_a] #v3d-hs-panel")
+    assert _inside(page, "#v3d-hs-panel", "#v3d-side")  # in the panel, never over the 3D view
+    assert page.eval_on_selector("#v3d-hs-panel", "(e) => getComputedStyle(e).position") == "static"
+    assert page.query_selector("[data-hc=mh_b] [data-hc-wizard]")  # the other card as it was
+    page.click("#v3d-hs-cancel")
+    page.wait_for_selector("[data-hc=mh_a] [data-hc-wizard]")
+    assert page.query_selector("#v3d-hs-panel") is None
+    page.click("[data-hc=mh_b] [data-hc-match]")
+    page.wait_for_selector("[data-hc=mh_b] #v3d-match-panel")
+    assert _inside(page, "#v3d-match-panel", "#v3d-side")
+    page.click("#v3d-match-cancel")
+    page.wait_for_selector("[data-hc=mh_b] [data-hc-match]")
+    assert page.query_selector("#v3d-match-panel") is None
+    assert not errors

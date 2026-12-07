@@ -102,9 +102,9 @@ def test_set_up_head_by_touch(ui, browser, size):
         assert _wait(page, lambda: _heads(app, root).get("mh_a", {}).get("source") == "axis")
         # Save as stand, then the stand picker on mh_b
         page.wait_for_timeout(600)  # the side panel reloads and re-selects mh_a after a save
-        page.wait_for_selector("[data-block=headsetup] [data-stand=save]")
+        page.wait_for_selector("[data-hc=mh_a] [data-stand=save]")  # v26.1: on the head's card
         page.once("dialog", lambda d: d.accept("Touch stand"))
-        tap(page, "[data-block=headsetup] [data-stand=save]")
+        tap(page, "[data-hc=mh_a] [data-stand=save]")
         assert _wait(page, lambda: _heads(app, root).get("mh_a", {}).get("stand") == "Touch stand")
         page.wait_for_timeout(500)
         page.evaluate("window.__v3dDeep({setup: 'heads', head: 'mh_b'})")
