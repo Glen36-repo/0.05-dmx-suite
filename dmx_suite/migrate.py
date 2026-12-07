@@ -179,6 +179,32 @@ def _pct(v: float) -> float:
     return round(v * 100, 2)
 
 
+def tidy_point_names(doc: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """v26.1: the names v26's migration took from the old descriptions, shortened. A point is tidied when the
+    migration report says it came from a rig, it has no note yet and its name is longer than 18 characters (the name
+    is the old description): the name becomes a short title from its id and the old name its note. Returns (the new
+    points.yaml data, report lines)."""
+    from .showpoints import NAME_MAX, short_title
+
+    doc = copy.deepcopy(doc or {})
+    report = (doc.get("migration") or {}).get("report") or []
+    moved = {str(line).split(":")[0][len("point "):] for line in report
+             if str(line).startswith("point ") and ": from rig " in str(line)}
+    pts = dict(doc.get("points") or {})
+    lines = []
+    for pid in sorted(pts):
+        v = pts[pid]
+        if pid not in moved or not isinstance(v, dict) or v.get("note"):
+            continue
+        name = str(v.get("name") or "")
+        if len(name) <= NAME_MAX:
+            continue
+        pts[pid] = {"name": short_title(pid), "note": name, **{k: x for k, x in v.items() if k not in ("name", "note")}}
+        lines.append(f"point {pid}: named \"{short_title(pid)}\" (was \"{name}\", kept as its note)")
+    doc["points"] = pts
+    return doc, lines
+
+
 def points_to_show(rigs: dict[str, dict[str, Any]], doc: dict[str, Any], sizes: dict[str, tuple[float, float, float]],
                    running: str | None = None, date: str = "") -> tuple[dict[str, dict[str, Any]], dict[str, Any], list[str]]:
     """Every rig's `positions:` and `room_zones:` into the show-wide points.yaml data (v26 B3).
@@ -193,7 +219,7 @@ def points_to_show(rigs: dict[str, dict[str, Any]], doc: dict[str, Any], sizes: 
     - Rig room zones -> show-wide zones (by name, first wins); the Audience keep-out zone is added (from the running
       rig's stage size) unless a zone named Audience exists; safe park on.
     """
-    from .showpoints import EDGE_POINTS, audience_zone, point_doc
+    from .showpoints import EDGE_POINTS, audience_zone, point_doc, short_title
 
     doc = copy.deepcopy(doc or {})
     pts: dict[str, Any] = dict(doc.get("points") or {})
@@ -258,7 +284,9 @@ def points_to_show(rigs: dict[str, dict[str, Any]], doc: dict[str, Any], sizes: 
                           ceil if zw == "ceiling" else WORD_Z.get(zw, 0.0)]
                     how = (f"from {st.get('x', 'centre')} / {st.get('y', 'middle')} / {zw} on a {w:g} x {d:g} m stage"
                            if st else f"no place given: centre stage on a {w:g} x {d:g} m stage")
-                pts[pid] = point_doc(str(v.get("description") or pid), at, v.get("tags") or None, None, heads)
+                # v26.1: a short name from the id; the description is kept as the note
+                desc, title = str(v.get("description") or "").strip(), short_title(pid)
+                pts[pid] = point_doc(title, at, v.get("tags") or None, None, heads, desc if desc != title else "")
                 report.append(f"point {pid}: from rig {rn} at {', '.join(f'{c:.2f}' for c in at)} m ({how}); "
                               f"its angles kept as the fallback")
             data.pop("positions", None)

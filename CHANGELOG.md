@@ -2,7 +2,15 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased (v26 — Setup and editing usability)
+## Unreleased (v26.1 — 3D Setup and calibration pages, as designed)
+
+### Changed
+- **Migrated point names** (item 3): a point moved from a rig is named from its id ("Drum kit", "Audience L", "Stage front"); its old Daslight description is kept as the point's new **note**, shown in its card. A show already migrated by v26 is tidied once when it opens: a migrated name longer than 18 characters gets the short name and keeps the old one as its note (backed up, listed in the migration report). Point dots for the old Daslight tags take a colour (audience / ceiling = room, safe / floor = stage).
+
+### Fixed
+- **Heads page pads of mirrored heads** (item 9): two heads mounted as mirror images drew their point crosshairs in different places (spread along the bottom on one pad, bunched at the top of the other). A stage point's aim has two equivalent solutions (pan, tilt) and (pan + 180°, tilt over the top); a tilt limit on only one head (the shipped mh_a 0–75 %) put the pair on opposite solutions. Stage-point aims now take the low-tilt solution whenever the limits allow it, so mirrored heads get mirrored aims (same spot on stage; a calibrated head may now go there the other way round). Head limits and zones still apply (rule 8).
+
+## v26 — Setup and editing usability
 
 ### Changed
 - **3D Setup panel tabs** (#87): **Stage · Moving heads · Points & zones**. Stage holds the stage and room sizes, walls, the selected light, props, **Stage points** and **Centrelines**; Points & zones hosts the Points & zones panel (the toolbar button still opens it as its own panel). The tab is remembered for the window.

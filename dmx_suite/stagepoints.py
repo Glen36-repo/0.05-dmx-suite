@@ -66,7 +66,7 @@ def stage_aims(rig: Any) -> tuple[dict[str, dict[str, tuple[float, float]]], lis
         per = {}
         for fid in heads:
             lim = rig.limit(fid)
-            a = g.aim(aim_pose(fid), pt.at, None, (lim.pan, lim.tilt))
+            a = g.aim_point(aim_pose(fid), pt.at, (lim.pan, lim.tilt))
             dp, dt = (getattr(pt, "fine", None) or {}).get(fid, (0.0, 0.0))
             per[fid] = (lim.clamp("pan", a.pan + dp), lim.clamp("tilt", a.tilt + dt))
             if not a.reachable:
