@@ -11,7 +11,7 @@ import yaml
 from test_ui import browser, go, open_cal, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_beams import CAL
 from test_ui_v13_setup import _wait
-from test_ui_v13_view3d import open3d
+from test_ui_v13_view3d import go_cam, open3d
 
 
 def _rig(app, root):
@@ -53,7 +53,7 @@ def _click_room(page):
 
 def _open_pz(page):
     open3d(page)
-    page.click("[data-cam=top]")
+    go_cam(page, "top")
     page.click("#v3d-pz")
     page.wait_for_selector("#v3d-pz-panel")
 

@@ -330,6 +330,7 @@ export function install(view) {
   function renderPanel() {
     const side = document.getElementById("v3d-side");
     side.classList.toggle("hidden", !S.setup);
+    document.body.classList.toggle("v3d-side-on", S.setup); // v26.1: the toolbar ends at the panel's left edge
     showPx1(S.setup);
     if (!S.setup) return;
     const room = view.data.room || {};

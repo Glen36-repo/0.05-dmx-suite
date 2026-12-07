@@ -9,7 +9,7 @@ import yaml
 from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_beams import CAL, _calibrate
 from test_ui_v13_setup import _wait
-from test_ui_v13_view3d import open3d
+from test_ui_v13_view3d import go_cam, open3d
 from test_ui_v22_1_points_zones import _click_room, _room_clicks
 
 
@@ -35,7 +35,7 @@ def test_aim_only_the_ticked_heads(ui):
     page, app, root, errors = ui
     _two_heads(app, root)
     open3d(page)
-    page.click("[data-cam=top]")
+    go_cam(page, "top")
     assert page.locator("#v3d-aim").count() == 0  # one Points & zones button for all aiming
     page.evaluate("sessionStorage.removeItem('v3d.pz.aim')")
     _aim_mode(page)

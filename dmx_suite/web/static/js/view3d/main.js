@@ -56,7 +56,7 @@ export class View {
     this.stageScene = new StageScene();
     this.cam3 = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
     await this.loadStatic();
-    this.camera = new CameraRig(this.cam3, canvas, this.data.stage);
+    this.camera = new CameraRig(this.cam3, canvas, this.data.stage, () => this.data?.room_zones || []);
     this.camera.onChange = () => this.saveSoon();
     if (this.state.camera) this.camera.restore(this.state.camera);
     buildToolbar(this);
@@ -75,15 +75,8 @@ export class View {
     this.data = await get("/api/view3d");
     if (this.data.room?.kick_logo) for (const f of this.data.fixtures) if (f.kind === "kick") f.logo = "/api/view3d/logo";
     this.stageScene.build(this.data, this.state.overlays);
-    this.banner();
     for (const fn of this.hooks.static) fn(this, this.data);
     this.badges();
-  }
-
-  banner() {
-    const b = document.getElementById("v3d-banner");
-    b.textContent = this.data.simulator ? t("v3d.simulator") : "";
-    b.classList.toggle("hidden", !this.data.simulator);
   }
 
   badges() {
@@ -193,6 +186,7 @@ export class View {
       const t0 = performance.now();
       this.camera.tick(dt);
       for (const fn of this.hooks.tick) fn(this, dt, now);
+      this.stageScene.zoneFaces(this.cam3.position, this.setup?.setup && this.setup.tab === "pz"); // v26.1
       this.renderer.render(this.stageScene.scene, this.cam3);
       this.frames++;
       this.autoQuality(performance.now() - t0, dt);

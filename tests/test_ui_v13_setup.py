@@ -5,7 +5,7 @@ click-to-aim on a calibrated head, hover shows the light."""
 
 import yaml
 from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
-from test_ui_v13_view3d import open3d
+from test_ui_v13_view3d import go_cam, open3d
 
 
 def _screen(page, fid):
@@ -30,7 +30,7 @@ def _wait(page, check, n=200):
 def test_setup_fields_keys_helpers_confirm(ui):
     page, app, root, errors = ui
     open3d(page)
-    page.click("[data-cam=front]")
+    go_cam(page, "front")
     page.click("#v3d-setup")
     page.wait_for_selector("#v3d-side:not(.hidden)")
     page.evaluate("window.__v3d.select(['bar_1'])")
@@ -69,7 +69,7 @@ def test_setup_fields_keys_helpers_confirm(ui):
 def test_drag_on_the_floor_moves_the_selection(ui):
     page, app, root, errors = ui
     open3d(page)
-    page.click("[data-cam=top]")
+    go_cam(page, "top")
     page.click("#v3d-setup")
     page.evaluate("window.__v3d.select(['wash_l'])")
     x, y = _screen(page, "wash_l")
@@ -91,7 +91,7 @@ def test_gig_lock_camera_only(ui):
     open3d(page)
     page.wait_for_function("document.querySelector('#v3d-setup') && document.querySelector('#v3d-setup').disabled")
     assert page.locator("#v3d-aim").count() == 0  # v24: aiming is Points & zones' Aim mode
-    page.click("[data-cam=side]")  # the camera still works
+    go_cam(page, "side")  # the camera still works
     assert page.evaluate("window.__v3d.camera.preset") == "side"
     app.set_gig_lock(False)
     assert not errors
@@ -104,7 +104,7 @@ def test_selection_shared_both_ways_and_hover(ui, browser):
     main.wait_for_selector("body.ready")
     go(main, "layout")
     open3d(page)
-    page.click("[data-cam=front]")
+    go_cam(page, "front")
     x, y = _screen(page, "wash_r")
     page.mouse.move(x, y)
     page.wait_for_selector("#v3d-tip:not(.hidden)")

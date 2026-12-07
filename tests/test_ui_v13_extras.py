@@ -6,7 +6,7 @@ real check)."""
 
 import pytest
 from test_ui import TOKEN, browser, ui  # noqa: F401 - pytest fixtures
-from test_ui_v13_view3d import cam, open3d
+from test_ui_v13_view3d import cam, go_cam, open3d
 
 from dmx_suite.claude_tools import DmxTools
 from dmx_suite.store import StoreError
@@ -22,11 +22,11 @@ def _tools(page):
 def test_second_view_keeps_its_own_camera(ui):
     page, app, root, errors = ui
     open3d(page, "?view=2")
-    page.click("[data-cam=top]")
+    go_cam(page, "top")
     two = cam(page)
     page.wait_for_timeout(800)
     open3d(page)
-    page.click("[data-cam=side]")
+    go_cam(page, "side")
     one = cam(page)
     page.wait_for_timeout(800)
     open3d(page, "?view=2")

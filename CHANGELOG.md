@@ -5,6 +5,8 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 ## Unreleased (v26.1 — 3D Setup and calibration pages, as designed)
 
 ### Changed
+- **3D toolbar is one row** (item 1): it ends at the Setup panel's left edge and never wraps. When it doesn't fit, the camera presets fold into a **Camera ▾** menu first, then Follow, travel, haze, quality and Overlays (in that order) into a **⋯** menu; on a phone everything but Camera, Setup and ⋯ goes into ⋯ and the Setup panel opens under the toolbar. One toolbar menu is open at a time. The **Simulator — no DMX output** badge moved to the status bar, beside fps.
+- **3D zones no longer tint the picture** (item 2): a zone is drawn as its edges plus a dashed footprint on the floor. A faint floor fill shows only while Setup › Points & zones is open, and never for a zone the camera is inside. The **Audience** camera preset is lifted above (or stepped behind) any zone it would stand in — with the Audience keep-out zone that's 2.4 m high.
 - **Migrated point names** (item 3): a point moved from a rig is named from its id ("Drum kit", "Audience L", "Stage front"); its old Daslight description is kept as the point's new **note**, shown in its card. A show already migrated by v26 is tidied once when it opens: a migrated name longer than 18 characters gets the short name and keeps the old one as its note (backed up, listed in the migration report). Point dots for the old Daslight tags take a colour (audience / ceiling = room, safe / floor = stage).
 
 ### Fixed

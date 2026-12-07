@@ -529,6 +529,7 @@
  "v3d.screenshot_tip": "Save the view as shown (PNG)",
  "v3d.screenshot_saved": "Screenshot saved",
  "v3d.more": "More",
+ "v3d.more_tools": "More tools",
  "v3d.help_tip": "How the 3D view works (the manual): what is drawn, the honest limits (no gobos, prisms or colour-wheel optics yet; no shadows between lights; brightness is relative, not photometric), Setup, Aim",
  "haze.rig": "rig: {rig}",
  "haze.test": "Test",

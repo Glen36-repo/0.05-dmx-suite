@@ -160,14 +160,41 @@ export class StageScene {
       const colour = type === "allowed" ? 0x33d17a : type === "black" ? 0x8a8a9a : audience ? 0xff4040 : 0xffa040;
       const geo = round ? new THREE.CylinderGeometry(z.radius, z.radius, z1 - z0, 32).rotateX(Math.PI / 2)
         : new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
-      const box = new THREE.Mesh(geo,
-        new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.12, depthWrite: false }));
-      box.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      // v26.1: a zone is its edges and a footprint on the floor; the faint fill shows only while the Points & zones
+      // tab is open and never with the camera inside the box (zoneFaces, every frame) - the Audience zone used to
+      // turn the whole Audience view red
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: audience ? 0xff3030 : colour }));
+      geo.dispose();
+      edges.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      edges.userData.zoneEdges = z.name;
+      edges.userData.zone = z.name;
+      edges.userData.zoneType = type;
+      // the fill: the footprint on the floor, faint (never the box's faces)
+      const box = new THREE.Mesh(round ? new THREE.CircleGeometry(z.radius, 32) : new THREE.PlaneGeometry(x1 - x0, y1 - y0),
+        new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+      box.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.003);
       box.userData.zone = z.name;
       box.userData.zoneType = type;
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: audience ? 0xff3030 : colour }));
-      edges.position.copy(box.position);
-      this.overlays.zones.add(box, edges);
+      box.userData.zoneFill = true;
+      box.userData.zoneBox = round ? { c: z.centre, r: z.radius, z: [z0, z1] } : { x: [x0, x1], y: [y0, y1], z: [z0, z1] };
+      box.visible = false;
+      const foot = round
+        ? Array.from({ length: 33 }, (_, i) => [z.centre[0] + z.radius * Math.cos((i / 32) * 2 * Math.PI), z.centre[1] + z.radius * Math.sin((i / 32) * 2 * Math.PI), 0.004])
+        : [[x0, y0, 0.004], [x1, y0, 0.004], [x1, y1, 0.004], [x0, y1, 0.004], [x0, y0, 0.004]];
+      const footprint = line(foot, colour, true);
+      footprint.userData.zoneFoot = z.name;
+      this.overlays.zones.add(box, edges, footprint);
+    }
+  }
+
+  // v26.1: the zones' faint fill - on only while `fill` (the Points & zones tab) and never for a zone the camera is in
+  zoneFaces(cam, fill) {
+    for (const m of this.overlays.zones.children) {
+      if (!m.userData.zoneFill) continue;
+      const b = m.userData.zoneBox;
+      const inside = b.c ? Math.hypot(cam.x - b.c[0], cam.y - b.c[1]) <= b.r && cam.z >= b.z[0] && cam.z <= b.z[1]
+        : cam.x >= b.x[0] && cam.x <= b.x[1] && cam.y >= b.y[0] && cam.y <= b.y[1] && cam.z >= b.z[0] && cam.z <= b.z[1];
+      m.visible = !!fill && !inside;
     }
   }
 

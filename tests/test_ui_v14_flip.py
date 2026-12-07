@@ -7,7 +7,7 @@ import yaml
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_live import _lens_xy, _pixel, _set_dark_but
 from test_ui_v13_setup import _wait
-from test_ui_v13_view3d import open3d
+from test_ui_v13_view3d import go_cam, open3d
 
 
 def _lens_z(page, fid, i):
@@ -29,7 +29,7 @@ def test_upside_down_puts_pixel_1_on_top(ui):
     _set_dark_but(app, "bar_1", 0)
     open3d(page)
     page.keyboard.press("n")  # names off, so a label can't sit over a lens
-    page.click("[data-cam=front]")
+    go_cam(page, "front")
     n = page.evaluate("window.__v3d.stageScene.lights.get('bar_1').userData.lenses.length")
     assert _lens_z(page, "bar_1", 0) < _lens_z(page, "bar_1", n - 1)  # flip off: pixel 1 at the bottom
     assert _px1_visible(page, "bar_1") is False  # the dot only in Setup
