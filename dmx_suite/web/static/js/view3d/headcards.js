@@ -9,10 +9,29 @@
 //   X / Y / Height (m), Match beam (2 marks) and Full wizard (v24 Set up head) as optional buttons.
 // Under the cards: Mirror mh_a -> mh_b for each pair (_a/_b, _l/_r, _1/_4, _2/_3): mirrored x and facing, same mount,
 // y and height. Nothing here needs the wizard.
+// v26.1 (artboard A): header row (id, type, badge pill), Mounted, the facing row (60 px dial, "Front of base faces ·
+// audience = 0°", −45 / field / +45), X m / Y m / Height m with the labels above, 44 px buttons. Full wizard and Match
+// beam open inside the card (placeInCard), replacing its body until Done / Cancel - never over the 3D view. Clear
+// and Save as stand (a head set by the wizard) are on the card too.
 import { api, toast } from "../api.js";
+import { clearCalibration } from "../clearcal.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { badgeOf } from "./match.js";
+
+// v26.1: a wizard / match panel goes inside its head's card; Setup opens on the Moving heads tab when it isn't
+export function placeInCard(view, id, panel) {
+  const find = () => document.querySelector(`#v3d-heads-tab [data-hc="${id}"] [data-hc-host]`);
+  let host = find();
+  if (!host) {
+    view.setSetup?.(true);
+    view.setTab?.("heads");
+    host = find();
+  }
+  if (!host) return false;
+  host.replaceChildren(panel);
+  return true;
+}
 
 const MOUNTS = ["upright", "hung", "side"];
 export const wrap360 = (v) => ((Math.round(+v || 0) % 360) + 360) % 360;
@@ -101,30 +120,40 @@ export function headCards(view, { locked, after }) {
         onclick: () => setMount(f, m === "side" ? (side ? mount : "side_l") : m) },
       el("span", { class: "mount-pic", "data-pic": m === "side" ? "side_l" : m }), el("span", { text: t("hc.mount_" + m) }));
     };
-    return el("div", { class: "hz-block hc-card", "data-hc": f.id },
-      el("div", { class: "row hc-head" }, el("strong", { text: f.id }), el("span", { class: "muted grow", text: ty.name || f.type }),
-        el("span", { class: "badge", "data-badge": badge, "data-hc-badge": badge, text: t(badge === "not_set" ? "hc.badge_not_set" : "match.badge_" + badge) })),
+    const header = el("div", { class: "row hc-head" }, el("strong", { text: f.id }), el("span", { class: "muted grow", text: ty.name || f.type }),
+      el("span", { class: "badge pill", "data-badge": badge, "data-hc-badge": badge, text: t(badge === "not_set" ? "hc.badge_not_set" : "match.badge_" + badge) }));
+    const busy = view.axis?.head === f.id ? view.axis : view.match?.head === f.id ? view.match : null;
+    if (busy) { // the wizard / beam match fills the card until Done / Cancel
+      return el("div", { class: "hz-block hc-card hc-busy", "data-hc": f.id }, header,
+        el("div", { class: "hc-host", "data-hc-host": f.id }, busy.build()));
+    }
+    return el("div", { class: "hz-block hc-card", "data-hc": f.id }, header,
       el("div", { class: "hc-label muted", text: t("hc.mounted") }),
       el("div", { class: "mount-row hc-mounts" }, ...MOUNTS.map(mbtn)),
       side ? el("div", { class: "row hc-side" }, ...["side_l", "side_r"].map((m) => el("button", { type: "button", class: "mini" + (mount === m ? " on" : ""),
         "data-hc-side": m, "aria-pressed": String(mount === m), disabled: dis, onclick: () => setMount(f, m) }, t("match.mount_" + m)))) : null,
-      el("div", { class: "row hc-facing" }, dial(face),
-        el("div", { class: "grow" },
+      el("div", { class: "hc-facing" }, dial(face),
+        el("div", { class: "hc-facing-body" },
           el("div", { class: "muted hc-label", text: t("hc.facing_help") }),
-          el("div", { class: "row" },
-            el("button", { type: "button", class: "mini", "data-hc-turn": "-45", disabled: dis, "aria-label": t("hc.turn_left"), onclick: () => setFace(f, face - 45) }, "−45"),
+          el("div", { class: "hc-turn" },
+            el("button", { type: "button", "data-hc-turn": "-45", disabled: dis, "aria-label": t("hc.turn_left"), onclick: () => setFace(f, face - 45) }, "−45"),
             el("input", { type: "number", class: "num", "data-hc-face": f.id, step: "5", value: face, disabled: dis, "aria-label": t("hc.facing"),
               onchange: (e) => setFace(f, e.target.value) }),
             el("span", { text: "°" }),
-            el("button", { type: "button", class: "mini", "data-hc-turn": "+45", disabled: dis, "aria-label": t("hc.turn_right"), onclick: () => setFace(f, face + 45) }, "+45")))),
+            el("button", { type: "button", "data-hc-turn": "+45", disabled: dis, "aria-label": t("hc.turn_right"), onclick: () => setFace(f, face + 45) }, "+45")))),
       el("div", { class: "hc-xyz" },
-        ...["x", "y", "z"].map((k, i) => el("label", { class: "hz-field" }, el("span", { text: t("hc.f_" + k) }),
+        ...["x", "y", "z"].map((k, i) => el("label", { class: "v3d-cell" }, el("span", { class: "muted", text: t("hc.f_" + k) }),
           num((p.at || [0, 0, 0])[i], (v) => setAt(f, i, v), { "data-hc-at": k, ...(k === "z" ? { min: "0" } : {}) })))),
-      el("div", { class: "row wrap" },
+      el("div", { class: "hc-actions" },
         el("button", { type: "button", "data-hc-match": f.id, disabled: locked || !mount || undefined,
           title: !mount ? t("match.no_mount") : why, onclick: () => view.match?.start(f.id) }, t("hc.match")),
         el("button", { type: "button", class: "ghost", "data-hc-wizard": f.id, disabled: dis, title: why,
-          onclick: () => { view.select?.([f.id], false); view.axis?.open?.(f.id); } }, t("hc.wizard"))));
+          onclick: () => { view.select?.([f.id], false); view.axis?.open?.(f.id); } }, t("hc.wizard"))),
+      p.calibrated || p.source === "axis" ? el("div", { class: "row wrap hc-more" },
+        p.source === "axis" ? el("button", { type: "button", class: "mini", "data-stand": "save", "data-hc-stand": f.id, disabled: dis,
+          onclick: () => view.axis?.saveStand?.(f.id) }, t("axis.stand_save")) : null,
+        p.calibrated ? el("button", { type: "button", class: "mini danger-text", "data-hc-clear": f.id, disabled: dis,
+          onclick: () => clearCalibration([f.id], after) }, t("hc.clear")) : null) : null);
   });
 
   const pairs = headPairs(fixtures.map((f) => f.id));
@@ -140,5 +169,5 @@ export function headCards(view, { locked, after }) {
     if (m) Object.assign(change, { mount: m, pose: m === "hung" ? "hung" : "upright" });
     await place(b, change, t("hc.mirrored", { a, b }));
   }
-  return [...cards, ...mirrors, el("p", { class: "muted", text: t("hc.saves") })];
+  return [...cards, ...mirrors, el("p", { class: "muted hc-note", text: t("hc.saves") })];
 }

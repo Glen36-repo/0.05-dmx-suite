@@ -112,7 +112,8 @@ function status(view, live) {
     return;
   }
   const age = Math.max(0, Date.now() / 1000 - d.t);
-  const sig = [d.master, d.drum, d.blackout, d.grand, d.haze?.level, d.describe, live.fps, Math.round(age * 10)].join("|");
+  const sim = !!view.data?.simulator; // v26.1: the Simulator badge sits here, beside fps (it used to cover the toolbar)
+  const sig = [d.master, d.drum, d.blackout, d.grand, d.haze?.level, d.describe, live.fps, Math.round(age * 10), sim].join("|");
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   const onoff = (on, key) => el("span", { class: on ? "" : "off", "data-st": key }, el("b", { text: t("v3d.st_" + key) }), ` ${t(on ? "v3d.on" : "v3d.off")}`);
@@ -122,6 +123,7 @@ function status(view, live) {
     el("span", { text: t("v3d.st_grand", { n: Math.round(d.grand * 100) }) }),
     el("span", { text: t("v3d.st_haze", { n: Math.round((d.haze?.level || 0) * 100), mode: d.haze?.mode || "off" }) }),
     el("span", { class: "grow", text: d.describe || "" }),
+    sim ? el("span", { class: "sim", id: "v3d-sim", text: t("v3d.simulator") }) : "",
     el("span", { text: t("v3d.st_fps", { n: live.fps }) }),
     el("span", { "data-st": "age", text: t("v3d.st_age", { ms: Math.round(age * 1000) }) }));
   if (!d.master || d.blackout) box.title = t(d.blackout ? "v3d.why_blackout" : "v3d.why_master");

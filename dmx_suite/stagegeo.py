@@ -288,6 +288,26 @@ def aim(pose: HeadPose, target: Vec3, current: tuple[float, float] | None = None
     return _nearest_reachable(pose, d, limits, cur)
 
 
+def aim_point(pose: HeadPose, target: Vec3, limits: Limits = FULL) -> Aim:
+    """v26.1: a stage point's aim. Every direction has two solutions, (pan, tilt) and (pan + 180°, tilt mirrored about
+    tilt_zero). From straight up they tie on tilt, so pan distance picked - and a tilt limit that removes one of them
+    on one head only (the shipped mh_a 0-75 %) left a mirrored pair on opposite solutions. Starting on the low-tilt
+    side (tilt at or below tilt_zero whenever one is inside the limits, then the pan nearest the middle) makes every
+    head take the same one, so mirrored heads get mirrored aims. Limits still apply (rule 8)."""
+    v = sub(target, pose.pos)
+    if norm(v) < 1e-9:
+        raise CalibrationError("target is at the head")
+    d = unit(mat_t_vec(pose.matrix, v))
+    (plo, phi_), (tlo, thi) = limits
+    eps = 1e-9
+    inside = [c for c in _candidates(pose, d) if plo - eps <= c[0] <= phi_ + eps and tlo - eps <= c[1] <= thi + eps]
+    if not inside:
+        return aim(pose, target, None, limits)
+    low = [c for c in inside if c[1] <= pose.tilt_zero + eps] or inside
+    best = min(low, key=lambda c: (round(abs(c[0] - 0.5), 9), abs(c[1] - pose.tilt_zero)))
+    return Aim(min(max(best[0], plo), phi_), min(max(best[1], tlo), thi), True, 0.0)
+
+
 # v25: the last few clamped results per pose. Stage-point targets don't move frame to frame, and the grid
 # search below costs ~2 ms, so a repeat of the same direction / limits / pose returns the remembered Aim.
 _NEAR_PER_POSE = 4

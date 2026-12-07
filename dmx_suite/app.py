@@ -44,6 +44,7 @@ from .rig import parse_placement, preset_out
 from .scenes import ScenePlayer, parse_scene, parse_scene_strict
 from .showctl import ShowController
 from .showfiles import ShowFiles, load_show
+from .stagepoints import plan as stage_plan
 from .store import LockedError, ShowStore, StoreError
 from .versions import upgrade
 
@@ -5695,6 +5696,7 @@ class App:
             "layout_problems": self.layout_problems(),
             "stage_size": {**stage_size(self.engine.rig), "set": self.engine.rig.stage_dims is not None},  # v26 B1
             "stage": self._stage_view(),  # v9: calibrated heads, stage points, room zones (null: no calibration)
+            "stage_plan": stage_plan(self.engine.rig),  # v26.1: Layout's stage, points and zones, calibrated or not
             "mounts": {f.id: m for f in self.engine.rig.fixtures if (m := self.engine.rig.head_mount(f.id))},  # v9
             "head_info": self._head_info(),  # v26: Heads page card headers (mount · status), read-only
             "head_limits": {f.id: {"pan": list(self.engine.rig.limit(f.id).pan), "tilt": list(self.engine.rig.limit(f.id).tilt)}

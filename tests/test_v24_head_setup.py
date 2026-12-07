@@ -65,7 +65,7 @@ def test_target_ring_made_and_disposed():
     assert "0xffb020" in draw and "depthWrite: false" in draw
     assert "dot.position.set(0, 0, 0.012)" in draw
     assert "disposeTree(target)" in draw and "scene.remove(target)" in draw
-    assert 'drawTarget(H.step === "check" && !!H.checked)' in block_after(s, "function render()")
+    assert 'drawTarget(H.step === "check" && !!H.checked)' in block_after(s, "function build()")  # v26.1: built into the card
     assert "drawTarget(false)" in block_after(s, "function close()")  # cancel and save both close()
     assert "close()" in block_after(s, "async function cancel()")
     assert "close()" in block_after(s, "async function save()")
@@ -84,7 +84,7 @@ def test_aim_mode_in_points_and_zones():
     assert "e.shiftKey" in aim and "/api/store/point" in aim  # Shift-click = stage point (moved from setup.js)
     assert "aimable().filter((id) => P.ticks.has(id))" in s  # v26: calibrated + approximate heads, ticked only
     assert "view.selected?.()" in block_after(s, "function preTick(")  # Setup's selection pre-ticks
-    assert "preTick();" in block_after(s, "function toggle(")
+    assert "view.pz?.preTick?.();" in block_after(src("view3d/setup.js"), "function setTab(")  # v26.1: the tab opens
 
 
 def test_setup_has_no_aim_button():

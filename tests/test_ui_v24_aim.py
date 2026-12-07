@@ -9,7 +9,7 @@ import yaml
 from test_ui import browser, go, ui  # noqa: F401 - pytest fixtures
 from test_ui_v13_beams import CAL, _calibrate
 from test_ui_v13_setup import _wait
-from test_ui_v13_view3d import open3d
+from test_ui_v13_view3d import go_cam, open3d
 from test_ui_v22_1_points_zones import _click_room, _room_clicks
 
 
@@ -25,8 +25,10 @@ def _two_heads(app, root):
 
 
 def _aim_mode(page):
-    page.click("#v3d-pz")
-    page.wait_for_selector("#v3d-pz-panel")
+    page.click("#v3d-pz")  # v26.1: Setup's Points & zones tab; Aim by clicking is folded at the bottom
+    page.wait_for_selector("#v3d-pz-host #v3d-pz-panel")
+    if not page.evaluate("document.getElementById('v3d-pz-aim-sec').open"):
+        page.click("#v3d-pz-aim-sec summary")
     page.click("#v3d-pz-aim")
     page.wait_for_selector("#v3d-pz-aim-heads")
 
@@ -35,7 +37,7 @@ def test_aim_only_the_ticked_heads(ui):
     page, app, root, errors = ui
     _two_heads(app, root)
     open3d(page)
-    page.click("[data-cam=top]")
+    go_cam(page, "top")
     assert page.locator("#v3d-aim").count() == 0  # one Points & zones button for all aiming
     page.evaluate("sessionStorage.removeItem('v3d.pz.aim')")
     _aim_mode(page)
@@ -69,7 +71,7 @@ def test_ticks_kept_and_setup_selection_pre_ticks(ui):
     _aim_mode(page)
     assert page.is_checked("[data-pz-aim-head=mh_a] input") and not page.is_checked("[data-pz-aim-head=mh_b] input")
     page.check("[data-pz-aim-head=mh_b] input")
-    page.click("#v3d-pz-close")
+    page.click("#v3d-pz")  # v26.1: the toolbar button closes Setup again
     page.evaluate("window.__v3d.select([])")
     _aim_mode(page)  # remembered for the session
     assert page.locator("#v3d-pz-aim-heads input:checked").count() == 2
@@ -86,7 +88,7 @@ def test_shift_click_saves_a_stage_point(ui):
     page.once("dialog", lambda d: d.accept("Spot A"))
     w, h = page.viewport_size["width"], page.viewport_size["height"]
     page.keyboard.down("Shift")
-    page.mouse.click(w * 0.85, h * 0.85)
+    page.mouse.click(w * 0.35, h * 0.7)  # clear of the Setup panel
     page.keyboard.up("Shift")
     pts = lambda: (yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8")) or {}).get("points", {}) \
         if (root / "points.yaml").exists() else {}  # noqa: E731 - v26 B3: points are show-wide
@@ -109,12 +111,11 @@ def test_aim_off_under_gig_lock(ui):
 def test_deep_link_opens_set_up_head(ui):
     page, app, root, errors = ui
     open3d(page, "?setup=heads&head=mh_b")
-    page.wait_for_selector("#v3d-hs-panel")
-    assert "mh_b" in page.inner_text("#v3d-hs-panel strong")
+    page.wait_for_selector("[data-hc=mh_b] #v3d-hs-panel")  # v26.1: inside mh_b's card
     assert page.evaluate("window.__v3d.setup.setup")  # Setup is on
     assert page.evaluate("window.__v3d.setup.selected.has('mh_b')")
     page.evaluate("window.__v3dDeep({setup: 'heads', head: 'mh_a'})")  # the desktop app's open window
-    page.wait_for_function("document.querySelector('#v3d-hs-panel strong').textContent.includes('mh_a')")
+    page.wait_for_selector("[data-hc=mh_a] #v3d-hs-panel")
     assert not errors
 
 
@@ -122,8 +123,7 @@ def test_deep_link_without_a_head_picks_the_first_not_set_up(ui):
     page, app, root, errors = ui
     _calibrate(app, root)  # mh_a only
     open3d(page, "?setup=heads")
-    page.wait_for_selector("#v3d-hs-panel")
-    assert "mh_b" in page.inner_text("#v3d-hs-panel strong")
+    page.wait_for_selector("[data-hc=mh_b] #v3d-hs-panel")
     assert not errors
 
 

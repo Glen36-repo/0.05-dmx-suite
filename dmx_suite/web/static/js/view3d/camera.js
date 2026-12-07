@@ -5,9 +5,29 @@ import * as THREE from "../vendor/three.module.min.js";
 
 export const PRESETS = ["audience", "front", "top", "side", "drummer", "free"];
 
+// v26.1: the Audience camera stands where the audience is - inside the Audience keep-out zone (1-2 m high). Lift it
+// above any zone it's in (to the zone's top + 0.4 m, up to 4 m), else step back behind it.
+export function outsideZones(pos, zones) {
+  let [x, y, z] = pos;
+  const inside = (zn) => {
+    if (!zn?.z) return false;
+    const inZ = z >= zn.z[0] && z <= zn.z[1];
+    if (zn.shape === "circle") return inZ && Math.hypot(x - zn.centre[0], y - zn.centre[1]) <= zn.radius;
+    return inZ && x >= zn.x[0] && x <= zn.x[1] && y >= zn.y[0] && y <= zn.y[1];
+  };
+  for (let i = 0; i < 4; i++) {
+    const zn = (zones || []).find(inside);
+    if (!zn) break;
+    if (zn.z[1] + 0.4 <= 4) z = zn.z[1] + 0.4;
+    else y = (zn.shape === "circle" ? zn.centre[1] - zn.radius : zn.y[0]) - 0.5;
+  }
+  return [x, y, z];
+}
+
 export class CameraRig {
-  constructor(camera, dom, stage) {
+  constructor(camera, dom, stage, zones = () => []) {
     this.camera = camera;
+    this.zones = zones; // v26.1: the Audience preset stays out of the zones
     this.dom = dom;
     this.stage = stage;
     this.target = new THREE.Vector3(0, stage.depth / 2, 1);
@@ -56,7 +76,8 @@ export class CameraRig {
     if (name === "free") {
       if (this.free) { this.target.fromArray(this.free.target); this._fromPos(new THREE.Vector3(...this.free.pos)); }
     } else {
-      const [pos, tgt] = views[name] || views.audience;
+      let [pos, tgt] = views[name] || views.audience;
+      if (name === "audience") pos = outsideZones(pos, this.zones());
       this.target.set(...tgt);
       this._fromPos(new THREE.Vector3(...pos));
     }

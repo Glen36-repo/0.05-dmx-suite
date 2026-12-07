@@ -17,6 +17,14 @@ def open3d(page, query=""):
     return page
 
 
+def go_cam(page, name):
+    """v26.1: a camera preset - from the Camera menu when the toolbar has folded the presets into it."""
+    sel = f"[data-cam={name}]"
+    if not page.is_visible(sel):
+        page.click("#v3d-cam-menu summary")
+    page.click(sel)
+
+
 def cam(page):
     return page.evaluate("[...window.__v3d.cam3.position.toArray(), ...window.__v3d.camera.target.toArray()]")
 
@@ -29,13 +37,13 @@ def test_loads_with_every_light_and_presets(ui):
     n = page.evaluate("window.__v3d.stageScene.lights.size")
     assert n == len(app.engine.rig.fixtures)  # every patched light of the rig (the haze machine as a box)
     page.wait_for_function("window.__v3d.frames > 3")
-    page.click("[data-cam=top]")
+    go_cam(page, "top")
     x, y, z, tx, ty, tz = cam(page)
     assert z > 8 and abs(x) < 0.01 and abs(y - ty) < 0.01  # straight down over the stage
     page.keyboard.press("1")  # Audience: eye height, 6 m in front
     x, y, z, *_ = cam(page)
     assert abs(z - 1.6) < 0.01 and abs(y + 6) < 0.01
-    page.click("[data-cam=drummer]")
+    go_cam(page, "drummer")
     assert cam(page)[1] > 2
     assert hosts <= {"127.0.0.1"}  # nothing off this computer (offline)
     assert not errors
@@ -48,7 +56,7 @@ def test_overlays_quality_and_camera_come_back(ui):
     page.uncheck("[data-ov=grid]")
     assert page.evaluate("window.__v3d.stageScene.overlays.grid.visible") is False
     page.select_option("#v3d-quality", "low")
-    page.click("[data-cam=side]")
+    go_cam(page, "side")
     want = cam(page)
     page.wait_for_timeout(900)  # saved (debounced)
     page.reload()
@@ -63,7 +71,8 @@ def test_overlays_quality_and_camera_come_back(ui):
 def test_badges_and_simulator_banner(ui):
     page, app, root, errors = ui
     open3d(page)
-    assert page.is_visible("#v3d-banner") and "Simulator" in page.inner_text("#v3d-banner")
+    page.wait_for_selector("#v3d-status #v3d-sim")  # v26.1: in the status bar (it was a banner over the toolbar)
+    assert "Simulator" in page.inner_text("#v3d-sim")
     assert re.search(r"\d+ not confirmed", page.inner_text("#v3d-unconfirmed"))
     assert not errors
 

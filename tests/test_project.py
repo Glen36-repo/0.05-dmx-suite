@@ -119,6 +119,7 @@ def test_every_ui_text_key_exists():
     used |= {f"v3d.ov_{k}" for k in ("names", "centrelines", "marks", "points", "zones", "limits", "grid", "axes")}
     used |= {f"v3d.q_{k}" for k in ("low", "medium", "high", "auto")}
     used |= {"v3d.on", "v3d.off", "v3d.why_master", "v3d.why_blackout"}  # ternaries (the regex above needs [a-z]+ keys)
+    used |= {"v3d.redone", "v3d.undone"}  # v26.1: Undo / Redo through the app (view3d/setup.js)
     used |= {f"v3d.st_{k}" for k in ("master", "drum", "blackout")}
     used |= {f"v3d.haze_{k}" for k in ("auto", "fixed")} | {f"v3d.travel_{k}" for k in ("real", "instant")}  # Part D
     # Part E (view3d/setup.js)
@@ -139,7 +140,8 @@ def test_every_ui_text_key_exists():
     used |= {f"v3d.walls_{k}" for k in ("back", "back_sides", "none")} | {f"v3d.f_{k}" for k in "xyz"}
     used |= {"v3d.confirmed", "v3d.saved", "v3d.setup_tip"}
     # v26 B2 / B3: Setup tabs, Moving heads cards, Points & zones fields and zone types built at run time
-    used |= {f"v3d.tab_{k}" for k in ("stage", "heads", "pz")} | {f"hc.f_{k}" for k in "xyz"} | {f"pz.f_{k}" for k in "xyz"}
+    used |= {f"v3d.tab_{k}" for k in ("stage", "lights", "heads", "pz")} | {f"hc.f_{k}" for k in "xyz"}
+    used |= {f"pz.f_{k}" for k in "xyz"} | {f"v3d.c_{k}" for k in "xyz"}  # v26.1 Lights tab X / Y / Height
     used |= {f"hc.mount_{m}" for m in ("upright", "hung", "side")} | {"hc.badge_not_set"}
     used |= {f"pz.type_{k}" for k in ("keep_out", "black", "allowed")}
     used |= {f"v3d.{k}" for k in ("orbit", "reduce_flash", "on_top", "caption")}  # Part F: check boxes (extras.js)
@@ -181,7 +183,7 @@ def test_every_ui_text_key_exists():
     used |= {f"heads.stage_{k}" for k in "xyz"}
     used |= {f"curves.{c}" for c in ("linear", "square", "log", "s_curve")}  # v10: curves.js curveName
     used |= {"fade.ramp", "fade.steps", "layout.gig_locked", "cal.cell_done"}  # v10: keys built at run time
-    used |= {f"cal.step_{s}" for s in ("stage", "marks", "aim", "solve", "points", "zones", "quick")}  # v9 calibration wizard
+    used |= {f"cal.step_{s}" for s in ("stage", "marks", "aim", "solve", "quick")}  # v26.1: five steps
     used |= {f"cal.col_{c}" for c in ("name", "x", "y", "z")}
     used |= {f"cal.mount_{m}" for m in ("upright", "hung", "side_l", "side_r")}
     used |= {"cal.convert", "cal.reconvert"}

@@ -109,7 +109,7 @@ def test_shared_3d_resources_are_tagged():
 @pytest.mark.parametrize("rel,call", [("scene.js", "disposeTree(g)"), ("beams.js", "disposeTree(m)"),
                                       ("live.js", "disposeTree(m)"),
                                       ("match.js", "disposeTree(group)"), ("headsetup.js", "disposeTree(gizmo)"),
-                                      ("pointszones.js", "disposeTree(marker)")])
+                                      ("pointszones.js", "disposeTree(o)")])  # v26.1: via drop()
 def test_dispose_before_clear(rel, call):
     text = (JS / "view3d" / rel).read_text(encoding="utf-8")
     assert call in text

@@ -56,7 +56,7 @@ export class View {
     this.stageScene = new StageScene();
     this.cam3 = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
     await this.loadStatic();
-    this.camera = new CameraRig(this.cam3, canvas, this.data.stage);
+    this.camera = new CameraRig(this.cam3, canvas, this.data.stage, () => this.data?.room_zones || []);
     this.camera.onChange = () => this.saveSoon();
     if (this.state.camera) this.camera.restore(this.state.camera);
     buildToolbar(this);
@@ -69,21 +69,15 @@ export class View {
     this.loop();
     document.body.classList.add("ready");
     window.__v3d = this; // tests and the screenshot tool reach the view here
+    this.THREE = THREE; // v26.1: tests project points to the screen
   }
 
   async loadStatic() {
     this.data = await get("/api/view3d");
     if (this.data.room?.kick_logo) for (const f of this.data.fixtures) if (f.kind === "kick") f.logo = "/api/view3d/logo";
     this.stageScene.build(this.data, this.state.overlays);
-    this.banner();
     for (const fn of this.hooks.static) fn(this, this.data);
     this.badges();
-  }
-
-  banner() {
-    const b = document.getElementById("v3d-banner");
-    b.textContent = this.data.simulator ? t("v3d.simulator") : "";
-    b.classList.toggle("hidden", !this.data.simulator);
   }
 
   badges() {
@@ -193,6 +187,11 @@ export class View {
       const t0 = performance.now();
       this.camera.tick(dt);
       for (const fn of this.hooks.tick) fn(this, dt, now);
+      this.stageScene.zoneFaces(this.cam3.position, this.setup?.setup && this.setup.tab === "pz"); // v26.1
+      if (this.frames % 6 === 0) { // v26.1: point labels clear of the light names and of each other
+        const sz = this.renderer.getSize(new THREE.Vector2());
+        this.stageScene.declutter(this.cam3, sz.x, sz.y, this.pz?.shown?.() ? this.pz.sel : null);
+      }
       this.renderer.render(this.stageScene.scene, this.cam3);
       this.frames++;
       this.autoQuality(performance.now() - t0, dt);
@@ -207,8 +206,13 @@ const parts = ["./live.js", "./beams.js", "./setup.js", "./extras.js", "./match.
 Promise.all(parts.map((p) => import(p).then((m) => m.install?.(view)).catch((e) => {
   if (!String(e).includes("Failed to fetch dynamically imported module") && !String(e).includes("404")) console.error(e);
 }))).then(() => view.boot()).then(() => {
-  // v24: deep links (/3d?setup=heads&head=<id>); the desktop app sends the same to an open 3D window
-  window.__v3dDeep = (q = {}) => (q.setup === "heads" && view.stageScene ? view.axis?.deep(q.head || null) : null);
+  // v24: deep links (/3d?setup=heads&head=<id>); the desktop app sends the same to an open 3D window.
+  // v26.1: /3d?setup=pz opens Setup on the Points & zones tab (the Calibrate heads wizard's last step links here)
+  window.__v3dDeep = (q = {}) => {
+    if (!view.stageScene) return null;
+    if (q.setup === "pz") return view.pz?.toggle(true);
+    return q.setup === "heads" ? view.axis?.deep(q.head || null) : null;
+  };
   if (params.get("setup")) window.__v3dDeep({ setup: params.get("setup"), head: params.get("head") });
 }).catch((e) => { console.error(e); view.stopped?.(); });
 export { OVERLAYS };

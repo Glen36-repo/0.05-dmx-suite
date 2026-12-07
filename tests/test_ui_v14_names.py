@@ -4,7 +4,7 @@ not-confirmed / approximate outlines stay, full screen doesn't change it, it com
 by v13 with labels off opens with Names off, and the screenshot honours it."""
 
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
-from test_ui_v13_view3d import open3d
+from test_ui_v13_view3d import go_cam, open3d
 
 VISIBLE_NAMES = """() => { const s = window.__v3d.stageScene;
   return s.overlays.names.visible ? s.overlays.names.children.filter((c) => c.userData.name && c.visible).length : 0; }"""
@@ -81,7 +81,7 @@ def test_v13_labels_off_opens_with_names_off(ui):
 def test_screenshot_honours_names(ui):
     page, app, root, errors = ui
     open3d(page)
-    page.click("[data-cam=front]")
+    go_cam(page, "front")
     page.wait_for_function("window.__v3d.frames > 2")
     fid = next(f.id for f in app.engine.rig.fixtures if f.kind.value != "haze")
     x, y = _name_xy(page, fid)

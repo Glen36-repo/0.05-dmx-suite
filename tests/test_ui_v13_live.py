@@ -3,7 +3,7 @@
 every lens dark but the kick light; the status strip explains a dark view; the simulator banner."""
 
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
-from test_ui_v13_view3d import open3d
+from test_ui_v13_view3d import go_cam, open3d
 
 
 def _lens_xy(page, fid, i):
@@ -45,7 +45,7 @@ def test_pixel_red_on_screen(ui):
     page.click("#v3d-overlays summary")
     page.uncheck("[data-ov=names]")
     page.click("#v3d-overlays summary")
-    page.click("[data-cam=front]")
+    go_cam(page, "front")
     page.wait_for_function("window.__v3d.live.cur.bar_1 && window.__v3d.live.cur.bar_1.pixels[0].colour === '#ff0000'")
     page.wait_for_timeout(400)
     r, g, b = _pixel(page, *_lens_xy(page, "bar_1", 0))

@@ -48,8 +48,9 @@ def test_calibration_wizard(ui):
 
 
 def test_stage_points_step_and_crosshairs(ui):
-    """v9 C: Convert in the wizard's Stage points step; on the Heads pad a stage point's crosshair goes but
-    doesn't drag."""
+    """v9 C: Convert an angles-only point to metres; on the Heads pad a stage point's crosshair goes but doesn't
+    drag. v26.1: the wizard's Stage points step went (points are 3D Setup › Points & zones); Convert is the same
+    call as MCP convert_point."""
     page, app, root, _errors = ui
     data = app.store.read("rig", app.names[0])
     data["calibration"] = {"heads": {f: p.to_dict() for f, p in TRUE.items()}}
@@ -58,12 +59,9 @@ def test_stage_points_step_and_crosshairs(ui):
                                                              "tilt": round(g.aim(p, spot).tilt, 5)} for f, p in TRUE.items()}}
     app.store.put("rig", app.names[0], data, "test")
     app.reload()
-    go(page, "heads")
-    open_cal(page)
-    page.click("[data-step='points']")
-    page.click("[data-convert='spot']")
-    page.wait_for_function("document.querySelector(\"[data-point='spot']\")?.innerText.includes('at 0.4')")
-    page.click("#cal-close")
+    from dmx_suite.stagepoints import convert_point
+
+    assert convert_point(app, "spot")["at"][0] == 0.4
     pts = lambda: yaml.safe_load((root / "points.yaml").read_text(encoding="utf-8"))["points"]  # noqa: E731 - v26
     before = pts()["spot"]
     page.evaluate("location.reload()")
@@ -82,25 +80,8 @@ def test_stage_points_step_and_crosshairs(ui):
     assert pts()["spot"] == before  # not dragged: the stage point decides it
 
 
-def test_room_zones_step(ui):
-    """v9 E: add the audience box and turn safe park on in the wizard's Room zones step."""
-    page, app, root, _errors = ui
-    go(page, "heads")
-    open_cal(page)
-    page.click("[data-step='zones']")
-    page.click("#cal-audience")
-    page.wait_for_selector("[data-zone-row='Audience eyes']")
-    page.wait_for_selector("[data-room-zones] [data-zone='Audience eyes']", state="attached")  # v10: the zone editor
-    page.check("#cal-safe-park")
-    show: dict = {}
-    for _ in range(50):  # the save lands a moment after the tick
-        p = root / "points.yaml"  # v26 B3: zones and safe park are show-wide
-        show = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
-        if show.get("safe_park"):
-            break
-        page.wait_for_timeout(100)
-    assert show["zones"][0]["z"] == [1.0, 2.0] and show["safe_park"] is True
-    page.click("#cal-close")
+# v26.1: test_room_zones_step (the wizard's Room zones step: Audience box, safe park) went with the step; the
+# Audience zone and safe park are in 3D Setup › Points & zones - test_ui_v26_points_tab.py::test_zone_type_and_safe_park.
 
 
 # ---------------------------------------------------------------- v9 F: views

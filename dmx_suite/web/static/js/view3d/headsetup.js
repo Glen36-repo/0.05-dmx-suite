@@ -12,15 +12,16 @@
 //                Test (click in the room), the per-touch errors, Copy to pair.
 // The touches ride on the v22 Axis set session (axisset.py), so rule 8 applies to every jog and test. Off under gig
 // lock. Beam match stays under Other methods (match.js); Clear and the stands as before.
+// v26.1: the wizard renders inside the head's card on Setup › Moving heads (headcards.placeInCard).
 import { api, cmd, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
-import { clearCalibration } from "../clearcal.js";
 import { padReadout } from "../padreadout.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { disposeTree } from "./dispose.js";
 import { AXIS_COLOURS, axisGizmo } from "./extras.js";
-import { badgeOf, jogPad } from "./match.js";
+import { placeInCard } from "./headcards.js";
+import { jogPad } from "./match.js";
 
 const STEPS = ["place", "mount", "point", "check"];
 const MOUNTS = ["upright", "hung", "side_l", "side_r"];
@@ -50,28 +51,6 @@ export function install(view) {
   loadStands();
   const reselect = () => view.setup && view.select([H.head], false, false);
 
-  // ---------------------------------------------------------------- Setup panel: the head's block
-  H.panel = (id) => {
-    if (!isHead(id)) return [];
-    const p = fx(id).place, badge = badgeOf(p);
-    const after = () => view.loadStatic().then(() => view.setup && view.select([id], false, false));
-    return [el("div", { class: "hz-block", "data-block": "headsetup", "data-head": id },
-      el("h3", {}, t("hs.title_short"), badge ? el("span", { class: "badge", "data-badge": badge, text: t("match.badge_" + badge) }) : null),
-      el("p", { class: "muted", text: t("hs.help") }),
-      el("div", { class: "row wrap" },
-        el("button", { class: "primary", id: "v3d-hs-open", disabled: blocked() || undefined, title: blocked() || "",
-          onclick: () => open(id) }, t(H.head === id ? "hs.resume" : "hs.open")),
-        p.source === "axis" ? el("button", { class: "mini", "data-stand": "save", disabled: blocked() || undefined,
-          onclick: () => H.saveStand(id) }, t("axis.stand_save")) : null,
-        el("button", { id: "v3d-clear", class: "danger", disabled: blocked() || undefined,
-          onclick: () => clearCalibration([id], after) }, t("clear.button"))),
-      el("details", { class: "hs-other", id: "v3d-hs-other" }, el("summary", { text: t("hs.other") }),
-        el("p", { class: "muted", text: t("hs.other_help") }),
-        el("button", { id: "v3d-match", disabled: blocked() || !p.mount_set || undefined,
-          title: !p.mount_set ? t("match.no_mount") : blocked() || "", onclick: () => view.match?.start(id) },
-        t(p.calibrated ? "match.rematch" : "match.start"))))];
-  };
-
   // ---------------------------------------------------------------- open / close
   function open(id) {
     if (H.head && H.head !== id) close();
@@ -87,10 +66,11 @@ export function install(view) {
     close();
   }
   function close() {
+    const had = H.head;
     H.head = null; H.st = null; H.started = false; H.testing = false; H.picking = false;
     drawGizmo(null);
     drawTarget(false);
-    document.getElementById("v3d-hs-panel")?.remove();
+    if (had) view.refreshSetup?.(); // v26.1: the card shows its normal body again
   }
   H.active = () => !!H.head;
   H.open = open; // v26 B2: the Moving heads card's Full wizard
@@ -358,9 +338,9 @@ export function install(view) {
     return out;
   }
 
-  function render() {
-    let box = document.getElementById("v3d-hs-panel");
-    if (!H.head) return box?.remove();
+  // v26.1: the wizard is built into its head's card on the Moving heads tab (a step strip Place · Mount · Point ·
+  // Check replacing the card body until Done / Cancel), never a panel over the 3D view
+  function build() {
     const i = STEPS.indexOf(H.step);
     const tabs = el("div", { class: "row hs-steps", role: "tablist" }, ...STEPS.map((s, j) => el("button", { role: "tab",
       class: "mini" + (s === H.step ? " on" : ""), "data-hs-step": s, "data-done": done(s) ? "1" : "0", "aria-selected": String(s === H.step),
@@ -370,18 +350,18 @@ export function install(view) {
     const nav = el("div", { class: "row wizard-nav" },
       el("button", { id: "v3d-hs-back", disabled: i <= 0 || undefined, onclick: () => go(STEPS[i - 1]) }, t("hs.back")),
       el("span", { class: "spacer" }),
+      el("button", { id: "v3d-hs-cancel", title: t("hs.cancel"), onclick: cancel }, t("hs.cancel_short")),
       i < 2 ? el("button", { id: "v3d-hs-next", class: "primary", disabled: (i === 1 && !place().mount_set) || undefined,
         onclick: () => go(STEPS[i + 1]) }, t("hs.next")) : null);
-    const at = box ? { left: box.style.left, top: box.style.top } : { left: "12px", top: "56px" };
-    box?.remove();
-    box = el("div", { id: "v3d-hs-panel", class: "v3d-match v3d-axis v3d-hs", role: "dialog", "aria-label": t("hs.title", { head: H.head }) },
-      el("div", { class: "row" }, el("strong", { class: "grow", text: t("hs.title", { head: H.head }) }),
-        el("button", { class: "mini", id: "v3d-hs-cancel", title: t("hs.cancel"), onclick: cancel }, "✕"),
-        el("button", { class: "mini", id: "v3d-hs-hide", title: t("hs.hide"), onclick: () => box.remove() }, "–")),
+    return el("div", { id: "v3d-hs-panel", class: "hc-wizard v3d-axis v3d-hs", role: "region", "aria-label": t("hs.title", { head: H.head }) },
+      el("div", { class: "muted hc-wizard-title", text: t("hs.title_short") }),
       blocked() ? el("p", { class: "warn", text: blocked() }) : null,
       tabs, ...body.filter(Boolean), nav);
-    box.style.left = at.left; box.style.top = at.top;
-    document.body.append(box);
+  }
+  H.build = build;
+  function render() {
+    if (!H.head) return;
+    placeInCard(view, H.head, build());
   }
   H.render = render;
   // v24: the Heads page's "Set up heads in 3D" (/3d?setup=heads&head=<id>): Setup on and Set up head on that head,
@@ -392,7 +372,7 @@ export function install(view) {
     const f = heads.find((h) => h.id === want) || heads.find((h) => !h.place?.calibrated) || heads[0];
     if (blocked()) { toast(blocked(), true); return null; }
     view.setSetup?.(true);
-    view.setTab?.("stage"); // v26: the head's Set up head block is on the Stage tab with its light
+    view.setTab?.("heads"); // v26.1: the wizard opens inside the head's card on the Moving heads tab
     view.select([f.id]);
     open(f.id);
     return f.id;

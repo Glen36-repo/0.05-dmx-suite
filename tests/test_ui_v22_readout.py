@@ -112,12 +112,12 @@ def test_readout_on_the_3d_pads(ui, which):
     page.click("#v3d-setup")
     page.wait_for_selector("#v3d-side:not(.hidden)")
     page.evaluate("window.__v3d.select(['mh_a'])")
-    if which == "match":  # Beam match: under Other methods
-        page.click("#v3d-hs-other summary")
-        page.click("#v3d-match")
+    page.wait_for_selector("[data-hc=mh_a].on")  # v26.1: the head's card on Setup › Moving heads
+    if which == "match":  # Beam match: the card's Match beam
+        page.click("[data-hc=mh_a] [data-hc-match]")
         panel, cancel = "#v3d-match-panel", "#v3d-match-cancel"
-    else:  # Set up head, step 4
-        page.click("#v3d-hs-open")
+    else:  # Set up head (the card's Full wizard), step 4
+        page.click("[data-hc=mh_a] [data-hc-wizard]")
         page.click("[data-hs-step=point]")
         panel, cancel = "#v3d-hs-panel", "#v3d-hs-cancel"
     page.wait_for_selector(f"{panel} [data-readout=mh_a] .ro-num")

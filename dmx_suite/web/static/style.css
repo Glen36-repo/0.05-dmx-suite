@@ -1065,6 +1065,9 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .stage-layer .st-point circle { fill: var(--ok, #2a6); stroke: #fff; stroke-width: 2; cursor: grab; }
 .stage-layer .st-head { fill: #fff; stroke: var(--accent); stroke-width: 2; pointer-events: none; }
 .stage-layer .st-label { fill: var(--fg, #ddd); font-size: var(--fs-body); pointer-events: none; }
+.stage-layer .st-zone.allowed { fill: none; stroke: var(--ok, #2a6); } /* v26.1: zone outline by type */
+.stage-layer .st-zone.keep_out { fill: rgb(229 85 85 / 10%); }
+.stage-layer .st-point-name { font-size: calc(var(--fs-body) * 0.8); paint-order: stroke; stroke: rgb(0 0 0 / 60%); stroke-width: 3px; }
 /* v9 Heads page: a hung head's pad upside down; small top / side views */
 .pad .area.flip { transform: scaleY(-1); } /* the pointer maths flips with it (headmount.up) */
 .pad .area.flip .xh span { display: inline-block; transform: scaleY(-1); }

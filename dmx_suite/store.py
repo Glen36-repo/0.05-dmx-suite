@@ -254,7 +254,7 @@ class ShowStore:
         with self._lock:
             doc = self.points_doc()
             if doc.get("migration") is not None and not dry_run:
-                return {"ran": False, "report": list((doc["migration"] or {}).get("report") or []), "backup": None}
+                return self._tidy_point_names(doc)
             patch = load_patch(self.root / "fixtures.yaml")
             rigs = {r: self.read("rig", r) for r in self.names("rig")}
             sizes: dict[str, tuple[float, float, float]] = {}
@@ -278,6 +278,31 @@ class ShowStore:
                 return {"ran": False, "report": [f"not moved: {e}"], "backup": None}
             bid = self._commit(changes, "points and zones move to points.yaml (show-wide), v26")
             return {"ran": True, "report": report, "backup": bid}
+
+    def _tidy_point_names(self, doc: dict[str, Any]) -> dict[str, Any]:
+        """v26.1: a show migrated by v26 kept each point's long Daslight description as its name. Once (the migration
+        record gets `tidied:`), a migrated point whose name is longer than 18 characters gets a short name from its id
+        and the old name as its note; backed up, and listed in the migration report. Points named by hand since (or
+        already with a note) are left alone."""
+        import datetime
+
+        from .migrate import tidy_point_names
+
+        mig = dict(doc.get("migration") or {})
+        report = list(mig.get("report") or [])
+        if mig.get("tidied"):
+            return {"ran": False, "report": report, "backup": None}
+        new, lines = tidy_point_names(doc)
+        new["migration"] = {**mig, "report": report + lines, "tidied": datetime.date.today().strftime("%d/%m/%Y")}
+        changes = self._points_change(new)
+        try:
+            self._validate(changes)
+        except StoreError as e:
+            log.error("tidying the migrated point names was refused, nothing changed: %s", e)
+            return {"ran": False, "report": report, "backup": None}
+        bid = self._commit(changes, "points: short names, the old descriptions kept as notes (v26.1)" if lines
+                           else "points: migrated names checked (v26.1)")
+        return {"ran": bool(lines), "tidied": lines, "report": report + lines, "backup": bid}
 
     def _migrate_v15(self, staged: dict[Path, str | None], running: str | None) -> dict[Path, str | None]:
         """Format 15: the output curve lives on the fixture type only. Each rig's `curves: {type: {output}}` moves
@@ -1008,9 +1033,14 @@ class ShowStore:
                 legacy = (data.get("positions") or {}).get(name)
                 if legacy is None:
                     continue
-                if not old:
-                    old = {"name": legacy.get("description") or name, "tags": legacy.get("tags") or [],
+                if not old:  # v26.1: a short name from the id; the description is kept as the note
+                    from .showpoints import short_title
+
+                    desc = str(legacy.get("description") or "").strip()
+                    old = {"name": short_title(name), "tags": legacy.get("tags") or [],
                            "fallback": dict(legacy.get("heads") or {})}
+                    if desc and desc != old["name"]:
+                        old["note"] = desc
                     if legacy.get("at") is not None:
                         old.update(x=legacy["at"][0], y=legacy["at"][1], z=legacy["at"][2])
                 else:  # another rig's angles fill the heads this one lacks
@@ -1049,7 +1079,7 @@ class ShowStore:
         for k in ("x", "y", "z"):
             if k in new and new[k] is not None:
                 new[k] = round(float(new[k]), 3)
-        for k in ("name", "tags", "fine", "fallback"):
+        for k in ("name", "tags", "fine", "fallback", "note"):
             if new.get(k) in (None, "", [], {}):
                 new.pop(k, None)
         new.setdefault("name", name)

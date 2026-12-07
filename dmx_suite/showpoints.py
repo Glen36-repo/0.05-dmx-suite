@@ -27,12 +27,34 @@ from typing import Any
 from .fixtures import ConfigError
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-POINT_KEYS = {"name", "x", "y", "z", "tags", "fine", "fallback"}
+POINT_KEYS = {"name", "x", "y", "z", "tags", "fine", "fallback", "note"}  # v26.1: note (a migrated description)
 DOC_KEYS = {"points", "zones", "safe_park", "migration"}
 MAX_M = 100.0
 FINE_MAX = 0.25  # a fine offset is a nudge: at most a quarter of the range
 EDGE_POINTS = ("pan_in_extent", "pan_out_extent", "front_edge", "straight_down")  # Daslight limits saved as points
 TAG_COLOURS = {"band": "#f5a524", "stage": "#4c9aff", "room": "#b48cff"}
+# v26.1: the old Daslight tags take the colour of the starter tag they mean, so a migrated show isn't all green
+TAG_ALIASES = {"audience": "room", "ceiling": "room", "safe": "stage", "floor": "stage"}
+NAME_MAX = 18  # v26.1: a longer migrated name (the old description) is shortened by the tidy
+
+
+def tag_colour(tags: list[str]) -> str:
+    """The dot colour: the first tag with a colour (band / stage / room, or an old tag that means one)."""
+    for tag in tags or []:
+        k = TAG_ALIASES.get(tag, tag)
+        if k in TAG_COLOURS:
+            return TAG_COLOURS[k]
+    return "#33d17a"
+
+
+def short_title(pid: str) -> str:
+    """v26.1: a point's name from its id: drum_kit -> "Drum kit", audience_l -> "Audience L", stage_front -> "Stage
+    front" (a one-letter word in capitals)."""
+    words = [w for w in re.split(r"[_\-\s]+", str(pid)) if w]
+    out = [w.upper() if len(w) == 1 else w.lower() for w in words]
+    if out:
+        out[0] = out[0][:1].upper() + out[0][1:]
+    return " ".join(out) or str(pid)
 
 
 @dataclass
@@ -43,6 +65,7 @@ class ShowPoint:
     tags: list[str] = field(default_factory=list)
     fine: dict[str, tuple[float, float]] = field(default_factory=dict)
     fallback: dict[str, tuple[float, float]] = field(default_factory=dict)
+    note: str = ""
 
 
 @dataclass
@@ -84,7 +107,9 @@ def parse_point(pid: str, v: Any, patch: Any = None) -> ShowPoint:
     if not NAME.match(str(pid)):
         raise ConfigError(f"{what}: ids use lower case letters, digits, _ or - (up to 40)")
     if not isinstance(v, dict) or set(v) - POINT_KEYS or ("x" in v) != ("y" in v):
-        raise ConfigError(f"{what}: name, x, y, z (metres), tags, fine and fallback {{head: {{pan, tilt}}}}")
+        raise ConfigError(f"{what}: name, x, y, z (metres), tags, note, fine and fallback {{head: {{pan, tilt}}}}")
+    if v.get("note") is not None and not isinstance(v.get("note"), str):
+        raise ConfigError(f"{what}: note is text")
     tags = v.get("tags") or []
     if isinstance(tags, str):
         tags = [tags]
@@ -94,7 +119,7 @@ def parse_point(pid: str, v: Any, patch: Any = None) -> ShowPoint:
           if "x" in v else None)
     return ShowPoint(str(pid), str(v.get("name") or pid).strip() or str(pid), at, [t.strip() for t in tags],
                      _pan_tilt(v.get("fine"), f"{what} fine", -FINE_MAX, FINE_MAX, patch),
-                     _pan_tilt(v.get("fallback"), f"{what} fallback", 0.0, 1.0, patch))
+                     _pan_tilt(v.get("fallback"), f"{what} fallback", 0.0, 1.0, patch), str(v.get("note") or "").strip())
 
 
 def parse_doc(d: Any, patch: Any = None) -> ShowPoints:
@@ -151,8 +176,10 @@ def r3(v: float) -> float:
     return round(float(v), 3)
 
 
-def point_doc(name: str, at: Any, tags: Any = None, fine: Any = None, fallback: Any = None) -> dict[str, Any]:
+def point_doc(name: str, at: Any, tags: Any = None, fine: Any = None, fallback: Any = None, note: str = "") -> dict[str, Any]:
     d: dict[str, Any] = {"name": name}
+    if note:
+        d["note"] = note
     if at is not None:
         d.update(x=r3(at[0]), y=r3(at[1]), z=r3(at[2] if len(at) > 2 else 0.0))
     if tags:
@@ -220,11 +247,39 @@ def zone_warnings(rig: Any) -> list[str]:
     return out
 
 
+def _pose_aim(rig: Any, fid: str, pose: Any, at: Any, fine: tuple[float, float] = (0.0, 0.0)) -> dict[str, Any]:
+    """One head with a pose aimed at `at`: pan / tilt (inside its limits, + fine), reachable, and the preview beam
+    (v26.1): `from` the head, `end` where that pan / tilt reaches at the point's distance (the point itself when
+    reachable; else the nearest the head can reach)."""
+    from . import stagegeo as g
+
+    lim = rig.limit(fid)
+    a = g.aim_point(pose, at, (lim.pan, lim.tilt))
+    pan, tilt = lim.clamp("pan", a.pan + fine[0]), lim.clamp("tilt", a.tilt + fine[1])
+    dist = g.norm(g.sub(tuple(at), pose.pos))
+    end = g.add(pose.pos, g.scale(g.beam(pose, pan, tilt), dist))
+    return {"pan": round(pan, 5), "tilt": round(tilt, 5), "reachable": a.reachable,
+            "by": "pose" if rig.pose(fid) is not None else "approximate",
+            "from": [round(v, 3) for v in pose.pos], "end": [round(v, 3) for v in end]}
+
+
+def preview_aims(rig: Any, at: Any) -> dict[str, dict[str, Any]]:
+    """v26.1: the preview beams for a spot (a point marker being dragged): every head with a pose, nothing moves."""
+    at = tuple(float(v) for v in at)
+    if len(at) != 3:
+        raise ValueError("at: [x, y, z] in metres")
+    out: dict[str, dict[str, Any]] = {}
+    for f in rig.fixtures:
+        if f.type.has("pan") and not f.type.colour_only:
+            pose = rig.aim_pose(f.id)
+            if pose is not None:
+                out[f.id] = _pose_aim(rig, f.id, pose, at)
+    return out
+
+
 def head_aims(rig: Any, pid: str) -> dict[str, dict[str, Any]]:
     """Where each moving head goes for point `pid`: {head: {pan, tilt, by: pose | approximate | fallback, reachable}}.
     Heads with neither a pose nor a fallback are left out."""
-    from . import stagegeo as g
-
     pt = rig.points.get(pid)
     if pt is None:
         raise ConfigError(f"no point {pid!r}")
@@ -235,11 +290,7 @@ def head_aims(rig: Any, pid: str) -> dict[str, dict[str, Any]]:
         pose = rig.aim_pose(f.id)
         lim = rig.limit(f.id)
         if pose is not None and pt.at is not None:
-            a = g.aim(pose, pt.at, None, (lim.pan, lim.tilt))
-            dp, dt = pt.fine.get(f.id, (0.0, 0.0))
-            pan, tilt = lim.clamp("pan", a.pan + dp), lim.clamp("tilt", a.tilt + dt)
-            out[f.id] = {"pan": round(pan, 5), "tilt": round(tilt, 5), "reachable": a.reachable,
-                         "by": "pose" if rig.pose(f.id) is not None else "approximate"}
+            out[f.id] = _pose_aim(rig, f.id, pose, pt.at, pt.fine.get(f.id, (0.0, 0.0)))
         elif f.id in pt.heads or "*" in pt.heads:
             pan, tilt = pt.heads.get(f.id) or pt.heads["*"]
             out[f.id] = {"pan": round(lim.clamp("pan", pan), 5), "tilt": round(lim.clamp("tilt", tilt), 5),
@@ -253,11 +304,12 @@ def view(rig: Any) -> dict[str, Any]:
     from .stagecal import room_zone_dict
 
     sp = getattr(rig, "show_points", None)
+    notes = {k: v.note for k, v in sp.points.items()} if sp is not None else {}
     pts = []
     for pid, p in rig.points.items():
-        tag = (p.tags or [""])[0]
         pts.append({"id": pid, "name": p.label or p.description or pid, "at": list(p.at) if p.at is not None else None,
-                    "tags": list(p.tags), "colour": TAG_COLOURS.get(tag, "#33d17a"), "shared": p.shared,
+                    "note": notes.get(pid, "") if p.shared else (p.description if p.description != (p.label or pid) else ""),
+                    "tags": list(p.tags), "colour": tag_colour(p.tags), "shared": p.shared,
                     "fine": {f: list(v) for f, v in p.fine.items()}, "fallback": {f: list(v) for f, v in p.heads.items()},
                     "aims": head_aims(rig, pid) if p.at is not None or p.heads else {}})
     heads = {}

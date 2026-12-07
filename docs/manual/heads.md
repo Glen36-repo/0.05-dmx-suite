@@ -89,7 +89,7 @@ The zone editor (v10):
 6. Every change **saves itself** (with a backup); **Undo** / **Redo** step back through your edits and the editor shows *Saved*. There's no Save button.
 7. The **zone list** beside each pad: name, **Black** (colour off inside), who it's for (**this head**, **all heads of its type**, **all heads**), **Copy to…** other heads, delete.
 
-While you edit, the head's live dot stays on the pad and goes hollow (dark) when it's inside a black zone, as it would in the show. Under gig lock the editor is read-only. Room zones (in metres) use the same editor on the calibration stage drawing.
+While you edit, the head's live dot stays on the pad and goes hollow (dark) when it's inside a black zone, as it would in the show. Under gig lock the editor is read-only. Room zones (in metres) are drawn in the 3D window's **Setup › Points & zones** (v26.1).
 
 What happens at output:
 
@@ -113,7 +113,7 @@ Claude: `list_head_zones`, `save_head_zone` (scope `head`, `type` or `all`), `de
 
 ## Calibrating heads
 
-**Set up heads in 3D** (above the pads, v24) is the main way to tell the app where each head is and how it's mounted: it opens the 3D window on Set up head, no tape marks. See [Set up a moving head](axis-set.md). **Other calibration methods** (folded underneath) holds **Calibrate heads**, the tape-mark wizard (with the two-mark beam match): see [Calibrating moving heads](calibration.md). A head that aims from a **stage point** shows that point's crosshair in green: tap it to send the head there; it doesn't drag (see [Stage points](calibration.md#stage-points)).
+**Set up heads in 3D** (above the pads, v24) is the main way to tell the app where each head is and how it's mounted: it opens the 3D window on Setup › Moving heads, where **Full wizard** and **Match beam** open inside the head's card (v26.1), no tape marks. See [Set up a moving head](axis-set.md). **Other calibration methods** (folded underneath) holds **Calibrate heads**, the five-step tape-mark wizard (v26.1): see [Calibrating moving heads](calibration.md). A head that aims from a **stage point** shows that point's crosshair in green: tap it to send the head there; it doesn't drag (see [Stage points](calibration.md#stage-points)). Two heads mounted as mirror images show their crosshairs mirrored too: a stage point's aim takes the low-tilt way round whenever the head's limits allow it (v26.1).
 
 ## The pad and how a head is mounted (v9)
 

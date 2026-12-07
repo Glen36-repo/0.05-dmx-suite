@@ -3,7 +3,8 @@
 Mount save at once (x / y typed or picked, height, the mount writes the rig mount and the model's pose); Point is the
 Axis set session (Z, then X and Y anywhere along their line; Enter = Set); Save waits for Point at front centre
 answered Yes (a target ring there); No offers the fixes. Also: the stand shortcut at the top of Place and Save as
-stand, Clear with the room-zone warning and Undo, gig lock."""
+stand, Clear with the room-zone warning and Undo, gig lock. v26.1: the head's card on Setup › Moving heads opens the
+wizard (Full wizard) inside the card; Save as stand and Clear are on the card."""
 
 import yaml
 from test_ui import browser, ui  # noqa: F401 - pytest fixtures
@@ -24,12 +25,18 @@ def _heads(app, root):
 
 
 def _open(page, fid="mh_a"):
-    """Setup on, the head selected: its Set up head block."""
+    """Setup on, the head selected: its card on the Moving heads tab (v26.1)."""
     open3d(page)
     page.click("#v3d-setup")
     page.wait_for_selector("#v3d-side:not(.hidden)")
     page.evaluate(f"window.__v3d.select(['{fid}'])")
-    page.wait_for_selector(f"[data-block=headsetup][data-head={fid}]")
+    page.wait_for_selector(f"[data-hc={fid}].on")
+
+
+def _wizard(page, fid="mh_a"):
+    """The card's Full wizard: Set up head inside the card."""
+    page.click(f"[data-hc={fid}] [data-hc-wizard]")
+    page.wait_for_selector(f"[data-hc={fid}] #v3d-hs-panel")
 
 
 def _truth(app, fid="mh_a", at=(-2.0, 3.0, 3.0)):
@@ -87,7 +94,7 @@ def _check_and_save(page, app, truth, fid="mh_a"):
 def test_place_and_mount_save_at_once(ui):
     page, app, root, errors = ui
     _open(page)
-    page.click("#v3d-hs-open")
+    _wizard(page)
     page.wait_for_selector("#v3d-hs-panel [data-hs-step=place].on")
     assert page.locator("#v3d-hs-panel [data-hs-step]").count() == 4
     assert "stage left" in page.inner_text("[data-hs-help=place]")
@@ -113,7 +120,7 @@ def test_place_and_mount_save_at_once(ui):
     assert zaxis < -0.9  # the model hangs
     page.click("#v3d-hs-cancel")
     page.wait_for_selector("#v3d-hs-panel", state="detached")
-    assert page.locator("[data-block=headsetup] [data-f=pose]").count() == 0  # no Pose / Face for a head
+    assert page.locator("[data-hc=mh_a] [data-f=pose]").count() == 0  # no Pose / Face for a head
     assert page.locator("#v3d-side [data-f=pose]:visible").count() == 0
     assert not errors
 
@@ -122,14 +129,14 @@ def test_whole_set_up_and_badge(ui):
     page, app, root, errors = ui
     truth = _truth(app)
     _open(page)
-    page.click("#v3d-hs-open")
+    _wizard(page)
     _point(page, app, truth)
     _check_and_save(page, app, truth)
     assert _wait(page, lambda: _heads(app, root).get("mh_a", {}).get("source") == "axis")
     assert _heads(app, root)["mh_a"]["touches"] == {"z": "z", "x": "line", "y": "line"}
     page.wait_for_selector("#v3d-hs-panel", state="detached")
     page.evaluate("window.__v3d.select(['mh_a'])")
-    page.wait_for_selector("[data-block=headsetup] [data-badge=axis]")
+    page.wait_for_selector("[data-hc=mh_a] [data-badge=axis]")
     assert not page.evaluate("window.__v3d.stageScene.scene.children.some((c) => c.userData.gizmo)")
     assert not errors
 
@@ -138,7 +145,7 @@ def test_no_at_front_centre_offers_the_fixes(ui):
     page, app, root, errors = ui
     truth = _truth(app)
     _open(page)
-    page.click("#v3d-hs-open")
+    _wizard(page)
     _point(page, app, truth)
     page.click("#v3d-hs-front")
     page.click("#v3d-hs-no")
@@ -158,19 +165,19 @@ def test_stand_save_and_apply(ui):
     page, app, root, errors = ui
     truth = _truth(app)
     _open(page)
-    page.click("#v3d-hs-open")
+    _wizard(page)
     _point(page, app, truth)
     _check_and_save(page, app, truth)
     assert _wait(page, lambda: _heads(app, root).get("mh_a", {}).get("source") == "axis")
     page.evaluate("window.__v3d.select(['mh_a'])")
-    page.wait_for_selector("[data-block=headsetup] [data-badge=axis]")
+    page.wait_for_selector("[data-hc=mh_a] [data-badge=axis]")
     page.once("dialog", lambda d: d.accept("MHL36 left"))
-    page.click("[data-block=headsetup] [data-stand=save]")
+    page.click("[data-hc=mh_a] [data-stand=save]")
     assert _wait(page, lambda: _heads(app, root).get("mh_a", {}).get("stand") == "MHL36 left")
     page.wait_for_timeout(500)  # the panel reloads and re-selects mh_a after a save
     page.evaluate("window.__v3d.select(['mh_b'])")
-    page.wait_for_selector("[data-block=headsetup][data-head=mh_b]")
-    page.click("#v3d-hs-open")
+    page.wait_for_selector("[data-hc=mh_b].on")
+    _wizard(page, "mh_b")
     page.wait_for_selector("#v3d-hs-panel [data-hs-step=place].on")  # v24: stands sit at the top of Place
     page.wait_for_selector("#v3d-hs-stand option[value='MHL36 left']", state="attached")
     page.select_option("#v3d-hs-stand", "MHL36 left")
@@ -179,7 +186,7 @@ def test_stand_save_and_apply(ui):
     page.wait_for_selector("#v3d-hs-panel [data-hs-step=point].on")
     page.wait_for_selector("#v3d-hs-panel [data-axis-tab=z]")
     assert page.evaluate("window.__v3d.axis.st.pan_sign") is not None  # a stand knows its pan: Z and X are enough
-    page.wait_for_selector("[data-block=headsetup] [data-badge=approximate]")
+    page.wait_for_selector("[data-hc=mh_b] [data-badge=approximate]")
     assert not errors
 
 
@@ -191,12 +198,12 @@ def test_clear_lists_the_room_zone_and_undo_puts_it_back(ui):
     app.store.put("rig", app.names[0], data, "zone")
     app.reload()
     _open(page)
-    page.click("#v3d-hs-open")
+    _wizard(page)
     _point(page, app, truth)
     _check_and_save(page, app, truth)
     assert _wait(page, lambda: _heads(app, root).get("mh_a", {}).get("source") == "axis")
     page.evaluate("window.__v3d.select(['mh_a'])")
-    page.click("#v3d-clear")
+    page.click("[data-hc=mh_a] [data-hc-clear]")
     page.wait_for_selector("#clear-dialog li.warn")
     assert "drummer" in page.inner_text("#clear-dialog li.warn")
     page.click("#clear-ok")
@@ -210,8 +217,9 @@ def test_gig_lock_turns_set_up_and_clear_off(ui):
     page, app, root, errors = ui
     _truth(app)
     _open(page)
-    assert not page.is_disabled("#v3d-hs-open")
-    app.set_gig_lock(True)  # Setup closes / greys out; Set up head and Clear can't be used
-    page.wait_for_function("""() => { const a = document.querySelector('#v3d-hs-open'), c = document.querySelector('#v3d-clear');
+    assert not page.is_disabled("[data-hc=mh_a] [data-hc-wizard]")
+    app.set_gig_lock(True)  # Setup read-only (v26.1); Set up head and Clear can't be used
+    page.wait_for_function("""() => { const a = document.querySelector('[data-hc=mh_a] [data-hc-wizard]'),
+      c = document.querySelector('[data-hc=mh_a] [data-hc-clear]');
       return (!a || a.disabled || !a.offsetParent) && (!c || c.disabled || !c.offsetParent); }""")
     assert not errors

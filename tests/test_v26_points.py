@@ -248,7 +248,8 @@ def test_migration_of_the_live_show(tmp_path):
     assert pts["guitar_l"]["x"] < 0 < pts["guitar_r"]["x"] and pts["stage_front"]["z"] == 0.0
     assert pts["ceiling"]["z"] == 3.0
     # duplicates merge by name: 2_bars first (name order), Full's angles only fill gaps
-    assert pts["drums"]["fallback"]["mh_a"] == {"pan": 0.44, "tilt": 0.32} and pts["drums"]["name"] == "Drums (2 bars copy)"
+    assert pts["drums"]["fallback"]["mh_a"] == {"pan": 0.44, "tilt": 0.32} and pts["drums"]["name"] == "Drums"
+    assert pts["drums"]["note"] == "Drums (2 bars copy)"  # v26.1: a short name from the id, the description as the note
     # the edge points became 2_bars head limits (narrowed only)
     two = yaml.safe_load((root / "rigs" / "2_bars.yaml").read_text(encoding="utf-8"))
     assert two["head_limits"]["mh_a"] == {"pan": [30.0, 68.0], "tilt": [2.0, 44.1]}  # tilt kept inside the old 44.1 %

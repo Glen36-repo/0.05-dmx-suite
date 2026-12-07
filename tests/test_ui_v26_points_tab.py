@@ -86,12 +86,11 @@ def test_move_legacy_points_show_wide_with_the_report(ui):
     assert not errors
 
 
-def test_gig_lock_closes_the_tab_and_refuses(ui):
+def test_gig_lock_makes_the_tab_read_only(ui):
     page, app, root, errors = ui
     _pz_tab(page)
     app.set_gig_lock(True)
-    page.wait_for_function("document.querySelector('#v3d-setup')?.disabled")
-    page.click("#v3d-pz")  # the floating panel still shows, read-only
+    page.wait_for_selector("#v3d-readonly")  # v26.1: the tab stays open, read-only
     page.wait_for_function("document.querySelector('#v3d-pz-starter')?.disabled === true")
     assert page.is_disabled("#v3d-pz-add-zone")
     app.set_gig_lock(False)

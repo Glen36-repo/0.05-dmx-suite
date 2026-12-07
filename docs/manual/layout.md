@@ -43,14 +43,14 @@ Two dashed lines on the stage: the **vertical** one is stage centre (left / righ
 
 ### The stage in metres (v9)
 
-Once moving heads are calibrated (Heads › Set up heads in 3D, or Other calibration methods), the stage view also shows the stage in metres: its outline, the **room zones** (red boxes), the **stage points** (green dots), where each calibrated head is (a diamond with its height), and each calibrated head's beam from there to where it meets the floor.
+The stage view always shows the stage in metres (v26.1): its outline from **Stage (m)** (an 8 × 3 m stage is 32 × 12 cells), the **points** (a dot coloured by tag, with a small name) and the **zones** (outlined by type: keep out red, black dashed, allowed green). Once moving heads are calibrated (Heads › Set up heads in 3D, or Other calibration methods) it also shows where each calibrated head is (a diamond with its height) and its beam from there to where it meets the floor.
 
 The picture is lined up on the **stage centrelines**: their crossing is taken as the middle of the stage, 4 grid cells to the metre. Put the centrelines on the middle of the stage for the metres to sit over your lights.
 
 On the Layout page:
 
 - **Drag a stage point** to move it; the calibrated heads follow while you drag (unless a show is running), and it's saved when you let go.
-- **Drag a room zone by its edge** to move it (its size is set in the wizard's Room zones step). The inside of a zone stays free for picking lights.
+- **Drag a room zone by its edge** to move it (its size is set in 3D **Setup › Points & zones**). The inside of a zone stays free for picking lights.
 
 The Live and Autopilot pages draw the lights with the same stage view (v12.1), so they always look alike; the Live page adds centrelines and held-light marks on top. The stage in metres is shown here on the Layout page and in the 3D window (v15: no longer on Live); the Follow drag is in the 3D window (**Follow** in its toolbar: drag on the floor; untick to send the heads back along their path).
 
