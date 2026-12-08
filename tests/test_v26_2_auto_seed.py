@@ -1,5 +1,5 @@
 """v26.2 tempo from the groove: with source drums and no tap / count-in, the playing alone seeds the tracker
-(brief claude/dmx-suite-tempo-auto-seed-brief.md, 08/12/2026)."""
+(brief docs/tempo-auto-seed-brief.md, 08/12/2026)."""
 
 import random
 
@@ -159,3 +159,18 @@ def test_autopilot_logs_the_tempo_lock(tmp_path):
     ap._log_tempo()
     d = ap.decisions[-1]
     assert d.trigger == "tempo" and "groove" in d.why and "120.0" in d.why
+
+
+@pytest.mark.parametrize("auto_seed", [False, True])
+def test_tap_and_count_in_replays_match_the_v6_golden(auto_seed):
+    """Tap and count-in paths, status every 0.25 s, against tests/data/golden_tempo_seeds.json (captured from
+    the tracker before the groove seed). With auto_seed on, a replay with a stop re-seeds, so it's skipped."""
+    import json
+
+    import tempo_golden as g
+
+    gold = json.loads(g.GOLDEN.read_text())
+    for name in g.names():
+        if auto_seed and g.stops(name):
+            continue
+        assert g.replay(name, auto_seed) == gold[name], name

@@ -38,8 +38,8 @@ import math
 import statistics
 import threading
 from collections import deque
-from dataclasses import asdict, dataclass, field
 from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 MIN_BPM, MAX_BPM = 40.0, 240.0
@@ -232,10 +232,10 @@ class BeatTracker:
             if w <= 0 or velocity < (self.p.velocity_floor if floor is None else floor):
                 return False
             role = max(roles, key=lambda r: self.p.weights.get(r, 0.0))
-            if now - self._last_onset_t > self.p.count_in_silence_s:  # drums were stopped: a fresh start
+            if self.p.auto_seed and now - self._last_onset_t > self.p.count_in_silence_s:  # stopped: a fresh start
                 self.onsets.clear()
                 self._cand_since = None
-                if self.out_bpm is not None and self.p.auto_seed and self._last_onset_t > self._seed_t:
+                if self.out_bpm is not None and self._last_onset_t > self._seed_t:
                     self._armed = True  # they played after the last seed, then stopped: re-seed from the groove
             self._last_onset_t = now
             last = self.onsets[-1] if self.onsets else None
@@ -249,31 +249,33 @@ class BeatTracker:
     # ------------------------------------------------------------------ tracking
 
     @staticmethod
-    def _score(ons: list[Onset], period: float) -> tuple[float, float, float]:
+    def _score(ons: list[Onset], period: float, backbeat: bool = False) -> tuple[float, float, float]:
         """Comb score for a beat period: (R1 + R2) / 2, R1 = how the hits line up on the beat, R2 on the
-        half beat; and the beat phase (radians) from R1 - from kick and snare when there are any, so swung
-        (shuffle) hats don't pull the beat off the grid."""
+        half beat; and the beat phase (radians) from R1. `backbeat` (the groove seed): the phase from kick
+        and snare when there are any, so swung (shuffle) hats don't pull the beat off the grid."""
         tw = sum(o.w for o in ons) or 1.0
         rot = [cmath.exp(2j * math.pi * o.t / period) for o in ons]
         z1 = sum(o.w * r for o, r in zip(ons, rot))
         z2 = sum(o.w * r * r for o, r in zip(ons, rot))
         r1, r2 = abs(z1) / tw, abs(z2) / tw
+        if not backbeat:
+            return (r1 + r2) / 2, r1, cmath.phase(z1)
         zb = sum(o.w * r for o, r in zip(ons, rot) if o.role in ("kick", "snare"))
         return (r1 + r2) / 2, r1, cmath.phase(zb if abs(zb) > 1e-9 else z1)
 
-    def _best(self, ons: list[Onset], lo: float, hi: float) -> tuple[float, float, float, float]:
+    def _best(self, ons: list[Onset], lo: float, hi: float, backbeat: bool = False) -> tuple[float, float, float, float]:
         """(bpm, score, r1, phase) best in lo..hi BPM: coarse then fine."""
         best = (lo, -1.0, 0.0, 0.0)
         steps = max(2, int((hi - lo) / 0.5))
         for i in range(steps + 1):
             bpm = lo + (hi - lo) * i / steps
-            s, r1, ph = self._score(ons, 60.0 / bpm)
+            s, r1, ph = self._score(ons, 60.0 / bpm, backbeat)
             if s > best[1]:
                 best = (bpm, s, r1, ph)
         c = best[0]
         for i in range(-10, 11):
             bpm = min(hi, max(lo, c + i * 0.05))
-            s, r1, ph = self._score(ons, 60.0 / bpm)
+            s, r1, ph = self._score(ons, 60.0 / bpm, backbeat)
             if s > best[1]:
                 best = (bpm, s, r1, ph)
         return best
@@ -287,9 +289,10 @@ class BeatTracker:
             self.confidence = 0.0
             return
         lo, hi = max(MIN_BPM, seed * (1 - p.lock_pct / 100)), min(MAX_BPM, seed * (1 + p.lock_pct / 100))
-        bpm, score, r1, ph = self._best(ons, lo, hi)
+        bb = self.seed_source == "groove"  # v26.2: a groove seed keeps the kick / snare phase (tap / count-in as v6)
+        bpm, score, r1, ph = self._best(ons, lo, hi, bb)
         if min(bpm - lo, hi - bpm) < 0.3:  # pinned to the edge: look wider (but never half / double time)
-            wide = [self._best(ons, max(MIN_BPM, seed * a), min(MAX_BPM, seed * b))
+            wide = [self._best(ons, max(MIN_BPM, seed * a), min(MAX_BPM, seed * b), bb)
                     for a, b in ((0.6, 1 - p.lock_pct / 100), (1 + p.lock_pct / 100, 1.4))]
             w = max(wide, key=lambda x: x[1])
             if w[1] > score:
@@ -331,7 +334,7 @@ class BeatTracker:
             c = best * f
             if not lo <= c <= hi:
                 continue
-            bpm, _, _, ph = self._best(ons, max(lo, c * 0.97), min(hi, c * 1.03))
+            bpm, _, _, ph = self._best(ons, max(lo, c * 0.97), min(hi, c * 1.03), backbeat=True)
             period = 60.0 / bpm
             phase = (ph / (2 * math.pi)) * period
             conf = self._conf(ons, period, phase, now)

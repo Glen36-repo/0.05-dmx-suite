@@ -8,7 +8,8 @@ import random
 def groove(bpm: float, bars: int, start: float = 0.0, hats: str = "8ths", feel: str = "rock", seed: int = 1,
            jitter_ms: float = 8.0, drift: float = 0.0) -> list[tuple[float, tuple[str, ...], int]]:
     """A groove from `start`: kick 1 and 3 (plus an irregular extra), snare 2 and 4 (half time: snare on
-    3 only; four: kick on every beat), hats in eighths, sixteenths or shuffle (swung eighths on the triplet). `drift` = fractional tempo change per bar (0.01 = +1 % a bar)."""
+    3 only; four: kick on every beat), hats in eighths, sixteenths or shuffle (swung eighths on the triplet).
+    `drift` = fractional tempo change per bar (0.01 = +1 % a bar)."""
     rnd = random.Random(seed)
     out = []
     t = start
