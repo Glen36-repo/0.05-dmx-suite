@@ -25,7 +25,8 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 20  # v22 Part C: Move FX master size (`autopilot: move_master`, per-FX `size`); old rigs pinned "as before"
+FORMAT = 21  # bug run 09/12/2026 B3: the format-20 `size: as_before` pins are dropped (every Move FX follows Master)
+# 20 v22 Part C: Move FX master size (`autopilot: move_master`, per-FX `size`); old rigs pinned "as before"
 # 19 v22 Part B: calibration sources axis / stand / approx, head `stand:` / `touches:`, stands.yaml (no upgrade step)
 # 18 v21: outputs.yaml (MIDI out gear), `{send: gear.msg}` parts, setlist `send:` (no upgrade step)
 
@@ -526,9 +527,43 @@ def _rig_19_to_20(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+# What the last upgrade steps changed that a person should hear about (bug run 09/12/2026 B3): the store's start-up
+# upgrade clears it before each file and reports what's in it after (CLI line, log, backup label).
+NOTES: list[str] = []
+
+
+def _rig_20_to_21(d: dict[str, Any]) -> dict[str, Any]:
+    """Bug run 09/12/2026 B3: the format-20 upgrade pinned every older shape Move FX to `size: as_before`, so the
+    Master size (slider / CC) did nothing to them. Every `as_before` goes (the FX follows Master); an FX with its own
+    size in metres keeps it. What moved is listed in NOTES."""
+    ap = d.get("autopilot")
+    if not isinstance(ap, dict):
+        return d
+    moved: list[str] = []
+    for block in ("fx", "variants"):
+        b = ap.get(block)
+        if not isinstance(b, dict):
+            continue
+        for k in list(b):
+            v = b[k]
+            if isinstance(v, dict) and v.get("size") == "as_before":
+                v = dict(v)
+                v.pop("size")
+                moved.append(str(k))
+                if block == "fx" and not v:
+                    del b[k]
+                else:
+                    b[k] = v
+        if moved and not b and block == "fx":
+            del ap[block]
+    if moved:
+        NOTES.append("Move FX now on Master: " + ", ".join(moved))
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
-            10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15, 19: _rig_19_to_20},
+            10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15, 19: _rig_19_to_20, 20: _rig_20_to_21},
     "fixtures": {3: _fixtures_3_to_4},
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},

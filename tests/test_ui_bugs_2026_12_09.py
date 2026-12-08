@@ -133,3 +133,34 @@ def test_b2_groups_picker_and_phone_sheet_unchanged(ui):
     got = page.evaluate(f"""() => {{ const b = document.querySelector('{pk} .picker-body'), cs = getComputedStyle(b);
       return [b.classList.contains('floating'), cs.position, cs.bottom]; }}""")
     assert got == [False, "fixed", "16px"]
+
+
+# ---- B3: Following Master line, Put all on Master, size source on every Move FX tile
+
+def test_b3_following_line_put_all_and_tile_size_sources(ui):
+    page, app, root, _ = ui
+    go(page, "autopilot")
+    page.wait_for_selector("#ride-move [data-fx=circle] .fx-size")
+    page.wait_for_function("document.querySelector('#mm-following').textContent.startsWith('Following Master:')")
+    f = app.master_status()["following"]
+    assert page.inner_text("#mm-following") == f"Following Master: {f['of']} of {f['of']} Move FX"
+    assert not page.is_visible("#mm-all")  # all follow: nothing to put on Master
+    assert page.inner_text("#ride-move [data-fx=circle] .fx-size") == "Master"
+    assert page.locator("#ride-move [data-fx=kit] .fx-size").count() == 0  # a point FX has no size
+    app.set_fx_size("circle", 4)
+    data = app.store.read("rig", app.names[0])
+    data["autopilot"]["fx"]["swim"] = {"size": "as_before"}
+    app.store.put("rig", app.names[0], data, "old")
+    app.reload()
+    page.reload()
+    go(page, "autopilot")
+    page.wait_for_selector("#ride-move [data-fx=circle] .fx-size[data-size=own]")
+    assert page.inner_text("#ride-move [data-fx=circle] .fx-size") == "4.0 m (own)"
+    assert page.inner_text("#ride-move [data-fx=swim] .fx-size") == "As before (ignores Master)"
+    page.wait_for_function(f"document.querySelector('#mm-following').textContent === "
+                           f"'Following Master: {f['of'] - 2} of {f['of']} Move FX'")
+    page.once("dialog", lambda d: d.accept())
+    page.click("#mm-all")
+    page.wait_for_selector("#ride-move [data-fx=circle] .fx-size[data-size=master]")
+    page.wait_for_function("document.querySelector('#mm-all').classList.contains('hidden')")
+    assert app.master_status()["following"]["master"] == f["of"]

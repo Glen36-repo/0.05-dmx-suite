@@ -3772,7 +3772,29 @@ class App:
         return {"size_m": round(MASTER.target, 3), "default_throw_m": MASTER.throw, "midi_range_m": list(MASTER.midi),
                 "range_m": list(SIZE_RANGE), "unsaved": getattr(self, "_master_unsaved", ""),
                 "approx": sorted(h for h in heads if self.engine.rig.pose(h) is None),
-                "placed": sorted(MASTER.places)}
+                "placed": sorted(MASTER.places), "following": self.master_following()}
+
+    def master_following(self) -> dict[str, Any]:
+        """Bug run 09/12/2026 B3: how many of the rig's shape Move FX (variants too) follow the Master size, and the
+        ones that don't: {master: n, of: m, own: {fx: metres}, as_before: [fx]}."""
+        from .fxoverrides import rig_items
+        from .movemaster import has_size, kind
+
+        own: dict[str, float] = {}
+        before: list[str] = []
+        n = m = 0
+        for i, it in rig_items(self.autopilot.cfg).items():
+            if it.bank != "move" or not has_size(it.layer):
+                continue
+            m += 1
+            k = kind(it)
+            if k == "master":
+                n += 1
+            elif k == "as_before":
+                before.append(i)
+            else:
+                own[i] = float(k)
+        return {"master": n, "of": m, "own": own, "as_before": sorted(before)}
 
     def _size_info(self, it: Any) -> dict[str, Any]:
         from .movemaster import MASTER, as_before_m, kind
@@ -3791,12 +3813,20 @@ class App:
         return out
 
     def set_fx_size(self, fx: str | list[str], size: Any) -> dict[str, Any]:
-        """v22: a Move FX's size: master (Use master), metres (an override). Several ids at once (Set all to Master
-        passes every overridden one). Backed up, one undo step; refused under gig lock (store)."""
+        """v22: a Move FX's size: master (Use master), metres (an override). Several ids at once (Put all on Master
+        passes every overridden one); `all` = every shape Move FX (with master: those not on it). Backed up, one undo
+        step; refused under gig lock (store)."""
         from .fixtures import ConfigError
         from .fxoverrides import check, rig_items
+        from .movemaster import has_size
 
         ids = [fx] if isinstance(fx, str) else list(fx)
+        if ids == ["all"]:  # bug run 09/12/2026 B3: every shape Move FX that doesn't follow Master
+            f = self.master_following()
+            ids = sorted([*f["own"], *f["as_before"]]) if size in (None, "master") else \
+                sorted(i for i, it in rig_items(self.autopilot.cfg).items() if it.bank == "move" and has_size(it.layer))
+            if not ids:
+                return {"fx": [], "size": size or "master", "backup": None}
         rig_name = self.names[0]
         data = self.store.read("rig", rig_name)
         ap = dict(data.get("autopilot") or {})

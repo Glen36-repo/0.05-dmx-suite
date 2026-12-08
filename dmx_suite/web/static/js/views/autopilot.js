@@ -100,9 +100,24 @@ function moodRow(item, save) {
   return row;
 }
 
+// bug run 09/12/2026 B3: where a shape Move FX's size comes from: Master, its own metres, or As before (ignores Master)
+export function sizeSourceText(size) {
+  if (!size || size === "none") return "";
+  if (size === "master") return t("master.src_master");
+  if (size === "as_before") return t("master.src_as_before");
+  return t("master.src_own", { m: (+size).toFixed(1) });
+}
+function sizeSource(item) {
+  const txt = item.bank === "move" ? sizeSourceText(item.size) : "";
+  if (!txt) return null;
+  const kind = item.size === "master" || item.size === "as_before" ? item.size : "own";
+  return el("span", { class: "fx-size", "data-size": kind, text: txt, title: t(kind === "master" ? "master.src_master_tip" : "master.src_ignores_tip") });
+}
+
 function fxButton(item, onClick, b = null, toggle = toggleExcluded, key = { item: item.id }) {
   b = b || el("button", { class: "ride-fx" + (item.excluded ? " excluded" : ""), "data-fx": item.id, title: fxTitle(item) },
     el("span", { class: "lbl", text: item.label }),
+    sizeSource(item),
     item.bank === "move" || item.bank === "colour"
       ? moodRow(item, (moods) => api("POST", "/api/autopilot/fx", { action: "moods", items: [item.id], moods })) : null);
   badge(item, b, key);
@@ -296,7 +311,8 @@ async function openPanel(key) {
     if (sizeIn.value !== "") sizeKind = "override";
     else if (sizeKind === "override") sizeKind = "master";
     sizeTag.textContent = sizeKind === "as_before" ? t("master.as_before", { m: si.as_before_m })
-      : sizeKind === "override" ? t("master.override") : t("master.master_tag", { m: si.master_m });
+      : sizeKind === "override" ? (sizeIn.value !== "" ? sizeSourceText(+sizeIn.value) : t("master.override"))
+        : t("master.master_tag", { m: si.master_m });
     sizeTag.dataset.kind = sizeKind;
     sizeIn.classList.toggle("muted", sizeKind !== "override");
     useMaster.classList.toggle("hidden", sizeKind === "master");
@@ -816,6 +832,12 @@ function mmSend(change) {
 }
 function drawMaster(mm, reply = false) {
   if (!mm || !$("#mm-size")) return;
+  const f = mm.following; // bug run 09/12/2026 B3: n of m shape Move FX follow Master; Put all on Master when some don't
+  if (f) {
+    $("#mm-following").textContent = t("master.following", { n: f.master, m: f.of });
+    $("#mm-following").classList.toggle("warn", f.master < f.of);
+    $("#mm-all").classList.toggle("hidden", f.master >= f.of);
+  }
   const quiet = !reply && (mmHeld || performance.now() - mmSentAt < TRIM_QUIET_MS);
   if (!quiet) {
     $("#mm-size").value = mm.size_m;

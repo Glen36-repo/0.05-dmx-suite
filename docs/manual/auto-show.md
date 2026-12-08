@@ -296,8 +296,9 @@ One size in metres for every Autopilot Move FX, so they all draw the same size i
 - Calibrated heads draw it exactly in the room. Other heads turn metres into pan / tilt from how far the head is from mid-stage: its 3D place (3D window, Setup) if it's set, else **Default throw** (5 m). The FX settings say **approx size** then.
 - A change glides in over about a second, never a jump while lit. The 3D window shows a faint circle of the new size for 2 s.
 - **Per FX** (long-press a tile, **Size**): greyed with **Master** while it follows. Type a size to make it an **Override** (the tile gets the override dot); **Use master** puts it back. **no size** on the point FX.
-- **As before**: a show from before v22 keeps every Move FX exactly as it was (its old size settings), shown as "As before (≈ X m)". **Use master** or a size moves it onto the new model.
-- **Set all to Master** lists the overrides and As before FX, asks, then puts them all on Master.
+- **Each tile says where its size comes from**: **Master**, **4.0 m (own)** (its own size: it ignores Master) or **As before (ignores Master)**.
+- Under the Master size: **Following Master: n of m Move FX**. When some don't, **Put all on Master** lists them (own sizes and As before), asks, then puts them all on Master.
+- **As before** (old size settings, "As before (≈ X m)" in the FX settings): v22 kept every Move FX of an older show like that, so the Master size did nothing to them. From 09/12/2026 a show opened with them is moved onto Master (file format 21; the original backed up, and the start-up line lists the FX moved). An FX with its own metres keeps them: own metres win over Master.
 - Under gig lock the Master row works (a performance control, saved a second after the last change); per-FX sizes and Set all can't be changed.
 - MIDI: `move_size_master` on a CC, across the rig's MIDI range (1–6 m).
 - Rig file: `autopilot: move_master: {size_m: 3.0, default_throw_m: 5.0, midi_range_m: [1.0, 6.0]}`; per FX `autopilot: fx: <id>: size: 4.0` or `as_before`. Show file format 20.

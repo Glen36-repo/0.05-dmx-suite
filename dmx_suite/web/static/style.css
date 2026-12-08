@@ -1413,6 +1413,11 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .move-master .mm-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .move-master input[type=range] { flex: 1; min-width: 120px; }
 .move-master input[type=number] { width: 4.5em; }
+/* bug run 09/12/2026 B3: the Following Master line and each Move FX tile's size source */
+.move-master .mm-following { font-size: var(--fs-meta); min-height: 24px; }
+.move-master #mm-following.warn { color: var(--warn); }
+.ride-fx .fx-size { display: block; font-size: var(--fs-meta); color: var(--muted); font-weight: 400; line-height: 1.2; }
+.ride-fx .fx-size[data-size=own], .ride-fx .fx-size[data-size=as_before] { color: var(--warn); }
 .fxp-size .tag[data-kind=override] { color: var(--accent, #e0a020); }
 /* v22.1: Calibrate page, heads already calibrated (Axis set / Beam match): skip to Stage points / Room zones */
 .cal-already { gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); }

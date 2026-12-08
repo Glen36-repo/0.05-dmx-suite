@@ -197,9 +197,11 @@ AUTOPILOT (v3.4): changes looks on a timer per mood (rig `autopilot:` moods {low
   MOVE FX MASTER SIZE (v22): every Autopilot Move FX that draws a shape is S metres on Master (a circle's diameter,
   a sweep's length, a figure 8's width); save_autopilot_settings move_master {size_m 0.5-10, default_throw_m,
   midi_range_m} (works under gig lock, live). Per FX: set_fx_size {fx, size: master | metres} or save_fx size;
-  `as_before` (old shows) keeps the pre-v22 size params; list_fx / get_fx show size master | <m> | as_before | none
-  (point FX, Sky scan, Position). Ride size scales on top (x1 at 0.5), then head trim; limits and zones still win.
-  Uncalibrated heads use their 3D place, else default_throw_m ("approx size").
+  set_fx_size {fx: "all", size: master} puts every shape Move FX on Master (own metres win over Master until then).
+  autopilot_status move_master.following = {master: n, of: m, own, as_before}. `as_before` (pre-v22 size params)
+  was pinned on old shows by format 20 and is dropped by format 21 (09/12/2026); list_fx / get_fx show size
+  master | <m> | as_before | none (point FX, Sky scan, Position). Ride size scales on top (x1 at 0.5), then head
+  trim; limits and zones still win. Uncalibrated heads use their 3D place, else default_throw_m ("approx size").
 HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the Heads page sliders). Points can have a
   "*" entry for every head. Move FX fly_out, converge, beat_stabs, pendulum, spiral, shape, lissajous, tilt_nod,
   sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
@@ -841,6 +843,8 @@ class DmxTools:
         r = self._live("POST", "/api/autopilot/fx", {"action": "size", "items": fx if isinstance(fx, list) else [fx],
                                                      "size": size})
         what = "Master" if r["size"] == "master" else f"{float(r['size']):g} m"
+        if not r["fx"]:
+            return "every shape Move FX already follows Master: nothing changed"
         return f"{', '.join(r['fx'])}: size {what} (backup {r['backup']})"
 
     def duplicate_fx(self, item: str, name: str = "") -> str:
