@@ -309,6 +309,10 @@ function drawTempo(r) {
   $("#tempo-beat").textContent = st.bar_beat ? t("tempo2.beat", { beat: st.bar_beat }) : "";
   $("#tempo-info").textContent = st.source === "drums" ? t("tempo2.info", { raw: st.raw_bpm ?? "-", conf: st.confidence ?? "-",
     state: t(st.freewheel ? "tempo2.freewheel" : "tempo2.locked"), seed: st.seed_source || "-" }) : "";
+  // v26.2: what the groove seed is waiting for, and its candidate tempo
+  const wait = st.source === "drums" && st.waiting_for;
+  $("#tempo-wait").textContent = wait ? t("tempo2.waiting", { why: st.waiting_for }) +
+    (st.candidate_bpm ? ` · ${t("tempo2.candidate", { bpm: st.candidate_bpm, conf: st.candidate_confidence })}` : "") : "";
   const span = 8;
   const [c, w, h] = sized($("#tempo-lanes"));
   c.clearRect(0, 0, w, h);
@@ -355,11 +359,21 @@ function drawTempo(r) {
   if (r.params && JSON.stringify(r.params) !== JSON.stringify(tempoParams) && drawParams(r.params)) tempoParams = r.params;
 }
 
+// v26.2: the groove seed's settings, named in the strings file; the rest of the tracker stays by key
+const GROOVE = ["auto_seed", "bpm_min", "bpm_max", "auto_seed_beats"];
+
 function drawParams(p) {
   if (busy($("#tempo-params"))) return false; // #71: a value being typed: the next poll redraws
-  const num = (k, v, path) => el("label", {}, el("span", { text: k }), el("input", { type: "number", step: "any", value: v,
-    onchange: (e) => setParam(path, +e.target.value) }));
-  const rows = Object.entries(p).filter(([k]) => k !== "weights").map(([k, v]) => num(k, v, [k]));
+  const num = (k, v, path, label = k) => el("label", {}, el("span", { text: label }), el("input", { type: "number", step: "any", value: v,
+    "data-param": path.join("."), onchange: (e) => setParam(path, +e.target.value) }));
+  const rows = [el("h3", { class: "tempo-group" }, t("tempo2.groove"))];
+  if ("auto_seed" in p) {
+    rows.push(el("label", { title: t("tempo2.auto_seed_tip") }, el("span", { text: t("tempo2.auto_seed") }),
+      el("input", { type: "checkbox", checked: !!p.auto_seed, "data-param": "auto_seed", onchange: (e) => setParam(["auto_seed"], e.target.checked) })));
+  }
+  rows.push(...GROOVE.slice(1).filter((k) => k in p).map((k) => num(k, p[k], [k], t(`tempo2.${k}`))));
+  rows.push(el("h3", { class: "tempo-group" }, t("tempo2.tracker")));
+  rows.push(...Object.entries(p).filter(([k]) => k !== "weights" && !GROOVE.includes(k)).map(([k, v]) => num(k, v, [k])));
   rows.push(...Object.entries(p.weights || {}).map(([k, v]) => num(`weight ${k}`, v, ["weights", k])));
   rows.push(el("button", { class: "mini", onclick: saveParams }, t("tempo2.save")));
   $("#tempo-params").replaceChildren(...rows);
@@ -372,7 +386,8 @@ async function setParam(path, v) {
 }
 
 async function saveParams() {
-  const { weights, ...rest } = tempoParams;
+  const live = await get("/api/tempo").catch(() => null); // the live values: the drawn copy lags a value just typed
+  const { weights, ...rest } = (live && live.params) || tempoParams;
   if (await attempt(() => api("POST", "/api/tempo", { action: "params", params: { ...rest, weights }, save: true }))) toast(t("tempo2.saved"));
 }
 
