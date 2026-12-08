@@ -361,6 +361,7 @@ function drawTempo(r) {
 
 // v26.2: the groove seed's settings, named in the strings file; the rest of the tracker stays by key
 const GROOVE = ["auto_seed", "bpm_min", "bpm_max", "auto_seed_beats"];
+const grooveLabel = (k) => ({ bpm_min: t("tempo2.bpm_min"), bpm_max: t("tempo2.bpm_max"), auto_seed_beats: t("tempo2.auto_seed_beats") })[k];
 
 function drawParams(p) {
   if (busy($("#tempo-params"))) return false; // #71: a value being typed: the next poll redraws
@@ -371,7 +372,7 @@ function drawParams(p) {
     rows.push(el("label", { title: t("tempo2.auto_seed_tip") }, el("span", { text: t("tempo2.auto_seed") }),
       el("input", { type: "checkbox", checked: !!p.auto_seed, "data-param": "auto_seed", onchange: (e) => setParam(["auto_seed"], e.target.checked) })));
   }
-  rows.push(...GROOVE.slice(1).filter((k) => k in p).map((k) => num(k, p[k], [k], t(`tempo2.${k}`))));
+  rows.push(...GROOVE.slice(1).filter((k) => k in p).map((k) => num(k, p[k], [k], grooveLabel(k))));
   rows.push(el("h3", { class: "tempo-group" }, t("tempo2.tracker")));
   rows.push(...Object.entries(p).filter(([k]) => k !== "weights" && !GROOVE.includes(k)).map(([k, v]) => num(k, v, [k])));
   rows.push(...Object.entries(p.weights || {}).map(([k, v]) => num(`weight ${k}`, v, ["weights", k])));

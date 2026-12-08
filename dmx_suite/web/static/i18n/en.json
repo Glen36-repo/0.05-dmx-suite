@@ -1970,7 +1970,7 @@
  "tempo2.waiting": "Waiting for: {why}",
  "tempo2.candidate": "candidate {bpm} BPM, confidence {conf}",
  "info.tempo2.title": "Tempo",
- "info.tempo2.text": "Drums: the tempo from all the drums, seeded by a tap, a count-in or the groove itself (Seed from the groove: once the playing holds a steady tempo for the set number of beats; again after a stop). Waiting for says what it still needs. Lanes: each hit by drum, with the beat grid (bar lines thicker). Graph: raw tempo (thin) and what the lights follow (thick). Under the confidence threshold it freewheels at the last tempo.",
+ "info.tempo2.text": "Drums: the tempo from all the drums, seeded by a tap, a count-in or the groove itself (once the playing holds steady; again after a stop). Waiting for says what it still needs. Lanes: each hit by drum, with the beat grid (bar lines thicker). Graph: raw tempo (thin) and what the lights follow (thick). Under the confidence threshold it freewheels at the last tempo.",
  "tempo.drums": "drums (tap, count-in or the groove)",
  "tempo.off": "off (keep the tempo)",
  "kit.title": "Drum Kit",
