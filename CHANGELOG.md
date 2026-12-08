@@ -15,6 +15,7 @@ Brief `docs/bugs-2026-12-09-brief.md`, plan `docs/bugs-2026-12-09-plan.md`.
 - **Move FX master size did nothing to most Move FX** (B3): the v22 upgrade (file format 20) pinned every older shape Move FX to **As before**, which ignores Master; on the live rig that was 17 of the 21. **Show file format 21**: every As before is dropped when the show opens, so those FX follow Master; an FX with its own size in metres keeps it (own metres still win over Master). The original is backed up first and the start-up line lists the FX moved (also in the log and the backup's note).
 - **Autopilot › Move FX**: under the Master size, **Following Master: n of m Move FX**; when some don't, **Put all on Master** (was Set all to Master) lists them, asks, and clears their own sizes. Every shape Move FX tile says where its size comes from: **Master**, **4.0 m (own)** or **As before (ignores Master)**.
 - Claude: `set_fx_size {fx: "all", size: "master"}` puts every shape Move FX on Master; `autopilot_status` › `move_master.following` = {master, of, own, as_before}.
+- **Heads › dragging a point crosshair could let go mid-drag**: a points or catalogue load landing during the drag redrew the crosshairs and dropped it, so the point wasn't saved. The redraw now waits for the release.
 
 ## Unreleased (v26.2 — tempo from the groove)
 

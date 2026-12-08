@@ -36,6 +36,8 @@ const running = () => !!live.state?.autopilot?.on || live.state?.now?.mode === "
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const axisName = (axis) => (axis === "pan" ? t("heads.limit_pan") : t("heads.limit_tilt"));
 let lastLock = null;
+let xhHeld = null; // the head whose crosshair is being dragged: a redraw would drop the drag (CI: a late points load)
+let xhStale = false; // a redraw skipped while dragging: do it on release
 
 function degrees(fx, axis, v) {
   const range = fx[axis + "_range"];
@@ -349,6 +351,7 @@ function drawCrosshairs(only = null) {
   for (const pad of document.querySelectorAll("#heads [data-pad]")) {
     const fid = pad.dataset.pad;
     if (only && fid !== only) continue;
+    if (fid === xhHeld) { xhStale = true; continue; }
     const host = pad.querySelector(".crosshairs");
     if (!host) continue;
     host.replaceChildren(...points.map((p) => [p, pointFor(p, fid)]).filter(([, x]) => x).map(([p, { v, star }]) => {
@@ -384,6 +387,7 @@ function crosshairEvents(x, fid, p, v, star, area) {
     cmd("position", { fixture: fid, pan: v.pan, tilt: v.tilt }); // click: the head goes there
     if (locked() || fromStage(p, fid)) return; // gig lock: look, don't move points (v9: nor stage points)
     drag = { at: [ev.clientX, ev.clientY], moved: false };
+    xhHeld = fid;
     x.setPointerCapture(ev.pointerId);
   });
   x.addEventListener("pointermove", (ev) => {
@@ -393,7 +397,18 @@ function crosshairEvents(x, fid, p, v, star, area) {
     const r = area.getBoundingClientRect();
     move({ pan: (ev.clientX - r.left) / r.width, tilt: up(area, ev) });
   });
-  x.addEventListener("pointerup", () => { if (drag?.moved) savePoint(fid, p, v, star); drag = null; });
+  const release = () => {
+    const moved = drag?.moved;
+    drag = null;
+    if (xhHeld !== fid) return;
+    xhHeld = null;
+    const stale = xhStale;
+    xhStale = false;
+    if (moved) savePoint(fid, p, v, star); // its points reload redraws
+    else if (stale) drawCrosshairs(fid);
+  };
+  x.addEventListener("pointerup", release);
+  x.addEventListener("lostpointercapture", release);
   x.addEventListener("keydown", (ev) => {
     let d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
     if (d && flipped(fid)) d = [d[0], -d[1]]; // v9: the pad is upside down for a hung head

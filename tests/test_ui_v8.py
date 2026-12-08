@@ -284,3 +284,24 @@ def test_panel_point_pickers_for_a_point_tour(ui):
     assert wait_rig(page, root, lambda a: a["fx"]["point_tour"]["params"]["points"] == ["sky", "kit"])
 
 
+
+
+def test_crosshair_drag_survives_a_redraw(ui):
+    # a points / catalogue load landing mid-drag rebuilt the crosshairs and dropped the drag (slow CI boxes)
+    page, app, root, _ = ui
+    heads_setup(app)
+    open_heads(page)
+    xh = "#heads [data-pad=mh_a] .xh[data-xh=kit]"
+    page.wait_for_selector(xh, state="attached")
+    area = page.locator("#heads [data-pad=mh_a] .area").bounding_box()
+    b = page.locator(xh).bounding_box()
+    page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(area["x"] + area["width"] * 0.4, area["y"] + area["height"] * 0.5, steps=3)
+    page.evaluate("() => document.querySelector('#menu [data-page=heads]').click()")  # onShow: points + zones reload
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+    page.mouse.move(area["x"] + area["width"] * 0.3, area["y"] + area["height"] * 0.5, steps=3)
+    page.mouse.up()
+    assert wait_for(page, lambda: abs(app.engine.rig.points["kit"].heads["mh_a"][0] - 0.3) < 0.02)
+    page.wait_for_selector("#heads [data-pad=mh_a] .xh[data-xh=kit]")  # redrawn after the save
