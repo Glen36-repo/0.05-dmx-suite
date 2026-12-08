@@ -39,7 +39,8 @@ FACTOR: dict[str, float] = {
     "float": 0.5 / 0.35, "ballyhoo": 0.5, "audience": 0.25, "crossfire": 0.5, "pendulum": 0.5, "spiral": 0.5,
     "shape": 0.5, "lissajous": 0.5, "tilt_nod": 0.5, "contrast": 0.5,
     "random_points": 0.5,  # v23 A1: the footprint the random spots fall in (radius S / 2 round the centre)
-    "searchlight": 0.5, "beat_step": 0.5}  # v25: the footprint / the diamond's radius
+    "searchlight": 0.5, "beat_step": 0.5,  # v25: the footprint / the diamond's radius
+    "random_moving": 0.5}  # bug run 09/12/2026 F1: the footprint its spots fall in
 NO_SIZE = ("point", "fly_out", "converge", "beat_stabs", "follow", "sky_scan")
 
 

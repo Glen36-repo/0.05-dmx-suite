@@ -56,7 +56,8 @@ def test_c1_table_every_shape_fx_follows_master_and_the_rest_have_no_size():
     assert set(SIZED) == {"pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", "float", "crossfire",
                           "audience", "ballyhoo", "mirror", "pendulum", "spiral", "shape", "lissajous", "tilt_nod",
                           "contrast", "random_points",  # v23 A1: Random positions' footprint follows Master
-                          "searchlight", "beat_step", "can_can"}  # v25
+                          "searchlight", "beat_step", "can_can",  # v25
+                          "random_moving"}  # bug run 09/12/2026 F1
     for i in ITEMS:
         if i.bank != "move":
             continue

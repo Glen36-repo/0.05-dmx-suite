@@ -1765,7 +1765,7 @@
  "info.autopilot.autopilot.title": "Autopilot",
  "info.autopilot.autopilot.text": "Turns the autopilot on: it picks looks from the FX banks to suit the mood, LOW, MID, HIGH, or Auto to follow the drums. Hold keeps the look; Previous and Next step through looks. It never touches haze.",
  "info.autopilot.fx.title": "FX banks",
- "info.autopilot.fx.text": "The Move, Flash and Colour FX the autopilot chooses from; only what this rig can do is offered. Tap one to use it now (green: running). Exclude… or holding a type down leaves it out of the autopilot: it turns red and stays here to play by hand. Flash FX play over everything while held.",
+ "info.autopilot.fx.text": "The Move, Flash and Colour FX the autopilot chooses from; only what this rig can do is offered. Random positions moving drifts the heads lit through random spots, never stopping. Tap one to use it now (green: running). Exclude… or holding a type down leaves it out of the autopilot: it turns red and stays here to play by hand. Flash FX play over everything while held.",
  "info.autopilot.palette.title": "Palette",
  "info.autopilot.palette.text": "A tile per palette. Tap to play it now. Hold (or use Exclude) to leave it out of the autopilot's picks: it turns red and stays on the page. Lock the Palette layer to keep the one playing.",
  "info.autopilot.trim.title": "Head trim",

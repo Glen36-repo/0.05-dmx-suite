@@ -492,7 +492,7 @@ def _midi_14_to_15(d: dict[str, Any]) -> dict[str, Any]:
 
 
 # v23 A1: sized by Master after format 20; it had no size to keep before. v25: new since, nothing to keep
-AFTER_20 = ("random_points", "searchlight", "beat_step", "can_can")
+AFTER_20 = ("random_points", "searchlight", "beat_step", "can_can", "random_moving")  # F1 09/12/2026: new
 
 
 def _rig_19_to_20(d: dict[str, Any]) -> dict[str, Any]:

@@ -107,6 +107,10 @@ ITEMS: list[Item] = [
     _m("searchlight", "Searchlight", "searchlight", 0.35, "slow", ("low", "mid"), 10, 0.2, hold_ratio=0.45),
     _m("beat_step", "Beat step", "beat_step", 0.65, "fast", ("mid", "high"), 4, 0.2, beats=2, steps=4),
     _m("can_can", "Can-can", "tilt_sweep", 0.55, "mid", ("mid", "high"), 4, 0.2, {"heads": 2}, alternate=True),
+    # bug run 09/12/2026 F1: lit, never stopping, on a curve through random spots; period = time per spot (low mood:
+    # low_period_s)
+    _m("random_moving", "Random positions moving", "random_moving", 0.4, "mid", ("low", "mid", "high"), 2, 0.25,
+       spread=1.0, low_period_s=5.0),
     # v8 (item 15): on the rig's saved points; set up in the FX settings panel, Duplicate for more versions
     Item("position", "move", "Position", {"effect": "move_points", "kind": "position"}, {"heads": 1}, 0.05, "still",
          MOODS, "heads"),
@@ -392,6 +396,8 @@ def _apply_ride(layer: dict[str, Any], item: Item, ride: RideSettings) -> dict[s
         _timing(out, ride.speed)
     if "period_s" in out:
         out["period_s"] = round(max(0.2, float(out["period_s"]) / ride.speed), 3)
+    if "low_period_s" in out:  # F1: the low mood time per spot scales with Ride speed too
+        out["low_period_s"] = round(min(10.0, max(0.5, float(out["low_period_s"]) / ride.speed)), 3)
     elif out.get("effect") in ("sparkle", "fire", "police", "random_flash", "rain", "ripple"):
         key = "rate_hz"
         base = float(out.get(key, {"sparkle": 8, "fire": 6, "police": 2, "random_flash": 6, "rain": 5,
@@ -461,6 +467,9 @@ class Pick:
     palette: str = "warm"
     ride: RideSettings = field(default_factory=RideSettings)
     bank_ride: dict[str, RideSettings] = field(default_factory=dict)  # per bank
+    # F1 09/12/2026: the mood the Autopilot picked it in (low: Random positions moving at its low mood time). Not part
+    # of the look (its key, ratings, no-repeat) or of equality
+    mood: str | None = field(default=None, compare=False)
 
     def key(self) -> str:
         # v11: the third part was the drum FX; kept as '-' so saved ratings of looks without one still match
@@ -470,13 +479,22 @@ class Pick:
         return {"move": self.move, "colour": self.colour, "palette": self.palette,
                 "feel": self.ride.to_dict(), "bank_feel": {k: v.to_dict() for k, v in self.bank_ride.items()}}
 
+    def play_dict(self) -> dict[str, Any]:
+        """F1 09/12/2026: to_dict plus the mood it was picked in, for playing it (the Autopilot -> ride_play). Saved
+        looks, presets and the feed keep to_dict (a look has no mood of its own)."""
+        d = self.to_dict()
+        if self.mood:
+            d["mood"] = self.mood
+        return d
+
     @staticmethod
     def from_dict(d: dict[str, Any]) -> Pick:
         d = norm_pick(d)
         # v11: a `drum` key (old client, Claude, saved look) is dropped: the Autopilot has no drum layer
+        mood = d.get("mood") if d.get("mood") in MOODS else None
         return Pick(d.get("move"), d.get("colour"), str(d.get("palette") or "warm"),
                     RideSettings.from_dict(d.get("feel")),
-                    {k: RideSettings.from_dict(v) for k, v in (d.get("bank_feel") or {}).items() if k != "drum"})
+                    {k: RideSettings.from_dict(v) for k, v in (d.get("bank_feel") or {}).items() if k != "drum"}, mood)
 
 
 def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Autopilot") -> dict[str, Any]:
@@ -527,6 +545,8 @@ def compose(pick: Pick, ar: AutoRig, palette_colours: list[Any], name: str = "Au
         mv = _apply_ride(copy.deepcopy(mi.layer), mi, ride)
         if mv.get("effect") == "move":
             mv["trim"] = True  # v14: only the Autopilot's own Move layer takes the head trim (headtrim.py)
+            if pick.mood == "low" and mv.get("pattern") == "random_moving":
+                mv["mood"] = "low"  # F1: its low mood time per spot
         layers.append({"fixtures": list(heads), **mv})
     if not layers:
         layers.append({"fixtures": ["all"], "colour": "off"})

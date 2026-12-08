@@ -50,6 +50,7 @@ Rig config (all optional):
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import logging
 import random
@@ -1062,6 +1063,10 @@ class Autopilot:
               fade: float | None = None, layers: tuple[str, ...] = ()) -> Decision:
         st = self.st
         fade_s = float(self.cfg["fade"][st.mood]) if fade is None else fade
+        from .fxbanks import Pick
+
+        if isinstance(pick, Pick):  # F1 09/12/2026: at this mood's pace (Random positions moving)
+            pick = dataclasses.replace(pick, mood=st.mood)
         try:
             self.play(pick, fade_s)
         except Exception as e:  # a look the rig can't take: log it and try again later

@@ -207,6 +207,10 @@ HEADS (v8): set_head_limits {fixture, pan: [lo, hi], tilt: [lo, hi]} in % (the H
   sky_scan, contrast use kit / singer / audience_l / audience_r points if saved; position and point_tour take
   params point / points / head_points (names of saved points) via save_fx. v25: searchlight (lit glide + hold,
   hold_ratio), beat_step (fixed spots, steps / beats) and can_can (tilt_sweep alternate) need no saved points.
+  random_moving (09/12/2026, "Random positions moving"): lit, never stopping, a smooth curve through random spots,
+  one spot every period_s (time per spot, 0.5-10 s; low_period_s in a low-mood Autopilot look; beats = n beats,
+  doubled in low mood), spread, mirror, points / tags optional; follows Master; a hop too fast for the head type's
+  move_speed is shortened. Limits and zones still win.
 CURVES (v10): output curve = what is sent (linear default; square law evens a fade on an LED), light curve = what the
   fixture does with DMX (simulator and Darkness only). list_curves; set_curve {type, which light | output, curve:
   linear | square | log | s_curve | [2-11 points %]} (v15: on the type, every rig); set_min_on {type, value %}; fade_test

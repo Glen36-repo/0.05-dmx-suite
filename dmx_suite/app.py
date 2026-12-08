@@ -148,7 +148,7 @@ class App:
         from .classify import auto_rig
 
         self.autopilot = Autopilot(
-            play=lambda pick, fade: self.ride_play(pick.to_dict(), fade, by="autopilot"),
+            play=lambda pick, fade: self.ride_play(pick.play_dict(), fade, by="autopilot"),  # F1: with its mood
             rig_auto=lambda: auto_rig(self.engine.rig),
             palettes=lambda: self.files.palettes.sets,
             quality=self.quality, bus=self.bus, cfg=files.rig.autopilot, log_dir=log_dir,
@@ -2582,7 +2582,7 @@ class App:
         live = self._ride_live()
         try:
             if live is not None:
-                self.ride_play(live[0].to_dict(), fade_s=0.0, by="replay")
+                self.ride_play(live[0].play_dict(), fade_s=0.0, by="replay")
                 return True
             sc = getattr(self, "_ride_scene", None)
             with self.engine.lock:
