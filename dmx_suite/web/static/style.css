@@ -713,6 +713,7 @@ table.lp-routing tr.on td { background: color-mix(in srgb, var(--accent) 14%, tr
 
 /* ---------------------------------------------------------------- v4 Monitor page */
 body:has(#page-monitor.on) main { max-width: none; }
+body:has(#page-drum.on) main { max-width: none; } /* bug run 09/12/2026 B1: the kit table grows with the window */
 .mon-panes { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: auto auto; gap: 10px; }
 .mon-pane { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--panel-pad); background: var(--panel); min-width: 0;
   resize: vertical; overflow: auto; min-height: 220px; }
@@ -737,7 +738,13 @@ body:has(#page-monitor.on) main { max-width: none; }
 .tempo-params input[type=checkbox] { width: auto; }
 .tempo-params .tempo-group { grid-column: 1 / -1; margin: 6px 0 0; font-size: var(--fs-meta); }
 .tempo-wait:empty { display: none; }
-.kit-table input.num { width: 56px; } .kit-table input.notes { width: 80px; } .kit-table input.wide { width: 130px; }
+.kit-table input.num { width: 56px; } .kit-table input.notes { width: 80px; }
+/* B1: the Trigger field takes the spare width (input.wide's 260 px minimum made the table wider than the page) */
+.kit-table input.wide { min-width: 120px; width: 100%; }
+.kit-table td:has(> input.wide) { width: 100%; }
+.kit-table th { white-space: normal; vertical-align: bottom; } /* the long headers (Drum flash, Trigger) wrap */
+.kit-table .kit-flash { flex-wrap: nowrap; }
+.kit-table .kit-flash .picker { min-width: 0; max-width: 200px; }
 .kit-table tr.hit td { background: color-mix(in srgb, var(--accent) 35%, transparent); transition: none; }
 .kit-table tr td { transition: background .4s; }
 .kit-table tr.unlearned td.notes-cell input { border-color: var(--warn); }

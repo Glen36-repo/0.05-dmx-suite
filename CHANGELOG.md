@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v26.3 — bug run 09/12/2026)
+
+Brief `docs/bugs-2026-12-09-brief.md`, plan `docs/bugs-2026-12-09-plan.md`.
+
+### Fixed
+- **Drum page scrolled sideways at every window width** (B1): the page was capped at 1200 px and the kit table was wider than that (the Trigger field's 260 px minimum, headers that never wrapped). The Drum page now uses the whole window like Autopilot, Live, Layout and Monitor; the long headers wrap, the Flash light picker is at most 200 px (its summary ellipsises) with the % field beside it, and the Trigger field takes the spare width, so the table grows with the window. A narrow window (760 px) still scrolls the table.
+
 ## Unreleased (v26.2 — tempo from the groove)
 
 ### Added
