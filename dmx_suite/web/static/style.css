@@ -734,6 +734,9 @@ body:has(#page-monitor.on) main { max-width: none; }
 .tempo-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; font-size: var(--fs-meta); }
 .tempo-params label { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
 .tempo-params input { width: 70px; }
+.tempo-params input[type=checkbox] { width: auto; }
+.tempo-params .tempo-group { grid-column: 1 / -1; margin: 6px 0 0; font-size: var(--fs-meta); }
+.tempo-wait:empty { display: none; }
 .kit-table input.num { width: 56px; } .kit-table input.notes { width: 80px; } .kit-table input.wide { width: 130px; }
 .kit-table tr.hit td { background: color-mix(in srgb, var(--accent) 35%, transparent); transition: none; }
 .kit-table tr td { transition: background .4s; }

@@ -4,7 +4,7 @@ default: with no tempo, effect time is real time.
 
 Where the tempo comes from (rig file `tempo: {source: ...}`):
     drums        v6: the drummer's playing, every drum weighted (beat.py), seeded by a tap, a tap
-                 pad or a count-in; freewheels at the last tempo through fills and stops, never
+                 pad, a count-in or (v26.2) the groove itself; freewheels at the last tempo through fills and stops, never
                  back to timers. `kick` (v3) means drums
     tap          a pedal, key or button tapped on the beat (median of the last few taps) only
     midi_clock   MIDI clock from any input (24 ticks a beat); start lines the beat up
@@ -79,6 +79,13 @@ class TempoClock:
     def _drums_on(self) -> bool:
         return self.source == "drums" and self.tracker.out_bpm is not None
 
+    def _auto_seed(self, now: float) -> None:
+        """Following the drums with nothing seeded yet: let the groove seed the tracker (beat.py)."""
+        if self.source == "drums" and self.tracker.out_bpm is None and self.tracker.p.auto_seed:
+            self.tracker.update(now)
+            if self.tracker.out_bpm is not None:
+                self._seeded(now, self.tracker.out_bpm)
+
     def _drum_eff(self, now: float) -> float:
         """Effect time while following the drums: the tracker's beat clock (continuous, rate-nudged)."""
         self.tracker.update(now)
@@ -114,6 +121,7 @@ class TempoClock:
                 return
             if tempo:
                 self.tracker.hit(roles, velocity, now, weight, floor)
+                self._auto_seed(now)
 
     def _seeded(self, now: float, bpm: float) -> None:
         """The tracker was seeded: effect time carries on from here at the new tempo."""
@@ -148,6 +156,7 @@ class TempoClock:
 
     def eff(self, now: float) -> float:
         with self._lock:
+            self._auto_seed(now)
             if self._drums_on():
                 return self._drum_eff(now)
             self._check_lost(now)
@@ -276,5 +285,6 @@ class TempoClock:
         if self.source == "drums":  # v6: beat in the bar, bar, confidence, freewheel, where the seed came from
             t = self.tracker.status(now)
             out.update(bar_beat=t["beat"], bar=t["bar"], confidence=t["confidence"], freewheel=t["freewheel"],
-                       raw_bpm=t["raw_bpm"], seed_source=t["seed_source"])
+                       raw_bpm=t["raw_bpm"], seed_source=t["seed_source"], candidate_bpm=t["candidate_bpm"],
+                       candidate_confidence=t["candidate_confidence"], waiting_for=t["waiting_for"])
         return out

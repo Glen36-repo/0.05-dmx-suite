@@ -675,7 +675,7 @@ def _tempo(d: Any) -> TempoConfig:
 
     if d is None:
         return TempoConfig()
-    beat_keys = set(BeatParams.RANGES) | {"weights"}
+    beat_keys = set(BeatParams.RANGES) | set(BeatParams.FLAGS) | {"weights"}
     if not isinstance(d, dict) or set(d) - {"source", "kick_note", "timeout_s"} - beat_keys:
         raise ConfigError(f"tempo: source ({', '.join(SOURCES)}), kick_note, timeout_s, and the drums tracker's "
                           f"{', '.join(sorted(beat_keys))}")

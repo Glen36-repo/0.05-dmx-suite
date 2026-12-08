@@ -8,7 +8,8 @@ import random
 def groove(bpm: float, bars: int, start: float = 0.0, hats: str = "8ths", feel: str = "rock", seed: int = 1,
            jitter_ms: float = 8.0, drift: float = 0.0) -> list[tuple[float, tuple[str, ...], int]]:
     """A groove from `start`: kick 1 and 3 (plus an irregular extra), snare 2 and 4 (half time: snare on
-    3 only), hats in eighths or sixteenths. `drift` = fractional tempo change per bar (0.01 = +1 % a bar)."""
+    3 only; four: kick on every beat), hats in eighths, sixteenths or shuffle (swung eighths on the triplet).
+    `drift` = fractional tempo change per bar (0.01 = +1 % a bar)."""
     rnd = random.Random(seed)
     out = []
     t = start
@@ -23,6 +24,10 @@ def groove(bpm: float, bars: int, start: float = 0.0, hats: str = "8ths", feel: 
                     out.append((tb + j(), ("kick",), 110))
                 if i == 2:
                     out.append((tb + j(), ("snare",), 115))
+            elif feel == "four":
+                out.append((tb + j(), ("kick",), 120))
+                if i in (1, 3):
+                    out.append((tb + j(), ("snare",), 115))
             else:
                 if i in (0, 2):
                     out.append((tb + j(), ("kick",), 120 if i == 0 else 100))  # the 1 is harder
@@ -30,9 +35,9 @@ def groove(bpm: float, bars: int, start: float = 0.0, hats: str = "8ths", feel: 
                     out.append((tb + j(), ("snare",), 115))
                 if i == 2 and rnd.random() < 0.5:  # an irregular extra kick on the "and" of 3
                     out.append((tb + beat / 2 + j(), ("kick",), 95))
-            subs = 2 if hats == "8ths" else 4
-            for s in range(subs):
-                out.append((tb + s * beat / subs + j(), ("hat",), 80))
+            offs = {"8ths": (0, 0.5), "16ths": (0, 0.25, 0.5, 0.75), "shuffle": (0, 2 / 3)}[hats]
+            for s in offs:
+                out.append((tb + s * beat + j(), ("hat",), 80))
         t += 4 * beat
         b *= 1 + drift
     out.sort()

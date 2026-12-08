@@ -92,9 +92,13 @@ active_kit: band_kit
 
 ## Tempo from the drums
 
-With the rig's tempo source on **Drums** (Monitor › Tempo, or the rig editor), the lights follow the drummer: every hit on a drum role counts (kick, snare, hat, toms, cymbals, weighted), soft ghost notes don't. Start it with a tap (the FCB1010's tap button, a pad with the `tap` role, or Tap on the Monitor) or a count-in (4 even hits on a `count_in` pad, e.g. the hi-hat pedal, after 2 s quiet); either sets the tempo at once. After that it holds steady: it moves only when the band is clearly faster or slower for 4 beats, then glides; a big change has to hold for 8 beats. In fills and breakdowns, or when the drums stop, it carries on at the last tempo.
+With the rig's tempo source on **Drums** (Monitor › Tempo, or the rig editor), the lights follow the drummer: every hit on a drum role counts (kick, snare, hat, toms, cymbals, weighted), soft ghost notes don't.
 
-The **Tempo** pane on the Monitor page shows each hit by drum against the beat grid (bar lines thicker), the raw tempo and the one the lights follow, the confidence and where the seed came from. **Settings** has every number live (deadband, hold beats, jump, lock range, window, weights, velocity floor, confidence); Save to rig keeps them.
+**The drums alone set the tempo** (v26.2): just play. Once the kick and snare hold a steady tempo for 8 beats (about 2 bars), it locks (seed: **groove**). It reads the tempo between **Slowest BPM** and **Fastest BPM** (70–180), so a half-time groove at 140 reads 140, not 70, and a ballad at 72 isn't doubled by its eighth hats. A fill on its own never sets it. When the drums stop for more than 2 s (or it stays lost), the next groove sets it again: songs back to back at different tempos each lock with nobody touching anything, and there's no glide from the old tempo.
+
+A tap (the FCB1010's tap button, a pad with the `tap` role, or Tap on the Monitor) or a count-in (4 even hits on a `count_in` pad, e.g. the hi-hat pedal, after 2 s quiet) still works and wins straight away. Untick **Seed from the groove** to need a tap or count-in as before. After it's set it holds steady: it moves only when the band is clearly faster or slower for 4 beats, then glides; a big change has to hold for 8 beats. In fills and breakdowns, or when the drums stop, it carries on at the last tempo.
+
+The **Tempo** pane on the Monitor page shows each hit by drum against the beat grid (bar lines thicker), the raw tempo and the one the lights follow, the confidence and where the seed came from. Until it locks, **Waiting for** says what it still needs: "drums", "no kick/snare in window", "confidence 0.31 < 0.4" (the playing isn't steady enough yet) or "8 steady beats (3 so far)", with the candidate tempo. **Settings** has every number live: **Tempo from the groove** (Seed from the groove, Slowest BPM, Fastest BPM, Steady beats to lock; the fastest must be at least 1.5 × the slowest), then the tracker (deadband, hold beats, jump, lock range, window, weights, velocity floor, confidence); Save to rig keeps them.
 
 ## The MIDI map
 

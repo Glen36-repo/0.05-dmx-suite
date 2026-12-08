@@ -259,7 +259,7 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
 
     @tool
     def set_tempo_source(source: str, save: bool = False) -> str:
-        """Where the tempo comes from: drums (the drummer's playing, seeded by a tap or count-in), tap (taps
+        """Where the tempo comes from: drums (the drummer's playing, seeded by a tap, count-in or the groove), tap (taps
         only), midi_clock, off (keep the tempo as it is). Live; save=True writes it to the rig."""
         return t.set_tempo_source(source, save)
 
@@ -267,7 +267,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def set_tempo_params(params_yaml: str, save: bool = False) -> str:
         """Tune the drums tracker live, e.g. '{deadband_pct: 3, hold_beats: 4, jump_pct: 15, jump_hold_beats: 8,
         lock_pct: 15, window_s: 6, velocity_floor: 30, confidence: 0.4, weights: {hat: 0.3}}'. Also merge_ms,
-        glide_beats, median_beats, phase_nudge, count_in_silence_s, count_in_hits. save=True writes the rig."""
+        glide_beats, median_beats, phase_nudge, count_in_silence_s, count_in_hits, and the groove seed's auto_seed
+        (true / false), bpm_min, bpm_max, auto_seed_beats. save=True writes the rig."""
         return t.set_tempo_params(params_yaml, save)
 
     @tool

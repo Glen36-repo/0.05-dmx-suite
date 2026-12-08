@@ -2,6 +2,19 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v26.2 — tempo from the groove)
+
+### Added
+- **Tempo from the groove** (brief `docs/tempo-auto-seed-brief.md`): with the tempo source on **Drums**, the drums alone now set the tempo — no tap or count-in needed. The app estimates the tempo from the kick and snare (hats, toms and cymbals at their weights), folds it into **Slowest BPM**–**Fastest BPM** (default 70–180, so a half-time groove reads at its real tempo and a ballad's eighth hats don't double it) and locks once it holds for **Steady beats to lock** (default 8) at the confidence threshold. The seed source reads `groove`. After the drums stop (longer than the count-in silence) or stay lost, the next groove sets it again, so every song starts clean. A fill alone never sets or moves it. A tap or count-in still wins at once.
+- **Monitor › Tempo › Settings**: a **Tempo from the groove** group (**Seed from the groove** tick box, Slowest BPM, Fastest BPM, Steady beats to lock), saved to the rig with the rest. Under the readout, **Waiting for** says what it still needs ("no kick/snare in window", "confidence 0.31 < 0.4", "8 steady beats (3 so far)") and the candidate tempo.
+- `tempo_status` adds `candidate_bpm`, `candidate_confidence` and `waiting_for`; `set_tempo_params` takes `auto_seed`, `bpm_min`, `bpm_max`, `auto_seed_beats`. The Autopilot decision log notes each tempo lock and its source.
+
+### Fixed
+- **Monitor › Tempo › Save to rig** saved the last drawn values, missing a value still being typed.
+
+### Unchanged
+- Tap and count-in tracking is unchanged (replay golden from the v6 tracker). Not in this release: the Drum mode trigger on note 27 and the Open DMX D2XX open (they need the rig).
+
 ## Unreleased (v26.1 — 3D Setup and calibration pages, as designed)
 
 ### Changed
