@@ -20,6 +20,13 @@ changes subdivision between songs. So:
 5. Confidence 0-1 from how many recent beats had a hit and how strongly the hits line up. Under the
    threshold (fills, breakdowns, drums stopped) the clock freewheels at the last good tempo and phase,
    for as long as it takes: it never falls back to fixed timers.
+6. Groove seed (auto_seed, on by default): with no seed, or after the drums stopped (> count_in_silence_s)
+   or the tracker stayed lost for 2 x auto_seed_beats, the playing alone seeds it. Best comb grid in
+   bpm_min-bpm_max, then its half / double / 2:3 / 3:2 are weighed by confidence and by how close the hits
+   come to eighths (so a half-time groove reads at its real tempo and a ballad's eighth hats don't double
+   it). Kick / snare must be in the window; the candidate must hold within lock_pct for auto_seed_beats at
+   the confidence threshold. Then it seeds (`groove`) and the tracker above takes over. A tap or count-in
+   wins over it at once.
 
 Everything is a function of the timestamps it's given, so tests feed it grooves.
 """
@@ -32,6 +39,7 @@ import statistics
 import threading
 from collections import deque
 from dataclasses import asdict, dataclass, field
+from collections.abc import Callable
 from typing import Any
 
 MIN_BPM, MAX_BPM = 40.0, 240.0
@@ -59,11 +67,17 @@ class BeatParams:
     weights: dict[str, float] = field(default_factory=lambda: dict(ROLE_WEIGHTS))
     count_in_silence_s: float = 2.0
     count_in_hits: int = 4
+    auto_seed: bool = True  # seed from the groove when nothing else has
+    bpm_min: float = 70.0  # groove seed folds into this range
+    bpm_max: float = 180.0
+    auto_seed_beats: int = 8  # the candidate must hold this long
 
     RANGES = {"deadband_pct": (0.5, 20), "hold_beats": (1, 32), "glide_beats": (0, 8), "jump_pct": (5, 60),
               "jump_hold_beats": (2, 64), "lock_pct": (3, 30), "window_s": (2, 20), "merge_ms": (5, 100),
               "velocity_floor": (0, 127), "confidence": (0.05, 0.95), "median_beats": (1, 32),
-              "phase_nudge": (0.01, 0.5), "count_in_silence_s": (0.5, 10), "count_in_hits": (2, 8)}
+              "phase_nudge": (0.01, 0.5), "count_in_silence_s": (0.5, 10), "count_in_hits": (2, 8),
+              "bpm_min": (MIN_BPM, MAX_BPM), "bpm_max": (MIN_BPM, MAX_BPM), "auto_seed_beats": (2, 32)}
+    FLAGS = ("auto_seed",)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -78,12 +92,20 @@ class BeatParams:
                     raise ValueError(f"tempo weights: {{{', '.join(ROLE_WEIGHTS)}}} each 0-2")
                 d["weights"] = {**d["weights"], **{r: float(x) for r, x in v.items()}}
                 continue
+            if k in self.FLAGS:
+                if not isinstance(v, bool):
+                    raise ValueError(f"tempo {k}: true or false")
+                d[k] = v
+                continue
             if k not in self.RANGES:
-                raise ValueError(f"unknown tempo setting {k!r}; settings: weights, {', '.join(self.RANGES)}")
+                raise ValueError(f"unknown tempo setting {k!r}; settings: weights, {', '.join(self.FLAGS)}, "
+                             f"{', '.join(self.RANGES)}")
             lo, hi = self.RANGES[k]
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
                 raise ValueError(f"tempo {k}: {lo}-{hi}")
             d[k] = int(v) if isinstance(getattr(self, k), int) else float(v)
+        if d["bpm_min"] * 1.5 > d["bpm_max"]:
+            raise ValueError("tempo bpm_max must be at least 1.5 x bpm_min (room to fold half / double time)")
         return BeatParams(**d)
 
 
@@ -125,16 +147,33 @@ class BeatTracker:
         self._last_update = -1e9
         self._count_in: list[float] = []
         self._last_onset_t = -1e9
+        # groove seed (v26.2)
+        self._armed = False  # seeded before, but the drums stopped / got lost: the next groove re-seeds
+        self._seed_t = -1e9
+        self._fw_since: float | None = None
+        self._last_groove = -1e9
+        self._cand_since: float | None = None
+        self.candidate_bpm: float | None = None
+        self.candidate_confidence = 0.0
+        self.waiting_for = ""
+        self.on_seed: Callable[[float, str, float], None] | None = None  # (bpm, source, now), for the decision log
 
     # ------------------------------------------------------------------ seeds
 
-    def seed(self, bpm: float, now: float, source: str = "tap", beat_at: float | None = None) -> None:
-        """Set the tempo now (tap / count-in / FCB tap): output straight away, tracker history cleared."""
+    def seed(self, bpm: float, now: float, source: str = "tap", beat_at: float | None = None,
+             keep_onsets: bool = False) -> None:
+        """Set the tempo now (tap / count-in / FCB tap / groove): output straight away, tracker history cleared
+        (a groove seed keeps its onsets: they are the groove)."""
         with self._lock:
             if not MIN_BPM <= bpm <= MAX_BPM:
                 return
             self.seed_bpm, self.seed_source = bpm, source
-            self.onsets.clear()
+            self._seed_t = now
+            self._armed = source == "previous" and self.p.auto_seed  # an old tempo: still let the groove seed
+            self._fw_since = self._cand_since = None
+            self.candidate_bpm, self.candidate_confidence, self.waiting_for = None, 0.0, ""
+            if not keep_onsets:
+                self.onsets.clear()
             self._medians = deque(maxlen=self.p.median_beats)
             self._off = self._jump = 0
             self._glide = None
@@ -150,6 +189,11 @@ class BeatTracker:
             self._next_beat = math.floor(b_now) + 1.0
             self.freewheel = False
             self.confidence = 1.0
+            if self.on_seed is not None and source != "previous":
+                try:
+                    self.on_seed(bpm, source, now)
+                except Exception:  # a log mustn't stop the clock
+                    pass
 
     def count_in_hit(self, now: float) -> float | None:
         """A hit on a count-in pad (sticks / hat): 4 evenly spaced after > 2 s silence seed the tempo."""
@@ -188,6 +232,11 @@ class BeatTracker:
             if w <= 0 or velocity < (self.p.velocity_floor if floor is None else floor):
                 return False
             role = max(roles, key=lambda r: self.p.weights.get(r, 0.0))
+            if now - self._last_onset_t > self.p.count_in_silence_s:  # drums were stopped: a fresh start
+                self.onsets.clear()
+                self._cand_since = None
+                if self.out_bpm is not None and self.p.auto_seed and self._last_onset_t > self._seed_t:
+                    self._armed = True  # they played after the last seed, then stopped: re-seed from the groove
             self._last_onset_t = now
             last = self.onsets[-1] if self.onsets else None
             if last is not None and now - last.t <= self.p.merge_ms / 1000:
@@ -202,12 +251,15 @@ class BeatTracker:
     @staticmethod
     def _score(ons: list[Onset], period: float) -> tuple[float, float, float]:
         """Comb score for a beat period: (R1 + R2) / 2, R1 = how the hits line up on the beat, R2 on the
-        half beat; and the beat phase (radians) from R1."""
+        half beat; and the beat phase (radians) from R1 - from kick and snare when there are any, so swung
+        (shuffle) hats don't pull the beat off the grid."""
         tw = sum(o.w for o in ons) or 1.0
-        z1 = sum(o.w * cmath.exp(2j * math.pi * o.t / period) for o in ons)
-        z2 = sum(o.w * cmath.exp(4j * math.pi * o.t / period) for o in ons)
+        rot = [cmath.exp(2j * math.pi * o.t / period) for o in ons]
+        z1 = sum(o.w * r for o, r in zip(ons, rot))
+        z2 = sum(o.w * r * r for o, r in zip(ons, rot))
         r1, r2 = abs(z1) / tw, abs(z2) / tw
-        return (r1 + r2) / 2, r1, cmath.phase(z1)
+        zb = sum(o.w * r for o, r in zip(ons, rot) if o.role in ("kick", "snare"))
+        return (r1 + r2) / 2, r1, cmath.phase(zb if abs(zb) > 1e-9 else z1)
 
     def _best(self, ons: list[Onset], lo: float, hi: float) -> tuple[float, float, float, float]:
         """(bpm, score, r1, phase) best in lo..hi BPM: coarse then fine."""
@@ -245,19 +297,67 @@ class BeatTracker:
         period = 60.0 / bpm
         self.raw_bpm = bpm
         self.raw_phase = (ph / (2 * math.pi)) * period  # a beat falls at t = raw_phase + k * period
-        # comb peak strength: the share of the hits' weight that lands right on the beat (a narrow tooth),
-        # so hats in eighths or sixteenths under kick and snare score well and an even tom fill doesn't
+        self.confidence = self._conf(ons, period, self.raw_phase, now)
+        self._bar(ons, period)
+
+    @staticmethod
+    def _conf(ons: list[Onset], period: float, phase: float, now: float) -> float:
+        """Comb peak strength: the share of the hits' weight that lands right on the beat (a narrow tooth),
+        so hats in eighths or sixteenths under kick and snare score well and an even tom fill doesn't;
+        times coverage: of the last 4 beats, how many had a hit close to the grid."""
         tw = sum(o.w for o in ons) or 1.0
-        peak = sum(o.w * math.exp(KAPPA * (math.cos(2 * math.pi * (o.t - self.raw_phase) / period) - 1))
-                   for o in ons) / tw
-        # coverage: of the last 4 beats, how many had a hit close to the grid
+        peak = sum(o.w * math.exp(KAPPA * (math.cos(2 * math.pi * (o.t - phase) / period) - 1)) for o in ons) / tw
         cover = 0
         for k in range(1, 5):
-            tb = self.raw_phase + math.floor((now - self.raw_phase) / period - k + 1) * period
+            tb = phase + math.floor((now - phase) / period - k + 1) * period
             if any(abs(o.t - tb) < 0.15 * period for o in ons):
                 cover += 1
-        self.confidence = max(0.0, min(1.0, peak * (cover / 4) * 1.25))
-        self._bar(ons, period)
+        return max(0.0, min(1.0, peak * (cover / 4) * 1.25))
+
+    # ------------------------------------------------------------------ groove seed (v26.2)
+
+    def _groove(self, now: float) -> None:
+        """With no seed (or armed after a stop), estimate the tempo from the playing; seed once it holds."""
+        p = self.p
+        ons = [o for o in self.onsets if now - o.t <= p.window_s]
+        if sum(o.role in ("kick", "snare") for o in ons) < 4:
+            self._candidate(None, 0.0, now, "no kick/snare in window")
+            return
+        lo, hi = p.bpm_min, p.bpm_max
+        best = self._best(ons, lo, hi)[0]
+        span = ons[-1].t - ons[0].t
+        picks = []
+        for f in (0.5, 2 / 3, 1.0, 1.5, 2.0):  # half / double time and 2:3 (shuffle) relatives
+            c = best * f
+            if not lo <= c <= hi:
+                continue
+            bpm, _, _, ph = self._best(ons, max(lo, c * 0.97), min(hi, c * 1.03))
+            period = 60.0 / bpm
+            phase = (ph / (2 * math.pi)) * period
+            conf = self._conf(ons, period, phase, now)
+            per_beat = (len(ons) - 1) / (span / period) if span > 0 else 0.0  # distinct hits a beat; 2 = eighths
+            fit = math.exp(-abs(math.log2(per_beat / 2))) if per_beat > 0 else 0.0
+            picks.append((conf * fit, conf, bpm, phase))
+        _, conf, bpm, phase = max(picks)
+        if conf < p.confidence:
+            self._candidate(bpm, conf, now, f"confidence {conf:.2f} < {p.confidence:g}")
+            return
+        prev = self.candidate_bpm
+        if self._cand_since is None or prev is None or abs(bpm - prev) / prev * 100 > p.lock_pct:
+            self._cand_since = now
+        held = (now - self._cand_since) * bpm / 60.0
+        if held < p.auto_seed_beats:
+            self._candidate(bpm, conf, now, f"{p.auto_seed_beats} steady beats ({int(held)} so far)", keep=True)
+            return
+        period = 60.0 / bpm
+        beat_at = phase + math.floor((now - phase) / period) * period  # the last beat on the groove's grid
+        self.seed(bpm, now, "groove", beat_at=beat_at, keep_onsets=True)
+        self.confidence = conf
+
+    def _candidate(self, bpm: float | None, conf: float, now: float, why: str, keep: bool = False) -> None:
+        if not keep:
+            self._cand_since = None
+        self.candidate_bpm, self.candidate_confidence, self.waiting_for = bpm, conf, why
 
     def _bar(self, ons: list[Onset], period: float) -> None:
         """Snare-weighted 2 and 4 (and the kick's 1) put the bar on the output beats."""
@@ -304,12 +404,26 @@ class BeatTracker:
     def update(self, now: float, every_s: float = 0.05) -> None:
         """Run the tracker (at most every `every_s`) and step the output clock through any beats passed."""
         with self._lock:
+            p = self.p
+            if p.auto_seed and (self.out_bpm is None or self._armed) and now - self._last_groove >= max(every_s, 0.2):
+                self._last_groove = now
+                self._groove(now)
             if self.out_bpm is None:
                 return
             if now - self._last_update >= every_s:
                 self._last_update = now
-                self._track(now)
-                self.freewheel = self.confidence < self.p.confidence
+                if self._armed:  # waiting for the next groove: freewheel at the last tempo meanwhile
+                    self.freewheel = True
+                else:
+                    self._track(now)
+                    self.freewheel = self.confidence < p.confidence
+                    lost_for = 0.0 if self._fw_since is None else (now - self._fw_since) * self.out_bpm / 60.0
+                    if not self.freewheel or now - self._last_onset_t > p.count_in_silence_s:
+                        self._fw_since = None  # locked, or stopped (a stop re-arms on the next hit)
+                    elif self._fw_since is None:
+                        self._fw_since = now
+                    elif p.auto_seed and lost_for >= 2 * p.auto_seed_beats:  # playing, but lost for 2 x: re-seed
+                        self._armed, self._fw_since, self._cand_since = True, None, None
             if self._glide is not None:
                 f0, f1, start, n = self._glide
                 k = (self.beats(now) - start) / n if n > 0 else 1.0
@@ -371,7 +485,16 @@ class BeatTracker:
                     "raw_bpm": None if self.raw_bpm is None else round(self.raw_bpm, 1),
                     "beat": (n - self.bar_offset) % 4 + 1, "bar": (n - self.bar_offset) // 4 + 1,
                     "phase": round(b - n, 3), "confidence": round(self.confidence, 2), "freewheel": self.freewheel,
-                    "seed": None if self.seed_bpm is None else round(self.seed_bpm, 1), "seed_source": self.seed_source}
+                    "seed": None if self.seed_bpm is None else round(self.seed_bpm, 1), "seed_source": self.seed_source,
+                    "candidate_bpm": None if self.candidate_bpm is None else round(self.candidate_bpm, 1),
+                    "candidate_confidence": round(self.candidate_confidence, 2), "waiting_for": self._waiting()}
+
+    def _waiting(self) -> str:
+        if self.out_bpm is not None and not self._armed:
+            return ""
+        if not self.p.auto_seed:
+            return "a tap or count-in (auto_seed off)"
+        return self.waiting_for or "drums"
 
     def debug(self, now: float, span_s: float = 8.0) -> dict[str, Any]:
         """For the Input Monitor: recent onsets by role, the beat grid, raw vs output BPM, confidence."""

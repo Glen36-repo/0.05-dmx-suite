@@ -518,6 +518,7 @@ class Autopilot:
         self.play_scene = play_scene  # v7: a pre-built scene as the between-songs / walk look, played as authored
         self.st = State()
         self.decisions: deque[Decision] = deque(maxlen=500)
+        self._tempo_notes: deque[tuple[float, float, str]] = deque(maxlen=20)  # v26.2: tempo locks, logged on tick
         self.rng = random.Random(zlib.crc32(str(self.cfg.get("seed") or "autopilot").encode()))
         self._lock = threading.RLock()
         self._last_tick = 0.0
@@ -687,11 +688,24 @@ class Autopilot:
 
     # ------------------------------------------------------------------ the loop
 
+    def note_tempo(self, bpm: float, source: str, now: float) -> None:
+        """The tempo locked (tap, count-in, groove ...): noted in the decision log on the next tick. Called from
+        the tempo clock's thread under its lock, so it only queues."""
+        self._tempo_notes.append((now, bpm, source))
+
+    def _log_tempo(self) -> None:
+        while self._tempo_notes:
+            t, bpm, source = self._tempo_notes.popleft()
+            d = Decision(t, self.energy.level(t), self.st.mood, "tempo", {}, f"tempo locked {bpm:.1f} BPM ({source})")
+            self.decisions.append(d)
+            self._log(d)
+
     def tick(self, now: float) -> Decision | None:
         due = self._held_due(now)
         if due is not None and self.on_held_end is not None:  # outside the lock: the app may play a show or scene
             self.on_held_end(now, due)
         with self._lock:
+            self._log_tempo()
             e = self.energy.sample(now)
             st = self.st
             if not st.on:

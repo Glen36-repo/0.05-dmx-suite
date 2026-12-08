@@ -155,6 +155,7 @@ class App:
             master_off=lambda: self.engine.rig.profile.master_gate and not self.engine.master,
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
             darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
+        self.ctl.tempo.tracker.on_seed = self.autopilot.note_tempo  # v26.2: tempo locks in the decision log
         self.router.ride = self.ride_action
         from .headtrim import TRIM
 
