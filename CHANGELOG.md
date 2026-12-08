@@ -8,6 +8,7 @@ Brief `docs/bugs-2026-12-09-brief.md`, plan `docs/bugs-2026-12-09-plan.md`.
 
 ### Fixed
 - **Drum page scrolled sideways at every window width** (B1): the page was capped at 1200 px and the kit table was wider than that (the Trigger field's 260 px minimum, headers that never wrapped). The Drum page now uses the whole window like Autopilot, Live, Layout and Monitor; the long headers wrap, the Flash light picker is at most 200 px (its summary ellipsises) with the % field beside it, and the Trigger field takes the spare width, so the table grows with the window. A narrow window (760 px) still scrolls the table.
+- **Drum page Flash light pickers were cut off** (B2): the list opened inside the kit table's scroll box, which clipped it (worst on the bottom rows). Every tick-box picker (Drum page, Fixtures › Groups, Autopilot, Palettes) now opens its list beside the summary, above the page: downward when there's room, else upward, as tall as the room allows (at least 200 px), never wider than the window. It stays attached while the page or table scrolls and closes when its summary scrolls out of sight. An open picker isn't redrawn away by the kit table's refresh. Phones keep the bottom sheet; the light picker inside an input's Does list still opens in place.
 
 ## Unreleased (v26.2 — tempo from the groove)
 

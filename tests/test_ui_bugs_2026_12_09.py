@@ -38,3 +38,98 @@ def test_b1_other_pages_unchanged(ui):
     assert page.evaluate("getComputedStyle(document.querySelector('main')).maxWidth") == "none"
     go(page, "shows")
     assert page.evaluate("getComputedStyle(document.querySelector('main')).maxWidth") == "1200px"
+
+
+# ---- B2: pickers float clear of the table's scroll box
+
+def _body_box(page, sel):
+    return page.evaluate(f"""() => {{
+      const p = document.querySelector('{sel}'), b = p.querySelector('.picker-body'), s = p.querySelector('summary');
+      const r = b.getBoundingClientRect(), q = s.getBoundingClientRect();
+      // every tick box can be hit where it's drawn (nothing clips or covers it)
+      const hit = [...b.querySelectorAll('input[type=checkbox]')].every((c) => {{
+        c.scrollIntoView({{block: 'nearest'}});
+        const k = c.getBoundingClientRect();
+        const at = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2);
+        return at === c || c.parentElement.contains(at);
+      }});
+      return {{top: r.top, bottom: r.bottom, left: r.left, right: r.right, sTop: q.top, sBottom: q.bottom,
+               vh: innerHeight, vw: document.documentElement.clientWidth, open: p.open, hit,
+               floating: b.classList.contains('floating'), dir: b.dataset.dir || ''}};
+    }}""")
+
+
+def _open(page, sel):
+    page.click(f"{sel} summary")
+    page.wait_for_function(f"document.querySelector('{sel} .picker-body').classList.contains('floating')")
+
+
+def _flash(page, i):
+    return f"#kit-rows tr:nth-child({i}) details.picker"
+
+
+def test_b2_flash_picker_fully_visible_first_and_last_row(ui):
+    page, *_ = ui
+    go(page, "drum")
+    page.wait_for_selector("#kit-rows tr[data-input=snare] details.picker")
+    n = page.locator("#kit-rows tr").count()
+    first, last = _flash(page, 1), _flash(page, n)
+    page.evaluate(f"document.querySelector('{first} summary').scrollIntoView({{block: 'start'}})")
+    _open(page, first)
+    b = _body_box(page, first)
+    assert b["open"] and b["floating"] and b["dir"] == "down" and b["top"] >= b["sBottom"]
+    assert 0 <= b["top"] and b["bottom"] <= b["vh"] and 0 <= b["left"] and b["right"] <= b["vw"] and b["hit"]
+    page.keyboard.press("Escape")
+    page.evaluate(f"document.querySelector('{last} summary').scrollIntoView({{block: 'end'}})")
+    _open(page, last)
+    b = _body_box(page, last)
+    assert b["open"] and b["dir"] == "up" and b["bottom"] <= b["sTop"]  # the bottom row opens upward
+    assert 0 <= b["top"] and b["bottom"] <= b["vh"] and b["hit"]
+
+
+def test_b2_scroll_keeps_it_attached_or_closes_and_poll_keeps_it_open(ui):
+    page, *_ = ui
+    page.set_viewport_size({"width": 1280, "height": 700})
+    go(page, "drum")
+    page.wait_for_selector("#kit-rows tr[data-input=snare] details.picker")
+    pk = _flash(page, 2)
+    page.evaluate(f"document.querySelector('{pk} summary').scrollIntoView({{block: 'center'}})")
+    _open(page, pk)
+    page.wait_for_timeout(2500)  # past a kit poll: the redraw leaves an open picker alone
+    assert page.evaluate(f"document.querySelector('{pk}').open")
+    page.mouse.move(640, 650)
+    page.mouse.wheel(0, 40)  # the page scrolls a little: the list moves with its summary
+    page.wait_for_timeout(150)
+    b = _body_box(page, pk)
+    assert not b["open"] or abs(b["top"] - (b["sBottom"] + 4)) < 2 or abs(b["bottom"] - (b["sTop"] - 4)) < 2
+
+
+def test_b2_closes_when_its_summary_scrolls_out_of_sight(ui):
+    page, *_ = ui
+    page.set_viewport_size({"width": 1280, "height": 500})
+    go(page, "drum")
+    page.wait_for_selector("#kit-rows tr[data-input=snare] details.picker")
+    pk = _flash(page, page.locator("#kit-rows tr").count())
+    page.evaluate(f"document.querySelector('{pk} summary').scrollIntoView({{block: 'end'}})")
+    _open(page, pk)
+    page.evaluate("document.scrollingElement.scrollTop = 0")  # back to the top: the last row is below the window
+    page.wait_for_function(f"document.querySelector('{pk} summary').getBoundingClientRect().top > innerHeight")
+    page.wait_for_function(f"!document.querySelector('{pk}').open")
+    assert not page.evaluate(f"document.querySelector('{pk} .picker-body').classList.contains('floating')")
+
+
+def test_b2_groups_picker_and_phone_sheet_unchanged(ui):
+    page, *_ = ui
+    go(page, "drum")
+    pk = "#drum-exclude-picker"
+    page.wait_for_selector(pk)
+    _open(page, pk)
+    page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 390, "height": 800})  # phone: the bottom sheet, not floating
+    page.wait_for_timeout(50)
+    page.click(f"{pk} summary")
+    page.wait_for_function(f"document.querySelector('{pk}').open")
+    page.wait_for_timeout(50)
+    got = page.evaluate(f"""() => {{ const b = document.querySelector('{pk} .picker-body'), cs = getComputedStyle(b);
+      return [b.classList.contains('floating'), cs.position, cs.bottom]; }}""")
+    assert got == [False, "fixed", "16px"]
