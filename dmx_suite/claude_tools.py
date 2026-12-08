@@ -120,7 +120,10 @@ TEMPO FROM THE DRUMS (v6): the band plays without a click, so the module's MIDI 
   the seed (no half / double time lock). Output: median of 8 beats, moves only when > 3 % off for 4 beats
   (then glides), a > 15 % change only after 8 beats (re-seed); phase nudged <= 10 % a beat. Low confidence
   (fills, breakdowns, drums stopped) = freewheel at the last tempo, never timers. tempo_status: BPM, beat,
-  bar, confidence, freewheel, seed source. set_tempo_params tunes it live (save to keep). step_beats steps
+  bar, confidence, freewheel, seed source. v26.2 groove seed (auto_seed, on by default): with no tap / count-in,
+  or after a stop, the playing alone seeds it (folded into bpm_min-bpm_max, default 70-180, once it holds for
+  auto_seed_beats, default 8; seed source `groove`); a tap or count-in still wins at once. tempo_status adds
+  candidate_bpm, candidate_confidence, waiting_for. set_tempo_params tunes it live (save to keep). step_beats steps
   and beat-synced effects follow it; step_s scenes stay on timers. Source off: last BPM (120 if none).
 DARKNESS AND LIT (v6): darkness puts BLACK INTO THE AUTOPILOT'S EFFECTS, it is not a dimmer. Under the 0.05
   band profile black is always colour off (RGB/W/A/UV 0), never intensity or the dimmer; MASTER keeps on/off;
