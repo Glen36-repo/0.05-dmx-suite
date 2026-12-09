@@ -565,6 +565,14 @@ Brief `docs/tempo-auto-seed-brief.md` (rig 08/12/2026: the Band kit has no `coun
 
 Decided 08/12/2026.
 
+## Bug run 09/12/2026 (Drum page width, pickers, Move FX master size, Random positions moving)
+
+Brief `docs/bugs-2026-12-09-brief.md`, plan `docs/bugs-2026-12-09-plan.md`. Show file format 21.
+
+- B1 / B2: the Drum page uses the whole window; the shared tick-box picker floats its open list (position: fixed) beside its summary so a table's scroll box can't clip it (phones keep the bottom sheet, `.does-target` opens in place).
+- B3: changes the v22 Part C decision "old rigs pinned as before": format 21 drops every `size: as_before`, so every shape Move FX follows Master unless it has its own metres. Own metres still win over Master (no hard master; open item, assumed by the brief). `set_fx_size {fx: all}`; the Master status reports `following`.
+- F1: `random_moving` (Random positions moving): a centripetal Catmull-Rom curve through random spots, lit, never stopping; low mood uses its own time per spot (the Autopilot marks its Move layer `mood: low`). Follows Master from the start (`AFTER_20`).
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

@@ -2,6 +2,21 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v26.3 — bug run 09/12/2026)
+
+Brief `docs/bugs-2026-12-09-brief.md`, plan `docs/bugs-2026-12-09-plan.md`.
+
+### Added
+- **New Move FX: Random positions moving** (`random_moving`, F1; LOW / MID / HIGH): the heads drift lit round the stage and never stop, on a smooth curve (centripetal Catmull-Rom) through random spots, passing through a new spot every **time per spot** (period, 2 s by default). Never dark, no hold (unlike Random positions and Searchlight). In a low-mood song the Autopilot plays it at its **low mood time per spot** (5 s). **Beats** steps on the tempo (doubled in low mood); **spread** (1 = each head its own path), **mirror**, optional **points** / tags. Follows the Move FX master size from the start; Feel speed scales the time per spot; head trim, limits and room zones still apply. A hop faster than the head type's move speed is shortened so the real head keeps up with the 3D view. In the FX settings panel, the Autopilot bank, the 3D view and `list_fx` / `get_fx` / `save_fx` like the other Move FX.
+
+### Fixed
+- **Drum page scrolled sideways at every window width** (B1): the page was capped at 1200 px and the kit table was wider than that (the Trigger field's 260 px minimum, headers that never wrapped). The Drum page now uses the whole window like Autopilot, Live, Layout and Monitor; the long headers wrap, the Flash light picker is at most 200 px (its summary ellipsises) with the % field beside it, and the Trigger field takes the spare width, so the table grows with the window. A narrow window (760 px) still scrolls the table.
+- **Drum page Flash light pickers were cut off** (B2): the list opened inside the kit table's scroll box, which clipped it (worst on the bottom rows). Every tick-box picker (Drum page, Fixtures › Groups, Autopilot, Palettes) now opens its list beside the summary, above the page: downward when there's room, else upward, as tall as the room allows (at least 200 px), never wider than the window. It stays attached while the page or table scrolls and closes when its summary scrolls out of sight. An open picker isn't redrawn away by the kit table's refresh. Phones keep the bottom sheet; the light picker inside an input's Does list still opens in place.
+- **Move FX master size did nothing to most Move FX** (B3): the v22 upgrade (file format 20) pinned every older shape Move FX to **As before**, which ignores Master; on the live rig that was 17 of the 21. **Show file format 21**: every As before is dropped when the show opens, so those FX follow Master; an FX with its own size in metres keeps it (own metres still win over Master). The original is backed up first and the start-up line lists the FX moved (also in the log and the backup's note).
+- **Autopilot › Move FX**: under the Master size, **Following Master: n of m Move FX**; when some don't, **Put all on Master** (was Set all to Master) lists them, asks, and clears their own sizes. Every shape Move FX tile says where its size comes from: **Master**, **4.0 m (own)** or **As before (ignores Master)**.
+- Claude: `set_fx_size {fx: "all", size: "master"}` puts every shape Move FX on Master; `autopilot_status` › `move_master.following` = {master, of, own, as_before}.
+- **Heads › dragging a point crosshair could let go mid-drag**: a points or catalogue load landing during the drag redrew the crosshairs and dropped it, so the point wasn't saved. The redraw now waits for the release.
+
 ## Unreleased (v26.2 — tempo from the groove)
 
 ### Added

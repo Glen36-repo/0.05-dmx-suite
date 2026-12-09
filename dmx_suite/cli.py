@@ -331,6 +331,8 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
         upgraded = []
     if upgraded:
         out(f"show files upgraded to the current format (originals in .backups): {', '.join(upgraded)}")
+        for line in upgrader.upgrade_notes:  # bug run 09/12/2026 B3: e.g. which Move FX now follow Master
+            out(f"  {line}")
     try:  # v26 B3: rig points / room zones -> the show-wide points.yaml, once (backed up)
         moved = upgrader.migrate_points(getattr(args, "rig", None))
         if moved.get("tidied"):  # v26.1: the long migrated names, once

@@ -210,6 +210,9 @@ v25 adds:
 - **Beat step** (MID / HIGH): snaps between fixed spots round the centre (**steps**, 4 = a diamond: up, right, down, left), one step every 2 beats (or the period without a tempo), still between. **Spread** (Feel fan) puts the heads on different spots of the same round. Unlike **Beat stabs** it needs no kit / singer / audience points.
 - **Can-can** (MID / HIGH, 2+ heads): a tilt sweep with odd and even heads (left to right on stage) in opposition, half a cycle apart; pan stays at the centre (plus the head trim's width). In the scene builder it's `tilt_sweep` with **alternate** on.
 
+Bug run 09/12/2026 adds:
+- **Random positions moving** (LOW / MID / HIGH): the heads drift lit and never stop, on a smooth curve through random spots, passing through a new spot every **period** (time per spot, 2 s by default; 0.5–10 s). Unlike **Random positions** it never moves dark or holds; unlike **Searchlight** it never eases to a stop. **Low mood time per spot** (5 s) is used when the Autopilot plays it in a low-mood song. **Beats** (0 = use the time): one spot every n beats on the tempo (low mood: every 2n). **Spread** 1 = each head its own path; **mirror**: one path, right heads mirrored. **Points** (or tags): only those saved points. The spots fall round the centre inside the Move master size; Feel speed scales the time per spot. If a hop is faster than a head type can travel (its **move speed** in the fixture type), that hop is shortened so the real head keeps up with the 3D view. Head trim, limits and room zones still apply.
+
 v9 adds **stage space** for calibrated heads (see [Calibrating moving heads](calibration.md#effects-in-stage-space)): the setting **space** is **auto** (stage on calibrated heads, else head), **head** (pan / tilt, as before) or **stage** (shapes and directions in metres in the room, the same on every head however it's mounted). And **Follow**: the heads travel together along a path through your stage points (a leg every **beats**), or track a live target Claude sets; it needs a calibrated head.
 
 The kit, singer and audience sides come from your saved points: a point picked in the FX settings, else one called `kit` / `drum_kit`, `singer`, `audience_l` / `stage_l`, `audience_r` / `stage_r`, else one tagged `kit`, `singer`, `left`, `right`, else a default spot. Beat-based moves follow the e-drum or tap tempo. Set up Position and Point tour in the FX settings panel (point dropdowns and lists) and **Duplicate** for more versions ("Position: singer", "Tour: audience sweep"). A Position or Point tour whose points aren't on this rig is greyed out; a missing point in a list is skipped (the show check says so).
@@ -288,7 +291,7 @@ One size in metres for every Autopilot Move FX, so they all draw the same size i
 | Lissajous search | the width of the box it searches |
 | Tilt nod | the drift (the dip is a quarter of it) |
 | Contrast | the circle's diameter / the figure 8's width |
-| Random positions, Searchlight | the area the random spots fall in (its diameter, round the centre) |
+| Random positions, Searchlight, Random positions moving | the area the random spots fall in (its diameter, round the centre) |
 | Beat step | the diamond's width (corner to corner) |
 | Centre / kit, Fly-out, Converge / split, Beat stabs, Point tour, Follow, Position, Sky scan | no size (they go to points; Sky scan sweeps the ceiling) |
 
@@ -296,8 +299,9 @@ One size in metres for every Autopilot Move FX, so they all draw the same size i
 - Calibrated heads draw it exactly in the room. Other heads turn metres into pan / tilt from how far the head is from mid-stage: its 3D place (3D window, Setup) if it's set, else **Default throw** (5 m). The FX settings say **approx size** then.
 - A change glides in over about a second, never a jump while lit. The 3D window shows a faint circle of the new size for 2 s.
 - **Per FX** (long-press a tile, **Size**): greyed with **Master** while it follows. Type a size to make it an **Override** (the tile gets the override dot); **Use master** puts it back. **no size** on the point FX.
-- **As before**: a show from before v22 keeps every Move FX exactly as it was (its old size settings), shown as "As before (≈ X m)". **Use master** or a size moves it onto the new model.
-- **Set all to Master** lists the overrides and As before FX, asks, then puts them all on Master.
+- **Each tile says where its size comes from**: **Master**, **4.0 m (own)** (its own size: it ignores Master) or **As before (ignores Master)**.
+- Under the Master size: **Following Master: n of m Move FX**. When some don't, **Put all on Master** lists them (own sizes and As before), asks, then puts them all on Master.
+- **As before** (old size settings, "As before (≈ X m)" in the FX settings): v22 kept every Move FX of an older show like that, so the Master size did nothing to them. From 09/12/2026 a show opened with them is moved onto Master (file format 21; the original backed up, and the start-up line lists the FX moved). An FX with its own metres keeps them: own metres win over Master.
 - Under gig lock the Master row works (a performance control, saved a second after the last change); per-FX sizes and Set all can't be changed.
 - MIDI: `move_size_master` on a CC, across the rig's MIDI range (1–6 m).
 - Rig file: `autopilot: move_master: {size_m: 3.0, default_throw_m: 5.0, midi_range_m: [1.0, 6.0]}`; per FX `autopilot: fx: <id>: size: 4.0` or `as_before`. Show file format 20.
@@ -309,7 +313,7 @@ Fit what the Autopilot's Move FX do to the room without editing any FX. A small 
 - **Width** (Narrower ↔ Wider, −100 … +100): how far every moving head moves about its centre aim, from half to double.
 - **Throw** (Stage ↔ Crowd, −100 … +100): moves where the heads aim, upstage or out to the audience. At full it's 3 m on a calibrated or matched head, and a tilt offset on the others.
 - 0 = as the FX are written. Double-click a slider to put it back to 0; **Reset** puts both back.
-- Only the Autopilot's shape Move FX are trimmed: the sweeps (Can-can too), circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan and contrast. Moves that go where they're told aren't trimmed: Centre / kit, Random positions, Searchlight, Beat step, Fly-out, Converge / split, Beat stabs, Follow, Position and Point tour. Nor are manual aim, stage points, or FX played from Override or scenes.
+- Only the Autopilot's shape Move FX are trimmed: the sweeps (Can-can too), circle, figure 8, fan, swim, float, ballyhoo, audience sweep, crossfire, mirror, pendulum, spiral, shapes, lissajous, tilt nod, sky scan, contrast and Random positions moving. Moves that go where they're told aren't trimmed: Centre / kit, Random positions, Searchlight, Beat step, Fly-out, Converge / split, Beat stabs, Follow, Position and Point tour. Nor are manual aim, stage points, or FX played from Override or scenes.
 - Head limits and room zones always win. A wide or crowd setting stops at the limit or the audience zone, and the strip shows **Limited by zone**.
 - Changes glide in over about a second and are saved with the rig a second after the last change.
 - Works under gig lock (a performance trim, like the energy controls).

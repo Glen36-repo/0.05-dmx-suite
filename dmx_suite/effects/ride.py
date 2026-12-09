@@ -11,6 +11,7 @@ import math
 import random
 from typing import Any
 
+from .. import stagegeo as g
 from ..headtrim import TRIM, TRIMMED_PATTERNS
 from ..look import Colour
 from . import stagemove
@@ -42,7 +43,9 @@ MOVE_PATTERNS = ("pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", 
                  # v9 (Part D): heads track a stage target (a path through stage points, or a live target)
                  "follow",
                  # v25: lit glide and hold between random spots; snaps between fixed spots on the beat
-                 "searchlight", "beat_step")
+                 "searchlight", "beat_step",
+                 # bug run 09/12/2026 F1: lit, never stopping, on a smooth curve through random spots
+                 "random_moving")
 SHAPES = ("square", "triangle", "star")
 # v8 role points: where a Move FX looks for the kit, the singer and the audience sides. A setting names
 # one; else a saved point with one of these names; else one tagged with the role; else a default spot
@@ -141,7 +144,9 @@ class Move(Effect):
     help = ("Moving heads: pan or tilt sweep, circle, figure 8, fan out and in, swim, float, hold a point, jump "
             "between points (dark), crossfire, audience sweep, ballyhoo. Searchlight glides lit from one random spot to "
             "the next and holds (no saved points, never dark: unlike Point tour and Random positions). Beat step snaps "
-            "between fixed spots round the centre on the beat (no saved points, unlike Beat stabs). Head limits still apply.")
+            "between fixed spots round the centre on the beat (no saved points, unlike Beat stabs). Random positions moving "
+            "drifts lit on a smooth curve through random spots, a new spot every period, never stopping (no hold, "
+            "never dark). Head limits still apply.")
     movement = True
     params = [
         Param("pattern", "choice", "pan_sweep", choices=MOVE_PATTERNS),
@@ -187,6 +192,11 @@ class Move(Effect):
               help="beat_step: how many fixed spots round the centre (4 = a diamond); needs no saved points (Beat stabs "
                    "uses the kit / singer / audience points)"),
         Param("alternate", "bool", False, help="tilt_sweep: odd / even heads in opposition (Can-can)"),
+        # bug run 09/12/2026 F1
+        Param("low_period_s", "number", 5.0, lo=0.5, hi=10, label="low mood time per spot (s)",
+              help="random_moving: time per spot when the Autopilot plays it in low mood (period = the time per spot "
+                   "otherwise; beats doubles in low mood)"),
+        Param("mood", "text", None, help="Autopilot only: the mood the look was picked in (random_moving: low = slower)"),
         *SPREAD_PARAMS,
     ]
 
@@ -199,12 +209,18 @@ class Move(Effect):
         p["_points"] = {}
         if p["pattern"] in ROLE_PATTERNS:  # v8: kit / singer / audience sides
             p["_roles"] = _role_points(ctx, p, ROLE_PATTERNS[p["pattern"]])
-        if p["pattern"] == "random_points" and p.get("points"):  # v23 A1: only these points
+        rnd = p["pattern"] in ("random_points", "random_moving")
+        if p["pattern"] == "random_moving":  # F1 head speed guard: each head type's travel times
+            from ..place3d import type_figures
+
+            fx = ctx.patch.fixtures
+            p["_speed"] = {f: dict(type_figures(fx[f].type).get("move_speed") or {}) for f in ctx.targets if f in fx}
+        if rnd and p.get("points"):  # v23 A1: only these points
             pts = {n: ctx.pal.positions_for(n, ctx.targets, ctx.what) for n in p["points"] if n in ctx.pal.positions}
             p["_points"] = {n: v for n, v in pts.items() if v}
-        elif p["pattern"] == "random_points" and not tags:
+        elif rnd and not tags:
             pass  # v23 A1: random positions round the centre, no saved points needed
-        elif p["pattern"] in ("point", "random_points", "crossfire", "beat_stabs"):
+        elif p["pattern"] in ("point", "random_points", "random_moving", "crossfire", "beat_stabs"):
             for names in (_tagged(ctx, tags), _tagged(ctx, [])):  # by tag; else any point (a rig not tagged yet)
                 pts = {n: ctx.pal.positions_for(n, ctx.targets, ctx.what) for n in names}
                 p["_points"] = {n: v for n, v in pts.items() if v}
@@ -255,6 +271,9 @@ class Move(Effect):
                 continue
             if pat == "beat_step":  # v25
                 self._beat_step(p, run, un, n, rp, rt, cp, ct)
+                continue
+            if pat == "random_moving":  # bug run 09/12/2026 F1
+                self._random_moving(p, run, un, rp, rt, cp, ct, un.fid in right, trim)
                 continue
             if stagemove.in_stage(p, un.fid):  # v9: in metres in the room
                 tgt = stagemove.target(p, un, ph, a, n, un.fid in right, run)
@@ -369,12 +388,11 @@ class Move(Effect):
             run.aim(un, *p["_points"][names[0]][un.fid])
 
     def _disc_spot(self, p: dict[str, Any], un: Unit, key: str, k: int, stage: bool, rp: float, rt: float, cp: float,
-                   ct: float) -> tuple[float, float, float]:
+                   ct: float, uv: tuple[float, float] | None = None) -> tuple[float, float, float]:
         """A random spot for slot k, even over the size footprint round the centre: a point in metres on the plane
-        (stage space), else (pan, tilt, 0). Deterministic per seed / key / slot."""
-        rng = random.Random(seed(p["seed"], key, k))
-        rad, ang = math.sqrt(rng.random()), 2 * math.pi * rng.random()  # even over the disc
-        u, v = rad * math.cos(ang), rad * math.sin(ang)
+        (stage space), else (pan, tilt, 0). Deterministic per seed / key / slot. `uv`: place this point of the unit
+        disc instead (F1: a guarded or curved spot)."""
+        u, v = uv if uv is not None else _unit_spot(p, key, k)
         if stage:
             geo = p["_geo"]
             r = p.get("size_m", 1.5)
@@ -425,6 +443,104 @@ class Move(Effect):
         else:
             run.aim(un, cp + rp * u, ct + rt * v)
 
+    def _rm_slot_s(self, p: dict[str, Any]) -> float:
+        """random_moving's time per spot: the period (low mood: low_period_s), or `beats` beats (low mood: twice)."""
+        from ..tempo import BEAT_S
+
+        low = p.get("mood") == "low"
+        if p["beats"]:
+            return max(0.05, p["beats"] * (2 if low else 1) * BEAT_S)
+        return min(10.0, max(0.5, float(p.get("low_period_s", 5.0) if low else p["period_s"])))  # 0.5-10 s a spot
+
+    def _rm_scale(self, p: dict[str, Any], un: Unit, stage: bool, rp: float, rt: float) -> tuple[float, float]:
+        """Pan / tilt share one unit of the footprint disc moves this head (for the speed guard)."""
+        if not stage:
+            return abs(rp), abs(rt)
+        geo = p["_geo"]
+        r = float(p.get("size_m", 1.5))
+        pl, c = stagemove.plane(p, geo), stagemove.centre(p, geo)
+        try:
+            aims = [g.aim(geo.poses[un.fid], pl.point(c, a, b), None, geo.limits[un.fid])
+                    for a, b in ((r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r))]
+        except Exception:  # noqa: BLE001 - a point at the head: no guard rather than no move
+            return 0.0, 0.0
+        kp = max(abs(aims[0].pan - aims[1].pan), abs(aims[2].pan - aims[3].pan)) / 2
+        kt = max(abs(aims[0].tilt - aims[1].tilt), abs(aims[2].tilt - aims[3].tilt)) / 2
+        return kp, kt
+
+    def _random_moving(self, p: dict[str, Any], run: Run, un: Unit, rp: float, rt: float, cp: float, ct: float,
+                       right: bool, trim: Any) -> None:
+        """random_moving (bug run 09/12/2026 F1): lit and always moving, on a centripetal Catmull-Rom curve through
+        random spots (k-1, k, k+1, k+2), so the beam passes through spot k at t = k x the time per spot and never
+        stops. Spots as Random positions (`_disc_spot`: round the centre inside the size footprint, metres on
+        calibrated heads, pan / tilt on the others), or the `points` / `tags` points. `spread` puts the heads out of
+        step (1 = each head its own path); `mirror`: one path, right heads mirrored. Head speed guard: a hop the head
+        can't make in one slot (its type's move_speed) is shortened toward the spot. Stateless from the seed (the
+        guard's walk is memoised per layer); head trim, limits and zones after (rule 8). Never dark."""
+        slot_s = self._rm_slot_s(p)
+        x = run.t / slot_s + p["spread"] * un.u
+        k = math.floor(x)
+        f = x - k
+        mirror = bool(p["mirror"])
+        key = un.fid if p["spread"] and not mirror else ""
+        names = [n for n, v in p["_points"].items() if un.fid in v]
+        stage = stagemove.in_stage(p, un.fid) and not names
+        spd = p.get("_speed", {}).get(un.fid, {})
+        lp = GUARD_MARGIN * slot_s / max(0.05, float(spd.get("pan_s", 2.5)))  # share of the pan range per slot
+        lt = GUARD_MARGIN * slot_s / max(0.05, float(spd.get("tilt_s", 1.5)))
+        if names:  # saved points: pan / tilt of this head; the guard works in shares directly
+            def raw(j: int) -> Pt:
+                return tuple(p["_points"][names[_deck(len(names), seed(p["seed"], key), j)]][un.fid])
+
+            kp = kt = 1.0
+        else:
+            def raw(j: int) -> Pt:
+                return _unit_spot(p, key, j)
+
+            kp, kt = self._rm_scale(p, un, stage, rp, rt)
+        pts = self._rm_guarded(p, un.fid, raw, k, kp, kt, lp, lt, bool(names))
+        at = _catmull(*pts, f)
+        sign = -1.0 if mirror and right and not names else 1.0
+        if names:
+            pan, tilt = at
+        elif stage:
+            geo = p["_geo"]
+            tgt = self._disc_spot(p, un, key, k, True, rp, rt, cp, ct, (sign * at[0], at[1]))
+            if trim is not None:
+                tgt = trim.apply_stage(un.fid, tgt, stagemove.centre(p, geo), run.now)
+            run.aim(un, *stagemove.aim_head(p, un, tgt))
+            return
+        else:
+            pan, tilt = cp + sign * rp * at[0], ct + rt * at[1]
+        if trim is not None:
+            pan, tilt = trim.apply_head(un.fid, pan, tilt, cp, ct, run.now)
+        run.aim(un, pan, tilt)
+
+    def _rm_guarded(self, p: dict[str, Any], fid: str, raw: Any, k: int, kp: float, kt: float, lp: float, lt: float,
+                    points: bool) -> tuple[Pt, Pt, Pt, Pt]:
+        """Spots k-1 .. k+2 after the head speed guard: each hop at most what the head can travel in a slot, the walk
+        g(j) = g(j-1) + the hop toward raw(j), shortened if needed. Most heads never need it (raw spots as they are);
+        when one does, the walk is kept per layer from the first slot it played, so it's the same every frame."""
+        far = 1.0 if points else 2.0  # the longest hop: the pan / tilt range, or across the footprint disc
+        if kp * far <= lp and kt * far <= lt:  # this head always keeps up
+            return raw(k - 1), raw(k), raw(k + 1), raw(k + 2)
+        cache = p.setdefault("_rm_walk", {})
+        sig = (round(kp, 3), round(kt, 3), round(lp, 3), round(lt, 3))
+        w = cache.get(fid)
+        if w is None or w["sig"] != sig or k - 1 < min(w["g"]):  # first play, a new size, or played again from earlier
+            w = cache[fid] = {"sig": sig, "g": {k - 1: raw(k - 1)}}
+        g_ = w["g"]
+        top = max(g_)
+        for j in range(top + 1, k + 3):
+            a, b = g_[j - 1], raw(j)
+            d = [y - x for x, y in zip(a, b, strict=True)]
+            dp, dt = abs(d[0]) * kp, abs(d[1]) * kt
+            sc = min(1.0, lp / dp if dp > 1e-12 else 1.0, lt / dt if dt > 1e-12 else 1.0)
+            g_[j] = tuple(x + dx * sc for x, dx in zip(a, d, strict=True))
+        for j in [j for j in g_ if j < k - 1]:  # the past isn't needed again
+            del g_[j]
+        return g_[k - 1], g_[k], g_[k + 1], g_[k + 2]
+
     def _random(self, p: dict[str, Any], run: Run, un: Unit, rp: float, rt: float, cp: float, ct: float) -> None:
         """random_points (v23 A1): a new spot per head every period (or `beats`), staggered by `spread`. The spot
         is one of the `points` / `tags` points when given (never the same twice in a row), else a random position
@@ -456,6 +572,40 @@ class Move(Effect):
             old = spot(slot - 1)
             new = (old[0] + (new[0] - old[0]) * k, old[1] + (new[1] - old[1]) * k, old[2] + (new[2] - old[2]) * k)
         self._put(p, run, un, stage, new)
+
+
+def _unit_spot(p: dict[str, Any], key: str, k: int) -> tuple[float, float]:
+    """Slot k's random point of the unit disc (even over it), from the seed."""
+    rng = random.Random(seed(p["seed"], key, k))
+    rad, ang = math.sqrt(rng.random()), 2 * math.pi * rng.random()
+    return rad * math.cos(ang), rad * math.sin(ang)
+
+
+Pt = tuple[float, ...]
+
+
+def _catmull(p0: Pt, p1: Pt, p2: Pt, p3: Pt, f: float) -> Pt:
+    """Centripetal Catmull-Rom (alpha 0.5) between p1 (f = 0) and p2 (f = 1): passes through every spot, no loops or
+    cusps, never stops between distinct spots (Barry-Goldman)."""
+    def knot(t: float, a: Pt, b: Pt) -> float:
+        return t + max(1e-6, math.dist(a, b)) ** 0.5
+
+    def lerp(a: Pt, b: Pt, ta: float, tb: float, t: float) -> Pt:
+        w = (t - ta) / (tb - ta)
+        return tuple(x + (y - x) * w for x, y in zip(a, b, strict=True))
+
+    t0 = 0.0
+    t1 = knot(t0, p0, p1)
+    t2 = knot(t1, p1, p2)
+    t3 = knot(t2, p2, p3)
+    t = t1 + (t2 - t1) * f
+    a1, a2, a3 = lerp(p0, p1, t0, t1, t), lerp(p1, p2, t1, t2, t), lerp(p2, p3, t2, t3, t)
+    b1, b2 = lerp(a1, a2, t0, t2, t), lerp(a2, a3, t1, t3, t)
+    return lerp(b1, b2, t1, t2, t)
+
+
+GUARD_MARGIN = 0.6  # F1: a hop may use this share of the head's full-speed travel in one slot (the curve's peak speed
+# runs above its average); the rest is headroom so the real head keeps up with the 3D view
 
 
 def _deck(n: int, sd: int, k: int) -> int:

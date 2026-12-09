@@ -21,7 +21,7 @@ from dmx_suite.fxoverrides import parse as parse_fx
 from dmx_suite.fxoverrides import rig_items
 from dmx_suite.headtrim import TRIM
 from dmx_suite.movemaster import MASTER
-from dmx_suite.versions import AFTER_20, FORMAT, upgrade
+from dmx_suite.versions import AFTER_20, FORMAT, _rig_19_to_20
 
 from rulecheck import PROFILES, build
 
@@ -56,7 +56,8 @@ def test_c1_table_every_shape_fx_follows_master_and_the_rest_have_no_size():
     assert set(SIZED) == {"pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", "float", "crossfire",
                           "audience", "ballyhoo", "mirror", "pendulum", "spiral", "shape", "lissajous", "tilt_nod",
                           "contrast", "random_points",  # v23 A1: Random positions' footprint follows Master
-                          "searchlight", "beat_step", "can_can"}  # v25
+                          "searchlight", "beat_step", "can_can",  # v25
+                          "random_moving"}  # bug run 09/12/2026 F1
     for i in ITEMS:
         if i.bank != "move":
             continue
@@ -191,12 +192,13 @@ def test_glide_reaches_the_new_size_in_about_a_second_with_no_jump():
 
 
 def test_format_20_upgrade_pins_old_rigs_as_before_and_their_layers_are_unchanged():
+    """The 19 -> 20 step on its own (bug run 09/12/2026 B3: format 21 drops the pins again, test_bugs_2026_12_09)."""
     assert FORMAT >= 20
-    old = {"version": 19, "name": "r", "profile": "generic",
+    old = {"name": "r", "profile": "generic",
            "autopilot": {"fx": {"circle": {"priority": 4}, "ballyhoo": {"size": 4.0}},
                          "variants": {"fan_v1": {"of": "fan", "params": {"period_s": 12}},
                                       "kit_v1": {"of": "kit"}}}}
-    new = upgrade(copy.deepcopy(old), "rig")
+    new = _rig_19_to_20(copy.deepcopy(old))
     ap = new["autopilot"]
     assert ap["fx"]["circle"] == {"priority": 4, "size": "as_before"}
     assert ap["fx"]["ballyhoo"] == {"size": 4.0}  # a size already set is kept
@@ -205,7 +207,7 @@ def test_format_20_upgrade_pins_old_rigs_as_before_and_their_layers_are_unchange
     assert "kit" not in ap["fx"] and ap["variants"]["fan_v1"]["size"] == "as_before"
     assert "size" not in ap["variants"]["kit_v1"]
     assert ap["move_master"] == {"size_m": 3.0}
-    assert upgrade({"version": 19, "name": "r"}, "rig")["autopilot"]["fx"]["circle"] == {"size": "as_before"}
+    assert _rig_19_to_20({"name": "r"})["autopilot"]["fx"]["circle"] == {"size": "as_before"}
     cfg = parse_config(ap)
     items = rig_items(cfg)
     # "as before" = the v21 layer: old size scaling, no Master keys

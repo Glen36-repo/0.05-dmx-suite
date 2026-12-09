@@ -73,7 +73,8 @@ function draw() {
   for (const [pid, piece] of Object.entries(kit?.pieces || {})) {
     Object.entries(piece.zones).forEach(([zid, z], i) => rows.push(row(pid, piece, zid, z, i === 0)));
   }
-  redrawLater = busy($("#kit-rows")); // #71: a field in the table is in use: the next poll redraws it
+  // #71: a field in the table is in use (B2 09/12/2026: or a Flash picker is open): the next poll redraws it
+  redrawLater = busy($("#kit-rows")) || !!$("#kit-rows details.picker[open]");
   if (!redrawLater) $("#kit-rows").replaceChildren(...rows);
   live();
 }

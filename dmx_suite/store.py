@@ -28,6 +28,7 @@ from typing import Any
 
 import yaml
 
+from . import versions
 from .atomicio import TEMP_PATTERN, write_atomic
 from .fixtures import ConfigError, Kind
 from .showfiles import check_all, check_light
@@ -128,6 +129,7 @@ class ShowStore:
         # v24 (#73): how long each save took, by stage (copy, check, backup, write, after), newest last
         self.timings: deque[dict[str, Any]] = deque(maxlen=50)
         self._stages: dict[str, float] = {}
+        self.upgrade_notes: list[str] = []  # bug run 09/12/2026 B3: what the last start-up upgrade moved
 
     @contextmanager
     def acting(self, who: str) -> Iterator[None]:
@@ -209,15 +211,19 @@ class ShowStore:
         with self._lock:
             changes: dict[Path, str | None] = {}
             before_v5 = before_v15 = False
+            self.upgrade_notes = []  # bug run 09/12/2026 B3: what the steps changed that a person should hear
             for p in show_files(self.root):
                 try:
                     if needs_upgrade(p):
+                        versions.NOTES.clear()
                         text = p.read_text(encoding="utf-8")
                         raw = yaml.safe_load(text)
                         was = format_of(raw if isinstance(raw, dict) else {}, p.name)
                         before_v5, before_v15 = before_v5 or was < 5, before_v15 or was < 15
                         data = upgrade(raw, kind_of(p), p.name)  # no version: = format 1
                         changes[p] = update_text(text, stamped(data))
+                        rel = p.relative_to(self.root).as_posix()
+                        self.upgrade_notes += [f"{rel}: {n}" for n in versions.NOTES]
                 except (FormatError, ConfigError, OSError, yaml.YAMLError):
                     continue  # newer format or broken: loading reports it
             if before_v5:
@@ -233,7 +239,11 @@ class ShowStore:
             if not changes:
                 return None, []
             names = [p.relative_to(self.root).as_posix() for p in changes]  # same on Windows and Linux
-            return self._commit(changes, f"upgrade to file format {FORMAT}: {', '.join(names)}"), names
+            note = f"upgrade to file format {FORMAT}: {', '.join(names)}"
+            for line in self.upgrade_notes:
+                log.warning("show file upgrade: %s", line)
+                note += f"\n{line}"
+            return self._commit(changes, note), names
 
     def migrate_points(self, running: str | None = None, dry_run: bool = False) -> dict[str, Any]:
         """v26 B3: move every rig's points and room zones into the show-wide points.yaml, the Daslight edge points into

@@ -45,7 +45,8 @@ MOODS = ("low", "mid", "high")
 # settings the panel doesn't offer: colours come from the playing palette, fixtures from the bank; free text
 # (tags, seed) and positions (points come with v8 Part B's Position / Point tour) aren't per-look settings
 FIXED_PARAMS = {"colour", "colours", "background", "fixtures", "blend", "tags", "seed",
-                "size_master", "size_k"}  # v22: set by the Autopilot from the Master size
+                "size_master", "size_k",  # v22: set by the Autopilot from the Master size
+                "mood"}  # F1 09/12/2026: set by the Autopilot (the mood the look was picked in)
 FIXED_KINDS = {"colour", "colours", "position", "text"}
 VARIANT_ID = re.compile(r"^(?P<of>[a-z0-9_]+)_v(?P<n>\d+)$")
 

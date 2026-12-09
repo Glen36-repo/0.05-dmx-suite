@@ -104,7 +104,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """What the autopilot is doing and why: on/off, mood, energy, next change, control priority, and
         the last n decisions (time, energy, mood, look, trigger, reason), and Darkness: current %, its source
         (default / set / slider / cc / claude), each set's stored value and the CC mapped to it; v14 head_trim
-        (the rig's Width / Throw; clamping = heads held back by limits / room zones). Engine must be running."""
+        (the rig's Width / Throw; clamping = heads held back by limits / room zones); move_master (v22) with `following`
+        {master: n, of: m, own: {fx: metres}, as_before: [fx]} = how many shape Move FX follow the Master size.
+        Engine must be running."""
         return t.autopilot_status(n)
 
     @tool
@@ -338,7 +340,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def set_fx_size(fx: str | list[str], size: str | float = "master") -> str:
         """v22: a Move FX's size: `master` (follows the Move FX master size; also how to undo `as_before`) or metres
-        0.5-10 (an override, e.g. Ballyhoo at 4 m). Several ids at once (Set all to Master). Not during gig lock."""
+        0.5-10 (an override, e.g. Ballyhoo at 4 m). Several ids at once; fx `all` = every shape Move FX (with
+        master: all that don't follow it, i.e. Put all on Master). Not during gig lock."""
         return t.set_fx_size(fx, size)
 
     @tool

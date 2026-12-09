@@ -20,6 +20,81 @@ document.addEventListener("keydown", (e) => {
   for (const p of opened()) { p.open = false; p.querySelector("summary")?.focus(); }
 });
 
+// Bug run 09/12/2026 B2: an open list floats (position: fixed) beside its summary, so a table's scroll box
+// (overflow: auto clips both ways) can't cut it off. Down when there's room, else up; kept attached on resize and
+// on any scroll while open, closed once the summary scrolls out of sight. The phone bottom sheet and the in-place
+// list inside the Does list (.does-target) keep their CSS.
+const PHONE = "(max-width: 760px), (pointer: coarse) and (max-width: 1100px)";
+const GAP = 4, EDGE = 8, MIN_H = 200;
+const floating = new Map(); // body -> listener cleanup
+
+function place(summary, body) {
+  const r = summary.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const clip = clipOf(summary);
+  if (r.bottom <= clip.top || r.top >= clip.bottom || r.right <= clip.left || r.left >= clip.right) return false;
+  const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); // under the sticky top bar?
+  if (at && !summary.contains(at) && !body.contains(at) && !summary.parentElement.contains(at)) return false;
+  body.style.maxHeight = "none";
+  body.style.maxWidth = `${vw - 2 * EDGE}px`;
+  body.style.minWidth = `${Math.min(r.width, vw - 2 * EDGE)}px`;
+  const want = body.scrollHeight + 2;
+  const below = vh - r.bottom - GAP - EDGE, above = r.top - GAP - EDGE;
+  const down = want <= below || below >= above;
+  const room = Math.max(MIN_H, down ? below : above);
+  const h = Math.min(want, room);
+  body.style.maxHeight = `${room}px`;
+  body.style.top = `${down ? r.bottom + GAP : Math.max(EDGE, r.top - GAP - h)}px`;
+  const w = body.offsetWidth;
+  body.style.left = `${Math.max(EDGE, Math.min(r.left, vw - EDGE - w))}px`;
+  body.dataset.dir = down ? "down" : "up";
+  return true;
+}
+
+// the visible box the summary can be seen in: the viewport cut by every scrolling ancestor
+function clipOf(node) {
+  let top = 0, left = 0, bottom = window.innerHeight, right = document.documentElement.clientWidth;
+  for (let p = node.parentElement; p && p !== document.body; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (!/(auto|scroll|hidden)/.test(cs.overflow + cs.overflowX + cs.overflowY)) continue;
+    const b = p.getBoundingClientRect();
+    top = Math.max(top, b.top); left = Math.max(left, b.left); bottom = Math.min(bottom, b.bottom); right = Math.min(right, b.right);
+  }
+  return { top, left, bottom, right };
+}
+
+// an ancestor with a transform / filter / containment would make position: fixed relative to it: keep it in place
+function fixedWorks(node) {
+  for (let p = node.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.transform !== "none" || cs.filter !== "none" || cs.perspective !== "none" || /paint|layout|strict|content/.test(cs.contain)
+      || /transform|filter/.test(cs.willChange)) return false;
+  }
+  return true;
+}
+
+function float(root, summary, body) {
+  if (floating.has(body) || matchMedia(PHONE).matches || root.closest(".does-target") || !fixedWorks(root)) return;
+  body.classList.add("floating");
+  const again = (e) => {
+    if (e && e.type === "scroll" && body.contains(e.target)) return; // the list's own scroll
+    if (!root.open) return unfloat(body);
+    if (!place(summary, body)) root.open = false; // scrolled out of sight: close cleanly
+  };
+  window.addEventListener("resize", again);
+  document.addEventListener("scroll", again, true);
+  floating.set(body, () => { window.removeEventListener("resize", again); document.removeEventListener("scroll", again, true); });
+  if (!place(summary, body)) root.open = false;
+}
+
+function unfloat(body) {
+  floating.get(body)?.();
+  floating.delete(body);
+  body.classList.remove("floating");
+  for (const k of ["top", "left", "maxHeight", "maxWidth", "minWidth"]) body.style[k] = "";
+  delete body.dataset.dir;
+}
+
 export function summaryOf(items, groups, ticked, allText) {
   const on = new Set(ticked);
   const n = items.filter((i) => on.has(i.id)).length;
@@ -103,6 +178,7 @@ export function picker({ items, groups = [], value = [], onChange = () => {}, la
 
   root.addEventListener("toggle", () => {
     if (root.open) for (const p of opened()) if (p !== root && !p.contains(root)) p.open = false; // v15: not the picker it sits in
+    if (root.open) float(root, summary, body); else unfloat(body);
   });
   refresh();
   Object.defineProperty(root, "value", { get: () => [...ticked] });

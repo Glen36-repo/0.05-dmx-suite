@@ -34,7 +34,8 @@ THROW_TILT = 0.1  # of the tilt channel at +-100, heads without a pose in metres
 GLIDE_S = 1.0  # full scale (-100 -> +100) takes this long; a small change is quicker
 TRIMMED_PATTERNS = frozenset({
     "pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", "float", "ballyhoo", "audience", "crossfire",
-    "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan", "contrast"})  # Mirror sweep = pan_sweep
+    "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "sky_scan", "contrast",
+    "random_moving"})  # bug run 09/12/2026 F1  # Mirror sweep = pan_sweep
 
 
 def parse(d: Any) -> dict[str, Any]:
