@@ -58,6 +58,8 @@ def test_key_off_on_drum_suspended_at_every_size(ui, size):
     page.wait_for_selector("#drum:not(.suspended)")
     assert app.engine.drum  # still on: back to drum flash
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")  # the bar still fits
+    if size[0] > 1200:  # the now-playing text keeps its room beside the extra key
+        assert page.locator("#now").bounding_box()["width"] >= 120
     assert page.query_selector(".stage-badge.standby") is None
     assert not errors
 
