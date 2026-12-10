@@ -93,4 +93,6 @@ v13 (brief `docs/v13-brief.md`, plan `docs/v13-plan.md`; same branch `v13-build`
 
 v14 (brief `docs/v14-brief.md`, plan `docs/v14-plan.md`; on `main`, three stacked branches `v14-a-fixes`, `v14-b-trim`, `v14-c-match`, a rig test after each): A 3D Names (key N), palette bank wraps, bar `flip` (3D only, separate from layout `reverse`); B Autopilot head trim (Width / Throw per head, `headtrim.py`); C two-mark beam match (`beammatch.py`, `stagegeo.match_pose`, MCP `beam_match_*`). Show file format 14.
 
+v27 (brief `docs/v27-brief.md`, plan `docs/v27-plan.md`; branch `v27-standby` on `main`): STANDBY master key (`standby.py`, 4 slots per rig, `engine.PRIORITY`: BLACKOUT > MASTER off > STANDBY > DRUM > held Look > between songs > Autopilot; STANDBY suspends rule 2's drum flash). Show file format 22.
+
 Haze is never touched by the autopilot, presets, generator or Flash FX. Every v3 feature gets rule tests under both profiles (`tests/rulecheck.py`).

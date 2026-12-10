@@ -42,7 +42,7 @@ Every setting has a one-line ⓘ and saves as soon as you change it (backed up, 
 - **Auto (pulse)**: pulse level, pulse on-time, pulse interval, random variation (each gap varies by up to ± this %, drawn once per gap), start delay (after Auto is turned on).
 - **Boost**: level, length (0 = while held), cooldown.
 - **Machine protection**: max continuous on-time, rest after it, minimum gap between outputs, warm-up after power-on (counted from when the app starts: no output until then), auto-off after N minutes; the on-time readout.
-- **Linking** (optional, all off by default): more / less haze by Autopilot mood (the interval × the Low / Mid / High multiplier), pause between songs, pause while MASTER is off or BLACKOUT is on (Boost still works). Done in the haze controller only.
+- **Linking** (optional, all off by default): more / less haze by Autopilot mood (the interval × the Low / Mid / High multiplier), pause between songs, pause while MASTER is off or BLACKOUT is on (Boost still works), pause while STANDBY is on (v27). Done in the haze controller only.
 - **Machine**: which light is the haze machine (the others get no haze output), the lowest level that actually makes haze (any output below it is raised to it), the Test burst level and **Test** (3 s; not under gig lock), the manual level and the tap / start-up mode.
 
 In the rig file (`haze:`), levels in %:

@@ -573,6 +573,16 @@ Brief `docs/bugs-2026-12-09-brief.md`, plan `docs/bugs-2026-12-09-plan.md`. Show
 - B3: changes the v22 Part C decision "old rigs pinned as before": format 21 drops every `size: as_before`, so every shape Move FX follows Master unless it has its own metres. Own metres still win over Master (no hard master; open item, assumed by the brief). `set_fx_size {fx: all}`; the Master status reports `following`.
 - F1: `random_moving` (Random positions moving): a centripetal Catmull-Rom curve through random spots, lit, never stopping; low mood uses its own time per spot (the Autopilot marks its Move layer `mood: low`). Follows Master from the start (`AFTER_20`).
 
+## v27 (STANDBY master key)
+
+Brief `docs/v27-brief.md`, plan `docs/v27-plan.md`. Branch `v27-standby` from `main`. Show file format 22 (rig `standby:` block, haze `pause_standby`).
+
+- Priority BLACKOUT > MASTER off > STANDBY > DRUM > held Look > between songs > Autopilot, kept in one place: `engine.PRIORITY` with `Engine.layers()` / `drum_live` / `output()`. STANDBY is a separate engine source laid over the running one, so Resume is a crossfade back and the show underneath keeps its state. The rule layer (rules 1-8) runs on its frames as on any other.
+- STANDBY suspends DRUM (`drum_live`) without changing `engine.drum`; Override holds and Flash FX wait under it.
+- The slots reuse the between-songs picker and `App.moment_player` (the same path as the between-songs scene): a scene plays as authored, a generated look without Darkness.
+- The Autopilot is paused (`pause()`: clocks shifted by the gap, no changes, between-songs / song-start detection off); setlist song starts don't send gear messages.
+- Assumptions (brief silent): STANDBY can be turned on with MASTER off (stays dark, the key says "needs MASTER"); Next look with a held Look behaves as Resume (the hold wins); the key colour is magenta (`--standby`).
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

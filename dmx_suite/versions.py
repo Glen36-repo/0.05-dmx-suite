@@ -25,7 +25,8 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 21  # bug run 09/12/2026 B3: the format-20 `size: as_before` pins are dropped (every Move FX follows Master)
+FORMAT = 22  # v27: rig `standby:` (the STANDBY key's 4 slots, fades, on exit, start-up), haze `pause_standby`
+# 21 bug run 09/12/2026 B3: the format-20 `size: as_before` pins are dropped (every Move FX follows Master)
 # 20 v22 Part C: Move FX master size (`autopilot: move_master`, per-FX `size`); old rigs pinned "as before"
 # 19 v22 Part B: calibration sources axis / stand / approx, head `stand:` / `touches:`, stands.yaml (no upgrade step)
 # 18 v21: outputs.yaml (MIDI out gear), `{send: gear.msg}` parts, setlist `send:` (no upgrade step)
@@ -561,9 +562,24 @@ def _rig_20_to_21(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _rig_21_to_22(d: dict[str, Any]) -> dict[str, Any]:
+    """v27: the STANDBY key. An older rig gets the default `standby:` block written out (4 slots, the default slot,
+    fades, resume on exit, start-up Autopilot LOW) so the file says what the key plays; a `haze:` block gets
+    `pause_standby: false` (the link is off by default). Nothing that plays changes."""
+    from .standby import defaults
+
+    if not isinstance(d.get("standby"), dict):
+        d["standby"] = defaults()
+    hz = d.get("haze")
+    if isinstance(hz, dict):
+        hz.setdefault("pause_standby", False)
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
-            10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15, 19: _rig_19_to_20, 20: _rig_20_to_21},
+            10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15, 19: _rig_19_to_20, 20: _rig_20_to_21,
+            21: _rig_21_to_22},
     "fixtures": {3: _fixtures_3_to_4},
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},

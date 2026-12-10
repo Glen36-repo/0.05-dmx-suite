@@ -1,5 +1,5 @@
 # Full rig. Levels are 0-100 %. Head limits are % of the pan/tilt range.
-version: 21
+version: 22
 name: Full rig
 fixtures: [all]
 
@@ -29,6 +29,7 @@ haze:
   rest_s: 30
   boost_cooldown_s: 20
   auto_off_min: 120
+  pause_standby: false    # v27: no haze while STANDBY is on
 
 startup:
   master: on              # state after a (re)start mid-gig
@@ -85,3 +86,16 @@ positions:
     heads:
       mh_a: {pan: 0.5, tilt: 0.95}
       mh_b: {pan: 0.5, tilt: 0.95}
+
+# v27 STANDBY key: tap plays the default slot over everything but BLACKOUT / MASTER off, until tapped again
+standby:
+  slots:
+    - {name: Pre-show, look: {colour: static, move: kit, feel: {speed: 0.5, fade: 1.0}, palette: white}}
+    - {name: Break, look: {colour: static, move: kit, feel: {speed: 0.5, fade: 1.0}, palette: warm}}
+    - {name: Post-show, look: {colour: static, move: kit, feel: {speed: 0.5, fade: 1.0}, palette: warm}}
+    - {name: House, look: {colour: static, move: kit, feel: {speed: 0.5, fade: 1.0}, palette: white}}
+  default: 2              # the slot a tap plays (1-4)
+  fade_in: 2.0
+  fade_out: 3.0
+  on_exit: resume         # resume | next
+  startup: autopilot_low  # autopilot_low | standby

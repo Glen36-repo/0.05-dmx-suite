@@ -5,11 +5,12 @@
 // whether the Autopilot is choosing (green) or a look is held (amber, with Hold mode and Back). Holding and exiting
 // are performance controls (gig lock is fine); saving, renaming and deleting are store edits.
 import { api, attempt, get, toast } from "../api.js";
-import { $, el } from "../dom.js";
+import { $, busy, el } from "../dom.js";
 import { t } from "../i18n.js";
 import { onShow } from "../nav.js";
 import { live, onState } from "../state.js";
 import { stateText } from "./apkey.js";
+import { standbyTile } from "./standby.js";
 
 const LAYERS = ["move", "colour", "palette", "feel"];
 const LAYER_TEXT = { move: () => t("looks.layer_move"), colour: () => t("looks.layer_colour"), palette: () => t("looks.layer_palette"),
@@ -105,6 +106,7 @@ function tiles(a) {
 }
 
 function moments() {
+  // redraw-ok: buttons only, no inputs; the state-driven caller (update) waits while one is pressed (busy, #71)
   if (!cfg) return;
   const edit = (id) => {
     const d = $("#ap-settings");
@@ -118,7 +120,8 @@ function moments() {
   $("#look-moments").replaceChildren(
     tile(t("between.walk_on"), cfg.walk_on, "walk_on", "#bt-walk_on"),
     tile(t("between.walk_off"), cfg.walk_off, "walk_off", "#bt-walk_off"),
-    tile(t("between.title"), cfg.between?.look, "between", "#bt-look"));
+    tile(t("between.title"), cfg.between?.look, "between", "#bt-look"),
+    standbyTile()); // v27: STANDBY beside the other moments (tap = on / off, Edit = its settings)
 }
 
 // ---------------------------------------------------------------- the ⋯ menu and saving
@@ -173,6 +176,7 @@ async function addToSetlist(sk, k, p) {
 // ---------------------------------------------------------------- live
 
 let lastKey = "";
+let lastSb = "";
 function update(s) {
   if (!fx || !$("#page-autopilot.on")) return;
   const a = s.autopilot;
@@ -183,6 +187,12 @@ function update(s) {
     lastKey = key;
     chips(s);
     tiles(a);
+  }
+  const sb = s.standby; // v27: the STANDBY moment tile follows the key (on / slot / scene)
+  const sbKey = JSON.stringify([sb?.standby, sb?.standby_slot, sb?.standby_scene, sb?.slots, sb?.default]);
+  if (sbKey !== lastSb && !busy($("#look-moments"))) { // not mid-press (#71)
+    lastSb = sbKey;
+    moments();
   }
 }
 

@@ -133,7 +133,10 @@ def rule_matrix(action: Callable[[Engine, Clock], Any], seconds: float = 2.0, ha
             e.set_master(True)
             e.tick()
         # rule 2 (v11): DRUM on - drum lights dark but for hits, excluded lights untouched; MASTER off - no flash
-        if e.rig.profile.drum_flash and not e.blackout:
+        # (v27: DRUM is suspended while STANDBY is on - checked in test_v27_standby instead)
+        if e.standby is not None:
+            pass
+        elif e.rig.profile.drum_flash and not e.blackout:
             others = {f: _emitters(e, f) for f in e.rig.present if f not in e.rig.drum_lights}
             assert e.set_drum(True)
             e.tick()

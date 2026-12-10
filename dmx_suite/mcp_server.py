@@ -106,7 +106,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         (default / set / slider / cc / claude), each set's stored value and the CC mapped to it; v14 head_trim
         (the rig's Width / Throw; clamping = heads held back by limits / room zones); move_master (v22) with `following`
         {master: n, of: m, own: {fx: metres}, as_before: [fx]} = how many shape Move FX follow the Master size.
-        Engine must be running."""
+        v27: standby, standby_slot, standby_scene, standby_for_s, drum_suspended (the Autopilot waits while STANDBY
+        is on: status.standby_paused). Engine must be running."""
         return t.autopilot_status(n)
 
     @tool
@@ -150,6 +151,29 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """The beat clock: BPM, beat in the bar, bar, confidence, freewheel (fills / drums stopped), source
         (drums / tap / midi_clock / off), where the seed came from, and the tracker settings."""
         return t.tempo_status()
+
+    @tool
+    def set_standby(on: bool, slot: int | None = None) -> str:
+        """STANDBY key (v27): on = play a standby slot's scene (slot 1-4; none = the default slot) over the show until
+        it's turned off - breaks, pre-show, post-show, faults. Nothing else ends it (drum hits, count-ins, setlist
+        changes, between-songs detection). On with STANDBY already on swaps to that slot (a crossfade). Priority:
+        BLACKOUT > MASTER off > STANDBY > DRUM > held Look > between songs > Autopilot - with MASTER off it stays dark
+        (but the kick light, in the standby colour); DRUM is suspended while it's on and carries on after; the
+        Autopilot waits underneath. off = fade back (On exit: resume, or the Autopilot's next look). Works under gig
+        lock (a performance control)."""
+        return t.set_standby(on, slot)
+
+    @tool
+    def save_standby_settings(slots: Any = None, default: int | None = None, fade_in: float | None = None,
+                              fade_out: float | None = None, on_exit: str | None = None,
+                              startup: str | None = None) -> str:
+        """STANDBY settings on the running rig (v27, saved per rig, backed up; refused under gig lock).
+        slots: all 4 as a list [{name, look}] or only some as {slot number: {name?, look?}}, e.g.
+        '{2: {name: Break, look: {scene: house_blue}}}'; a look is {scene: id} (played as authored) or a generated
+        look {colour, move, palette, feel} - the same as the between-songs look. default: the slot the key's tap plays
+        (1-4). fade_in / fade_out: 0-30 s (defaults 2 / 3). on_exit: resume (back to what was playing) | next (the
+        Autopilot's next look). startup: autopilot_low | standby (launch in the default slot once DMX connects)."""
+        return t.save_standby_settings(slots, default, fade_in, fade_out, on_exit, startup)
 
     @tool
     def set_drum(on: bool) -> str:
@@ -607,7 +631,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def now_playing() -> str:
         """What's running: show/set/song, MASTER, blackout, masters, haze (mode, output, settings, preset),
-        gig lock. Engine must be running."""
+        gig lock; v27 standby, standby_slot, standby_name, standby_scene, standby_for_s, drum_suspended. Engine must
+        be running."""
         return t.now_playing()
 
     @tool

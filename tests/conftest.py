@@ -168,10 +168,17 @@ def view(engine):
 
 def unpinned(d):
     """A rig upgraded to the current format without the v22 Part C pins (format 20: every shape Move FX
-    `size: as_before`, `move_master: {size_m: 3.0}`), so older migration tests compare what they tested."""
+    `size: as_before`, `move_master: {size_m: 3.0}`) and without the v27 default `standby:` block (format 22) /
+    haze `pause_standby: false`, so older migration tests compare what they tested."""
     import copy
 
+    from dmx_suite.standby import DEFAULTS as STANDBY_DEFAULTS
+
     d = copy.deepcopy(d)
+    if d.get("standby") == STANDBY_DEFAULTS:  # v27 (tested in test_v27_standby)
+        del d["standby"]
+    if isinstance(d.get("haze"), dict) and d["haze"].get("pause_standby") is False:
+        del d["haze"]["pause_standby"]
     ap = d.get("autopilot")
     if not isinstance(ap, dict):
         return d

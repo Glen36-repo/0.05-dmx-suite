@@ -124,6 +124,7 @@ class HazeConfig:
     mood_every: dict[str, float] = field(default_factory=lambda: {"low": 1.5, "mid": 1.0, "high": 0.7})
     pause_between: bool = False  # no Auto / manual output between songs (off by default)
     pause_blackout: bool = False  # no Auto / manual output while MASTER is off or BLACKOUT is on (off by default)
+    pause_standby: bool = False  # v27: no Auto / manual output while STANDBY is on (off by default)
     machine: str | None = None  # the haze machine's fixture id (None = every haze fixture)
     min_useful: float = 0.0  # the lowest level that actually makes haze: any output below it is raised to it
     test_level: float | None = None  # the Test burst's level (None = level)
@@ -143,6 +144,7 @@ class HazeConfig:
         d.update({"variation_pct": self.variation_pct, "start_delay_s": self.start_delay_s, "min_gap_s": self.min_gap_s,
                   "warm_up_s": self.warm_up_s, "mood_link": self.mood_link, "mood_every": dict(self.mood_every),
                   "pause_between": self.pause_between, "pause_blackout": self.pause_blackout,
+                  "pause_standby": self.pause_standby,
                   "machine": self.machine or "", "min_useful": pc(self.min_useful)})
         if self.test_level is not None:
             d["test_level"] = pc(self.test_level)
@@ -276,6 +278,7 @@ class Rig:
     room_zones: list[Any] = field(default_factory=list)  # v9: stagegeo.Box - no beam passes through (rule 8)
     mount: dict[str, str] = field(default_factory=dict)  # v9: manual mount per head (no calibration)
     drum: DrumConfig = field(default_factory=DrumConfig)  # v11 DRUM mode settings
+    standby: Any = None  # v27: standby.StandbyConfig (the STANDBY key's slots and fades); None = the defaults
     # v13 3D view (place3d.py): true positions in metres, props and the room (the 2D layout is unchanged)
     place3d: dict[str, dict[str, Any]] = field(default_factory=dict)
     props: list[dict[str, Any]] = field(default_factory=list)
@@ -521,6 +524,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         zone_speed=_zone_speed(data.get("zone_speed", 100)),
         **_view3d(data, patch),
         drum=parse_drum(data.get("drum"), patch),
+        standby=_standby(data.get("standby")),
         **_stage_space(data, patch, present),
     )
 
@@ -582,6 +586,12 @@ def _zone_speed(v: Any) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not 5 <= v <= 1000:
         raise ConfigError("zone_speed: 5-1000 (% of the range a second)")
     return float(v) / 100
+
+
+def _standby(d: Any) -> Any:
+    from .standby import parse_standby
+
+    return parse_standby(d)
 
 
 def _autopilot(d: Any) -> dict[str, Any]:
@@ -855,6 +865,7 @@ def parse_haze(d: Any) -> HazeConfig:
         mood_every=_mood_every(h.get("mood_every")),
         pause_between=_flag(h.get("pause_between", False), "haze pause_between"),
         pause_blackout=_flag(h.get("pause_blackout", False), "haze pause_blackout"),
+        pause_standby=_flag(h.get("pause_standby", False), "haze pause_standby"),
         machine=(str(h["machine"]) if h.get("machine") else None),
         min_useful=_pct(h.get("min_useful", 0), "haze min_useful"),
         test_level=None if h.get("test_level") is None else _pct(h["test_level"], "haze test_level"),
@@ -870,7 +881,8 @@ HAZE_KEYS = {"enabled", "default_mode", "level", "boost_level", "pulse_on_s", "p
              "rest_s", "boost_cooldown_s", "auto_off_min", "pulse_level", "presets",
              # v12.1
              "variation_pct", "start_delay_s", "min_gap_s", "warm_up_s", "mood_link", "mood_every", "pause_between",
-             "pause_blackout", "machine", "min_useful", "test_level"}
+             "pause_blackout", "machine", "min_useful", "test_level",
+             "pause_standby"}  # v27
 
 
 def _hz_num(v: Any, what: str, lo: float, hi: float) -> float:

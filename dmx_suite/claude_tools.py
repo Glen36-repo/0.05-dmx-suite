@@ -53,6 +53,11 @@ Fixture definition:
 7. A fixture type can be colour only (`colour_only`): no position, sweep or random_move on its heads (the
    0.05 band has none since v23). Use the `movers` group for movement, `heads` for colour.
 
+STANDBY (v27): a master key that plays one of 4 standby slots (rig `standby:`; a scene or a generated look, as
+  the between-songs look) over the show until it's turned off. Priority, top wins: BLACKOUT > MASTER off > STANDBY >
+  DRUM > held Look > between songs > Autopilot. DRUM is suspended (keeps its state); the Autopilot waits underneath;
+  only set_standby / the key / MIDI standby_toggle, standby_slot_1-4 end it. Settings: save_standby_settings.
+
 STEP SCENE (v3.2, `type: steps`): hand-programmed steps. Scene step_s / step_beats / fade_s defaults,
   playback loop|once|bounce, advance timer|manual|{input: <named input>}, move dark|lit (default
   from the profile: 0.05 band dark, generic lit), dark_s. steps: [{name, set: {lights or group:
@@ -327,6 +332,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   palettes: save_palette_entry, set_palette_moods, delete_palette_entry, play_palette, exclude_palette
   autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
     save_fx, set_fx_priority, set_fx_size, set_fx_moods, duplicate_fx, delete_fx
+  standby v27: set_standby, save_standby_settings
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group, list_raw_mappings, edit_raw_mapping
@@ -679,6 +685,35 @@ class DmxTools:
         changes = _yaml(params_yaml, "tempo settings")
         r = self._live("POST", "/api/tempo", {"action": "params", "params": changes, "save": save})
         return _dump({"params": r["params"], **({"saved": r["backup"]} if save else {})})
+
+    def set_standby(self, on: bool, slot: int | None = None) -> str:
+        """v27 STANDBY key: on plays a standby slot's scene (None = the default slot) over the show; off fades back."""
+        body: dict[str, Any] = {"action": "set", "on": bool(on)}
+        if slot is not None:
+            body["slot"] = int(slot)
+        r = self._live("POST", "/api/standby", body)
+        tail = " (MASTER is off: dark until it's back on)" if r.get("standby_needs_master") else ""
+        tail += " · DRUM suspended" if r.get("drum_suspended") else ""
+        return r["result"] + tail
+
+    def save_standby_settings(self, slots: Any = None, default: int | None = None, fade_in: float | None = None,
+                              fade_out: float | None = None, on_exit: str | None = None,
+                              startup: str | None = None) -> str:
+        """v27: the running rig's STANDBY settings (refused under gig lock)."""
+        changes: dict[str, Any] = {}
+        if isinstance(slots, str):
+            slots = _yaml(slots, "standby slots")
+        for k, v in (("slots", slots), ("default", default), ("fade_in", fade_in), ("fade_out", fade_out),
+                     ("on_exit", on_exit), ("startup", startup)):
+            if v is not None:
+                changes[k] = v
+        if not changes:
+            raise StoreError("no standby settings given")
+        r = self._live("POST", "/api/standby", {"action": "settings", "settings": changes})
+        c = r["config"]
+        slots_txt = ", ".join(f"{i}. {x['name']}" for i, x in enumerate(c["slots"], 1))
+        return (f"saved (backup {r['backup']}): {slots_txt}; default {c['default']}, fade in {c['fade_in']:g} s / out "
+                f"{c['fade_out']:g} s, on exit {c['on_exit']}, start-up {c['startup']}")
 
     def set_drum(self, on: bool) -> str:
         """v11 DRUM mode (rule 2): on = drum lights dark but for drum hits, excluded lights keep the look."""
@@ -1355,6 +1390,9 @@ class DmxTools:
         s = self._live("GET", "/api/state")
         keep = {k: s[k] for k in ("describe", "master", "drum", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s",
                                   "rig")}
+        sb = s.get("standby") or {}  # v27
+        keep.update({k: sb.get(k) for k in ("standby", "standby_slot", "standby_scene", "standby_for_s", "drum_suspended")})
+        keep["standby_name"] = sb.get("standby_name")
         b = self.build_check()
         keep["build"] = {"tools": b["tools"], "app": b["engine"]}
         if b.get("warning"):

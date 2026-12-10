@@ -18,6 +18,7 @@ The blue **DRUM** button sits beside **MASTER** in the top bar (0.05 band profil
 - **DRUM off: drum hits do nothing** to the lights.
 - **MASTER off is a blackout**: everything is dark but the kick light, and drum hits do nothing.
 - While DRUM is on, the drum lights have a blue outline on the stage view.
+- **STANDBY suspends DRUM** (v27): while STANDBY is on, hits never flash and the DRUM key shows hatched; it keeps its on / off state and drum flash works again when STANDBY goes off. See [STANDBY](auto-show.md#standby-v27).
 - The Autopilot keeps running under DRUM: the drum lights show its colours on each hit, and the lights left out keep playing it.
 
 Map DRUM to a pedal or a pad like any other action: MIDI learn `drum_toggle` (or `drum_on` / `drum_off`). Claude: `set_drum`.

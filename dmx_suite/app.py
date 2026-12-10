@@ -169,7 +169,8 @@ class App:
         self._load_trim()
         # v12.1 haze linking (all off by default; the haze controller only reads this, it never drives scenes)
         self.engine.haze.context = lambda: {"mood": self.autopilot.st.mood, "between": bool(self.autopilot.st.between),
-                                            "blackout": bool(self.engine.blackout or not self.engine.master)}
+                                            "blackout": bool(self.engine.blackout or not self.engine.master),
+                                            "standby": self.engine.standby is not None}  # v27 (off by default)
         self._haze_day_path = state_path.with_suffix(".haze_time.json") if state_path else None
         self._haze_day: dict[str, float] = {}
         self._haze_day_saved = (0.0, 0.0)  # (when, session seconds at that time)
@@ -380,6 +381,31 @@ class App:
     def _autopilot_on_at_start(self) -> None:
         self.waiting_for_output = False
         self.autopilot.set_on(True, self.engine.clock())
+        self._standby_at_start()
+
+    def _standby_at_start(self) -> None:
+        """v27 Start-up "Start in STANDBY": the default slot once a DMX output is connected."""
+        if self.standby_cfg().startup != "standby" or self.engine.standby is not None:
+            return
+        try:
+            self.set_standby(True, by="start-up")
+        except Exception:  # a missing scene must not stop a launch: the Autopilot plays instead
+            log.exception("start in STANDBY failed")
+
+    def standby_at_start(self) -> None:
+        """v27: Start in STANDBY for a launch that isn't Autopilot LOW (resume, or a show picked on the command line):
+        waits for a DMX output like start_up does."""
+        if self.standby_cfg().startup != "standby":
+            return
+        if self.output_connected():
+            return self._standby_at_start()
+
+        def wait() -> None:
+            while self.engine.standby is None and not self.output_connected():
+                time.sleep(0.5)
+            self._standby_at_start()
+
+        threading.Thread(target=wait, name="standby-wait", daemon=True).start()
 
     def project_info(self) -> dict[str, Any] | None:
         p = self.project
@@ -1413,6 +1439,11 @@ class App:
         sl = self.ctl.setlist
         sl = self.files.setlists.get(sl.key, sl) if sl is not None else None  # the switch as saved now
         why = f"setlist: {song.name}"
+        if self.engine.standby is not None:  # v27: song starts send no gear messages while STANDBY is on
+            for ref in song.send:
+                self.midi_out_monitor.add(MonitorEntry(time.time(), "", 0, "gear", 0, 0,
+                                                       f"not sent: {ref} (STANDBY on, {why})", direction="out"))
+            return []
         if sl is not None and not sl.send_gear:
             for ref in song.send:
                 self.midi_out_monitor.add(MonitorEntry(time.time(), "", 0, "gear", 0, 0,
@@ -2124,6 +2155,7 @@ class App:
                 data = yaml.safe_load(p.read_text(encoding="utf-8"))
                 if isinstance(data, dict):
                     data.pop("autopilot", None)
+                    data.pop("standby", None)  # v27: STANDBY settings apply live too (no rig rebuild)
                 h.update(json.dumps(data, sort_keys=True, default=str).encode())
             except (OSError, yaml.YAMLError):
                 try:
@@ -2261,6 +2293,7 @@ class App:
             self.router.map = new.midimap
             self.router.inputs = new.inputs
             self.ctl.replay()
+            self._replay_standby()  # v27
             notes.append(f"rig {new.rig.name} updated live")
             if self.show_problem:
                 notes.append("show files fixed: now running them, not the last good version")
@@ -2274,6 +2307,7 @@ class App:
             if fid in new.patch.fixtures:
                 fx.groups = list(new.patch.fixtures[fid].groups)
         live.exempt = resolve_exempt(live.profile, live.patch, live.present)
+        live.standby = new.rig.standby  # v27: STANDBY slots / fades: live, a slot playing is rebuilt below
         new.rig, new.patch = live, self.files.patch  # keep the live patch
         self.files = new
         self.ctl.files = new
@@ -2281,6 +2315,7 @@ class App:
         self.router.inputs = new.inputs
         if new_ap != live.autopilot:  # v10: FX settings / priority / timing edits: live, the Autopilot stays on
             self._apply_autopilot(new_ap)
+        self._replay_standby()  # v27: an edited slot or scene plays at once
         if self.show_problem:
             notes.append("show files fixed: now running them, not the last good version")
             self.show_problem = None
@@ -2709,15 +2744,138 @@ class App:
 
     # ------------------------------------------------------------------ autopilot and Ride controls (v3.4)
 
+    def moment_player(self, look: dict[str, Any]) -> tuple[Any, Any, str]:
+        """v7 / v27: the player for a between-songs / walk-on / walk-off / STANDBY look - a pre-built scene (`{scene:
+        id}`) or a generated look ({colour, move, palette, feel}) - played as authored: no Darkness, no layer timing.
+        Returns (player, scene, label). The one path for every "moment" look (the between-songs picker writes these)."""
+        from .fxbanks import Pick
+
+        now = self.engine.clock()
+        if isinstance(look, dict) and "scene" in look:
+            key = str(look["scene"])
+            sc = self.files.scenes.get(key)
+            if sc is None:
+                raise ValueError(f"no scene {key!r}")
+            return ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff), sc, sc.name
+        pick = Pick.from_dict(look)
+        sc, _data = self.compose(pick)
+        if sc.uses_intensity and self.engine.rig.profile.master_gate:
+            raise ValueError(f"{sc.name} {INTENSITY_RULE1}")
+        label = " + ".join(x for x in (pick.move, pick.colour) if x) + f" · {pick.palette}"
+        return ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff), sc, label
+
     def _autopilot_scene(self, key: str, fade_s: float) -> None:
         """v7: a pre-built scene as the between-songs / walk-on / walk-off look: played as authored (no
         Darkness, no layer timing); the autopilot stays on and takes over again when the song starts."""
-        sc = self.files.scenes.get(key)
-        if sc is None:
-            raise ValueError(f"no scene {key!r}")
-        player = ScenePlayer(sc, self.engine.rig, self.engine.clock(), self.ctl.tempo.eff)
+        player, sc, _label = self.moment_player({"scene": key})
         self.ctl.select_ride(f"Autopilot: {sc.name}", player, sc, fade_s, manual=False)
         self._ride_scene = (key, player)  # v10: rebuilt after a rig edit
+
+    # ------------------------------------------------------------------ v27: the STANDBY key
+
+    def standby_cfg(self) -> Any:
+        from .standby import StandbyConfig
+
+        return self.engine.rig.standby or StandbyConfig()
+
+    def set_standby(self, on: bool | None = None, slot: int | None = None, by: str = "ui") -> str:
+        """v27 STANDBY: on plays a slot's scene (None = the default slot) over everything but BLACKOUT and MASTER off,
+        until it's turned off here (key, quick menu, MIDI, MCP / API) - nothing else ends it. On with STANDBY already
+        on swaps straight to that slot (a crossfade). Off fades back to what was playing (On exit: resume), or to the
+        Autopilot's next look (On exit: next). A performance control: works under gig lock."""
+        cfg = self.standby_cfg()
+        e = self.engine
+        cur = e.standby
+        want = (cur is None) if on is None else bool(on)
+        if not want:
+            if cur is None:
+                return "STANDBY is off"
+            return self._standby_off(cfg, by)
+        if slot is None:
+            slot = cfg.default
+        if not isinstance(slot, int) or isinstance(slot, bool) or not 1 <= slot <= len(cfg.slots):
+            raise ValueError(f"standby slot 1-{len(cfg.slots)}")
+        s = cfg.slot(slot)
+        try:
+            player, sc, label = self.moment_player(s["look"])
+        except ConfigError as err:
+            raise ValueError(f"STANDBY {s['name']}: {err}") from err
+        e.set_standby(player, sc, slot, s["name"], cfg.fade_in, label)
+        self.autopilot.pause(True, e.clock())
+        log.info("STANDBY on: slot %s %s (%s)", slot, s["name"], by)
+        return f"STANDBY on: {s['name']}" if cur is None else f"STANDBY: {s['name']}"
+
+    def _standby_off(self, cfg: Any, by: str) -> str:
+        e, ap = self.engine, self.autopilot
+        now = e.clock()
+        ap.pause(False, now)  # the Autopilot's clocks move on by the time STANDBY was on
+        nxt = cfg.on_exit == "next" and ap.st.on and ap.st.held_look is None
+        if nxt:  # a new look underneath first, so the fade back lands on it
+            try:
+                ap.change(now, "standby_exit", fade=0.0)
+            except Exception:  # the look that was playing comes back instead
+                log.exception("STANDBY off: no next look")
+        e.end_standby(cfg.fade_out)
+        log.info("STANDBY off (%s, %s)", by, "next look" if nxt else "resume")
+        return "STANDBY off" + (": next look" if nxt else "")
+
+    def standby_slot(self, n: int) -> str:
+        """v27 MIDI `standby_slot_n`: off -> on with slot n; on with another slot -> swap; on with slot n -> off."""
+        cur = self.engine.standby
+        if cur is not None and cur.slot == n:
+            return self.set_standby(False, by="slot")
+        return self.set_standby(True, n, by="slot")
+
+    def _replay_standby(self) -> None:
+        """v27: after a show file edit, the slot playing is built again from the saved settings (no fade)."""
+        cur = self.engine.standby
+        if cur is None:
+            return
+        cfg = self.standby_cfg()
+        try:
+            s = cfg.slot(cur.slot)
+            player, sc, label = self.moment_player(s["look"])
+            with self.engine.lock:
+                if self.engine.standby is cur:
+                    cur.source = cur.shown = player
+                    cur.scene, cur.name, cur.label = sc, s["name"], label
+        except Exception:  # the old player keeps playing (the edit is reported where it was saved)
+            log.exception("STANDBY: couldn't rebuild slot %s after the edit", cur.slot)
+
+    def save_standby(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """v27: STANDBY settings (slots, default, fades, on exit, start-up) merged into the running rig's `standby:`
+        block, checked, backed up. A store edit: refused under gig lock (the key itself still works)."""
+        from .standby import merge_standby
+
+        if not isinstance(changes, dict) or not changes:
+            raise ValueError("no standby settings given")
+        rig_name = self.names[0]
+        with self.store.edit():
+            data = self.store.read("rig", rig_name)
+            try:
+                data["standby"] = merge_standby(data.get("standby"), changes)
+            except ConfigError as err:
+                raise ValueError(str(err)) from err
+            for i, s in enumerate(data["standby"]["slots"], 1):  # a scene that isn't in the show is refused here
+                sk = s["look"].get("scene") if isinstance(s.get("look"), dict) else None
+                if sk is not None and sk not in self.files.scenes:
+                    raise ValueError(f"standby slot {i}: no scene {sk!r}")
+            bid = self.store.put("rig", rig_name, data, f"standby settings ({', '.join(changes)}) on rig {rig_name}")
+        self.reload()
+        return {"backup": bid, "config": self.standby_cfg().to_dict(), **self.standby_status()}
+
+    def standby_status(self) -> dict[str, Any]:
+        """v27: what the STANDBY key shows and now_playing / autopilot_status report."""
+        e = self.engine
+        with e.lock:
+            sb, now = e.standby, e.clock()
+            drum, fading = e.drum, e._standby_out is not None
+        return {"standby": sb is not None, "standby_slot": sb.slot if sb else None,
+                "standby_name": sb.name if sb else None,
+                "standby_scene": sb.label if sb is not None else None,
+                "standby_for_s": round(now - sb.since, 1) if sb else None,
+                "drum_suspended": bool(sb is not None and drum), "standby_fading": fading,
+                "standby_needs_master": bool(sb is not None and e.rig.profile.master_gate and not e.master)}
 
     def _manual_pick(self) -> None:
         """The band picked a look, scene or show by hand: the autopilot steps aside (and a held look ends, v15)."""
@@ -3259,13 +3417,16 @@ class App:
 
     def priority(self) -> dict[str, Any]:
         """Live control priority, highest first, and which level is in charge now."""
-        e = self.engine
-        # v11: MASTER off is a blackout but the kick light; DRUM on hands the drum lights to the drums
-        levels = [("blackout", e.blackout), ("master_off", e.rig.profile.master_gate and not e.master),
-                  ("drum", e.rig.profile.drum_flash and e.drum and e.master),
-                  ("flash_override", bool(e.held())), ("hold", self.autopilot.st.hold), ("autopilot", self.autopilot.st.on)]
-        top = next((k for k, on in levels if on), "show")
-        return {"levels": [k for k, on in levels if on], "top": top}
+        e, st = self.engine, self.autopilot.st
+        # v27: the order is engine.PRIORITY (BLACKOUT > MASTER off > STANDBY > DRUM > held Look > between songs >
+        # Autopilot); Override holds (`flash_override`) sit under DRUM as before, a plain Hold beside the held Look
+        layers = e.layers(held_look=st.held_look is not None, between=st.on and st.between, autopilot=st.on)
+        if e.held():
+            layers.insert(next((i for i, k in enumerate(layers) if k in ("held_look", "between", "autopilot")),
+                               len(layers)), "flash_override")
+        if st.hold and st.held_look is None:
+            layers.insert(next((i for i, k in enumerate(layers) if k in ("between", "autopilot")), len(layers)), "hold")
+        return {"levels": layers, "top": layers[0] if layers else "show"}
 
     # ------------------------------------------------------------------ drum kits (v6 Part C)
 
@@ -3991,6 +4152,10 @@ class App:
             return action.replace("_", "-")
         if action == "between_toggle":  # v12.1: the Between songs switch (a performance control)
             return self.set_between(None if p.get("on") is None else bool(p["on"]))
+        if action == "standby_toggle":  # v27: the STANDBY key (a performance control: works under gig lock)
+            return self.set_standby(None if p.get("on") is None else bool(p["on"]), by="midi")
+        if action.startswith("standby_slot_") and action[-1:].isdigit():
+            return self.standby_slot(int(action.rsplit("_", 1)[1]))
         if action == "preset":
             self.play_preset(str(p.get("preset")))
             return f"preset {p.get('preset')}"
@@ -5309,6 +5474,9 @@ class App:
             "files_rev": self.files_rev,
             "master": e.master,
             "drum": e.drum,  # v11 DRUM mode
+            "standby": {**self.standby_status(), "slots": [s["name"] for s in self.standby_cfg().slots],  # v27
+                        "default": self.standby_cfg().default, "fade_in": self.standby_cfg().fade_in,
+                        "fade_out": self.standby_cfg().fade_out},
             "profile": e.rig.profile.summary(),
             "tempo": self.ctl.tempo.status(e.clock()),
             "override": self._busk_state(),
@@ -5347,7 +5515,8 @@ class App:
             "node_setup": self.node_setup,
             "alerts": self._recent_alerts(),
             "alert_center": self.alerts_view(),
-            "autopilot": {**self.autopilot.status(e.clock()), "darkness": self.darkness.status(e.clock()),
+            "autopilot": {**self.autopilot.status(e.clock()), **self.standby_status(),  # v27: standby fields too
+                          "darkness": self.darkness.status(e.clock()),
                           "crossfade": self.crossfade_status(now), "head_trim": self.trim_status(),
                           "move_master": self.master_status()},
             "ride": {"pick": self.ride_pick.to_dict(), "palette_lock": self.autopilot.locked("palette")},
@@ -5426,7 +5595,9 @@ class App:
         with e.lock:
             haze_level, haze_mode = round(getattr(h, "_out", 0.0), 3), h.mode.value
         pick = self.ride_pick
+        sb = e.standby
         return {"master": e.master, "drum": e.drum, "blackout": e.blackout, "grand": round(e.masters.grand.target, 3),
+                "standby": sb.name if sb is not None else None,  # v27: the 3D window's STANDBY badge
                 "haze": {"level": haze_level, "mode": haze_mode}, "describe": self.ctl.describe(),
                 "look": {"colour": pick.colour, "move": pick.move, "palette": pick.palette} if self.ctl.mode == "ride" else None,
                 "files_rev": self.files_rev, "selected": list(getattr(self, "view3d_selected", [])),

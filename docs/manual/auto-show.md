@@ -95,9 +95,29 @@ The rest is in **Autopilot settings › Between songs** (v7, saved with the rig;
 - **Ignore inputs**: inputs that don't count as playing (a pad tapped while talking, the FCB1010)
 - **Between-songs look**, **Walk-on**, **Walk-off**: a generated look (default) or **any of your scenes**. A scene plays exactly as you made it: no Darkness and no layer timing. MASTER and haze work as always
 
+### STANDBY (v27)
+
+The magenta **STANDBY** key sits in the top bar beside DRUM. It plays a chosen look over everything the show is doing (pre-show, a break, post-show, a fault) and stays on until you turn it off.
+
+- **Tap**: the default standby slot on / off. The key shows the slot and the time on, e.g. `STANDBY · Break · 4:12`; off it says `STANDBY` (dim outline).
+- **Long-press or right-click**: the quick menu: the 4 slots (★ the default, ▶ the one playing), Off, the fade times and **Edit**. Picking another slot while on crossfades straight to it.
+- **4 slots**, saved with the rig: Pre-show, Break, Post-show, House by default. Each plays **any of your scenes** or a **generated look**, picked exactly like the between-songs look. It plays as authored: no Darkness, no layer timing, no Autopilot changes.
+- **STANDBY needs MASTER on**: with MASTER off it's dark too (the key shows "needs MASTER"), but the kick light keeps its MASTER exemption and shows the standby colour. BLACKOUT wins over it.
+- **DRUM is suspended** while STANDBY is on: hits never flash. The DRUM key keeps its state and shows hatched; drum flash works again the moment STANDBY goes off.
+- **Nothing ends it by itself**: drum hits, a count-in, the between-songs gap, setlist Next and MIDI song starts leave it on. Song starts don't send setlist gear messages (Monitor › MIDI out notes "not sent"). Only the key, the quick menu, the MIDI actions, Claude or the API turn it off.
+- **The Autopilot waits underneath**: mood, set, palette and a held Look are kept and its clocks stop. **On exit: Resume previous look** (default) fades back to what was playing; **Next look** fades to a new one.
+- Still applied: grand master and subs, head limits, exclusion and room zones, intensity curves. Haze is never touched; the Haze tab's **Pause while STANDBY** link (off by default) pauses it.
+- A **STANDBY** badge shows over the stage view and in the 3D window's status bar while it's on.
+
+**Settings**: the **STANDBY** tile on the Autopilot page's Moments card (tap = on / off, **Edit** = the settings): each slot's name and look, the default slot, **Fade in** (2 s) / **Fade out** (3 s), **On exit** (Resume previous look / Next look) and **Start-up** (Autopilot LOW, or **Start in STANDBY**: the default slot comes up once DMX output connects). Saved with the rig (`standby:` in the rig file). Under gig lock the key, the menu and the MIDI actions still work; the settings are refused.
+
+MIDI actions: `standby_toggle`, `standby_slot_1` … `standby_slot_4` (off → on with that slot; on with another slot → swap; on with the same slot → off).
+
+Claude: `set_standby {on, slot}` (works under gig lock, like the key) and `save_standby_settings {slots, default, fade_in, fade_out, on_exit, startup}` (refused under gig lock); `now_playing` and `autopilot_status` report `standby`, `standby_slot`, `standby_name`, `standby_scene`, `standby_for_s` and `drum_suspended`. API: `GET /api/standby`, `POST /api/standby` (`set`, `slot`, `settings`).
+
 ### Control priority
 
-Highest first: **1** blackout, **2** MASTER off (a blackout but the kick light), **3** DRUM (drum lights flash on hits; v11), **4** Flash FX and Override buttons, **5** hold (the look stays, the autopilot stops changing), **6** the autopilot or the running show. Pedals: `autopilot`, `hold`, `look_next`, `look_prev`, `mood`, `walk_on`, `walk_off`, plus `autopilot_fx`, `autopilot_palette`, `exclude_palette` (v7), `autopilot_lock` (v7, `layer:`), `palette_lock` and the faders `feel_speed`, `feel_fade`, `feel_fan`, `feel_size`, `feel_shift`.
+Highest first: **1** blackout, **2** MASTER off (a blackout but the kick light), **3** STANDBY (v27), **4** DRUM (drum lights flash on hits; v11), **5** Flash FX and Override buttons, **6** hold (the look stays, the autopilot stops changing), **7** between songs / walk-on / walk-off, **8** the autopilot or the running show. The order is kept in one place in the engine (`engine.PRIORITY`). Pedals: `autopilot`, `hold`, `standby_toggle`, `standby_slot_1`–`4`, `look_next`, `look_prev`, `mood`, `walk_on`, `walk_off`, plus `autopilot_fx`, `autopilot_palette`, `exclude_palette` (v7), `autopilot_lock` (v7, `layer:`), `palette_lock` and the faders `feel_speed`, `feel_fade`, `feel_fan`, `feel_size`, `feel_shift`.
 
 Set `release_fade_s` in the rig file (e.g. `0.5`) and letting go of a higher level fades back to the one below (MASTER back on, blackout off, a held Flash FX) instead of cutting.
 

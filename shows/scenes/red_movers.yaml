@@ -1,5 +1,5 @@
 # Heads wander independently (moving dark), bars red, washes off.
-version: 21
+version: 22
 name: Red movers
 show_colour: red
 layers:

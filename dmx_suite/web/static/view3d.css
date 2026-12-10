@@ -185,3 +185,4 @@ body { --v3d-side-w: 320px; }
 .hc-wizard input.num, .hc-wizard input[type=number] { width: 6em; min-width: 6em; }
 .hc-wizard .match-jog { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .hc-wizard .match-pad { width: 100%; max-width: 260px; }
+.v3d-status .standby { color: #000; background: #e040c8; border-radius: var(--radius); padding: 0 6px; font-weight: 700; }  /* v27 STANDBY badge */

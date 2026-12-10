@@ -58,6 +58,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/test", "/api/cycle", "/api/faultfind", "/api/darkness", "/api/tempo",
                  "/api/kits",  # v5 / v6
                  "/api/drum",  # v11 DRUM mode: settings (a store edit, gig-locked), test hits
+                 "/api/standby",  # v27 STANDBY key: on / off / slot (works under gig lock), settings (gig-locked)
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/look",  # v15 Looks: hold / exit a saved look (Claude: refused under gig lock)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
@@ -434,6 +435,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"kit": q.get("kit", ""), "yaml": app.export_kit(q.get("kit", ""))})
             if path == "/api/drum":  # v11 Drum page
                 return self._json(200, app.drum_view())
+            if path == "/api/standby":  # v27: the STANDBY settings and state
+                return self._json(200, {"config": app.standby_cfg().to_dict(), **app.standby_status()})
             if path == "/api/tempo":  # v6: beat clock status (+ tracker debug for the Input Monitor)
                 return self._json(200, app.tempo_view(q.get("debug") == "1"))
             if path == "/api/outputs/check":  # v5: USB DMX (Open) checklist, run now
@@ -559,7 +562,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 n = int(q.get("n", 50))
                 from ..autopilot import DEFAULTS as AP_DEFAULTS
 
-                return self._json(200, {"status": app.autopilot.status(app.engine.clock()), "log": app.autopilot.log_since(n),
+                return self._json(200, {"status": {**app.autopilot.status(app.engine.clock()), **app.standby_status()},  # v27
+                                        "log": app.autopilot.log_since(n),
                                         "priority": app.priority(), "config": app.autopilot.cfg,
                                         "head_trim": app.trim_status(),  # v14
                                         "move_master": app.master_status(),  # v22
@@ -1237,6 +1241,23 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     return self._json(200, {"ok": True, "backup": bid})
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
+            if path == "/api/standby" and method == "POST":  # v27: STANDBY on / off / slot, settings
+                act = str(body.get("action", "set"))
+                try:
+                    if act == "set":  # a performance control: also for Claude, also under gig lock (like DRUM)
+                        on = body.get("on")
+                        slot = body.get("slot")
+                        res = app.set_standby(None if on is None else bool(on), None if slot is None else int(slot),
+                                              by="claude" if self._is_claude() else "ui")
+                        return self._json(200, {"ok": True, "result": res, **app.standby_status()})
+                    if act == "slot":  # the quick menu / MIDI rule: same slot again = off
+                        return self._json(200, {"ok": True, "result": app.standby_slot(int(body.get("slot", 0))),
+                                                **app.standby_status()})
+                    if act == "settings":  # a store edit: refused under gig lock
+                        return self._json(200, {"ok": True, **app.save_standby(body.get("settings") or {})})
+                except (TypeError, ValueError, ConfigError) as e:
+                    raise ApiError(400, str(e)) from e
+                raise ApiError(400, "standby action: set, slot or settings")
             if path == "/api/drum" and method == "POST":  # v11: DRUM on / off, settings, test hits
                 act = str(body.get("action", ""))
                 try:

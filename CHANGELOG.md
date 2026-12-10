@@ -2,6 +2,22 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (v27 — STANDBY master key)
+
+Brief `docs/v27-brief.md`, plan `docs/v27-plan.md`. **Show file format 22.**
+
+### Added
+- **STANDBY key** in the top bar beside DRUM (magenta: dim outline off, solid on). Plays a chosen look over the show until you turn it off: breaks, pre-show, post-show, faults. The key shows `STANDBY · Break · 4:12`. **Tap** = the default slot on / off; **long-press / right-click** = quick menu with the 4 slots, Off, the fade times and Edit. Picking another slot while on crossfades to it.
+- **4 standby slots** per rig (Pre-show, Break, Post-show, House), each any scene or a generated look, chosen with the between-songs look picker. Played as authored: no Darkness, no layer timing, no Autopilot changes.
+- **Priority**: BLACKOUT > MASTER off > STANDBY > DRUM > held Look > between songs > Autopilot. STANDBY needs MASTER on (the kick light keeps its exemption, in the standby colour). DRUM is suspended while STANDBY is on (hatched key, state kept). Grand master, subs, head limits, zones and curves still apply; haze is never touched.
+- **No auto exit**: drum hits, count-in, the between-songs gap, setlist Next and MIDI song starts leave STANDBY on; song starts don't send setlist gear messages. The Autopilot waits underneath (mood, set, palette, held Look kept, clocks paused). **On exit**: Resume previous look (default) or Next look.
+- **Autopilot › Moments**: a STANDBY tile (tap = on / off) and its settings: slot names and looks, default slot, fade in (2 s) / out (3 s), on exit, start-up (Autopilot LOW or **Start in STANDBY**, once DMX output connects). Settings refused under gig lock; the key, menu and MIDI actions still work.
+- MIDI actions `standby_toggle`, `standby_slot_1` … `standby_slot_4`. Haze tab: **Pause while STANDBY** link (off by default). STANDBY badge on the stage view and in the 3D window.
+- Claude: `set_standby {on, slot}`, `save_standby_settings {slots, default, fade_in, fade_out, on_exit, startup}`; `now_playing` and `autopilot_status` report `standby`, `standby_slot`, `standby_name`, `standby_scene`, `standby_for_s`, `drum_suspended`. API: `GET/POST /api/standby`.
+
+### Changed
+- Show file format 22: older rigs load with the default `standby:` block and `haze.pause_standby: false` (upgrade step, original backed up as usual).
+
 ## Unreleased (v26.3 — bug run 09/12/2026)
 
 Brief `docs/bugs-2026-12-09-brief.md`, plan `docs/bugs-2026-12-09-plan.md`.

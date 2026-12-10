@@ -397,6 +397,10 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
     elif startup == "autopilot_low":
         app.start_up("autopilot_low")
         out("start-up: Autopilot on, LOW, MASTER on" + (" (once a DMX output is connected)" if app.waiting_for_output else ""))
+    if startup != "autopilot_low" or picked or resumed:
+        app.standby_at_start()  # v27: Start in STANDBY whatever else the launch did (start_up does it for Autopilot LOW)
+    if app.standby_cfg().startup == "standby":
+        out("start-up: STANDBY in the default slot" + ("" if app.output_connected() else " (once a DMX output is connected)"))
     session = Session(app, show, router, FakeMidiIn(router.handle_mido))
     app.on_restart = _restarter(session)
     try:
