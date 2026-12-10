@@ -1479,3 +1479,9 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
   font-size: var(--fs-meta); background: var(--standby); color: #000; pointer-events: none; }
 @media (max-width: 760px) { .top #standby-btn { min-width: 0; padding-inline: 8px; } .top #standby-btn .hz-name { font-size: 14px; }
   .top #standby-btn .hz-state { max-width: 10ch; } }
+/* v27: STANDBY added a key - narrow windows tighten the top-bar keys so the bar still fits 1000 px */
+@media (min-width: 761px) and (max-width: 1200px) {
+  .top { gap: 6px; padding-inline: 10px; }
+  .top .toggle, .top .v3d-open { padding-inline: 9px; }
+  .top #standby-btn, .top #ap-btn { min-width: 0; }
+}

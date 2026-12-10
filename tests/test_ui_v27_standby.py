@@ -25,7 +25,7 @@ def _long_press(page, sel):
     page.mouse.up()
 
 
-@pytest.mark.parametrize("size", [(1366, 768), (1920, 1080), (2560, 1440), (390, 844)])
+@pytest.mark.parametrize("size", [(1000, 800), (1366, 768), (1920, 1080), (2560, 1440), (390, 844)])
 def test_key_off_on_drum_suspended_at_every_size(ui, size):
     page, app, root, errors = ui
     page.set_viewport_size({"width": size[0], "height": size[1]})
@@ -57,6 +57,7 @@ def test_key_off_on_drum_suspended_at_every_size(ui, size):
     page.wait_for_selector(f"{KEY}:not(.on)")
     page.wait_for_selector("#drum:not(.suspended)")
     assert app.engine.drum  # still on: back to drum flash
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")  # the bar still fits
     assert page.query_selector(".stage-badge.standby") is None
     assert not errors
 
@@ -79,7 +80,8 @@ def test_quick_menu_slots_fades_and_edit(ui, size):
     page.wait_for_selector("#standby-menu:not(.hidden) [data-sb-slot='4']")
     texts = [page.inner_text(f"#standby-menu [data-sb-slot='{n}']") for n in range(1, 5)]
     assert texts[0].startswith("1. Pre-show") and "★" in texts[1] and texts[3].startswith("4. House")
-    assert "2" in page.inner_text("#standby-menu [data-sb-menu=fades]") and "3" in page.inner_text("#standby-menu [data-sb-menu=fades]")
+    fades = page.inner_text("#standby-menu [data-sb-menu=fades]")
+    assert "2" in fades and "3" in fades
     menu = page.locator("#standby-menu").bounding_box()
     assert menu["x"] >= -1 and menu["x"] + menu["width"] <= size[0] + 1  # in view
     page.click("#standby-menu [data-sb-slot='3']")
