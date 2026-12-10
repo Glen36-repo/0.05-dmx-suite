@@ -23,7 +23,7 @@ const BLOCKS = {
   protect: [["max_on_s", "s", 1, 600, 1], ["rest_s", "s", 0, 600, 1], ["min_gap_s", "s", 0, 600, 1],
     ["warm_up_s", "s", 0, 1800, 5], ["auto_off_min", "min", 0, 600, 1]],
   link: [["mood_link", "bool"], ["mood_every.low", "x", 0.2, 5, 0.05], ["mood_every.mid", "x", 0.2, 5, 0.05],
-    ["mood_every.high", "x", 0.2, 5, 0.05], ["pause_between", "bool"], ["pause_blackout", "bool"]],
+    ["mood_every.high", "x", 0.2, 5, 0.05], ["pause_between", "bool"], ["pause_blackout", "bool"], ["pause_standby", "bool"]],
   machine: [["machine", "machine"], ["min_useful", "pct", 0, 100, 1], ["test_level", "pct", 0, 100, 1],
     ["level", "pct", 0, 100, 1], ["default_mode", "mode"]],
 };

@@ -149,11 +149,13 @@ def test_every_ui_text_key_exists():
     hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
           "boost_cooldown_s", "max_on_s", "rest_s", "min_gap_s", "warm_up_s", "auto_off_min", "mood_link", "mood_every_low",
           "mood_every_mid", "mood_every_high", "pause_between", "pause_blackout", "machine", "min_useful", "test_level",
-          "level", "default_mode")
+          "level", "default_mode", "pause_standby")  # v27: pause_standby
     used |= {f"hazetab.{p}_{k}" for k in hz for p in ("f", "i")} | {"hazetab.i_live"}
     used |= {f"hazetab.b_{b}" for b in ("auto", "boost", "protect", "link", "machine")} | {"hazetab.u_x"}
-    used |= {f"hazetab.mode_{m}" for m in ("off", "manual", "pulse")} | {f"hazetab.paused_{m}" for m in ("between", "blackout")}
+    used |= {f"hazetab.mode_{m}" for m in ("off", "manual", "pulse")}
+    used |= {f"hazetab.paused_{m}" for m in ("between", "blackout", "standby")}
     used |= {f"scenes.blend_{b}" for b in ("replace", "max", "add")}
+    used |= {f"standby.on_exit_{k}" for k in ("resume", "next")} | {f"standby.startup_{k}" for k in ("autopilot_low", "standby")}
     used |= {f"tempo.{s}" for s in ("tap", "kick", "midi_clock", "drums", "off")}
     used |= {f"shows.hold_{h}" for h in ("repeats", "hold_s", "hold_beats", "hold_bars")}
     used |= {f"shows.order_{o}" for o in ("sequence", "random")} | {f"shows.energy_{e}" for e in ("low", "mid", "high")}

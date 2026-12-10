@@ -604,9 +604,9 @@ function layerRow(k, lay) {
 // v7 Between songs: the settings that were rig-YAML only, and a scene as the between-songs / walk look
 let apDefaults = null;
 let inputs = [];
-function lookSelect(id, look) {
+function lookSelect(id, look, aria = null) {
   const scenes = Object.entries(live.cat?.scenes || {}).filter(([k]) => !k.startsWith("preset:"));
-  const sel = el("select", { id, "aria-label": t("between." + id.replace("bt-", "")) },
+  const sel = el("select", { id, "aria-label": aria || t("between." + id.replace("bt-", "")) },
     el("option", { value: "", selected: !look?.scene || undefined }, t("between.generated")),
     ...scenes.map(([k, name]) => el("option", { value: k, selected: look?.scene === k || undefined }, name)));
   sel.addEventListener("change", () => { // Generated opens its builder; a scene puts it away
@@ -623,6 +623,7 @@ function lookSelect(id, look) {
 // parked on the kit; Moving = the chosen FX. Saved as the `look` pick; only FX this rig can run are offered.
 const built = {}; // which ("look" | "walk_on" | "walk_off") -> {pick, mode, dirty}
 const BETWEEN_WHICH = { look: "between", walk_on: "walk_on", walk_off: "walk_off" };
+const previewWhich = (which) => BETWEEN_WHICH[which] || "between"; // v27 standby slots preview as a between look
 const speedToV = (s) => (Math.log(s) / Math.log(4) + 1) / 2; // 0.25-4, the middle = x1 (as the Feel faders)
 const vToSpeed = (v) => Math.round(4 ** (2 * v - 1) * 100) / 100;
 
@@ -694,7 +695,7 @@ function lookBuilder(which, look) {
       return el("label", { class: "ride-fader" }, el("span", { text: name }), inp);
     };
     const preview = el("button", { type: "button", class: "bt-preview", onclick: () => attempt(() => api("POST", "/api/autopilot/between_preview",
-      { which: BETWEEN_WHICH[which], look: builtLook(which) }), (r) => r.message) }, t("between.build_preview"));
+      { which: previewWhich(which), look: builtLook(which) }), (r) => r.message) }, t("between.build_preview"));
     const moving = b.mode === "moving";
     box.replaceChildren(
       el("summary", { class: "bt-sum" }, el("span", { text: t("between.build_edit") }), " ", el("b", { text: sumText() })),
@@ -738,6 +739,18 @@ function betweenSection() {
     lookRow("look", t("between.look")));
   return { card, walks: [lookRow("walk_on", t("between.walk_on")), lookRow("walk_off", t("between.walk_off"))] };
 }
+// v27 STANDBY settings: the same picker (scene list + Generated builder) as the between-songs look, one per slot
+export async function momentPicker(which, look, aria) {
+  if (!fx) fx = await get("/api/fx");
+  initBuilt(which, look, null);
+  return { select: lookSelect("bt-" + which, look, aria), builder: lookBuilder(which, look) };
+}
+export function momentLook(which, cur) {
+  const v = $("#bt-" + which)?.value;
+  if (v) return { scene: v };
+  return built[which]?.dirty || cur?.scene || !cur ? builtLook(which) : cur;
+}
+
 function fieldId(label, input, id) {
   input.id = id;
   return field(label, input);

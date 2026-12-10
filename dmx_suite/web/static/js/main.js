@@ -33,6 +33,7 @@ import * as drum from "./views/drum.js";
 import * as masters from "./views/masters.js";
 import * as haze from "./views/haze.js";
 import * as seen from "./views/seen.js";
+import * as standby from "./views/standby.js";
 
 // any button with data-cmd sends that control command, with its other data-* as arguments
 document.addEventListener("click", (ev) => {
@@ -55,7 +56,7 @@ document.addEventListener("visibilitychange", wakeLock);
   wakeLock();
   await load("en");
   apply();
-  for (const view of [top, liveView, autopilot, review, layout, scenes, shows, override, fixtures, heads, palettes, midi, monitor, setup, claude, files, wizard, calibrate, curvetools, fadetest, drum, masters, haze, apkey, looks, seen]) view.init();
+  for (const view of [top, liveView, autopilot, review, layout, scenes, shows, override, fixtures, heads, palettes, midi, monitor, setup, claude, files, wizard, calibrate, curvetools, fadetest, drum, masters, haze, apkey, looks, seen, standby]) view.init();
   nav.init();
   initInfo();
   initOpen3d();

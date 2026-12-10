@@ -368,8 +368,8 @@ td.hit { color: var(--ok); }
 @media (max-width: 760px) { .desk-strip:not(.grand) .desk-scale { display: none; } }  /* no room beside the cap on a phone; the ticks stay */
 /* v23.1 top-bar keys: a dim coloured outline while off, the solid colour while on (the on rules are unchanged) */
 .top .toggle.master { --key: var(--ok); } .toggle.drum { --key: var(--drum); } .top #blackout { --key: var(--bad); }
-.top #haze-btn { --key: #ffd23a; } .top #ap-btn { --key: var(--accent); }
-:is(.top .toggle.master, .toggle.drum, .top #blackout, .top #haze-btn, .top #ap-btn):not(.on) {
+.top #haze-btn { --key: #ffd23a; } .top #ap-btn { --key: var(--accent); } .top #standby-btn { --key: var(--standby); }
+:is(.top .toggle.master, .toggle.drum, .top #blackout, .top #haze-btn, .top #ap-btn, .top #standby-btn):not(.on) {
   background: color-mix(in srgb, var(--key) 8%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--key) 55%, transparent);
   color: color-mix(in srgb, var(--key) 80%, var(--text)); }
 .top .tempo { min-height: var(--perform-h); padding: 0 16px; font-size: var(--fs-key); font-weight: 600; gap: 8px; border-radius: var(--radius); border: 1.5px solid color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); font-variant-numeric: tabular-nums; }
@@ -1452,3 +1452,30 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .pad-info .goto { gap: 4px; align-items: center; }
 .pad-info .chip-btn { border-radius: 99px; }
 .pad-readout.ro-table .ro-head { display: grid; grid-template-columns: 48px repeat(3, minmax(0, 1fr)); gap: 6px; font-size: var(--fs-meta); color: var(--muted); }
+
+/* v27: the STANDBY key - magenta (not amber = Look, blue = DRUM, yellow = HAZE; clear of MASTER green, BLACKOUT red
+   and the AUTOPILOT accent). The HAZE / AUTOPILOT key shape: name on top, the slot and time on under it */
+:root { --standby: #e040c8; }
+.top #standby-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 104px; }
+.top #standby-btn .hz-state { font-size: var(--fs-meta); font-variant-numeric: tabular-nums; font-weight: 600; max-width: 18ch;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top #standby-btn.on { background: var(--standby); color: #000; border-color: var(--standby); }
+.top #standby-btn.on.needs-master { background: color-mix(in srgb, var(--standby) 25%, var(--panel)); color: var(--text);
+  border: 2px dashed var(--standby); }  /* on, but MASTER is off: the rig stays dark until MASTER is back */
+#standby-menu .sel { background: var(--standby); color: #000; border-color: var(--standby); }
+#standby-menu button { text-align: left; }
+.sb-menu-head, .sb-fades { font-size: var(--fs-meta); }
+/* DRUM suspended by STANDBY: keeps its colour (on / off as it was), hatched */
+.top .toggle.drum.suspended { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(0 0 0 / .45) 6px 11px); }
+.top .toggle.drum.suspended:not(.on) { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--drum) 30%, transparent) 6px 11px); }
+.look-tile.moment.standby { border-color: color-mix(in srgb, var(--standby) 55%, var(--line)); }
+.look-tile.moment.standby.playing { border-color: var(--standby); background: color-mix(in srgb, var(--standby) 14%, var(--panel)); }
+.standby-dialog { width: min(920px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+.standby-dialog .sb-slot { border: 1px solid var(--line); border-radius: var(--radius); margin: 8px 0; padding: 6px 10px; }
+.standby-dialog .sb-slot legend { color: var(--standby); font-weight: 600; }
+.standby-dialog .field { grid-template-columns: auto minmax(0, 1fr); }
+.standby-dialog .sb-default { gap: 6px; }
+.stage-badge.standby { position: absolute; top: 6px; left: 6px; z-index: 3; padding: 2px 8px; border-radius: 6px; font-weight: 700;
+  font-size: var(--fs-meta); background: var(--standby); color: #000; pointer-events: none; }
+@media (max-width: 760px) { .top #standby-btn { min-width: 0; padding-inline: 8px; } .top #standby-btn .hz-name { font-size: 14px; }
+  .top #standby-btn .hz-state { max-width: 10ch; } }

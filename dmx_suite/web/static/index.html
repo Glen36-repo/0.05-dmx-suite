@@ -18,6 +18,8 @@
   <div class="tempo" id="tempo" data-i18n-title="top.tempo_tip"><span class="beat-dot"></span><span id="tempo-text"></span></div>
   <button id="master" class="toggle master perform" data-i18n="top.master"></button>
   <button id="drum" class="toggle drum perform" data-i18n="top.drum" data-i18n-title="top.drum_tip"></button>
+  <button id="standby-btn" class="toggle standby perform" aria-haspopup="menu" aria-pressed="false" data-i18n-title="standby.tip"><span class="hz-name" data-i18n="standby.name"></span><span class="hz-state hidden" id="standby-state"></span></button>
+  <div class="haze-menu hidden" id="standby-menu" role="menu"></div>
   <button id="blackout" class="toggle danger perform" data-i18n="top.blackout"></button>
   <button id="ap-btn" class="toggle autopilot perform" aria-haspopup="menu" data-i18n-title="apkey.tip"><span class="hz-name" data-i18n="apkey.name"></span><span class="hz-state" id="ap-btn-state" data-i18n="apkey.off"></span></button>
   <div class="haze-menu hidden" id="ap-menu" role="menu"></div>
