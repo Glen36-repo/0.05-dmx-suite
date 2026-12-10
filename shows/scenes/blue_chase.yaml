@@ -1,5 +1,5 @@
 # Bars pixel chase, washes blue, movers chase blue/white on the kit.
-version: 21
+version: 22
 name: Blue chase
 show_colour: blue
 layers:

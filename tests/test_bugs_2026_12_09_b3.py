@@ -23,6 +23,8 @@ from dmx_suite.package import pack, unpack
 from dmx_suite.store import ShowStore
 from dmx_suite.versions import FORMAT, upgrade
 
+from conftest import unpinned
+
 # the 17 Move FX the live rig had pinned (list_fx, 09/12/2026)
 PINNED = ["pan_sweep", "tilt_sweep", "circle", "figure8", "fan", "swim", "float", "crossfire", "audience", "ballyhoo",
           "mirror", "pendulum", "spiral", "shape", "lissajous", "tilt_nod", "contrast"]
@@ -46,7 +48,7 @@ def _format_20_autopilot():
 
 
 def test_format_21_drops_as_before_keeps_own_metres_and_reports():
-    assert FORMAT == 21
+    assert FORMAT >= 21
     old = {"version": 20, "name": "r", "profile": "0.05_band", "autopilot": _format_20_autopilot()}
     versions.NOTES.clear()
     ap = upgrade(copy.deepcopy(old), "rig")["autopilot"]
@@ -63,7 +65,7 @@ def test_format_21_drops_as_before_keeps_own_metres_and_reports():
     # a rig from before v22 (format 19) now ends up on Master too
     assert "as_before" not in yaml.safe_dump(upgrade({"version": 19, "name": "r"}, "rig"))
     versions.NOTES.clear()
-    assert upgrade({"version": 20, "name": "r"}, "rig") == {"name": "r"} and versions.NOTES == []  # nothing to move
+    assert unpinned(upgrade({"version": 20, "name": "r"}, "rig")) == {"name": "r"} and versions.NOTES == []  # nothing to move
 
 
 def _old_show(tmp_path):
@@ -154,7 +156,7 @@ def test_dms_round_trip_keeps_format_21_and_own_metres(tmp_path):
     m = unpack(f, back)
     assert m["format"] == FORMAT
     rig = yaml.safe_load((back / "rigs" / "full.yaml").read_text(encoding="utf-8"))
-    assert rig["version"] == 21 and rig["autopilot"]["fx"]["ballyhoo"] == {"size": 4.0}
+    assert rig["version"] == FORMAT and rig["autopilot"]["fx"]["ballyhoo"] == {"size": 4.0}
     assert "as_before" not in yaml.safe_dump(rig)
 
 

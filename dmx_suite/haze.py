@@ -282,7 +282,8 @@ class Haze:
             self.set_mode(HazeMode.OFF, now)
 
         ctx = self._ctx()
-        paused = (c.pause_between and ctx.get("between")) or (c.pause_blackout and ctx.get("blackout"))
+        paused = ((c.pause_between and ctx.get("between")) or (c.pause_blackout and ctx.get("blackout"))
+                  or (c.pause_standby and ctx.get("standby")))  # v27
         want = 0.0
         if self._boost_until is not None:
             want = c.boost_level
@@ -338,7 +339,8 @@ class Haze:
             cool = max(0.0, c.boost_cooldown_s - (now - self._boost_end))
         ctx = self._ctx()
         paused = ("between" if c.pause_between and ctx.get("between")
-                  else "blackout" if c.pause_blackout and ctx.get("blackout") else None)
+                  else "blackout" if c.pause_blackout and ctx.get("blackout")
+                  else "standby" if c.pause_standby and ctx.get("standby") else None)  # v27
         return HazeStatus(
             enabled=c.enabled,
             mode=self.mode,

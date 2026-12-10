@@ -12,6 +12,7 @@ import math
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from . import testpattern
@@ -44,6 +45,39 @@ def flash_level(velocity: int, min_level: float = FLASH_MIN_LEVEL) -> float:
     return lo + (1 - lo) * (v - 1) / 126
 
 
+# v27: what wins, top first - the one place the order is written down. BLACKOUT, MASTER off and DRUM are applied per
+# light by the rule layer below; STANDBY replaces the playing look here (Engine.output); a held Look, between songs
+# and the Autopilot are what's playing underneath (the Autopilot keeps that order: a held Look stops between-songs
+# detection and look changes, a between-songs look stops look changes). App.priority() reports this list.
+PRIORITY = ("blackout", "master_off", "standby", "drum", "held_look", "between", "autopilot")
+
+
+def active_layers(*, blackout: bool = False, master_off: bool = False, standby: bool = False, drum: bool = False,
+                  held_look: bool = False, between: bool = False, autopilot: bool = False) -> list[str]:
+    """The control layers that are on, top first (PRIORITY order)."""
+    on = {"blackout": blackout, "master_off": master_off, "standby": standby, "drum": drum, "held_look": held_look,
+          "between": between, "autopilot": autopilot}
+    return [k for k in PRIORITY if on[k]]
+
+
+def top_layer(**layers: bool) -> str:
+    """The layer in charge: the first one on in PRIORITY, or "show" (a scene, show or the static look by hand)."""
+    return next(iter(active_layers(**layers)), "show")
+
+
+@dataclass
+class StandbyLayer:
+    """v27: the STANDBY key's scene, played over whatever runs underneath until the key is turned off."""
+
+    source: Callable[[float], Look]  # the slot's player (a scene as authored, or a generated look without Darkness)
+    scene: Scene | None
+    slot: int
+    name: str
+    since: float  # clock time it came on (a slot swap keeps it)
+    shown: Callable[[float], Look]  # what's drawn: a crossfade into `source` while it fades in, then `source`
+    label: str = ""  # what it plays: the scene's name, or the generated look in a few words
+
+
 class Engine:
     def __init__(
         self,
@@ -60,6 +94,8 @@ class Engine:
         now = clock()
         self.master = rig.startup_master  # safe default on (re)start
         self.drum = False  # v11 DRUM mode (rule 2): off on every start
+        self.standby: StandbyLayer | None = None  # v27: the STANDBY key's scene (over everything but MASTER / BLACKOUT)
+        self._standby_out: Crossfade | None = None  # v27: STANDBY fading back to what plays underneath
         self.blackout = False
         self.look = look or Look()  # what's on the rig: the base look with positions and busking laid over
         self.base_look = self.look  # the static look playing when no scene or show is
@@ -146,7 +182,60 @@ class Engine:
         if start is not None and fade > 0 and now - start < fade:
             gate, gate_all = max(0.0, (now - start) / fade), self._gate_all
         return ControlState(self.master, self.blackout, self.flashes, self.haze.tick(now), now, gate, gate_all,
-                            self.drum)
+                            self.drum_live)
+
+    # ------------------------------------------------------------------ v27 control layers
+
+    def layers(self, held_look: bool = False, between: bool = False, autopilot: bool = False) -> list[str]:
+        """The control layers on now, top first (PRIORITY). The engine knows the top four; the app adds the rest."""
+        prof = self.rig.profile
+        return active_layers(blackout=self.blackout, master_off=prof.master_gate and not self.master,
+                             standby=self.standby is not None, drum=prof.drum_flash and self.drum and self.master,
+                             held_look=held_look, between=between, autopilot=autopilot)
+
+    @property
+    def drum_live(self) -> bool:
+        """DRUM gating the drum lights this frame: DRUM on and nothing above it in PRIORITY but BLACKOUT / MASTER off,
+        which the rule layer applies per light (the kick light keeps its MASTER exemption). STANDBY suspends it;
+        `drum` keeps its state, so DRUM carries on as it was when STANDBY ends."""
+        return self.drum and "standby" not in self.layers()
+
+    def _under(self, now: float) -> Look:
+        """What plays underneath STANDBY (and with it off): the source, or the static look."""
+        return self.source(now) if self.source is not None else self.base_look
+
+    def _visible(self) -> Callable[[float], Look]:
+        """What's drawn right now, as a source a new crossfade can start from."""
+        if self.standby is not None:
+            return self.standby.shown
+        if self._standby_out is not None:
+            return self._standby_out
+        return self._under
+
+    def set_standby(self, source: Callable[[float], Look], scene: Scene | None, slot: int, name: str,
+                    fade_s: float = 0.0, label: str = "") -> None:
+        """v27: play the STANDBY scene over everything below it in PRIORITY, crossfading from what's drawn now over
+        `fade_s` (a slot swap fades standby -> standby). What plays underneath carries on, out of sight."""
+        with self.lock:
+            now = self.clock()
+            shown = Crossfade(self._visible(), source, now, fade_s) if fade_s > 0 else source
+            since = self.standby.since if self.standby is not None else now
+            self.standby = StandbyLayer(source, scene, slot, name, since, shown, label)
+            self._standby_out = None
+            self.flashes.clear()  # DRUM suspended: a flash that was running stops with it
+        self._changed()
+
+    def end_standby(self, fade_s: float = 0.0) -> bool:
+        """v27: STANDBY off - crossfade back over `fade_s` to whatever plays underneath now (a look started at the
+        same moment is what it fades to). False if it wasn't on."""
+        with self.lock:
+            if self.standby is None:
+                return False
+            if fade_s > 0:
+                self._standby_out = Crossfade(self.standby.shown, self._under, self.clock(), fade_s)
+            self.standby = None
+        self._changed()
+        return True
 
     def output(self) -> dict[int, bytearray]:
         """Render and send now. Called by the loop and directly by anything that must not wait."""
@@ -160,10 +249,22 @@ class Engine:
             if isinstance(self.source, Crossfade) and self.source.done(now):
                 self.source = self.source.new  # fade finished: drop the old look
             # start from the clean base every frame: overrides are laid over it, never baked in
-            look = self.source(now) if self.source is not None else self.base_look
+            sb = self.standby
+            if sb is not None:  # v27: STANDBY wins over everything below it in PRIORITY (the rule layer does the rest)
+                if isinstance(sb.shown, Crossfade) and sb.shown.done(now):
+                    sb.shown = sb.source
+                look = sb.shown(now)
+            elif self._standby_out is not None:
+                if self._standby_out.done(now):
+                    self._standby_out = None
+                    look = self._under(now)
+                else:
+                    look = self._standby_out(now)
+            else:
+                look = self._under(now)
             if self.position_override:
                 look = self._with_positions(look)
-            if self.overrides:
+            if self.overrides and sb is None:  # Override holds sit below STANDBY: kept, laid over again after it
                 look, self.overrides = apply_with_releases(look, self.overrides, now)
             self.look = look
             if self.find is not None:
@@ -227,6 +328,7 @@ class Engine:
             # drop whatever was playing and fall back to the static look
             self._preview = None
             self.source, self.scene = None, None
+            self.standby = self._standby_out = None  # v27: STANDBY too (the app reads its state from here)
             self.look = self.base_look = self.static_look
             try:
                 self.output()
@@ -576,8 +678,8 @@ class Engine:
         cut or faded over the tail. A new hit restarts it. Sends a frame immediately; the loop wakes to cut
         exactly. Returns False if ignored (DRUM off, MASTER off, blackout)."""
         with self.lock:
-            if not self.rig.profile.drum_flash or not self.drum or not self.master or self.blackout:
-                return False
+            if not self.rig.profile.drum_flash or not self.drum_live or not self.master or self.blackout:
+                return False  # v27: STANDBY suspends DRUM (drum_live)
             level = flash_level(velocity, min_level)
             ms = self.rig.drum.flash_ms if length_ms is None else length_ms
             until = self.clock() + max(0, ms) / 1000

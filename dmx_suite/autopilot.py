@@ -69,7 +69,7 @@ log = logging.getLogger(__name__)
 
 MOODS = ("low", "mid", "high")
 TRIGGERS = ("timer", "fill_crash", "mood", "build", "breakdown", "song_end", "song_start", "walk_on", "walk_off",
-            "next", "previous", "start", "preset")
+            "next", "previous", "start", "preset", "standby_exit")  # v27
 
 DEFAULTS: dict[str, Any] = {
     "moods": {"low": 60.0, "mid": 40.0, "high": 20.0},
@@ -127,7 +127,6 @@ TARGET_BUSY = {"low": 0.3, "mid": 0.75, "high": 1.15}
 
 def parse_config(d: Any) -> dict[str, Any]:
     """The rig's `autopilot:` block over the defaults, checked."""
-    from .fxbanks import BY_ID
     from .quality import merge
 
     if d is None:
@@ -252,19 +251,26 @@ def parse_config(d: Any) -> dict[str, Any]:
     if not isinstance(b["ignore"], list) or not all(isinstance(x, str) and x for x in b["ignore"]):
         raise ConfigError("autopilot between ignore: a list of input ids")
     for k, p in (("between look", b["look"]), ("walk_on", out["walk_on"]), ("walk_off", out["walk_off"])):
-        if not isinstance(p, dict):
-            raise ConfigError(f"autopilot {k}: a look {{colour, move, palette, feel}} or {{scene: id}}")
-        if "scene" in p:
-            if set(p) != {"scene"} or not isinstance(p["scene"], str) or not p["scene"]:
-                raise ConfigError(f"autopilot {k}: {{scene: <scene id>}} on its own")
-            continue
-        for bank in ("move", "colour"):
-            if p.get(bank) and p[bank] not in BY_ID:
-                raise ConfigError(f"autopilot {k}: unknown FX item {p[bank]!r}")
-            if p.get(bank) and BY_ID[p[bank]].bank != bank:  # v10: the builder's banks (never a Flash FX)
-                raise ConfigError(f"autopilot {k} {bank}: {p[bank]!r} is a {BY_ID[p[bank]].bank} FX, not a {bank} FX")
-        _check_look_pick(p, f"autopilot {k}")
+        check_look(p, f"autopilot {k}")
     return out
+
+
+def check_look(p: Any, where: str) -> None:
+    """A between-songs / walk / v27 standby look: a generated pick {colour, move, palette, feel} or {scene: id}."""
+    from .fxbanks import BY_ID
+
+    if not isinstance(p, dict):
+        raise ConfigError(f"{where}: a look {{colour, move, palette, feel}} or {{scene: id}}")
+    if "scene" in p:
+        if set(p) != {"scene"} or not isinstance(p["scene"], str) or not p["scene"]:
+            raise ConfigError(f"{where}: {{scene: <scene id>}} on its own")
+        return
+    for bank in ("move", "colour"):
+        if p.get(bank) and p[bank] not in BY_ID:
+            raise ConfigError(f"{where}: unknown FX item {p[bank]!r}")
+        if p.get(bank) and BY_ID[p[bank]].bank != bank:  # v10: the builder's banks (never a Flash FX)
+            raise ConfigError(f"{where} {bank}: {p[bank]!r} is a {BY_ID[p[bank]].bank} FX, not a {bank} FX")
+    _check_look_pick(p, where)
 
 
 LOOK_KEYS = {"colour", "move", "palette", "feel", "bank_feel"}  # v11: no drum (format 11 drops it)
@@ -488,6 +494,7 @@ class State:
     held_since: float = 0.0
     hold_mode: str = "exit"
     held_from: Any = None
+    paused_at: float | None = None  # v27: STANDBY is on (since then): everything waits, clocks moved on at the end
 
 
 class Autopilot:
@@ -558,6 +565,32 @@ class Autopilot:
         i = max(0, min(2, MOODS.index(self.st.mood) + way))
         self.set_mood(MOODS[i], now)
         return self.st.mood
+
+    def pause(self, on: bool, now: float) -> None:
+        """v27 STANDBY: the Autopilot keeps its state underneath (mood, set, held look) and waits - no look changes,
+        no energy following, no between-songs or song-start detection, held-look timers stopped. When STANDBY ends
+        every clock moves on by the time it was paused, and the last hit is forgotten so the gap that was standby
+        isn't read as the end of a song."""
+        with self._lock:
+            st = self.st
+            if on and st.paused_at is None:
+                st.paused_at = now
+            elif not on and st.paused_at is not None:
+                gap = max(0.0, now - st.paused_at)
+                st.paused_at = None
+                st.next_change += gap
+                for k in st.layer_next:
+                    st.layer_next[k] += gap
+                if st.held_look is not None:
+                    st.held_since += gap
+                if st.song_start is not None:
+                    st.song_start += gap
+                st.last_activity = None
+                self._last_tick = now
+
+    @property
+    def paused(self) -> bool:
+        return self.st.paused_at is not None
 
     def set_hold(self, on: bool) -> None:
         with self._lock:
@@ -702,6 +735,10 @@ class Autopilot:
             self._log(d)
 
     def tick(self, now: float) -> Decision | None:
+        if self.st.paused_at is not None:  # v27 STANDBY: everything waits (pause() moves the clocks on at the end)
+            with self._lock:
+                self._log_tempo()
+            return None
         due = self._held_due(now)
         if due is not None and self.on_held_end is not None:  # outside the lock: the app may play a show or scene
             self.on_held_end(now, due)
@@ -1046,7 +1083,8 @@ class Autopilot:
         reasons = {"timer": f"{self.st.mood} timer", "fill_crash": "drum fill then a crash",
                    "mood": f"mood set to {self.st.mood}",
                    "build": "energy building", "breakdown": "energy dropping", "song_start": "song starting",
-                   "next": "next look (pedal)", "start": "autopilot on", "preset": "preset"}
+                   "next": "next look (pedal)", "start": "autopilot on", "preset": "preset",
+                   "standby_exit": "STANDBY off: the next look"}  # v27
         why = reasons.get(trigger, trigger) + (f" ({extra})" if extra else "")
         part = () if full else pick_layers
         if part:
@@ -1106,7 +1144,9 @@ class Autopilot:
         st = self.st
         return {"on": st.on, "hold": st.hold, "mood": st.mood, "mood_manual": st.mood_manual, "between": st.between,
                 "energy": self.energy.level(now), "next_change_s": round(max(0.0, st.next_change - now), 1) if st.on else None,
-                "paused": st.on and self.master_off(), "pick": st.pick.to_dict() if st.pick else None,
+                "paused": st.on and (self.master_off() or st.paused_at is not None),
+                "standby_paused": st.on and st.paused_at is not None,
+                "pick": st.pick.to_dict() if st.pick else None,
                 "allowed": st.allowed, "last": self.decisions[-1].to_dict() if self.decisions else None,
                 "timing": self.cfg.get("timing", "together"), "layers": self._layer_status(now),
                 "since_hit_s": round(now - st.last_activity, 1) if st.last_activity is not None else None,
