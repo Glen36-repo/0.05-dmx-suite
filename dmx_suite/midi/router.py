@@ -372,7 +372,8 @@ class MidiRouter:
             ok = e.flash(fixtures, vel, None, float(p.get("min_level", FLASH_MIN_LEVEL)))  # v11: the Drum page's Flash time
             if ok:
                 return f"flash {','.join(p['fixtures'])} vel {vel}"
-            return "flash ignored (" + ("MASTER off" if not e.master else "DRUM off" if not e.drum else "blackout") + ")"
+            return "flash ignored (" + ("MASTER off" if not e.master else "DRUM off" if not e.drum else
+                                        "STANDBY" if e.standby is not None else "blackout") + ")"
         if a in SHOW_ACTIONS:
             return self._show_action(a, p)
         simple = {

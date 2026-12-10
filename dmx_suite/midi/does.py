@@ -42,6 +42,9 @@ _ITEMS: list[tuple[str, str, str | None, dict[str, Any], str | None]] = [
     ("look_prev", "autopilot", "look_prev", {}, None), ("mood", "autopilot", "mood", {}, "mood"),
     ("walk_on", "autopilot", "walk_on", {}, None), ("walk_off", "autopilot", "walk_off", {}, None),
     ("between_toggle", "autopilot", "between_toggle", {}, None),
+    ("standby_toggle", "controls", "standby_toggle", {}, None),  # v27 STANDBY key
+    ("standby_slot_1", "controls", "standby_slot_1", {}, None), ("standby_slot_2", "controls", "standby_slot_2", {}, None),
+    ("standby_slot_3", "controls", "standby_slot_3", {}, None), ("standby_slot_4", "controls", "standby_slot_4", {}, None),
     ("look_hold", "autopilot", "look_hold", {}, "preset"), ("look_exit", "autopilot", "look_exit", {}, None),
     ("preset", "autopilot", "preset", {}, "preset"), ("autopilot_fx", "autopilot", "autopilot_fx", {}, "params"),
     ("autopilot_palette", "autopilot", "autopilot_palette", {}, "palette"),

@@ -101,6 +101,11 @@ ACTIONS: dict[str, set[str]] = {
     "preset": {"preset"},  # v3.5: play a preset
     "look_hold": {"preset", "mode"},  # v15 Looks: hold a saved look (mode exit / song / look)
     "look_exit": set(),  # v15: back to the Autopilot (or what was playing) from a held look
+    "standby_toggle": {"on"},  # v27: the STANDBY key (no on = toggle the default slot)
+    "standby_slot_1": set(),  # v27: off -> on with this slot; on with another slot -> swap; on with this slot -> off
+    "standby_slot_2": set(),
+    "standby_slot_3": set(),
+    "standby_slot_4": set(),
 }
 CONTINUOUS = {"grand_master", "sub_master", "flash_level", "speed", "step_speed", "step_fade",
               "feel_speed", "feel_fade", "feel_fan", "feel_size", "feel_shift", "darkness",
@@ -109,7 +114,8 @@ AUTOPILOT_ACTIONS = {"autopilot", "hold", "look_next", "look_prev", "mood", "wal
                      "autopilot_palette", "exclude_palette", "autopilot_lock", "palette_lock", "feel_speed", "feel_fade",
                      "feel_fan", "feel_size", "feel_shift", "darkness", "preset", "follow_x", "follow_y",
                      "between_toggle", "trim_width", "trim_throw", "look_hold", "look_exit",
-                     "move_size_master"}  # v12.1, v14, v15, v22
+                     "move_size_master",  # v12.1, v14, v15, v22
+                     "standby_toggle", "standby_slot_1", "standby_slot_2", "standby_slot_3", "standby_slot_4"}  # v27
 RIDE_ACTIONS = AUTOPILOT_ACTIONS  # v3 name
 # v3 action names (Ride page, busking) still load; v4 writes the new ones (show file format 6)
 ACTION_ALIASES = {"busk": "override", "ride_fx": "autopilot_fx", "ride_palette": "autopilot_palette",
