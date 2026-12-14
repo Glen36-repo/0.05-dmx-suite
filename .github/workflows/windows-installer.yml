@@ -14,6 +14,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write  # a v* tag publishes a GitHub Release (the app's update check reads releases/latest)
     env:
       # Code signing: add these repository secrets once a certificate is bought; until then the
       # installer is built unsigned (Windows SmartScreen will warn on first run).
@@ -46,3 +48,15 @@ jobs:
         with:
           name: dmx-suite-installer
           path: dist/0.05-DMX-Suite-Setup-*.exe
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart("v")
+          $app = (Select-String -Path dmx_suite/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ($app -ne $ver) { throw "tag $tag does not match __version__ $app" }
+          $notes = "Windows installer for 0.05 DMX Suite $ver. What's new: see CHANGELOG.md (section $ver).``n``nThe installer is unsigned: Windows SmartScreen may warn on first run (More info > Run anyway)."
+          gh release create $tag (Get-ChildItem dist\0.05-DMX-Suite-Setup-*.exe).FullName --title "0.05 DMX Suite $ver" --notes $notes --verify-tag
