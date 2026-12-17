@@ -173,6 +173,8 @@ def positions_to_points(palettes: dict[str, Any], rigs: dict[str, dict[str, Any]
 WORD_X = {"left": -1 / 3, "centre": 0.0, "right": 1 / 3}  # x share of the stage width
 WORD_Y = {"front": 0.15, "middle": 0.5, "back": 0.85}  # y share of the stage depth
 WORD_Z = {"floor": 0.0, "low": 0.5, "mid": 1.2, "high": 2.0}  # metres (ceiling: the room's)
+UNPLACED = "no place given: left unplaced (set it in 3D Setup › Points & zones)"  # #100
+DEFAULT_PLACED = "no place given: centre stage"  # #100: what v26 wrote instead (it made up [0, depth / 2, 0])
 
 
 def _pct(v: float) -> float:
@@ -274,21 +276,26 @@ def points_to_show(rigs: dict[str, dict[str, Any]], doc: dict[str, Any], sizes: 
                         pts[pid]["fallback"] = fb
                     report.append(f"point {pid}: merged from rig {rn}" + (f" (adds {', '.join(added)})" if added else ""))
                     continue
+                at: list[float] | None
+                st = v.get("stage") or {}
                 if v.get("at") is not None:
                     at = [float(c) for c in v["at"]]
                     how = "metres kept"
-                else:
-                    st = v.get("stage") or {}
+                elif isinstance(st, dict) and st:
                     zw = st.get("z", "floor")
                     at = [WORD_X.get(st.get("x", "centre"), 0.0) * w, WORD_Y.get(st.get("y", "middle"), 0.5) * d,
                           ceil if zw == "ceiling" else WORD_Z.get(zw, 0.0)]
-                    how = (f"from {st.get('x', 'centre')} / {st.get('y', 'middle')} / {zw} on a {w:g} x {d:g} m stage"
-                           if st else f"no place given: centre stage on a {w:g} x {d:g} m stage")
+                    how = f"from {st.get('x', 'centre')} / {st.get('y', 'middle')} / {zw} on a {w:g} x {d:g} m stage"
+                else:  # #100: no place given -> left unplaced (its angles still aim the heads), never a made-up spot
+                    at, how = None, ""
                 # v26.1: a short name from the id; the description is kept as the note
                 desc, title = str(v.get("description") or "").strip(), short_title(pid)
                 pts[pid] = point_doc(title, at, v.get("tags") or None, None, heads, desc if desc != title else "")
-                report.append(f"point {pid}: from rig {rn} at {', '.join(f'{c:.2f}' for c in at)} m ({how}); "
-                              f"its angles kept as the fallback")
+                if at is None:
+                    report.append(f"point {pid}: from rig {rn}, {UNPLACED}; its angles kept as the fallback")
+                else:
+                    report.append(f"point {pid}: from rig {rn} at {', '.join(f'{c:.2f}' for c in at)} m ({how}); "
+                                  f"its angles kept as the fallback")
             data.pop("positions", None)
             touched = True
         rz = data.get("room_zones")

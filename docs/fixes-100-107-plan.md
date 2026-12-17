@@ -17,9 +17,10 @@ Rules for every batch:
 ## Batch 1 — `fix/points-and-poses` (#100, #101, #103)
 
 ### #100 Stage points collapsed to [0, 1.5, 0]
-Cause (confirmed in code): `migrate.points_to_show` gave a rig point with neither `at` nor `stage:` words the
+Cause (the only code path found that writes this spot): `migrate.points_to_show` gave a rig point with neither `at` nor `stage:` words the
 default place "centre stage, middle, floor" = [0, 0.5 × depth, 0]. On a 3 m deep stage that is [0, 1.5, 0]: `drums`,
-`centre`, `audience_l`, `audience_r` and `ceiling` on the gig rig had no place, so they all landed there. `drum_kit`
+`centre`, `audience_l`, `audience_r` and `ceiling` on the gig rig most likely had no place (the test copy of the live
+show has `drums` like that; the gig PC's rig file isn't here to check), so they all landed there. `drum_kit`
 (stage words) and `stage_front` (`at`) were placed properly. The migration never overwrote an existing `at`; it
 invented one where there was none.
 
