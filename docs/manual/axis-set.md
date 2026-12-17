@@ -40,7 +40,7 @@ Side left: the yoke (out of the base) points toward stage left. Side right: towa
 
 The head lights white and holds still. The room shows a gizmo at the head: **X** red, **Y** green, **Z** blue (down for a hung head), labelled at their tips, with dashed floor lines through the point under the head. The tabs, the instruction and **Set** are coloured like the arrow you aim along.
 
-For each touch, jog the beam with the pad (drag; **Fine** for small moves; arrow keys, Shift = finer) or type the DMX values in the readout, then press **Set**. With the pad focused (click it or Tab to it), **Enter** is Set, so the whole touch can be done from the keyboard.
+For each touch, jog the beam with the pad (drag; **Fine** for small moves; arrow keys move one coarse DMX step, Shift or **Fine** one fine step) or type the DMX values in the readout, then press **Set**. With the pad focused (click it or Tab to it), **Enter** is Set, so the whole touch can be done from the keyboard.
 
 | Touch | Hung / upright head | Side-mounted head |
 |---|---|---|
@@ -119,7 +119,7 @@ The confirm lists what changes: stage points the head can't aim at any more, sta
 
 ## The readout
 
-Every head pad (Heads page, Calibrate, Beam match, Set up head) shows the head's pan and tilt as sent: DMX coarse / fine and degrees from centre, with **limited** in amber when a limit or zone is holding it back. Type a value and press Enter, use − / +, or the mouse wheel (Shift = fine). **Other heads** lists the rest, live, with **Copy from**.
+Every head pad (Heads page, Calibrate, Beam match, Set up head) shows the head's pan and tilt as sent: DMX coarse / fine and degrees from centre, with **limited** in amber when a limit or zone is holding it back. Type a value and press Enter, use − / +, or the mouse wheel (Shift = fine); fine + at 255 carries on to the next coarse step. **Other heads** lists the rest, live, with **Copy from** (it sends that head's exact values: both heads then point the same way only if they hang the same way round). The pad starts from where its head is held and picks up any move made elsewhere (Test, Check front, the Heads page), so a nudge never jumps the head back.
 
 ## What's saved
 

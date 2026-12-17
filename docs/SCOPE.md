@@ -594,6 +594,7 @@ Plan `docs/fixes-100-107-plan.md`. One branch and PR per batch.
 - Open DMX (#105): `break_method: auto` falls back to serial break when D2XX can't open the interface (logged, `fallback` in the timing); `d2xx` by name still fails.
 - Node link (#106): the link asks for status every 0.5 s with no reply and reopens the port after 3, 6, 12, 24 s; a USB board that's a known MAIN gets a 15 s probe.
 - Head setup over MCP (#107): `axis_set_start from: pose` seeds a touch per axis from the saved pose (nothing moves); once a sideways axis is really touched the seeded sideways axes drop out of the solve (Z and pan direction stay). Only real touches are saved in `touches` (no new key, no format change). `head_jog` steps are whole DMX bytes (coarse = 256/65535 on 16-bit). `edit_head_pose` writes source `edited`; tilt invert is the head turned 180° on its yoke (tilt_range stays positive). `test_point` uses an Axis set's unsaved solve for that head.
+- Head setup jog (#102): one step module (`js/dmxstep.js`) for the pad's arrow keys and the readout's ± / wheel: coarse = one coarse byte, fine = one fine byte (8-bit: one byte), fine carries into coarse. A pad starts from its head's held position and takes the head's real position before a nudge or drag when it hasn't sent for 500 ms. The pad stays in DMX terms (right = pan up) on every mount: during setup the pose that would say which way the beam goes is what's being measured.
 
 ## Decisions and open questions
 

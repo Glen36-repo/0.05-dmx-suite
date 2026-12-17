@@ -10,6 +10,7 @@ import { api, cmd, toast } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { padReadout } from "../padreadout.js";
+import { nudge } from "../dmxstep.js";
 import { disposeTree } from "./dispose.js";
 import { placeInCard } from "./headcards.js";
 
@@ -42,6 +43,7 @@ export function install(view) {
   async function start(id) {
     M.head = id; M.spot = null; M.testing = false;
     try { await call("beam_match_start"); } catch (e) { M.head = null; return toast(e.message, true); }
+    fromHead(M, M.st?.readout, M.st?.held); // #102: the pad starts where this head is, not where the last one was
     render();
   }
   async function cancel() {
@@ -78,7 +80,7 @@ export function install(view) {
     const o = document.getElementById("v3d-match-pt");
     if (o) o.textContent = `${(M.pos[0] * 100).toFixed(2)} % / ${(M.pos[1] * 100).toFixed(2)} %`;
   }
-  const pad = () => jogPad(M, send);
+  const pad = () => jogPad(M, send, { current: () => document.querySelector("#v3d-match-panel .pad-readout")?.latest?.() });
 
   function suggestions() {
     const out = [["front", [0, 0, 0]]];
@@ -172,13 +174,30 @@ export function install(view) {
   }
 }
 
-// v22: the jog pad, shared by Beam match and Axis set. S: {pos: [pan, tilt], fine}; send(force) sends S.pos.
+// #102: a pad's position and resolution from the head's readout (or exactly where it's held, when given)
+export function fromHead(S, ro, held = null) {
+  if (!ro && !held) return;
+  S.pos = held ? [...held] : [ro.out.pan, ro.out.tilt];
+  if (ro) S.sixteen = !!ro.fine;
+}
+
+const FOLLOW_MS = 500; // #102: this long after the pad's own last send, the pad takes the head's real position
+
+// v22: the jog pad, shared by Beam match and Axis set. S: {pos: [pan, tilt], fine, sixteen}; send(force) sends S.pos.
 // v24: onEnter (Set up head's Point step) runs on Enter while the pad has focus; Beam match passes nothing.
-export function jogPad(S, send, { onEnter } = {}) {
+// #102: `current()` gives the head's latest readout: before a nudge or a drag the pad picks up where the head really
+// is (moved by Test, Check front, a typed value or another window), so it never jumps back to a stale spot. Arrow
+// keys step whole DMX bytes: one coarse byte; Shift or Fine one fine byte (one byte on an 8-bit head).
+export function jogPad(S, send, { onEnter, current } = {}) {
   const dot = el("span", { class: "cal-dot" });
   const area = el("div", { class: "match-pad", tabindex: 0, role: "slider", "aria-label": t("match.pad") }, dot);
   const place = () => { dot.style.left = `${S.pos[0] * 100}%`; dot.style.top = `${(1 - S.pos[1]) * 100}%`; };
   let start = null;
+  const follow = () => {
+    if (performance.now() - (S.sent || 0) < FOLLOW_MS) return;
+    const ro = current?.();
+    if (ro) { fromHead(S, ro); place(); }
+  };
   const at = (ev) => {
     const r = area.getBoundingClientRect();
     let pan = (ev.clientX - r.left) / r.width, tilt = 1 - (ev.clientY - r.top) / r.height;
@@ -187,6 +206,7 @@ export function jogPad(S, send, { onEnter } = {}) {
   };
   area.addEventListener("pointerdown", (ev) => {
     area.setPointerCapture(ev.pointerId);
+    follow();
     const r = area.getBoundingClientRect();
     start = { x: (ev.clientX - r.left) / r.width, y: 1 - (ev.clientY - r.top) / r.height, p: [...S.pos] };
     if (!S.fine) { S.pos = at(ev); place(); send(); }
@@ -198,8 +218,9 @@ export function jogPad(S, send, { onEnter } = {}) {
     const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
     if (!k) return;
     ev.preventDefault();
-    const s = ev.shiftKey ? 4 / 65535 : (S.fine ? 0.0005 : 0.003);
-    S.pos = [clamp01(S.pos[0] + k[0] * s), clamp01(S.pos[1] + k[1] * s)];
+    follow();
+    const sixteen = S.sixteen ?? true, fine = ev.shiftKey || S.fine;
+    S.pos = [nudge(S.pos[0], k[0], sixteen, fine), nudge(S.pos[1], k[1], sixteen, fine)];
     place();
     send(true);
   });
