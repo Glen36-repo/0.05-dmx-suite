@@ -42,7 +42,7 @@ PROP_KINDS = ("box", "cylinder", "person", "kit", "amp", "mic")
 PROP_SIZES = {"box": [1.0, 1.0, 0.5], "cylinder": [0.6, 0.6, 1.0], "person": [0.5, 0.3, 1.75], "kit": [2.0, 1.8, 1.2],
               "amp": [0.7, 0.4, 0.8], "mic": [0.3, 0.3, 1.6]}
 MAX_M = 50.0
-ROOM_DEFAULT = {"ceiling": 3.0, "walls": "back"}  # v13 open item 7: back wall only, 3.0 m, until set per venue
+ROOM_DEFAULT: dict[str, Any] = {"ceiling": 3.0, "walls": "back"}  # v13 open item 7: back wall only, 3.0 m, until set per venue
 CELLS_PER_M = 4  # the layout grid (versions / stagegeo.js)
 
 
