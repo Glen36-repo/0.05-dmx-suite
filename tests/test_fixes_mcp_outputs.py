@@ -6,6 +6,7 @@ added for a known MAIN node and retries its handshake after the Atom resets."""
 import asyncio
 
 import pytest
+from test_v19_nodes import running_log  # noqa: F401 - pytest fixture
 from test_web import CLAUDE, running  # noqa: F401 - pytest fixture
 
 from dmx_suite.claude_tools import DmxTools
@@ -127,3 +128,125 @@ def test_d2xx_by_name_still_fails_loudly():
         assert d.state()["state"] == "bad"
     finally:
         d.close()
+
+
+# ---------------------------------------------------------------- #106 node link: handshake retry, known MAIN added
+
+class _Dead:
+    """The port we opened while the Atom rebooted under it (gig PC 16/12): open, writes go nowhere, nothing comes
+    back - only a replug (reopen) reaches the node again."""
+
+    def __init__(self):
+        self.written = 0
+
+    def write(self, data):
+        self.written += 1
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
+
+
+def _atom(dead_opens=1):
+    from dmx_suite.node.link import NodeLink, ReconnectingSerial
+    from dmx_suite.node.sim import SimTransport, default_sim
+
+    sim = default_sim()
+    opens = []
+
+    def opener(port):
+        opens.append(port)
+        return _Dead() if len(opens) <= dead_opens else SimTransport(sim)
+
+    rs = ReconnectingSerial("COM3", opener=opener)
+    return NodeLink(rs), rs, opens
+
+
+def test_no_reply_after_open_reopens_the_port_and_the_node_answers():
+    from dmx_suite.node import link as L
+
+    link, rs, opens = _atom()
+    t0 = rs.opened_at
+    assert link.check_handshake(t0 + 0.1) == "ask"  # asks for its status straight away
+    assert rs._t.written == 1 and not link.poll()  # into the dead port: nothing back
+    assert link.check_handshake(t0 + 0.3) is None  # asks every 0.5 s
+    assert link.check_handshake(t0 + L.HANDSHAKE_S + 0.01) == "reopen"  # no answer in 3 s: as a replug
+    assert opens == ["COM3", "COM3"] and rs.reopens == 1 and link.handshake_tries == 1
+    assert link.check_handshake(rs.opened_at + 0.1) == "ask"
+    link.poll()
+    assert link.stats.last_status is not None and link.last_rx is not None  # it answered: live
+    assert link.handshake_tries == 0 and link.check_handshake(rs.opened_at + 60) is None  # no more reopening
+
+
+def test_handshake_waits_longer_after_each_retry():
+    from dmx_suite.node import link as L
+
+    link, rs, opens = _atom(dead_opens=99)
+    waits = []
+    for _ in range(6):
+        t0 = rs.opened_at
+        now = t0
+        while link.check_handshake(now) != "reopen":
+            now += 0.25
+        waits.append(round(now - t0))
+    assert waits == [3, 6, 12, 24, 24, 24] and L.HANDSHAKE_MAX_S == 24
+
+
+def test_node_output_says_it_is_retrying():
+    from dmx_suite.output.node import NodeSerialDriver
+
+    d = NodeSerialDriver.__new__(NodeSerialDriver)
+    link, rs, _ = _atom(dead_opens=99)
+    d.port, d.link = "COM3", link
+    link.check_handshake(rs.opened_at + 3.1)
+    assert d.state()["detail"] == "COM3 · no reply from node, retrying (1)"
+
+
+def test_known_main_node_gets_time_to_reboot_and_shows_as_added(running_log, monkeypatch):
+    from test_v19_nodes import Reg, _port, _wait
+
+    from dmx_suite.node import finder
+    from dmx_suite.output.node import NodeSerialDriver
+
+    app = running_log
+    app.engine.rig.node_types = {"68:EE:8F:D8:5B:90": "node"}
+    seen = []
+    real = finder.probe
+
+    def probe(drv, timeout=finder.PROBE_S):
+        seen.append(timeout)
+        return real(drv, timeout=1.0)
+
+    monkeypatch.setattr(finder, "probe", probe)
+    app.open_node = lambda port: NodeSerialDriver("sim")
+    d = _port("COM6", "68:EE:8F:D8:5B:90")  # (COM3 is the shipped rig's Open DMX)
+    app.registry = Reg([d])
+    app.start_node_finder()
+    assert _wait(lambda: len(app.found_nodes) == 1)
+    assert seen == [finder.KNOWN_PROBE_S]
+    row = next(r for r in app.devices_view()["node_ports"] if r["port"] == "COM6")
+    assert row["use"]["driver"] == "node" and row["use"]["found"]  # was use: null on the gig PC
+
+
+def test_an_unknown_board_keeps_the_short_probe(running_log, monkeypatch):
+    from test_v19_nodes import Reg, _port, _wait
+
+    from dmx_suite.node import finder
+
+    app = running_log
+    seen = []
+    monkeypatch.setattr(finder, "probe", lambda drv, timeout=0: seen.append(timeout))
+
+    class Quiet:
+        port = "COM9"
+
+        def close(self):
+            pass
+
+    app.open_node = lambda port: Quiet()
+    d = _port("COM9", "AA:BB:CC:DD:EE:01")
+    app.registry = Reg([d])
+    app.start_node_finder()
+    assert _wait(lambda: seen == [finder.PROBE_S])

@@ -66,7 +66,9 @@ class NodeSerialDriver(OutputDriver):
             return {"kind": "output", "name": label, "state": "bad", "detail": f"{self.port} {why}, retrying"}
         st, at = self.link.stats.last_status, self.link.stats.last_status_at
         if st is None or at is None or time.monotonic() - at > 3.0:
-            return {"kind": "output", "name": label, "state": "warn", "detail": f"{self.port} · no reply from node"}
+            n = self.link.handshake_tries  # #106: reopened (as a replug) because it hadn't answered
+            retry = f", retrying ({n})" if n else ""
+            return {"kind": "output", "name": label, "state": "warn", "detail": f"{self.port} · no reply from node{retry}"}
         board = " · AtomS3 Lite" if st.no_screen else ""
         detail = f"{self.port}{board} · {st.mode.name.lower()} · {st.frame_rate:.0f} fps · {st.receivers_online} receivers"
         return {"kind": "output", "name": label, "state": "ok" if st.mode.name == "LIVE" else "warn", "detail": detail}

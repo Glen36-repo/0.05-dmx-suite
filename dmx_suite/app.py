@@ -532,16 +532,25 @@ class App:
         rig_devs = {str(o.get("device") or "") for o in self.engine.rig.outputs}
         if port in rig_ports or d["id"] in rig_devs or port in found_ports:
             return  # the rig's own output (an old `driver: node` entry or an interface): not opened twice
-        threading.Thread(target=self._probe_node, args=(port, d["id"]), name=f"node-probe {port}", daemon=True).start()
+        known = finder.known_node(d, self.engine.rig.node_types)
+        threading.Thread(target=self._probe_node, args=(port, d["id"], known), name=f"node-probe {port}",
+                         daemon=True).start()
 
-    def _probe_node(self, port: str, dev_id: str = "") -> None:
+    def _probe_node(self, port: str, dev_id: str = "", known: bool = False) -> None:
+        """#106: a MAIN node the rig lists (`nodes:`, type node) gets finder.KNOWN_PROBE_S to answer: opening its port
+        reboots the Atom, and the link reopens the port and asks again until it does (NodeLink.check_handshake)."""
         from .node import finder
 
         try:
             drv = self.open_node(port)
         except Exception:  # noqa: BLE001 - busy or gone: the next plug-in tries again
             return
-        mac = finder.probe(drv)
+        mac = finder.probe(drv, timeout=finder.KNOWN_PROBE_S if known else finder.PROBE_S)
+        if mac is None and known:
+            log.warning("node on %s (in the rig's nodes) didn't answer in %.0f s: unplug and replug it", port,
+                        finder.KNOWN_PROBE_S)
+        elif mac is not None:
+            log.info("node %s found on %s: added as a node link output", mac, port)
         taken = {getattr(getattr(x, "link", None), "node_mac", None) for x in self.engine.drivers}
         with self._node_lock:  # check and claim together: two probes can't both add the same board
             refused = mac is None or mac in self.found_nodes or mac in taken
@@ -932,7 +941,10 @@ class App:
                 on_usb = next((radio.get(m) or {"mac": m, "name": "", "type": "DMX_TX"}
                                for m, at in found_ports.items() if at == d["port"]), None)
             if on_usb is not None or finder.is_candidate(d):
-                node_ports.append({**d, "use": None, "alias": None, "radio_node": None if on_usb is None else
+                # #106: a node found on USB is a live node link output (v19: no rig entry needed); say so
+                found_mac = next((m for m, at in found_ports.items() if at == d["port"]), None)
+                node_use = {"driver": "node", "found": True, "mac": found_mac} if found_mac else None
+                node_ports.append({**d, "use": node_use, "alias": None, "radio_node": None if on_usb is None else
                                    {"mac": on_usb["mac"], "name": on_usb["name"], "type": on_usb["type"]}})
                 continue
             if d["kind"] == "serial":

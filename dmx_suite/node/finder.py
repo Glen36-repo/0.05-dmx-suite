@@ -15,6 +15,7 @@ from typing import Any
 
 ESPRESSIF_VID = "303a"
 PROBE_S = 2.0
+KNOWN_PROBE_S = 15.0  # #106: a MAIN node the rig lists gets time to reboot (opening its port resets the Atom) and retry
 
 
 def is_candidate(d: dict[str, Any]) -> bool:
@@ -29,6 +30,12 @@ def known_other(d: dict[str, Any], node_types: dict[str, str]) -> bool:
     """A board the rig file lists as a receiver or MIDI node (USB serial number = its MAC): never probed."""
     sn = _hex(str(d.get("serial_number") or ""))
     return bool(sn) and any(_hex(mac) == sn and kind != "node" for mac, kind in node_types.items())
+
+
+def known_node(d: dict[str, Any], node_types: dict[str, str]) -> bool:
+    """#106: the rig's own MAIN node (a `type: node` entry whose MAC is this port's USB serial number)."""
+    sn = _hex(str(d.get("serial_number") or ""))
+    return bool(sn) and any(_hex(mac) == sn and kind == "node" for mac, kind in node_types.items())
 
 
 def probe(driver: Any, timeout: float = PROBE_S) -> str | None:
