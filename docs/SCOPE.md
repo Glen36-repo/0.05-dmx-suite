@@ -593,6 +593,7 @@ Plan `docs/fixes-100-107-plan.md`. One branch and PR per batch.
 - MCP refusals (#104): StoreError / LockedError / ConfigError / ValueError / KeyError / PermissionError come back as `Refused: <reason>` text; anything else stays an SDK error. `set_autopilot on` goes through `/api/autopilot/power` (gig lock refuses).
 - Open DMX (#105): `break_method: auto` falls back to serial break when D2XX can't open the interface (logged, `fallback` in the timing); `d2xx` by name still fails.
 - Node link (#106): the link asks for status every 0.5 s with no reply and reopens the port after 3, 6, 12, 24 s; a USB board that's a known MAIN gets a 15 s probe.
+- Head setup over MCP (#107): `axis_set_start from: pose` seeds a touch per axis from the saved pose (nothing moves); once a sideways axis is really touched the seeded sideways axes drop out of the solve (Z and pan direction stay). Only real touches are saved in `touches` (no new key, no format change). `head_jog` steps are whole DMX bytes (coarse = 256/65535 on 16-bit). `edit_head_pose` writes source `edited`; tilt invert is the head turned 180° on its yoke (tilt_range stays positive). `test_point` uses an Axis set's unsaved solve for that head.
 
 ## Decisions and open questions
 

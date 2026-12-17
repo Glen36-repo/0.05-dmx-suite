@@ -864,9 +864,11 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     # v22 Axis set
     @tool
     def axis_set_start(head: str, from_: str | None = None) -> str:
-        """Axis set: light this moving head (white) and hold it, to jog onto its axes. Needs its mount and measured
-        place (save_fixture {id, mount}, save_layout_position). from_ 'pose' (or 'stand') keeps the pan direction of
-        the head's current pose, so Z + one sideways touch is enough. Show stopped, Autopilot off, no gig lock."""
+        """Axis set: light this moving head (white) and hold it, to jog onto its axes (head_jog). Needs its mount and
+        measured place (head_setup_place). from_ 'pose' on a head with a saved pose: the saved pose stands in for
+        every axis, so re-touch only the one that's off (e.g. Y), then axis_set_solve, test_point / axis_set_test
+        (they use the unsaved solve), axis_set_save; the save reports the change in degrees and cm. from_ 'stand'
+        keeps a stand's pan direction (Z + one sideways touch). Show stopped, Autopilot off, no gig lock."""
         return t.axis_set("axis_set_start", head, **({"from": from_} if from_ else {}))
 
     @tool
@@ -947,6 +949,42 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def axis_set_cancel() -> str:
         """Stop an Axis set, forget its touches and release the head."""
         return t.axis_set("axis_set_cancel", "")
+
+    # #107 head setup over MCP
+    @tool
+    def setup_status() -> str:
+        """The open head setup, as the 3D card shows it: the Axis set (head, touches, which axes the saved pose stands
+        in for, still to touch, can_solve, the pending solve with error per touch in degrees / cm and its change from
+        the saved pose, the pad readout, held pan / tilt) or Beam match, plus the last save. Use it to pick up a setup
+        started in the app, or to check before solving."""
+        return t.setup_status()
+
+    @tool
+    def head_jog(head: str, pan: int = 0, tilt: int = 0, step: str = "coarse", to_pan: float | None = None,
+                 to_tilt: float | None = None, to_dmx: dict | None = None) -> str:
+        """Move the head being set up (Axis set or Beam match open on it). pan / tilt: whole steps, + or -, of `step`
+        coarse (one coarse DMX byte) or fine (one fine byte on a 16-bit head). Or go to to_pan / to_tilt (0-1) or
+        to_dmx {pan: [coarse, fine], tilt: [coarse, fine]} as on the wire. Returns the pad readout: DMX, degrees from
+        centre, LIMITED when head limits / zones hold it back (rule 8), held. "Left a bit": a few coarse pan steps,
+        then fine ones; check by eye with the person before axis_set_touch."""
+        return t.head_jog(head, pan, tilt, step, to_pan, to_tilt, to_dmx)
+
+    @tool
+    def head_setup_place(head: str, x: float | None = None, y: float | None = None, z: float | None = None,
+                         mount: str = "", stand: str = "") -> str:
+        """The wizard's Place and Mount steps: the head's measured place in metres (x left -> right as the audience
+        sees it, y from the stage front, z height of the yoke) and mount (upright, hung, side_l, side_r), or a stand
+        preset. Changing a calibrated head's mount means re-touching it. Not under gig lock."""
+        return t.head_setup_place(head, x, y, z, mount, stand)
+
+    @tool
+    def edit_head_pose(head: str, facing: float | None = None, tilt_zero: float | None = None, pan_invert: bool = False,
+                       tilt_invert: bool = False) -> str:
+        """Change one thing on a head's saved pose: facing (degrees, 0 = to the audience, + = turned stage right),
+        tilt_zero (0-1 of the tilt channel where the beam runs along the yoke), pan_invert ("pan is backwards") or
+        tilt_invert. Backed up (undo_last_change puts it back); badged Approximate (source edited) until re-touched.
+        Not under gig lock."""
+        return t.edit_head_pose(head, facing, tilt_zero, pan_invert, tilt_invert)
 
     @tool
     def delete_head_zone(rig: str, head: str, name: str, scope: str = "head") -> str:

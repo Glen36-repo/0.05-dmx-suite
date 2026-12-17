@@ -250,6 +250,15 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   Approximate until touched): mirrored = mounted as mirror images (pan the other way); same = hung the same way round.
   Without how it reads the pair's mount / facing, else asks: ask the person, never guess.
   The yoke must hang plumb: level the stand / truss first (1 degree off level costs up to ~25 cm at 6 m).
+  HEAD SETUP FROM CHAT (#107): setup_status shows the open setup (started here or in the 3D window): touches, still
+  to touch, can_solve, the pending solve and its change from the saved pose. head_setup_place {head, x, y, z, mount}
+  (or stand) is the Place / Mount step. head_jog {head, pan, tilt, step: coarse | fine} moves the head being set up
+  by whole DMX steps (to_pan / to_tilt 0-1, to_dmx bytes) and returns the pad readout - "left a bit" = a few coarse
+  pan steps; ask the person to look after each move. ONE AXIS OFF on a saved head: axis_set_start {head, from_: pose}
+  (the saved pose stands in for every axis), head_jog onto the axis that's off, axis_set_touch it, axis_set_solve,
+  test_point / axis_set_check_front (they use the unsaved solve) - ask the person - then axis_set_save (reports the
+  change in degrees and cm). edit_head_pose {head, facing | tilt_zero | pan_invert | tilt_invert} changes one value on
+  a saved pose (Approximate, backed up; undo_last_change puts it back): "mh_a pan is backwards" = pan_invert.
   STANDS (v22): list_stands; save_stand {name, head} keeps a posed head's place, facing, mount and pose on this
   laptop (and a copy in the show, so the .dms carries it); apply_stand {head, stand} puts it on a head at the next
   gig (badged Approximate) - then axis_set_start {head, from_: stand} and touch Z + X to confirm. rename_stand,
@@ -347,7 +356,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   heads / stage: calibration_start, calibration_aim, calibration_solve, calibration_save, calibration_quick,
   beam_match_start, beam_match_set, beam_match_solve, beam_match_test, beam_match_save, beam_match_cancel,
     axis_set_start, axis_set_touch, axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel,
-    axis_set_copy_pair,
+    axis_set_copy_pair, setup_status, head_jog, head_setup_place, edit_head_pose,
     list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone, starter_points,
     test_point
@@ -1301,13 +1310,71 @@ class DmxTools:
         except Offline:
             return "the app isn't running: an Axis set needs the head (start the app, then try again)"
         st = r.get("axis_set") or {}
-        head_line = ""
-        if st.get("head"):
-            done = set((st.get("touches") or {}).get(st["head"], {}))
-            todo = [a.upper() for a in st.get("steps", []) if a not in done]
-            head_line = (f"Axis set on {st['head']}: " + (f"touch {', '.join(todo)}" if todo else "all touched: solve")
-                         + "\n")
-        return head_line + _dump(st)
+        return _axis_line(st) + _dump(st)
+
+    def head_jog(self, head: str, pan: int = 0, tilt: int = 0, step: str = "coarse", to_pan: float | None = None,
+                 to_tilt: float | None = None, to_dmx: Any = None) -> str:
+        """#107: jog the head being set up; returns the pad's readout (DMX, degrees, limited / held)."""
+        body = {"action": "head_jog", "fixture": head, "pan": pan, "tilt": tilt, "step": step, "to_pan": to_pan,
+                "to_tilt": to_tilt, "to_dmx": to_dmx}
+        try:
+            r = self._call("POST", "/api/calibration", {k: v for k, v in body.items() if v is not None})
+        except Offline:
+            return "the app isn't running: the jog needs the head (start the app, then try again)"
+        return _readout_line(r.get("jog") or {}) + "\n" + _axis_line(r.get("axis_set") or {}).rstrip()
+
+    def setup_status(self) -> str:
+        """#107: the open head setup (Axis set / Beam match): head, touches, what's still needed, the pending solve."""
+        try:
+            r = self._call("POST", "/api/calibration", {"action": "status"})
+        except Offline:
+            return "the app isn't running: no head setup is open (start the app, then try again)"
+        ax, bm = r.get("axis_set") or {}, r.get("beam_match") or {}
+        out: dict[str, Any] = {"blocked": r.get("blocked"), "held": r.get("held")}
+        if ax.get("head"):
+            out["axis_set"] = ax
+        if bm.get("head"):
+            out["beam_match"] = bm
+        if not ax.get("head") and not bm.get("head"):
+            out["open"] = "none: axis_set_start {head} (from_ pose to re-touch one axis) or beam_match_start"
+            if ax.get("touches"):
+                out["kept_touches"] = ax["touches"]
+        if ax.get("last_saved"):
+            out["last_saved"] = ax["last_saved"]
+        return _axis_line(ax) + _dump(out)
+
+    def edit_head_pose(self, head: str, facing: float | None = None, tilt_zero: float | None = None,
+                       pan_invert: bool = False, tilt_invert: bool = False) -> str:
+        """#107: one direct change on a saved pose, backed up (undo_last_change puts it back)."""
+        body = {"action": "edit_pose", "fixture": head, "facing": facing, "tilt_zero": tilt_zero,
+                "pan_invert": pan_invert or None, "tilt_invert": tilt_invert or None}
+        try:
+            r = self._call("POST", "/api/calibration", {k: v for k, v in body.items() if v is not None})
+        except Offline:
+            return "the app isn't running: start it, then try again"
+        return _dump(r.get("result") or {})
+
+    def head_setup_place(self, head: str, x: float | None = None, y: float | None = None, z: float | None = None,
+                         mount: str = "", stand: str = "") -> str:
+        """#107 the wizard's Place and Mount steps: the head's measured place (m) and mount, or a stand preset."""
+        if stand:
+            return self.stands("apply_stand", fixture=head, stand=stand)
+        if mount and mount not in ("upright", "hung", "side_l", "side_r"):
+            raise ValueError("mount: upright, hung, side_l or side_r")
+        if x is None and y is None and z is None and not mount:
+            raise ValueError("give x, y, z (metres) and / or mount, or a stand")
+        entry: dict[str, Any] = {}
+        if x is not None or y is not None or z is not None:
+            cur = self._live("GET", "/api/view3d").get("fixtures") or []
+            at = list(next((f.get("place", {}).get("at") for f in cur if f.get("id") == head), None) or [0.0, 0.0, 0.0])
+            for i, v in enumerate((x, y, z)):
+                if v is not None:
+                    at[i] = round(float(v), 3)
+            entry["at"] = at
+        if mount:
+            entry.update(mount=mount, pose="hung" if mount == "hung" else "upright")
+        r = self._live("POST", "/api/view3d/place", {"positions": {head: entry}})
+        return f"{head}: " + ", ".join(f"{k} {v}" for k, v in entry.items()) + f" (backup {r['backup']})"
 
     def clear_calibration(self, heads: Any = "all", keep_position: bool = True, dry_run: bool = False) -> str:
         """v22: clear heads' poses through the running app (dry_run first says what it affects)."""
@@ -1646,3 +1713,32 @@ class DmxTools:
     def assign_node(self, mac: str, name: str, universe: int = 0) -> str:
         self._live("POST", "/api/nodes/assign", {"mac": mac, "name": name, "universe": universe})
         return f"named {mac} {name!r} on universe {universe}"
+
+
+def _readout_line(ro: dict[str, Any]) -> str:
+    """#107: the pad readout in one line: DMX coarse / fine and degrees per axis, limited / held."""
+    if not ro.get("dmx"):
+        return ""
+    parts = [f"{ro.get('fixture', '')}"]
+    for a in ("pan", "tilt"):
+        d = ro["deg"][a]
+        parts.append(f"{a} {' / '.join(str(v) for v in ro['dmx'][a])} ({'+' if d > 0 else ''}{d}°)")
+    if ro.get("limited"):
+        parts.append("LIMITED by head limits / zones (rule 8)")
+    parts.append("held" if ro.get("held") else "not held")
+    return " · ".join(parts)
+
+
+def _axis_line(st: dict[str, Any]) -> str:
+    """The Axis set in one line: head, what's left to touch, the saved pose standing in, solve."""
+    if not st.get("head"):
+        return ""
+    todo = [a.upper() for a in st.get("still_to_touch", [])]
+    seeded = [a.upper() for a in st.get("seeded", [])]
+    line = f"Axis set on {st['head']}: " + (f"touch {', '.join(todo)}" if todo else "all touched: solve")
+    if seeded:
+        line += f" (saved pose stands in for {', '.join(seeded)}: re-touch any of them, then solve)"
+    elif st.get("can_solve") and todo:
+        line += " (or solve now)"
+    return line + "\n"
+

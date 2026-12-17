@@ -1240,3 +1240,16 @@ def same_pose(a: HeadPose, b: HeadPose, tol: float = 1e-3) -> str | None:
         return "mirrored"
     return None
 
+
+
+def turn_pose(pose: HeadPose, facing_deg: float) -> HeadPose:
+    """#107: the pose turned about its mount's yoke axis (the vertical for upright / hung) so `facing_of` reads
+    `facing_deg`; tilt zero, pan / tilt ranges and place unchanged."""
+    u = MATCH_AXES.get(pose.mount, (0.0, 0.0, 1.0))
+    delta = math.radians((float(facing_deg) - facing_of(pose) + 180.0) % 360.0 - 180.0)
+    for s in (1.0, -1.0):
+        m = mat_mul(rotation(scale(u, s * delta)), pose.matrix)
+        p = HeadPose(pose.pos, rotvec(m), pose.tilt_zero, pose.pan_range, pose.tilt_range)
+        if abs((facing_of(p) - float(facing_deg) + 180.0) % 360.0 - 180.0) < 0.05:
+            return p
+    raise CalibrationError("this pose can't be turned to that facing")

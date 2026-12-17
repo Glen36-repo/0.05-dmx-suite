@@ -23,6 +23,7 @@ axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_can
 from __future__ import annotations
 
 import datetime
+import math
 from typing import Any
 
 from . import stagegeo as g
@@ -42,6 +43,9 @@ class AxisSet:
         self.touches: dict[str, dict[str, tuple[str, tuple[float, float]]]] = {}  # head -> axis -> (ref, (pan, tilt))
         self.pan_sign: dict[str, float] = {}  # head -> sign from a stand / earlier pose (then Y isn't needed)
         self.result: dict[str, g.AxisFit] = {}
+        self.seeded: dict[str, set[str]] = {}  # #107: head -> axes taken from its saved pose (not touched yet)
+        self.before: dict[str, g.HeadPose] = {}  # #107: head -> its saved pose at start (the change is reported)
+        self.last_saved: dict[str, Any] | None = None  # #107: the last save and what it changed
 
     @property
     def app(self) -> Any:
@@ -88,6 +92,8 @@ class AxisSet:
         self.touches.pop(fid, None)
         self.result.pop(fid, None)
         self.pan_sign.pop(fid, None)
+        self.seeded.pop(fid, None)
+        self.before.pop(fid, None)
 
     def status(self) -> dict[str, Any]:
         out: dict[str, Any] = {"head": self.head,
@@ -102,11 +108,21 @@ class AxisSet:
             out["y_dir"] = self.y_dir(fid)
             out["pan_sign"] = self.pan_sign.get(fid)
             out["readout"] = self.app.head_output(fid)
+            held = self.app.engine.position_override.get(fid)
+            out["held"] = [round(held[0], 6), round(held[1], 6)] if held is not None else None  # #102: the pad starts here
+            touched = self.touches.get(fid, {})
+            out["seeded"] = sorted(self.seeded.get(fid, set()))  # #107: axes the saved pose stands in for
+            out["solve_uses"] = sorted(self.used(fid))
+            out["still_to_touch"] = [a for a in out["steps"] if a not in touched]
+            out["can_solve"] = "z" in touched and (len(touched) >= 3 or (len(touched) == 2 and fid in self.pan_sign))
             r = self.result.get(fid)
             if r is not None:
                 out["result"] = {"pose": r.pose.to_dict(), "facing": round(r.facing, 1), "error_deg": r.error_deg,
                                  "error_cm": r.error_cm, "square": r.square, "pan_invert": r.pan_invert,
-                                 "warnings": r.warnings, "good": all(r.square.values())}
+                                 "warnings": r.warnings, "good": all(r.square.values()),
+                                 "change": self.change(fid, r)}
+        if self.last_saved is not None:
+            out["last_saved"] = self.last_saved
         return out
 
     # ------------------------------------------------------------------ actions
@@ -120,10 +136,17 @@ class AxisSet:
         self.head = fid
         frm = b.get("from")
         pose = self.rig.pose(fid)
+        if frm not in (None, "", "stand", "pose"):
+            raise ValueError("from: stand or pose")
+        if frm == "pose" and pose is None:
+            raise ValueError(f"{fid} has no saved pose: start without from and touch every axis")
         if frm in ("stand", "pose") and pose is not None:  # a stand / earlier pose knows which way pan turns
             self.pan_sign[fid] = 1.0 if pose.pan_range >= 0 else -1.0
-        elif frm not in (None, "", "stand", "pose"):
-            raise ValueError("from: stand or pose")
+        if pose is not None:
+            self.before[fid] = pose
+        if frm == "pose" and not self.touches.get(fid):  # #107: re-touch one axis, the saved pose stands in for the rest
+            self.touches[fid] = self.seed(fid, pose)
+            self.seeded[fid] = set(self.touches[fid])
         self.touches.setdefault(fid, {})
         cur = self.app.engine.position_override.get(fid)
         sel: dict[str, Any] = {"fixture": fid}
@@ -131,6 +154,35 @@ class AxisSet:
             a = g.aim(pose, g.add(pose.pos, g.MATCH_AXES[self.rig.mount[fid]]))
             sel.update(pan=a.pan, tilt=a.tilt)
         self.cal.select(sel)  # lit white, held (rule 8 applies to every move)
+
+    def seed(self, fid: str, pose: g.HeadPose) -> dict[str, tuple[str, tuple[float, float]]]:
+        """#107: a touch per axis as the saved pose would make it: the pan / tilt that send its beam along the axis
+        (straight out, level, for the line touches). Nothing moves; a real touch replaces one."""
+        mount = str(self.rig.mount[fid])
+        out: dict[str, tuple[str, tuple[float, float]]] = {}
+        for axis in g.axis_steps(mount):
+            d = g.axis_target(axis, mount, self.y_dir(fid))
+            a = g.aim(pose, g.add(pose.pos, g.scale(d, 3.0)))
+            out[axis] = ("line" if axis in ("x", "y") else axis, (round(a.pan, 6), round(a.tilt, 6)))
+        return out
+
+    def change(self, fid: str, r: g.AxisFit) -> dict[str, Any] | None:
+        """#107: how far the solve moved the head from its saved pose: facing and tilt zero in degrees, pan direction,
+        and per touched axis how far the old pose's beam for that touch is from the new one (degrees, cm at the spot)."""
+        old = self.before.get(fid)
+        if old is None:
+            return None
+        new = r.pose
+        moved = {}
+        for a, (ref, aim_) in self.used(fid).items():
+            if a in self.seeded.get(fid, set()):
+                continue
+            deg = g.angle(g.beam(old, *aim_), g.beam(new, *aim_))
+            throw = g._axis_throw(new, a, ref, aim_, self.room())
+            moved[a] = {"deg": round(math.degrees(deg), 2), "cm": round(deg * throw * 100.0, 1)}
+        df = (g.facing_of(new) - g.facing_of(old) + 180.0) % 360.0 - 180.0
+        return {"facing_deg": round(df, 2), "tilt_zero_deg": round((new.tilt_zero - old.tilt_zero) * abs(new.tilt_range), 2),
+                "pan_reversed": (new.pan_range >= 0) != (old.pan_range >= 0), "at_touches": moved}
 
     def touch(self, b: dict[str, Any]) -> None:
         fid = self._need(b["fixture"])
@@ -147,18 +199,29 @@ class AxisSet:
         if fid in self.app.engine.rules.clamped:
             raise ValueError(LIMITED)
         self.touches.setdefault(fid, {})[axis] = (ref, self.output(fid))
+        self.seeded.get(fid, set()).discard(axis)
         self.result.pop(fid, None)
 
     def untouch(self, b: dict[str, Any]) -> None:
         fid = self._need(b["fixture"])
         self.touches.get(fid, {}).pop(str(b.get("axis", "")), None)
+        self.seeded.get(fid, set()).discard(str(b.get("axis", "")))
         self.result.pop(fid, None)
+
+    def used(self, fid: str) -> dict[str, tuple[str, tuple[float, float]]]:
+        """The touches the solve uses. #107: once a sideways axis is really touched, the saved pose's own sideways
+        axes step aside (they carry the old facing it's correcting); its Z and pan direction stay."""
+        ts = dict(self.touches.get(fid, {}))
+        seeded = self.seeded.get(fid, set())
+        if any(a != "z" and a not in seeded for a in ts):
+            ts = {a: v for a, v in ts.items() if a == "z" or a not in seeded}
+        return ts
 
     def solve(self, b: dict[str, Any]) -> None:
         fid = self._need(b["fixture"])
         t = self.rig.patch.fixtures[fid].type
         try:
-            self.result[fid] = g.axis_pose(self.position(fid), str(self.rig.mount[fid]), self.touches.get(fid, {}),
+            self.result[fid] = g.axis_pose(self.position(fid), str(self.rig.mount[fid]), self.used(fid),
                                            pan_range=t.pan_range, tilt_range=t.tilt_range, y_dir=self.y_dir(fid),
                                            pan_sign=self.pan_sign.get(fid), face_deg=self._facing(fid),
                                            room=self.room())
@@ -201,18 +264,24 @@ class AxisSet:
         if r is None:
             raise ValueError("solve first")
         data = self.cal._data()
+        seeded = self.seeded.get(fid, set())  # #107: axes the saved pose stood in for aren't touches
+        real = [a for a in self.touches[fid] if a in r.error_deg and a not in seeded]
+        if not real:
+            raise ValueError("nothing re-touched: the saved pose is unchanged (touch the axis that's off, then solve)")
         entry = {**r.pose.to_dict(), "source": "axis",
-                 "touches": {a: ref for a, (ref, _) in self.touches[fid].items()},
-                 "error_deg": [r.error_deg[a] for a in self.touches[fid]],
+                 "touches": {a: self.touches[fid][a][0] for a in real},
+                 "error_deg": [r.error_deg[a] for a in real],
                  "date": datetime.date.today().strftime("%d/%m/%Y")}
         old = ((data.get("calibration") or {}).get("heads") or {}).get(fid) or {}
         if old.get("stand"):
             entry["stand"] = old["stand"]
+        change = self.change(fid, r)
         self._write_pose(data, fid, entry, r.facing)
-        self.app.store.put("rig", self.app.names[0], data, f"axis set saved: {fid}")
+        bid = self.app.store.put("rig", self.app.names[0], data, f"axis set saved: {fid}")
         self.app.reload()
         self.drop(fid)
         self.head = None
+        self.last_saved = {"head": fid, "backup": bid, "change": change, "error_deg": r.error_deg, "error_cm": r.error_cm}
 
     def pair_way(self, fid: str, to: str) -> str | None:
         """#101: mirrored or same way round, read from the two heads' mount and 3D facing; None when it can't tell

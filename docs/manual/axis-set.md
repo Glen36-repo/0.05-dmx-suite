@@ -128,3 +128,15 @@ Every head pad (Heads page, Calibrate, Beam match, Set up head) shows the head's
 ## Claude
 
 `axis_set_start {head, from_}`, `axis_set_touch {head, axis}` (`ref` optional: `line`, the default; `wall` and `floor` still work), `axis_set_solve`, `axis_set_check_front {head}`, `axis_set_test {head, at}`, `axis_set_save`, `axis_set_copy_pair {head, to}`, `axis_set_cancel`; `list_stands`, `save_stand`, `apply_stand`, `rename_stand`, `delete_stand`; `clear_calibration {heads, keep_position, dry_run}`. Claude should run `axis_set_check_front` and ask you whether the spot landed on front centre before saving. All refused under gig lock (cancel and dry runs always work).
+
+### The whole setup from chat
+
+Claude can run every step without the 3D window; you only watch the rig and say where the beam is.
+
+- **Where it's up to**: `setup_status` shows the open setup, started in chat or in the 3D window: the head, its touches, what's still to touch, whether it can solve, and the pending solve with its error per touch and how far it moved from the saved pose. A setup started in one carries on in the other.
+- **Place and mount**: `head_setup_place {head, x, y, z, mount}` (or `stand`).
+- **Jog**: `head_jog {head, pan, tilt, step}` moves the head being set up by whole DMX steps: `coarse` is one coarse byte, `fine` one fine byte on a 16-bit head (it carries into the coarse byte). Or `to_pan` / `to_tilt` (0-1) or `to_dmx` (the bytes as on the wire). It answers with the readout the pad shows: DMX, degrees from centre, **LIMITED** when a head limit or zone holds it back, held. So "left a bit, down a touch" works in chat.
+- **One axis off**: on a head that's already set up, `axis_set_start {head, from_: pose}`: the saved pose stands in for every axis. Jog onto the axis that's off and touch it; the saved pose's other sideways axis steps aside (it carries the old facing being corrected), its Z and pan direction stay. Solve, then `test_point` (it uses the unsaved solve) or `axis_set_check_front`, then save. The save says what changed: facing and tilt zero in degrees, and cm at the touch.
+- **One value**: `edit_head_pose {head, facing | tilt_zero | pan_invert | tilt_invert}` changes one thing on a saved pose (for "mh_a pan is backwards": `pan_invert`). Backed up (`undo_last_change` puts it back) and badged **Approximate** until the head is touched again.
+
+Each refusal says why (gig lock, show running, a missing touch). Rule 8 applies to every jog: limits and zones hold the head at output.
