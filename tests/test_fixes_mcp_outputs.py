@@ -15,6 +15,7 @@ from dmx_suite.mcp_server import build_server
 
 def mcp(t, name, **args):
     """Call a tool the way Claude Desktop does (the SDK's own error handling included); its text."""
+    pytest.importorskip("mcp")  # the MCP SDK isn't installed on every CI runner (as the other MCP tests)
     from mcp.server.mcpserver.exceptions import ToolError
 
     try:
