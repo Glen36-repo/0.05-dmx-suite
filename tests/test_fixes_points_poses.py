@@ -1,14 +1,20 @@
+# ruff: noqa: F811 - pytest fixtures imported from other tests are used as arguments
 """Fixes #100, #101, #103 (found on the rig 17/12/2026): stage points the v26 move collapsed, Copy to pair mirrored vs
 same way round, the 3D place vs the calibration mount."""
 
 import shutil
 from pathlib import Path
 
+import pytest
 import yaml
+from test_autopilot import app  # noqa: F401 - pytest fixture
+from test_v22_axisset import _do_touches, act, rig_file
 
+from dmx_suite import stagegeo as g
 from dmx_suite.migrate import points_to_show
+from dmx_suite.place3d import placements
 from dmx_suite.showfiles import load_show
-from dmx_suite.showpoints import view
+from dmx_suite.showpoints import head_aims, view
 from dmx_suite.store import ShowStore
 
 LIVE = Path(__file__).parent / "data" / "v26_live_show"
@@ -87,14 +93,6 @@ def test_a_moved_point_loses_its_warnings(tmp_path):
 
 
 # ---------------------------------------------------------------- #101 Copy to pair, #103 3D place vs mount
-
-import pytest  # noqa: E402
-from test_autopilot import app  # noqa: E402,F401 - pytest fixture
-from test_v22_axisset import _do_touches, act, rig_file  # noqa: E402
-
-from dmx_suite import stagegeo as g  # noqa: E402
-from dmx_suite.place3d import placements  # noqa: E402
-from dmx_suite.showpoints import head_aims  # noqa: E402
 
 KIT = (0.0, 2.55, 0.5)
 

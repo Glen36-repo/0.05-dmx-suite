@@ -20,7 +20,7 @@ def _matched(app, root):
     p = root / "rigs" / f"{app.names[0]}.yaml"
     rig = yaml.safe_load(p.read_text(encoding="utf-8"))
     rig["calibration"] = copy.deepcopy(CAL)
-    rig["calibration"]["heads"]["mh_a"]["source"] = "match"
+    rig["calibration"]["heads"]["mh_a"].update(source="match", error_cm=4.0)  # #101: a match has a measured error
     p.write_text(yaml.safe_dump(rig, sort_keys=False), encoding="utf-8")
     app.reload()
 
