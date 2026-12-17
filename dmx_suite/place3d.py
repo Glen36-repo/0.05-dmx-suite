@@ -42,7 +42,7 @@ PROP_KINDS = ("box", "cylinder", "person", "kit", "amp", "mic")
 PROP_SIZES = {"box": [1.0, 1.0, 0.5], "cylinder": [0.6, 0.6, 1.0], "person": [0.5, 0.3, 1.75], "kit": [2.0, 1.8, 1.2],
               "amp": [0.7, 0.4, 0.8], "mic": [0.3, 0.3, 1.6]}
 MAX_M = 50.0
-ROOM_DEFAULT = {"ceiling": 3.0, "walls": "back"}  # v13 open item 7: back wall only, 3.0 m, until set per venue
+ROOM_DEFAULT: dict[str, Any] = {"ceiling": 3.0, "walls": "back"}  # v13 open item 7: back wall only, 3.0 m, until set per venue
 CELLS_PER_M = 4  # the layout grid (versions / stagegeo.js)
 
 
@@ -231,9 +231,14 @@ def placements(rig: Any) -> dict[str, dict[str, Any]]:
                 p.update(at=[xs.get(fx.id, 0.0) + 0.5, 3.5, 0.0], pose="floor")
         if pose is not None:  # calibrated: the calibration pose wins (read-only in the view)
             d = pose.to_dict()
-            src = rig.calibration.heads[fx.id].source  # v14: wizard | match | quick | edited
+            want = mount_pose(pose.mount, p.get("pose"))
+            if want is not None and want != p.get("pose"):  # #103: draw it as calibrated, flag the saved place
+                p["pose_mismatch"] = {"place3d": p.get("pose"), "calibration": pose.mount}
+                p["pose"] = want
+            hc = rig.calibration.heads[fx.id]
+            src = hc.source  # v14: wizard | match | quick | edited
             p.update(at=list(d["pos"]), calibrated=True, mount=pose.mount, confirmed=True,
-                     approximate=src in ("edited", "stand", "approx"),
+                     approximate=hc.approximate,  # #101: copied / stand / edited, or no measured error
                      source=src,
                      calib={"pos": list(d["pos"]), "rot": list(d["rot"]), "tilt_zero": d["tilt_zero"],
                             "pan_range": d["pan_range"], "tilt_range": d["tilt_range"]})
@@ -247,6 +252,34 @@ def placements(rig: Any) -> dict[str, dict[str, Any]]:
         p["haze"] = fx.kind == Kind.HAZE
         out[fx.id] = p
     return out
+
+
+MOUNT_POSES = {"hung": ("hung",), "upright": ("upright", "stand")}  # #103: place3d poses that agree with a mount
+
+
+def mount_pose(mount: str, current: str | None = None) -> str | None:
+    """#103: the place3d pose for a calibration mount (the current one if it already agrees; side mounts: None)."""
+    ok = MOUNT_POSES.get(mount)
+    if ok is None:
+        return None
+    return current if current in ok else ok[0]
+
+
+def sync_place(data: dict[str, Any], fid: str, pose: Any) -> None:
+    """#103: a calibration being saved (rig data, in place) brings the head's 3D place along: pose (hung / upright from
+    the pose's mount) and face (the front of the base the pose gives). Only a head that has a place3d entry."""
+    from . import stagegeo as g
+
+    places = dict(data.get("place3d") or {})
+    if fid not in places:
+        return
+    p = dict(places[fid])
+    want = mount_pose(pose.mount, p.get("pose"))
+    if want is not None:
+        p["pose"] = want
+    p["face"] = g.facing_of(pose)
+    places[fid] = p
+    data["place3d"] = places
 
 
 LENS_H = 0.75  # the beam leaves the head this far up its height (js/view3d/models.js approxPose)

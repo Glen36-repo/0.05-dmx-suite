@@ -77,7 +77,16 @@ Other messages from the solve:
 
 **Test** then click anywhere in the room: the real head goes there with the unsaved result (limits and room zones still apply).
 
-**Copy to pair** mirrors the result about the centreline onto the other head (the head of the same type nearest the mirrored place). The copy is badged **Approximate** until you set that head up itself.
+**Copy to pair** puts the result on the other head (the head of the same type nearest the mirrored place), at that head's own 3D place. Pick how the pair hangs:
+
+- **Copy same way round**: both heads hang the same way (e.g. both with the front of the base to the audience). The partner gets the same turn and pan direction, so for a point between them its pan comes out the other way.
+- **Copy mirrored**: the heads are mounted as mirror images. The pose is mirrored about the centreline and pan runs the other way.
+
+Claude asks the same question (`axis_set_copy_pair {how: mirrored | same}`); without it the app reads the two heads' mount and facing and refuses when they don't say (both facing the audience fits either). The copy is badged **Approximate** until you set that head up itself.
+
+When two heads at different places end up with the same pose (or its exact mirror image), the heads' cards, `calibration_status` and `get_view3d` warn: one was copied the wrong way round or set from the same touches. A saved pose only counts as **Calibrated** with a measured error (cm from the wizard or a beam match, degrees from an Axis set); otherwise it shows as **Approximate**.
+
+Saving a calibration (wizard, beam match, Axis set, Copy to pair) also sets the head's 3D place pose (hung / upright) and facing from it, so the 3D view draws it the way it's calibrated. An older place that still disagrees is drawn as calibrated and flagged on the card.
 
 Moving a saved head's position marks it **Approximate**.
 

@@ -247,6 +247,37 @@ def zone_warnings(rig: Any) -> list[str]:
     return out
 
 
+SAME_PLACE_M = 0.01  # #100: points closer than this are "at the same place"
+
+
+def place_warnings(rig: Any) -> list[str]:
+    """#100: points sharing one place (within 1 cm), and points the v26 move placed by default (no place in the rig:
+    it made up centre stage, floor) that are still there. One line per point, so each card shows its own."""
+    import re as _re
+
+    from .migrate import DEFAULT_PLACED
+
+    out: list[str] = []
+    placed = [(pid, pt.at) for pid, pt in rig.points.items() if pt.at is not None]
+    for pid, at in placed:
+        same = [o for o, b in placed if o != pid and max(abs(a - c) for a, c in zip(at, b)) < SAME_PLACE_M]
+        if same:
+            out.append(f"point {pid} is at the same place as {', '.join(sorted(same))} "
+                       f"({', '.join(f'{c:.2f}' for c in at)} m): set each one's real place")
+    sp = getattr(rig, "show_points", None)
+    for line in ((sp.migration or {}).get("report") or []) if sp is not None else []:
+        m = _re.match(r"point ([a-z0-9_-]+): from rig .*" + _re.escape(DEFAULT_PLACED) + r" on a [\d.]+ x ([\d.]+) m stage",
+                      str(line))
+        if not m:
+            continue
+        pt = rig.points.get(m.group(1))
+        spot = (0.0, float(m.group(2)) / 2, 0.0)
+        if pt is not None and pt.at is not None and max(abs(a - c) for a, c in zip(pt.at, spot)) < SAME_PLACE_M:
+            out.append(f"point {m.group(1)} was given a made-up place by the v26 move (centre stage, floor: its rig "
+                       "point had no place): set its real place")
+    return out
+
+
 def _pose_aim(rig: Any, fid: str, pose: Any, at: Any, fine: tuple[float, float] = (0.0, 0.0)) -> dict[str, Any]:
     """One head with a pose aimed at `at`: pan / tilt (inside its limits, + fine), reachable, and the preview beam
     (v26.1): `from` the head, `end` where that pan / tilt reaches at the point's distance (the point itself when
@@ -319,7 +350,7 @@ def view(rig: Any) -> dict[str, Any]:
     return {"points": sorted(pts, key=lambda p: (not p["shared"], p["id"])),
             "zones": [{**room_zone_dict(z), "type": z.type} for z in rig.room_zones],
             "safe_park": rig.safe_park, "migration": (sp.migration if sp is not None else None),
-            "warnings": zone_warnings(rig), "heads": heads, "file": sp is not None,
+            "warnings": zone_warnings(rig) + place_warnings(rig), "heads": heads, "file": sp is not None,
             "legacy": sorted(pid for pid, p in rig.points.items() if not p.shared)}
 
 

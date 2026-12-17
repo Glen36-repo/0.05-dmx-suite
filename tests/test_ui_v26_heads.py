@@ -35,7 +35,8 @@ def calibrate_mh_a(page, app):
 
     data = app.store.read("rig", app.names[0])
     data["calibration"] = {"stage": {"width": 6, "depth": 4},
-                           "heads": {"mh_a": g.HeadPose((-1.5, 3.0, 3.0), (math.pi, 0.0, 0.3)).to_dict()}}
+                           "heads": {"mh_a": {**g.HeadPose((-1.5, 3.0, 3.0), (math.pi, 0.0, 0.3)).to_dict(),
+                                                      "error_cm": 3.0}}}  # #101: a measured pose
     data.setdefault("positions", {})["singer"] = {"at": [0.0, 1.0, 0.0]}
     app.store.put("rig", app.names[0], data, "test")
     app.reload()

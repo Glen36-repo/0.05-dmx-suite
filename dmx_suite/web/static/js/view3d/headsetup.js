@@ -202,8 +202,8 @@ export function install(view) {
       view.pz?.nudge(); // v22.1: next, stage points and room zones
     } catch (e) { toast(e.message, true); }
   }
-  async function copyPair(to) {
-    try { await call("axis_set_copy_pair", { to }); toast(t("axis.copied", { to })); await view.loadStatic(); } catch (e) { toast(e.message, true); }
+  async function copyPair(to, how) { // #101: mirrored (mirror-image mounts) or same way round
+    try { await call("axis_set_copy_pair", { to, how }); toast(t(how === "same" ? "axis.copied_same" : "axis.copied_mirrored", { to })); await view.loadStatic(); } catch (e) { toast(e.message, true); }
   }
   const mirrorOf = (id) => { // the other head of the same type nearest the mirrored place
     const f = fx(id), at = f.place.at;
@@ -334,7 +334,8 @@ export function install(view) {
       el("button", { class: "primary", id: "v3d-axis-save", disabled: H.checked !== "yes" || blocked() || undefined,
         title: H.checked !== "yes" ? t("hs.save_wait") : "", onclick: save }, t("axis.save"))),
     el("div", { class: "row wrap" }, el("span", { class: "muted", text: t("axis.pair") }), pair,
-      el("button", { id: "v3d-axis-copy", onclick: () => pair.value && copyPair(pair.value) }, t("axis.copy_pair"))));
+      el("button", { id: "v3d-axis-copy", title: t("axis.copy_same_tip"), onclick: () => pair.value && copyPair(pair.value, "same") }, t("axis.copy_same")),
+      el("button", { id: "v3d-axis-copy-mirror", title: t("axis.copy_mirror_tip"), onclick: () => pair.value && copyPair(pair.value, "mirrored") }, t("axis.copy_mirror"))));
     return out;
   }
 

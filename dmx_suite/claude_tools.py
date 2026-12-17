@@ -245,7 +245,9 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   aims at front centre (0, 0, 0) with the unsaved pose - ASK the person whether the spot landed there before saving
   (a mirrored x or a wrong mount fits the touches perfectly; only this shows it); axis_set_test {head, at};
   axis_set_save (source: axis);
-  axis_set_copy_pair {head, to} mirrors the pose about x = 0 onto the partner (badged Approximate until touched).
+  axis_set_copy_pair {head, to, how: mirrored | same} copies the pose onto the partner at its own place (badged
+  Approximate until touched): mirrored = mounted as mirror images (pan the other way); same = hung the same way round.
+  Without how it reads the pair's mount / facing, else asks: ask the person, never guess.
   The yoke must hang plumb: level the stand / truss first (1 degree off level costs up to ~25 cm at 6 m).
   STANDS (v22): list_stands; save_stand {name, head} keeps a posed head's place, facing, mount and pose on this
   laptop (and a copy in the show, so the .dms carries it); apply_stand {head, stand} puts it on a head at the next
@@ -1271,9 +1273,12 @@ class DmxTools:
             r = self._call("POST", "/api/calibration", {"action": action, **{k: v for k, v in kw.items() if v is not None}})
         except Offline:
             return "the app isn't running: calibration needs the heads (start the app, then try again)"
-        keep = ("stage", "marks", "aims", "skipped", "solved", "quick", "blocked", "room_zones", "safe_park")
+        keep = ("stage", "marks", "aims", "skipped", "solved", "quick", "blocked", "room_zones", "safe_park", "warnings")
         heads = {h["id"]: {"mount": h["mount"], "calibrated": h["saved"] is not None,
-                           **({"error_cm": h["saved"].get("error_cm")} if h["saved"] else {})} for h in r.get("heads", [])}
+                           **({"status": h.get("status"), "source": h["saved"].get("source", "wizard"),
+                               "error_cm": h["saved"].get("error_cm"),
+                               **({"error_deg": h["saved"]["error_deg"]} if h["saved"].get("error_deg") else {})}
+                              if h["saved"] else {"status": "not_set"})} for h in r.get("heads", [])}
         return _dump({**{k: r[k] for k in keep if r.get(k)}, "heads": heads})
 
     def beam_match(self, action: str, head: str, **kw: Any) -> str:
@@ -1576,14 +1581,19 @@ class DmxTools:
 
             r = load_rig(self.shows / "rigs" / f"{rig or self._rig_name()}.yaml", load_patch(self.shows / "fixtures.yaml"))
             pl = placements(r)
+            from .stagecal import pose_warnings
+
             v = {"rig": r.name, "stage": stage_size(r), "room": r.room, "props": r.props, "counts": counts(pl),
+                 "pose_warnings": pose_warnings(r),
                  "fixtures": [{"id": f.id, "place": pl[f.id]} for f in r.fixtures],
                  "types": {f.type.key: type_figures(f.type) for f in r.fixtures}}
             st = {}
         out = {"rig": v["rig"], "stage": v["stage"], "room": v["room"], "props": v["props"], "counts": v["counts"],
                "place3d": {f["id"]: {k: f["place"][k] for k in ("at", "pose", "face", "tilt", "flip", "confirmed", "seeded",
-                                                                  "calibrated", "approximate") if k in f["place"]}
+                                                                  "calibrated", "approximate", "source", "pose_mismatch")
+                                         if k in f["place"]}
                            for f in v["fixtures"]},
+               **({"warnings": v["pose_warnings"]} if v.get("pose_warnings") else {}),
                "types": {k: {x: t.get(x) for x in ("size_m", "beam_deg", "lens", "move_speed", "defaults")}
                          for k, t in v["types"].items()},
                "window_open": bool(st.get("open")), "cameras": st.get("cameras", {})}

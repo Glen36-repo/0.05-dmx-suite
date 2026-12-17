@@ -1207,3 +1207,36 @@ def mirror_pose(pose: HeadPose) -> HeadPose:
     mm = tuple(tuple((-1.0 if i == 0 else 1.0) * m[i][j] * (-1.0 if j == 1 else 1.0) for j in range(3)) for i in range(3))
     return HeadPose((-pose.pos[0], pose.pos[1], pose.pos[2]), rotvec(mm), pose.tilt_zero, -pose.pan_range,  # type: ignore[arg-type]
                     pose.tilt_range)
+
+
+def facing_of(pose: HeadPose) -> float:
+    """The front of the base in degrees (place3d face convention, as `mount_frame`): the inverse of `mount_frame` for
+    the pose's own mount (upright / hung: about the vertical; side mounts: about the yoke axis)."""
+    m = pose.matrix
+    x = (m[0][0], m[1][0], m[2][0])
+    if pose.mount in ("upright", "hung"):
+        f = math.degrees(math.atan2(-x[0], -x[1]))
+    else:
+        f = math.degrees(math.atan2(x[2], -x[1]))
+    return round((f + 180.0) % 360.0 - 180.0, 1) + 0.0  # + 0.0: no -0.0
+
+
+def same_way_pose(pose: HeadPose, pos: Vec3) -> HeadPose:
+    """#101 Copy to pair, same way round: the partner hangs like this head (the same rotation, tilt zero and pan
+    direction), at its own position."""
+    return HeadPose(pos, pose.rot, pose.tilt_zero, pose.pan_range, pose.tilt_range)
+
+
+def same_pose(a: HeadPose, b: HeadPose, tol: float = 1e-3) -> str | None:
+    """#101: "same" when two poses have the same rotation, tilt zero and pan direction, "mirrored" when one is the
+    other's mirror image about x = 0 (what Copy to pair writes), else None. Positions aren't compared."""
+    def eq(p: HeadPose, q: HeadPose) -> bool:
+        return (abs(p.tilt_zero - q.tilt_zero) < tol and (p.pan_range >= 0) == (q.pan_range >= 0)
+                and all(abs(p.matrix[i][j] - q.matrix[i][j]) < tol for i in range(3) for j in range(3)))
+
+    if eq(a, b):
+        return "same"
+    if eq(mirror_pose(a), b):
+        return "mirrored"
+    return None
+

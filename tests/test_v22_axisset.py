@@ -339,7 +339,7 @@ def test_copy_to_pair_saves_approximate(app):
     act(app, "axis_set_start", fixture="mh_a")
     _do_touches(app, truth)
     act(app, "axis_set_solve", fixture="mh_a")
-    act(app, "axis_set_copy_pair", fixture="mh_a", to="mh_b")
+    act(app, "axis_set_copy_pair", fixture="mh_a", to="mh_b", how="mirrored")  # #101: the way round is asked
     h = rig_file(app)["calibration"]["heads"]["mh_b"]
     assert h["source"] == "approx" and h["pos"][0] == pytest.approx(-app.calibration.axis.position("mh_a")[0], abs=1e-3)
     assert rig_file(app)["mount"]["mh_b"] == "hung"
