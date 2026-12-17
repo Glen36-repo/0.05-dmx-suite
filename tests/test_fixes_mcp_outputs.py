@@ -76,3 +76,54 @@ def test_refused_text(exc):
     from dmx_suite.mcp_server import refused
 
     assert refused(exc) in ("Refused: no point 'x'", "Refused: missing fixture")
+
+
+# ---------------------------------------------------------------- #105 Open DMX auto: D2XX can't open -> serial break
+
+def test_auto_falls_back_to_serial_break_when_d2xx_cant_open(caplog):
+    """Gig PC 16/12: FT232R on COM4, D2XX installed and the serial number seen, but FT_Open says "device not
+    found". auto must send frames on the COM port with serial break, and say why."""
+    from dmx_suite.output.enttec import EnttecOpenDriver
+    from tests.test_open_dmx import RecordingSerial, wait_frames
+
+    ser, tries = RecordingSerial(), []
+
+    def d2xx_factory(sn):
+        tries.append(sn)
+        raise OSError("D2XX open: device not found")
+
+    with caplog.at_level("WARNING"):
+        d = EnttecOpenDriver("COM4", serial_factory=lambda *a: ser, serial_number="A60301NRA",
+                             d2xx_factory=d2xx_factory, d2xx_available=lambda: True)
+        try:
+            wait_frames(ser, 3)  # frames go out
+            assert tries == ["A60301NRA"] and d.method == "serial_break"
+            tm = d.timing()
+            assert tm["backend"] == "com" and "D2XX open failed (D2XX open: device not found)" in tm["fallback"]
+            d.configure(break_us=200)  # a timing change doesn't send it back to the failing D2XX
+            wait_frames(ser, 5)
+            assert d.method == "serial_break" and tries == ["A60301NRA"]
+        finally:
+            d.close()
+    assert any("falls back to serial break" in r.message for r in caplog.records)
+
+
+def test_d2xx_by_name_still_fails_loudly():
+    from dmx_suite.output.enttec import EnttecOpenDriver
+    from tests.test_open_dmx import RecordingSerial
+
+    ser = RecordingSerial()
+
+    def boom(sn):
+        raise OSError("D2XX open: device not found")
+
+    d = EnttecOpenDriver("COM4", serial_factory=lambda *a: ser, serial_number="A60301NRA", break_method="d2xx",
+                         d2xx_factory=boom, d2xx_available=lambda: True)
+    try:
+        import time
+
+        time.sleep(0.4)
+        assert d.method == "d2xx" and not ser.frames() and "device not found" in d.status()["last_error"]
+        assert d.state()["state"] == "bad"
+    finally:
+        d.close()
