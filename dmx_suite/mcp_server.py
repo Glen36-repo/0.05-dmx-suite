@@ -19,6 +19,26 @@ PING_S = 20  # how often Claude Desktop tells the engine the 0.05 tools are load
 KINDS = "scene, show, setlist, rig, look or midi"
 
 
+def _refusals() -> tuple[type[BaseException], ...]:
+    from .fixtures import ConfigError
+    from .store import LockedError, StoreError
+
+    return (StoreError, LockedError, ConfigError, ValueError, KeyError, PermissionError)
+
+
+REFUSALS = _refusals()
+
+
+def refused(e: BaseException) -> str:
+    """#104: a refused call (gig lock, the Autopilot running, a missing touch, bad input) as a normal result with
+    its reason, so Claude can tell the person why. The MCP SDK passes only ToolError text through; anything else
+    reaches the model as a bare "Error executing tool"."""
+    msg = str(e.args[0]) if isinstance(e, KeyError) and e.args else str(e)
+    if isinstance(e, KeyError):
+        msg = f"missing {msg}"
+    return f"Refused: {msg or type(e).__name__}"
+
+
 def build_server(tools: DmxTools | None = None):  # -> MCPServer
     from mcp.server.mcpserver import MCPServer
 
@@ -39,6 +59,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
             try:
                 t.refresh()  # a .dms show file the app saved since the last call
                 return fn(*args, **kwargs)
+            except REFUSALS as e:  # #104: the SDK hides any other exception's text ("Error executing tool")
+                return refused(e)
             finally:
                 t.call_label = None
 
@@ -298,14 +320,15 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_tempo_params(params_yaml, save)
 
     @tool
-    def set_autopilot(darkness: float | None = None, look: str = "", hold: str = "") -> str:
+    def set_autopilot(darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None) -> str:
         """Autopilot Darkness 0-100 %: black put into the Autopilot's effects (narrower bands, black palette
         slots, gaps), never a dimmer; the kick light is exempt; hand-made scenes and Override aren't touched.
         Eases in over the look's fade; holds until the next LOW / MID / HIGH set change. Allowed under gig lock
         (a live control). v15 Looks: look = a saved look's id (list_presets) to play and hold (the Autopilot stops
         changing the look), or 'exit' to go back; hold = exit (until exited, default) | song (until the next
-        between-songs gap) | look (one look's time). Looks are refused under gig lock for Claude."""
-        return t.set_autopilot(darkness, look, hold)
+        between-songs gap) | look (one look's time). Looks are refused under gig lock for Claude. on: true starts
+        the Autopilot, false stops it (refused under gig lock; stop it before aim / test_point / head setup)."""
+        return t.set_autopilot(darkness, look, hold, on)
 
     @tool
     def set_darkness(mode: str | None = None, min: float | None = None, max: float | None = None,

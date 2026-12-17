@@ -61,6 +61,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/standby",  # v27 STANDBY key: on / off / slot (works under gig lock), settings (gig-locked)
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/look",  # v15 Looks: hold / exit a saved look (Claude: refused under gig lock)
+                 "/api/autopilot/power",  # #104: start / stop the Autopilot (Claude: refused under gig lock)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
                  "/api/autopilot/move_master",  # v22 Move FX master size (a live control, like the head trim)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
@@ -1120,6 +1121,13 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"png": _b64.b64encode(png).decode()})
             if path == "/api/view3d/snapshot_result" and method == "POST":  # the 3D window's answer
                 return self._json(200, {"ok": app.snapshot_3d_result(int(body.get("id", 0)), str(body.get("png", "")))})
+            if path == "/api/ride/power" and method == "POST":  # #104: Claude starts / stops the Autopilot
+                if self._is_claude():
+                    app.require_unlocked("Claude starting or stopping the Autopilot")
+                if not isinstance(body.get("on"), bool):
+                    raise ApiError(400, "on: true or false")
+                res = app.ride_action("autopilot", {"state": "on" if body["on"] else "off"})
+                return self._json(200, {"ok": True, "result": res, "on": bool(app.autopilot.st.on)})
             if path == "/api/ride/look" and method == "POST":  # v15 Looks for Claude (the page uses /api/autopilot/action)
                 if self._is_claude():
                     app.require_unlocked("Claude holding or exiting a look")
