@@ -590,6 +590,9 @@ Plan `docs/fixes-100-107-plan.md`. One branch and PR per batch.
 - Points (#100): a rig point with no place stays unplaced in the v26 move (it never gets a made-up `at`); saved places are never rewritten on load; shared / made-up places are warnings only.
 - Copy to pair (#101): `how: mirrored | same`, onto the partner's own 3D place; without `how` it's read from mount + facing and refused when ambiguous (never guessed). A pose is Calibrated only with a measured error and a measured source (`HeadCal.approximate`).
 - 3D place (#103): every calibration save sets place3d pose (hung / upright) and face; an old mismatch is drawn from the calibration and flagged, not rewritten.
+- MCP refusals (#104): StoreError / LockedError / ConfigError / ValueError / KeyError / PermissionError come back as `Refused: <reason>` text; anything else stays an SDK error. `set_autopilot on` goes through `/api/autopilot/power` (gig lock refuses).
+- Open DMX (#105): `break_method: auto` falls back to serial break when D2XX can't open the interface (logged, `fallback` in the timing); `d2xx` by name still fails.
+- Node link (#106): the link asks for status every 0.5 s with no reply and reopens the port after 3, 6, 12, 24 s; a USB board that's a known MAIN gets a 15 s probe.
 
 ## Decisions and open questions
 

@@ -170,7 +170,7 @@ def test_node_probe_claims_a_board_once(monkeypatch):
     monkeypatch.setattr(app, "open_node", open_node)
     monkeypatch.setattr(app, "_hook_node", lambda *a: None)
     monkeypatch.setattr(app, "setup_node", lambda *a: None)
-    monkeypatch.setattr(finder, "probe", lambda drv: "AA:BB:CC:DD:EE:01")
+    monkeypatch.setattr(finder, "probe", lambda drv, timeout=0: "AA:BB:CC:DD:EE:01")
     barrier = threading.Barrier(8)
 
     def probe():

@@ -237,6 +237,7 @@ class EnttecOpenDriver(OutputDriver):
         self._cfg_lock = threading.Lock()
         self.settings = check_timing(break_method, break_us, mab_us, fps, channels)
         self.patched_slots: dict[int, int] = {}  # engine: last patched channel per universe
+        self.fallback: str | None = None  # #105: why auto left D2XX for serial break (None: it didn't)
         self.method = self._resolve(self.settings["break_method"])
         self._reopen = False  # set by configure(): the driver's own thread closes and reopens the port
         # opened on the driver's thread, never on the one building the rig
@@ -262,18 +263,30 @@ class EnttecOpenDriver(OutputDriver):
             return False
 
     def _resolve(self, method: str) -> str:
-        if method == "auto":
-            return "d2xx" if self.d2xx_ok() else "serial_break"
+        if method == "auto":  # #105: once D2XX failed to open this interface, auto stays on serial break
+            return "d2xx" if self.d2xx_ok() and self.fallback is None else "serial_break"
         return method
 
     def _open(self, port: str, baud: int, stopbits: float) -> Any:
         with self._cfg_lock:
-            method = self.method
+            method, chosen = self.method, self.settings["break_method"]
         if method == "d2xx":
-            sn = self.serial_number or _serial_number_for(port)
-            if not sn:
-                raise OSError("D2XX needs the interface's serial number (not found for this port)")
-            return self._d2xx_factory(sn)
+            try:
+                sn = self.serial_number or _serial_number_for(port)
+                if not sn:
+                    raise OSError("D2XX needs the interface's serial number (not found for this port)")
+                return self._d2xx_factory(sn)
+            except Exception as e:
+                if chosen != "auto":  # d2xx asked for by name: keep failing loudly (retried, shown on the output)
+                    raise
+                # #105: auto picked D2XX (installed, the serial number seen) but it can't open the interface (gig PC:
+                # "device not found" on a VCP-bound FT232R): fall back to serial break on the COM port, and say so
+                why = str(e) or type(e).__name__
+                with self._cfg_lock:
+                    self.fallback = f"D2XX open failed ({why}): using serial break"
+                    self.method = "serial_break"
+                    self._meas.clear()
+                log.warning("%s: D2XX open failed (%s); break method auto falls back to serial break", port, why)
         return self._serial_factory(port, baud, stopbits)
 
     def configure(self, **changes: Any) -> dict[str, Any]:
@@ -282,6 +295,8 @@ class EnttecOpenDriver(OutputDriver):
         with self._cfg_lock:
             merged = {**self.settings, **{k: v for k, v in changes.items() if v is not None}}
             self.settings = check_timing(**merged)
+            if changes.get("break_method") not in (None, "auto"):
+                self.fallback = None  # a method picked by name: auto may try D2XX again later
             method = self._resolve(self.settings["break_method"])
             reopen = (method == "d2xx") != (self.method == "d2xx")
             self.method = method
@@ -439,6 +454,7 @@ class EnttecOpenDriver(OutputDriver):
                 warn.append(f"{m['fps']} fps, under 80 % of {st['fps']}")
         return {"method": method, "method_name": METHOD_NAMES.get(method, method),
                 "backend": "d2xx" if method == "d2xx" else "com", "d2xx_available": self.d2xx_ok(),
+                **({"fallback": self.fallback} if self.fallback else {}),
                 "target": {**st, "slots": self.slots()}, "measured": m, "warnings": warn, "note": TIMING_NOTE}
 
     def status(self) -> dict[str, Any]:

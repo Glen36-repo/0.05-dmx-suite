@@ -58,6 +58,8 @@ class ReconnectingSerial:
         self._opener = opener or SerialTransport
         self._t: Transport | None = None
         self._last_try = -1e9
+        self.opened_at: float | None = None  # #106: when the port was last opened (the handshake clock starts)
+        self.reopens = 0  # #106: handshake retries (a port reopened because the node didn't answer)
         self.connected_once = False
         self.errors = 0
         self.last_error = ""
@@ -77,6 +79,7 @@ class ReconnectingSerial:
         self._last_try = now
         try:
             self._t = self._opener(self.port)
+            self.opened_at = time.monotonic()
             self.connected_once = True
         except Exception as e:
             self.last_error = str(e) or type(e).__name__
@@ -115,11 +118,29 @@ class ReconnectingSerial:
                 self._fail(e)
             return b""
 
+    def reopen(self) -> None:
+        """#106: close and open the port again now, as an unplug / replug would (the node didn't answer)."""
+        with self._lock:
+            if self._t is not None:
+                try:
+                    self._t.close()
+                except Exception:
+                    pass
+                self._t = None
+            self._last_try = -1e9
+            self.reopens += 1
+            self._ensure()
+
     def close(self) -> None:
         with self._lock:
             if self._t is not None:
                 self._t.close()
                 self._t = None
+
+
+HANDSHAKE_S = 3.0  # #106: how long a node gets to answer after its port opens (the Atom may reboot on open)
+HANDSHAKE_MAX_S = 24.0  # the wait doubles after each retry, up to this
+ASK_S = 0.5  # while waiting, ask for its status this often
 
 
 @dataclass
@@ -152,6 +173,9 @@ class NodeLink:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self.on_message: list[Callable[[p.Message], None]] = []
+        self.last_rx: float | None = None  # #106: when anything was last heard from the node
+        self.handshake_tries = 0  # #106: reopens since the node last answered
+        self._asked_at = -1e9
 
     # ------------------------------------------------------------------ send
 
@@ -274,6 +298,9 @@ class NodeLink:
                 msgs.append(p.decode(pkt))
             except p.ProtocolError:
                 self.stats.decode_errors += 1
+        if msgs:
+            self.last_rx = time.monotonic()
+            self.handshake_tries = 0
         self.stats.crc_errors_rx = self.parser.crc_errors
         now = time.perf_counter()
         with self._cv:
@@ -312,11 +339,39 @@ class NodeLink:
         self._thread = threading.Thread(target=self._run, name="node-link-rx", daemon=True)
         self._thread.start()
 
+    def check_handshake(self, now: float | None = None) -> str | None:
+        """#106: opening the COM port resets the AtomS3 (ESP32-S3 native USB), so the node may not answer the port
+        we opened (on the gig PC: "no reply from node" until a replug). While nothing has been heard since the port
+        opened: ask for its status every ASK_S; after HANDSHAKE_S (doubling per retry, up to HANDSHAKE_MAX_S) reopen
+        the port, as a replug would. Returns "ask" / "reopen" when it did one (tests), else None."""
+        t = self.t
+        opened = getattr(t, "opened_at", None)
+        if opened is None or not hasattr(t, "reopen") or not getattr(t, "is_open", True):
+            return None
+        now = time.monotonic() if now is None else now
+        if self.last_rx is not None and self.last_rx >= opened:
+            return None  # it answered on this port
+        wait = min(HANDSHAKE_S * 2 ** self.handshake_tries, HANDSHAKE_MAX_S)
+        if now - opened >= wait:
+            self.handshake_tries += 1
+            t.reopen()
+            self._asked_at = -1e9
+            return "reopen"
+        if now - self._asked_at >= ASK_S:
+            self._asked_at = now
+            try:
+                self.request_status()
+            except Exception:  # noqa: BLE001 - a dead port: the transport reopens it
+                pass
+            return "ask"
+        return None
+
     def _run(self) -> None:
         while not self._stop.is_set():
             try:
                 if not self.poll():
                     time.sleep(0.002)
+                self.check_handshake()
             except Exception:  # a bad read must never stop the status/heartbeat reader
                 time.sleep(0.1)
 
