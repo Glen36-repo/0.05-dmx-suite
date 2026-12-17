@@ -11,7 +11,7 @@ down. Solve (`stagegeo.axis_pose`: degrees and cm per touch, amber over 2 degree
 aims at front centre, stage floor, with the unsaved pose - the only way to see a mirrored X or a wrong mount, which
 fit the touches perfectly), Test (click anywhere: the head goes there with the unsaved pose), Save
 (`calibration: heads: <head>` with `source: axis`, the facing written
-to place3d), Copy to pair (the pose mirrored about x = 0 for the partner head, `source: approx`).
+to place3d), Copy to pair (#101: mirrored about x = 0, or the same way round, for the partner head, `source: approx`).
 
 A touch is the head's output pan / tilt when Set is pressed (after rule 8, 16-bit where the type has fine channels);
 a head held back by rule 8 at Set is refused. Touches are kept per head until Save, Cancel or Clear, so switching
@@ -30,6 +30,9 @@ from . import stagegeo as g
 NO_MOUNT = "Set how this light is mounted first"
 LIMITED = "This head is limited here: move the limit or pick another spot"
 FRONT_CENTRE = (0.0, 0.0, 0.0)  # v22.2 Check: front edge of the stage, centre, on the floor
+PAIR_FACE_DEG = 10.0  # #101: facings this close count as the same (or mirrored)
+PAIR_ASK = ("Mirrored or same way round? Their mount and facing don't say: copy with how: mirrored (mounted as mirror "
+            "images) or same (hung the same way round)")
 
 
 class AxisSet:
@@ -186,10 +189,11 @@ class AxisSet:
         heads[fid] = entry
         cal["heads"] = heads
         data["calibration"] = cal
-        places = dict(data.get("place3d") or {})
-        if facing is not None and fid in places:
-            places[fid] = {**places[fid], "face": round(facing, 1)}
-            data["place3d"] = places
+        from .place3d import sync_place
+
+        sync_place(data, fid, g.HeadPose.from_dict(entry))  # #103: pose (hung / upright) and face follow the calibration
+        if facing is not None and fid in (data.get("place3d") or {}):
+            data["place3d"][fid]["face"] = round(facing, 1)
 
     def save(self, b: dict[str, Any]) -> None:
         fid = self._need(b["fixture"])
@@ -210,8 +214,49 @@ class AxisSet:
         self.drop(fid)
         self.head = None
 
-    def copy_pair(self, b: dict[str, Any]) -> None:
-        """The head's pose (just solved, else saved) mirrored about x = 0 onto its partner, badged Approximate."""
+    def pair_way(self, fid: str, to: str) -> str | None:
+        """#101: mirrored or same way round, read from the two heads' mount and 3D facing; None when it can't tell
+        (both facing the audience or straight back fit either, or neither fits): then the person says which."""
+        from .place3d import placements
+
+        ma, mb = self.rig.mount.get(fid), self.rig.mount.get(to)
+        if not ma or not mb:
+            return None
+        if ma in ("side_l", "side_r") or mb in ("side_l", "side_r"):
+            if ma == mb:
+                return "same"
+            return "mirrored" if {ma, mb} == {"side_l", "side_r"} else None
+        if ma != mb:
+            return None
+        pl = placements(self.rig)
+        fa, fb = float(pl[fid].get("face") or 0.0), float(pl[to].get("face") or 0.0)
+
+        def near(a: float, b: float) -> bool:
+            return abs((a - b + 180.0) % 360.0 - 180.0) <= PAIR_FACE_DEG
+
+        same, mirrored = near(fa, fb), near(-fa, fb)
+        if same == mirrored:
+            return None
+        return "same" if same else "mirrored"
+
+    def _partner_pos(self, to: str, mirrored: g.Vec3) -> g.Vec3:
+        """Where the partner's beam leaves it: its own 3D place (saved, not seeded), else its pose, else the mirror."""
+        from .place3d import approx_pose, placements, type_figures
+
+        place = placements(self.rig)[to]
+        saved = (getattr(self.rig, "place3d", None) or {}).get(to)
+        if saved is not None:
+            t = self.rig.patch.fixtures[to].type
+            mount = self.rig.mount.get(to)
+            return approx_pose({**place, "at": saved["at"]}, mount, type_figures(t).get("size_m"), t.pan_range,
+                               t.tilt_range).pos
+        pose = self.rig.pose(to)
+        return pose.pos if pose is not None else mirrored
+
+    def copy_pair(self, b: dict[str, Any]) -> dict[str, Any]:
+        """The head's pose (just solved, else saved) onto its partner, badged Approximate (#101): `how` mirrored (about
+        x = 0, pan the other way) or same (the same rotation and pan direction at the partner's place). Without `how`
+        it's read from the two heads' mount and facing, and refused when they don't say."""
         fid = self.cal._head(b["fixture"]).id
         to = self.cal._head(b["to"]).id
         if to == fid:
@@ -220,18 +265,33 @@ class AxisSet:
         pose = r.pose if r is not None else self.rig.pose(fid)
         if pose is None:
             raise ValueError(f"{fid} has no pose yet: solve or save its Axis set first")
-        m = g.mirror_pose(pose)
+        how = str(b.get("how") or "").strip().lower().replace(" ", "_") or None
+        how = {"mirror": "mirrored", "same_way": "same", "same_way_round": "same"}.get(how or "", how)
+        if how is None:
+            how = self.pair_way(fid, to)
+            if how is None:
+                raise ValueError(PAIR_ASK)
+            guessed = True
+        elif how not in ("mirrored", "same"):
+            raise ValueError("how: mirrored or same (way round)")
+        else:
+            guessed = False
         t = self.rig.patch.fixtures[to].type
-        m = g.HeadPose(m.pos, m.rot, m.tilt_zero, abs(t.pan_range) * (1 if m.pan_range >= 0 else -1), t.tilt_range)
+        m = g.mirror_pose(pose)
+        pos = self._partner_pos(to, m.pos)
+        sign = (1 if m.pan_range >= 0 else -1) if how == "mirrored" else (1 if pose.pan_range >= 0 else -1)
+        base = m if how == "mirrored" else pose
+        m = g.HeadPose(pos, base.rot, base.tilt_zero, abs(t.pan_range) * sign, t.tilt_range)
         data = self.cal._data()
         self._write_pose(data, to, {**m.to_dict(), "source": "approx",
-                                    "date": datetime.date.today().strftime("%d/%m/%Y")}, None)
+                                    "date": datetime.date.today().strftime("%d/%m/%Y")}, g.facing_of(m))
         mounts = dict(data.get("mount") or {})
-        if self.rig.mount.get(fid):
-            mounts[to] = self.rig.mount[fid]
+        if m.mount in g.MATCH_AXES:
+            mounts[to] = m.mount
             data["mount"] = mounts
-        self.app.store.put("rig", self.app.names[0], data, f"axis set copied: {fid} -> {to}")
+        self.app.store.put("rig", self.app.names[0], data, f"axis set copied ({how}): {fid} -> {to}")
         self.app.reload()
+        return {"from": fid, "to": to, "how": how, "read_from_facing": guessed}
 
     def cancel(self, b: dict[str, Any]) -> None:
         fid = self.head

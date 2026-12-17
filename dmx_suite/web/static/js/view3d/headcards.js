@@ -127,7 +127,10 @@ export function headCards(view, { locked, after }) {
       return el("div", { class: "hz-block hc-card hc-busy", "data-hc": f.id }, header,
         el("div", { class: "hc-host", "data-hc-host": f.id }, busy.build()));
     }
+    // #101 / #103: a pose shared with another head, or a 3D place that disagrees with the calibration (server text)
+    const warns = (view.data.pose_warnings || []).filter((w) => new RegExp(`(^|[ (])${f.id}([ :,)]|$)`).test(w));
     return el("div", { class: "hz-block hc-card", "data-hc": f.id }, header,
+      ...warns.map((w) => el("p", { class: "warn hc-warn", "data-hc-warn": f.id, text: w })),
       el("div", { class: "hc-label muted", text: t("hc.mounted") }),
       el("div", { class: "mount-row hc-mounts" }, ...MOUNTS.map(mbtn)),
       side ? el("div", { class: "row hc-side" }, ...["side_l", "side_r"].map((m) => el("button", { type: "button", class: "mini" + (mount === m ? " on" : ""),

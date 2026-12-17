@@ -583,6 +583,14 @@ Brief `docs/v27-brief.md`, plan `docs/v27-plan.md`. Branch `v27-standby` from `m
 - The Autopilot is paused (`pause()`: clocks shifted by the gap, no changes, between-songs / song-start detection off); setlist song starts don't send gear messages.
 - Assumptions (brief silent): STANDBY can be turned on with MASTER off (stays dark, the key says "needs MASTER"); Next look with a held Look behaves as Resume (the hold wins); the key colour is magenta (`--standby`).
 
+## Fixes #100–#107 (rig 16–17/12/2026)
+
+Plan `docs/fixes-100-107-plan.md`. One branch and PR per batch.
+
+- Points (#100): a rig point with no place stays unplaced in the v26 move (it never gets a made-up `at`); saved places are never rewritten on load; shared / made-up places are warnings only.
+- Copy to pair (#101): `how: mirrored | same`, onto the partner's own 3D place; without `how` it's read from mount + facing and refused when ambiguous (never guessed). A pose is Calibrated only with a measured error and a measured source (`HeadCal.approximate`).
+- 3D place (#103): every calibration save sets place3d pose (hung / upright) and face; an old mismatch is drawn from the calibration and flagged, not rewritten.
+
 ## Decisions and open questions
 
 Decided 26/11/2026:

@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixes from the rig, 16–17/12/2026 (plan `docs/fixes-100-107-plan.md`)
+
+#### Fixed
+- **Stage points collapsed to one spot** (#100): moving a rig's points into the show-wide list gave a point with no place a made-up one, centre stage on the floor ([0, 1.5, 0] on a 3 m deep stage), so `drums`, `centre`, `audience_l`, `audience_r` and `ceiling` all ended up there and the Autopilot's `kit` move aimed at the floor. A point with no place now stays unplaced (its saved angles still aim the heads). Saved places are never rewritten: `list_points` and each point's card warn when points share a place, or when one still sits on the made-up spot, so you can set the real places.
+- **Copy to pair assumed mirror-image mounts** (#101): it always mirrored the pose, so for heads hung the same way round the copy's pan ran backwards and both heads got the same DMX for a centre point. Copy to pair now copies onto the partner's own 3D place and asks **same way round** or **mirrored** (3D card: two buttons; Claude: `axis_set_copy_pair {how: mirrored | same}`; without it, read from the two heads' mount and facing, refused when they don't say).
+- Two heads at different places with the same pose (or its exact mirror image) are flagged on the heads' cards, in `calibration_status` and `get_view3d`. A saved pose without a measured error (or copied / from a stand / edited) shows as **Approximate**, not Calibrated; `calibration_status` reports each head's `status`, `source` and `error_deg`.
+- **3D place disagreed with the calibration** (#103): saving a calibration (wizard, quick re-cal, beam match, Axis set, Copy to pair) now sets the head's 3D place pose (hung / upright) and facing from it. An older mismatch is drawn as calibrated and flagged (`pose_mismatch` in `get_view3d`), not rewritten on load.
+
 ## 0.24.0 (14/12/2026)
 
 First tagged release since 0.1.0: everything from v2 R1 to v27 (show file format 22). The sections below are the build notes, newest first.

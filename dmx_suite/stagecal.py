@@ -55,6 +55,12 @@ class HeadCal:
     def mount(self) -> str:
         return self.pose.mount
 
+    @property
+    def approximate(self) -> bool:
+        """#101: Calibrated only with a measured error (error_cm from the wizard / beam match / quick, error_deg from an
+        Axis set) and a source that was measured; copied (approx), stand and hand-edited poses are Approximate."""
+        return self.source in APPROXIMATE or (self.error_cm is None and not self.error_deg)
+
     def to_dict(self) -> dict[str, Any]:
         d = self.pose.to_dict()
         if self.error_cm is not None:
@@ -338,3 +344,33 @@ def parse_mounts(data: Any, heads: dict[str, Any]) -> dict[str, str]:
             raise ConfigError(f"mount {f}: floor, hung, side_l or side_r, not {m!r}")
         out[f] = v
     return out
+
+
+PAIR_APART_M = 0.3  # #101: heads further apart than this shouldn't share one pose
+
+
+def pose_warnings(rig: Any) -> list[str]:
+    """#101: two heads at different places with the same pose (or its exact mirror image): one was copied or set from
+    the same touches, so it can't be trusted to aim where it is. #103: a 3D place whose pose disagrees with the
+    calibration's mount."""
+    from .place3d import placements
+    from .stagegeo import norm, same_pose, sub
+
+    out: list[str] = []
+    cal = getattr(rig, "calibration", None)
+    heads = sorted((cal.heads if cal is not None else {}).items())
+    for i, (a, ha) in enumerate(heads):
+        for b, hb in heads[i + 1:]:
+            apart = norm(sub(ha.pose.pos, hb.pose.pos))
+            way = same_pose(ha.pose, hb.pose) if apart >= PAIR_APART_M else None
+            if way is not None:
+                out.append(f"{a} and {b} have the same pose{' (mirror image)' if way == 'mirrored' else ''} though they're "
+                           f"{apart:.2f} m apart: one was copied or set from the same touches. Re-touch one (Axis set), "
+                           "or Copy to pair with mirrored / same way round to match how they hang")
+    for fid, p in placements(rig).items():
+        mm = p.get("pose_mismatch")
+        if mm:
+            out.append(f"{fid}: its 3D place says {mm['place3d']}, its calibration says {mm['calibration']} (drawn as "
+                       "calibrated; save the calibration again or set the place's pose to match)")
+    return out
+

@@ -5549,7 +5549,7 @@ class App:
         marks, stage points, room zones, saved cameras. Refetched by the window when the show files change."""
         from .place3d import counts, placements, room_view, stage_size, type_figures
         from .showpoints import view as points_show_view
-        from .stagecal import room_zone_dict
+        from .stagecal import pose_warnings, room_zone_dict
 
         rig = self.engine.rig if rig_name in (None, "", self.names[0]) else load_rig_named(self, rig_name)
         pl = placements(rig)
@@ -5576,6 +5576,7 @@ class App:
                               "address": f.address, "place": pl[f.id],
                               "reverse": bool(getattr(full.get(f.id), "reverse", False))} for f in rig.fixtures],
                 "types": types, "props": list(rig.props), "counts": counts(pl),
+                "pose_warnings": pose_warnings(rig),  # #101 / #103: shared poses, 3D place vs calibration mount
                 "marks": {k: list(v) for k, v in (cal.marks.items() if cal is not None and getattr(cal, "marks", None) else [])},
                 "points": {n: list(p.at) for n, p in rig.points.items() if p.at is not None},
                 "room_zones": [{**room_zone_dict(b), "type": b.type} for b in rig.room_zones],
@@ -5846,9 +5847,10 @@ class App:
             if not fx.type.has("pan") or fx.type.colour_only:
                 continue
             p = pl.get(fx.id, {})
-            if p.get("calibrated"):
-                badge = {"match": "matched", "axis": "axis", "edited": "approximate", "stand": "approximate",
-                         "approx": "approximate"}.get(str(p.get("source")), "calibrated")
+            if p.get("calibrated") and p.get("approximate"):  # #101: copied / stand / edited, or no measured error
+                badge = "approximate"
+            elif p.get("calibrated"):
+                badge = {"match": "matched", "axis": "axis"}.get(str(p.get("source")), "calibrated")
             else:
                 badge = "approximate" if p.get("approximate") else "not_set"
             out[fx.id] = {"mount": rig.head_mount(fx.id) or p.get("mount"), "badge": badge}

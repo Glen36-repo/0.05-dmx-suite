@@ -73,12 +73,17 @@ class Calibrator:
     def _data(self) -> dict[str, Any]:
         return self.app.store.read("rig", self.app.names[0])
 
-    def _write(self, cal: dict[str, Any] | None, note: str) -> None:
+    def _write(self, cal: dict[str, Any] | None, note: str, synced: tuple[str, ...] = ()) -> None:
         data = self._data()
         if cal:
             data["calibration"] = cal
         else:
             data.pop("calibration", None)
+        if synced and cal:  # #103: the saved heads' 3D places follow their calibration (pose and face)
+            from .place3d import sync_place
+
+            for fid in synced:
+                sync_place(data, fid, g.HeadPose.from_dict(cal["heads"][fid]))
         self.app.store.put("rig", self.app.names[0], data, note)
         self.app.reload()
 
@@ -113,6 +118,7 @@ class Calibrator:
         `stage_size:`); stage points and room zones are no longer here (show-wide: 3D Setup › Points & zones, MCP
         list_points / list_room_zones)."""
         from .place3d import stage_size
+        from .stagecal import pose_warnings
 
         cal = self._cal()
         rig = self.rig
@@ -128,7 +134,10 @@ class Calibrator:
             "heads": [{"id": f.id, "pan_range": f.type.pan_range, "tilt_range": f.type.tilt_range,
                        "fine": f.type.has("pan_fine") and f.type.has("tilt_fine"),
                        "saved": saved[f.id].to_dict() if f.id in saved else None,
+                       # #101: Approximate when copied / stand / edited or with no measured error
+                       "status": ("approximate" if saved[f.id].approximate else "calibrated") if f.id in saved else "not_set",
                        "mount": rig.head_mount(f.id)} for f in self.heads()],
+            "warnings": pose_warnings(rig),  # #101 / #103
             "solved": self.solved,
             "skipped": {f: sorted(m) for f, m in self.skipped.items() if m},
             "quick": {"aims": self.quick_aims, "result": self.quick_result},
@@ -434,7 +443,7 @@ class Calibrator:
         for fid, r in good.items():
             heads[fid] = {**r["pose"], "error_cm": r["error_cm"], "marks_used": r["marks_used"], "date": today}
         cal["heads"] = heads
-        self._write(cal, f"calibration saved: {', '.join(sorted(good))}")
+        self._write(cal, f"calibration saved: {', '.join(sorted(good))}", tuple(good))
         self.solved = {}
 
     # quick re-cal: same rig, new room, 2 marks
@@ -473,7 +482,7 @@ class Calibrator:
         for fid, p in self.quick_result["poses"].items():
             heads[fid] = {**dict(heads.get(fid) or {}), **p, "date": today}
         cal["heads"] = heads
-        self._write(cal, "calibration: quick re-cal saved")
+        self._write(cal, "calibration: quick re-cal saved", tuple(self.quick_result["poses"]))
         self.quick_aims, self.quick_result = {}, None
 
     def close(self) -> None:

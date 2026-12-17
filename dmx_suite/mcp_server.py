@@ -877,10 +877,12 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.axis_set("axis_set_save", head)
 
     @tool
-    def axis_set_copy_pair(head: str, to: str) -> str:
-        """Mirror this head's pose (solved, else saved) about the stage centreline onto its partner head, saved as
-        Approximate (source: approx) until the partner is touched itself."""
-        return t.axis_set("axis_set_copy_pair", head, to=to)
+    def axis_set_copy_pair(head: str, to: str, how: str = "") -> str:
+        """Copy this head's pose (solved, else saved) onto its partner head at the partner's own 3D place, saved as
+        Approximate (source: approx) until the partner is touched itself. how: mirrored (the pair is mounted as mirror
+        images: pan runs the other way) or same (hung the same way round: same rotation and pan direction). Left out,
+        it's read from the two heads' mount and facing, and refused when they don't say - ask the person."""
+        return t.axis_set("axis_set_copy_pair", head, to=to, how=how or None)
 
     @tool
     def clear_calibration(heads: list[str] | None = None, keep_position: bool = True, dry_run: bool = True) -> str:
