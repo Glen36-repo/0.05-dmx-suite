@@ -469,6 +469,8 @@ def test_layout_draws_the_stage_points_and_zones_uncalibrated(ui):
     assert (round(w, 3), round(h, 3)) == (32, 12)
     placed = {pid: p for pid, p in app.engine.rig.points.items() if p.at is not None}
     assert placed
+    # the outline can come from an earlier catalogue: wait for the one with the starter points (CI: slow runner)
+    page.wait_for_function(f"document.querySelectorAll('#layout-grid .stage-layer [data-stage-point]').length === {len(placed)}")
     drawn = page.eval_on_selector_all("#layout-grid .stage-layer [data-stage-point]", """(gs) => gs.map((g) =>
       [g.dataset.stagePoint, g.querySelector('text').textContent, g.querySelector('circle').style.fill])""")
     assert {d[0] for d in drawn} == set(placed)
