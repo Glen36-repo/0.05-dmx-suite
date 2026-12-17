@@ -308,9 +308,10 @@ def preview_aims(rig: Any, at: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def head_aims(rig: Any, pid: str) -> dict[str, dict[str, Any]]:
-    """Where each moving head goes for point `pid`: {head: {pan, tilt, by: pose | approximate | fallback, reachable}}.
-    Heads with neither a pose nor a fallback are left out."""
+def head_aims(rig: Any, pid: str, solved: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+    """Where each moving head goes for point `pid`: {head: {pan, tilt, by: pose | approximate | fallback | solved,
+    reachable}}. Heads with neither a pose nor a fallback are left out. #107: `solved` {head: pose} (an Axis set's
+    unsaved solve) is used in place of the saved pose."""
     pt = rig.points.get(pid)
     if pt is None:
         raise ConfigError(f"no point {pid!r}")
@@ -318,10 +319,12 @@ def head_aims(rig: Any, pid: str) -> dict[str, dict[str, Any]]:
     for f in rig.fixtures:
         if not f.type.has("pan") or f.type.colour_only:
             continue
-        pose = rig.aim_pose(f.id)
+        pose = (solved or {}).get(f.id) or rig.aim_pose(f.id)
         lim = rig.limit(f.id)
         if pose is not None and pt.at is not None:
             out[f.id] = _pose_aim(rig, f.id, pose, pt.at, pt.fine.get(f.id, (0.0, 0.0)))
+            if f.id in (solved or {}):
+                out[f.id]["by"] = "solved"
         elif f.id in pt.heads or "*" in pt.heads:
             pan, tilt = pt.heads.get(f.id) or pt.heads["*"]
             out[f.id] = {"pan": round(lim.clamp("pan", pan), 5), "tilt": round(lim.clamp("tilt", tilt), 5),
@@ -363,7 +366,9 @@ def test_point(app: Any, pid: str) -> dict[str, Any]:
     from .stagepoints import _guard
 
     _guard(app, "testing a point")
-    aims = head_aims(app.engine.rig, pid)
+    ax = getattr(getattr(app, "calibration", None), "axis", None)  # #107: an Axis set's solve, checked before saving
+    solved = {ax.head: ax.result[ax.head].pose} if ax is not None and ax.head in ax.result else {}
+    aims = head_aims(app.engine.rig, pid, solved)
     if not aims:
         raise ValueError(f"point {pid}: no head can go there yet (no pose and no fallback angles)")
     for fid, a in aims.items():

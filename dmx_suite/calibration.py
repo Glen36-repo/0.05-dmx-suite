@@ -17,6 +17,7 @@ Steps (brief item 2): stage size, tape marks, aim each head at each mark, solve,
 from __future__ import annotations
 
 import datetime
+import math
 from typing import Any
 
 from . import stagegeo as g
@@ -179,6 +180,8 @@ class Calibrator:
             r = clear_heads(self.app, b.get("heads", b.get("fixture") or "all"), keep_position=b.get("keep_position", True)
                             is not False, dry_run=bool(b.get("dry_run")))
             return {**self.status(), "result": r}
+        if a == "edit_pose":  # #107: data only (lights don't move); the gig lock refuses it
+            return {**self.status(), "result": self.edit_pose(b)}
         if a not in ("room_zone", "room_zone_delete", "room_zones", "safe_park", "beam_match_cancel", "axis_set_cancel"):
             self._guard()
         fn = {"stage": self.set_stage, "marks": self.set_marks, "select": self.select, "aim": self.aim,
@@ -195,21 +198,98 @@ class Calibrator:
               "axis_set_start": self.axis.start, "axis_set_touch": self.axis.touch,
               "axis_set_untouch": self.axis.untouch, "axis_set_solve": self.axis.solve,
               "axis_set_test": self.axis.test, "axis_set_check_front": self.axis.check_front, "axis_set_save": self.axis.save,
-              "axis_set_cancel": self.axis.cancel, "axis_set_copy_pair": self.axis.copy_pair}.get(a)
+              "axis_set_cancel": self.axis.cancel, "axis_set_copy_pair": self.axis.copy_pair,
+              "head_jog": self.jog}.get(a)  # #107
         if fn is None:
             raise ValueError("action: status, stage, marks, select, aim, skip, solve, check, save, "
                              "quick_aim, quick_solve, quick_save, clear, mount, room_zone, room_zone_delete, room_zones, "
                              "safe_park, beam_match_start, beam_match_set, beam_match_solve, beam_match_test, "
                              "beam_match_save, beam_match_cancel, axis_set_start, axis_set_touch, axis_set_untouch, "
                              "axis_set_solve, axis_set_test, axis_set_check_front, axis_set_save, axis_set_cancel, "
-                             "axis_set_copy_pair or close")
+                             "axis_set_copy_pair, head_jog, edit_pose or close")
         fn(b)
+        if a == "head_jog":  # #107: the readout the pad shows
+            return {**self.status(), "jog": self.app.head_output(str(b["fixture"]))}
         if a in ("room_zone", "room_zone_delete", "room_zones"):  # v26.1: the zone list only with a zone edit
             from .stagecal import room_zone_dict
 
             zones = [{**room_zone_dict(z), "black": z.black, "type": z.type} for z in self.rig.room_zones]
             return {**self.status(), "room_zones": zones}
         return self.status()
+
+    def jog(self, b: dict[str, Any]) -> None:
+        """#107: move the head being set up (Axis set or Beam match): `pan` / `tilt` whole steps (+ / -) of `step`
+        coarse (one coarse DMX byte) or fine (one fine byte; one coarse byte on an 8-bit head), or to `to_pan` /
+        `to_tilt` (0-1) or `to_dmx` {pan: [coarse, fine], tilt: [...]} as sent on the wire. Held through the engine's
+        override, so rule 8 (limits, exclusion and room zones) applies at output."""
+        fid = self._head(b["fixture"]).id
+        if fid not in (self.axis.head, self.beam.head):
+            raise ValueError(f"start an Axis set or Beam match on {fid} first: the jog moves the head being set up")
+        t = self.rig.patch.fixtures[fid].type
+        sixteen = t.has("pan_fine") and t.has("tilt_fine")
+        step = str(b.get("step") or "coarse")
+        if step not in ("coarse", "fine"):
+            raise ValueError("step: coarse or fine")
+        size = (256 / 65535 if sixteen else 1 / 255) if step == "coarse" else (1 / 65535 if sixteen else 1 / 255)
+        cur = self.engine.position_override.get(fid) or self.axis.output(fid)
+        pos = {"pan": float(cur[0]), "tilt": float(cur[1])}
+        for axis, raw in (b.get("to_dmx") or {}).items():
+            if axis not in pos or not isinstance(raw, list | tuple) or not 1 <= len(raw) <= 2:
+                raise ValueError("to_dmx: {pan: [coarse, fine], tilt: [coarse, fine]}")
+            c, f = int(raw[0]), int(raw[1]) if len(raw) > 1 else 0
+            if not (0 <= c <= 255 and 0 <= f <= 255):
+                raise ValueError("to_dmx: bytes 0-255")
+            v = (c * 256 + f) / 65535 if sixteen else c / 255
+            pos[axis] = 1.0 - v if t.invert(axis) else v
+        for axis in ("pan", "tilt"):
+            if b.get(f"to_{axis}") is not None:
+                pos[axis] = float(b[f"to_{axis}"])
+            if b.get(axis):
+                pos[axis] += int(b[axis]) * size
+            pos[axis] = min(1.0, max(0.0, pos[axis]))
+        self.engine.override_position(fid, pos["pan"], pos["tilt"])
+        self.engine.tick()
+
+    def edit_pose(self, b: dict[str, Any]) -> dict[str, Any]:
+        """#107: change one thing on a head's saved pose: `facing` (degrees, place3d convention), `tilt_zero` (0-1 of
+        the tilt channel), `pan_invert` / `tilt_invert` (true: that axis runs the other way). Backed up (undo puts it
+        back), saved as source `edited` (Approximate) and the 3D place follows."""
+        fid = self._head(b["fixture"]).id
+        pose = self.rig.pose(fid)
+        if pose is None:
+            raise ValueError(f"{fid} has no saved pose to edit: set it up first (axis_set_start)")
+        new, did = pose, []
+        if b.get("facing") is not None:
+            try:
+                new = g.turn_pose(new, float(b["facing"]))
+            except g.CalibrationError as e:
+                raise ValueError(str(e)) from e
+            did.append(f"facing {float(b['facing']):g}°")
+        if b.get("tilt_zero") is not None:
+            tz = float(b["tilt_zero"])
+            if not 0.0 <= tz <= 1.0:
+                raise ValueError("tilt_zero: 0-1 of the tilt channel (where the beam is along the yoke)")
+            new = g.HeadPose(new.pos, new.rot, tz, new.pan_range, new.tilt_range)
+            did.append(f"tilt zero {tz:g}")
+        if b.get("pan_invert"):
+            new = g.HeadPose(new.pos, new.rot, new.tilt_zero, -new.pan_range, new.tilt_range)
+            did.append("pan reversed")
+        if b.get("tilt_invert"):  # tilt the other way = the head turned half way round on its yoke
+            m = g.mat_mul(new.matrix, g.rotation((0.0, 0.0, math.pi)))
+            new = g.HeadPose(new.pos, g.rotvec(m), new.tilt_zero, new.pan_range, new.tilt_range)
+            did.append("tilt reversed")
+        if not did:
+            raise ValueError("give facing, tilt_zero, pan_invert or tilt_invert")
+        data = self._data()
+        old = ((data.get("calibration") or {}).get("heads") or {}).get(fid) or {}
+        entry = {**new.to_dict(), "source": "edited", "date": datetime.date.today().strftime("%d/%m/%Y")}
+        for k in ("stand", "touches"):
+            if old.get(k):
+                entry[k] = old[k]
+        self.axis._write_pose(data, fid, entry, g.facing_of(new))
+        bid = self.app.store.put("rig", self.app.names[0], data, f"calibration: {fid} edited ({', '.join(did)})")
+        self.app.reload()
+        return {"head": fid, "edited": did, "facing": round(g.facing_of(new), 1), "pose": new.to_dict(), "backup": bid}
 
     def set_stage(self, b: dict[str, Any]) -> None:
         """v26.1: the wizard's Stage step writes the rig's one stage size (`stage_size:`, as Layout and 3D Stage do);
