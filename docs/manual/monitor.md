@@ -31,7 +31,7 @@ A big **Stop test** brings the show's output back; so does leaving the Monitor p
 
 Pick the interface (*U0: Stage DMX only*) and **Cycle break methods**: All full runs on it while it tries each way of making the DMX break, 5 s each, the one running shown in large text: D2XX (only when FTDI's D2XX driver is installed), Serial break, Baud drop, then a long 500 µs break. Tap **Lights responded** when the lights come on: that method is saved to the output. No tap and the output goes back to what it had. Not under gig lock.
 
-Each output can also be set by hand in the rig file or by Claude (`set_output`): `break_method` (`auto`, `d2xx`, `serial_break`, `baud_drop`), `break_us` (88-1000, default 176), `mab_us` (8-100, default 12), `fps` (default 40) and `channels` (512, or `patched` to send only up to the last patched channel).
+Each output can also be set by hand in the rig file or by Claude (`set_output`): `break_method` (`auto`, `d2xx`, `serial_break`, `baud_drop`) (`auto` uses D2XX when FTDI's driver is installed and falls back to serial break if D2XX can't open the interface, with a line in the log and `fallback` in the timing; `d2xx` picked by name fails loudly instead), `break_us` (88-1000, default 176), `mab_us` (8-100, default 12), `fps` (default 40) and `channels` (512, or `patched` to send only up to the last patched channel).
 
 ### Interface checks
 

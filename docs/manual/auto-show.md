@@ -166,7 +166,7 @@ A saved look (a preset) is FX + palette + Feel settings. The **Looks** card on t
 
 If the Autopilot is **off** when you hold a look, exiting puts back what was playing before (the show and set, the scene, the look, or the static look) and the Autopilot stays off; the banner's button reads **✕ Exit look**. Picking a show or scene by hand also ends the hold.
 
-Holding and exiting work under gig lock (a performance control). MASTER, DRUM, haze and the safety rules are untouched by a held look. Claude can hold or exit a look (`set_autopilot` with `look` / `hold`; `autopilot_status` shows `held_look`, `held_for_s`, `hold_mode`), but not under gig lock.
+Holding and exiting work under gig lock (a performance control). MASTER, DRUM, haze and the safety rules are untouched by a held look. Claude can turn the Autopilot on or off (`set_autopilot` with `on`) and hold or exit a look (`set_autopilot` with `look` / `hold`; `autopilot_status` shows `held_look`, `held_for_s`, `hold_mode`), but not under gig lock.
 
 - in a show, a step can be a preset: `{preset: verse_blues, hold_s: 30}`
 - in a setlist, a song can be a preset (`{name: Intro, preset: calm_warm}`), or the autopilot playing only some presets: `{name: Encore, presets: [band_groove, fire_wave], mood: high}` ("only these looks for this song")

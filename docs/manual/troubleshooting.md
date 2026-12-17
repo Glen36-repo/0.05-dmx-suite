@@ -45,6 +45,8 @@ Pages update live (signal, state, MIDI heard) without closing a dropdown you hav
 | Status bar: **node firmware … is older** | The node runs firmware 0.1 | It still works; flash firmware 0.2 for fallback on every universe and the radio fixes (`firmware/README.md`) |
 | Status bar: **development pairing key** | The node was built without the band's key | Rebuild and flash it with `PAIRING_KEY` set; until then, any other development build nearby can join |
 | A receiver blinks purple | It lost the node and is looking on every radio channel | Wait about 15 s; if it doesn't find it, check the node is on and the pairing key matches |
+| Claude says **Refused: …** | The app turned the call down (gig lock, a missing setting, a step out of order) | The reason follows *Refused:*; fix that and ask again. Only a malformed call shows a bare error |
+| Node shows **no reply from node, retrying (n)** after the Atom resets | The node rebooted when the port opened, or the port went stale | Nothing to do: the link asks for status every 0.5 s and reopens the port after 3 s, then 6, 12, 24 s; a known MAIN is given 15 s to answer and is added as a live output when it does. Still nothing after a minute: unplug and replug |
 | Claude says a tool **doesn't exist**, or `get_guide` starts with **WARNING: the app was updated** | The Claude app is still running the tools from before the 0.05 DMX Suite update | Quit the Claude app completely (tray icon too) and start it again: it starts the 0.05 tools fresh. `get_guide` shows `Build: tools … app …` and both should match |
 | A receiver died mid-gig | | Switch on a spare; Setup page: **Replace with spare…** on the dead one. The spare takes its name and universe |
 
