@@ -15,7 +15,7 @@ Changing the mount of a head that's already calibrated or matched clears that ca
 ## 2. The match
 
 1. Click **Match beam**. The head lights white and holds still. The show and the Autopilot must be stopped, and it's off under gig lock.
-2. **Mark 1**: move the real beam onto a spot you can find in the 3D room. Use the pad in the panel (drag; **Fine** for small moves; arrow keys, Shift = finer). Then click the same spot in the 3D room: the floor, a wall or a prop. It snaps to stage points, calibration marks and the centreline within 15 cm. You can also type x / y / z, or pick **Stage front centre**, **Kit** or a saved stage point. Then **Set mark 1**.
+2. **Mark 1**: move the real beam onto a spot you can find in the 3D room. Use the pad in the panel (drag; **Fine** for small moves; arrow keys one coarse DMX step, Shift one fine step; the pad starts where this head is). Then click the same spot in the 3D room: the floor, a wall or a prop. It snaps to stage points, calibration marks and the centreline within 15 cm. You can also type x / y / z, or pick **Stage front centre**, **Kit** or a saved stage point. Then **Set mark 1**.
 3. **Mark 2**: the same again. It must be at least 1.5 m from mark 1, not in line with the head, and the head has to turn **and** tilt between the two. Each refusal says why.
 4. **Solve**: the panel shows how far the solved beam misses each mark. Lines in the room run from the head to each mark: green for 15 cm or under, amber for over.
    - Over 15 cm, or "Two ways round fit these marks": set a **third mark**, or **Redo**.

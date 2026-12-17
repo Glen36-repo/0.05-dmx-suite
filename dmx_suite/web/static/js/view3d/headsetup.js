@@ -21,7 +21,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { disposeTree } from "./dispose.js";
 import { AXIS_COLOURS, axisGizmo } from "./extras.js";
 import { placeInCard } from "./headcards.js";
-import { jogPad } from "./match.js";
+import { fromHead, jogPad } from "./match.js";
 
 const STEPS = ["place", "mount", "point", "check"];
 const MOUNTS = ["upright", "hung", "side_l", "side_r"];
@@ -124,8 +124,7 @@ export function install(view) {
     try {
       await call("axis_set_start", place().source === "stand" ? { from: "stand" } : {});
       H.started = true;
-      const ro = H.st?.readout;
-      if (ro) H.pos = [ro.out.pan, ro.out.tilt];
+      fromHead(H, H.st?.readout, H.st?.held); // #102: exactly where the head is held, and its resolution
       H.axis = (H.st.steps || []).find((s) => !H.st.touches?.[H.head]?.[s]) || H.st.steps?.[0];
     } catch (e) { toast(e.message, true); H.step = "mount"; }
     drawGizmo(H.st);
@@ -291,7 +290,8 @@ export function install(view) {
     if (H.axis) {
       out.push(el("p", { "data-axis-help": H.axis }, el("span", { class: "axis-chip", "data-axis-chip": H.axis, style: `--axis-col: ${AXIS_COLOURS[H.axis]}`,
         text: axisLabel(H.axis) }), " ", instruction(H.axis)),
-      el("div", { class: "match-jog" }, jogPad(H, send, { onEnter: () => !blocked() && H.axis && touch() }),
+      el("div", { class: "match-jog" }, jogPad(H, send, { onEnter: () => !blocked() && H.axis && touch(),
+        current: () => document.querySelector("#v3d-hs-panel .pad-readout")?.latest?.() }),
         el("div", {}, el("label", { class: "check" }, el("input", { type: "checkbox", checked: H.fine || undefined, onchange: (e) => { H.fine = e.target.checked; } }),
           el("span", { text: t("match.fine") })),
         padReadout({ fid: H.head, send: (pan, tilt) => { H.pos = [pan, tilt]; send(true); document.querySelector("#v3d-hs-panel .match-pad")?.place?.(); },

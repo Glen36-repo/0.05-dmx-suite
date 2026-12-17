@@ -50,12 +50,12 @@ def test_place_strings():
 
 def test_jogpad_on_enter():
     m = src("view3d/match.js")
-    assert "export function jogPad(S, send, { onEnter } = {})" in m
+    assert "export function jogPad(S, send, { onEnter, current } = {})" in m  # #102: current = the head's readout
     keys = block_after(m, 'area.addEventListener("keydown"')
     assert re.search(r'ev\.key === "Enter"\) \{ ev\.preventDefault\(\); onEnter\?\.\(\);', keys)
-    assert "jogPad(M, send)" in m  # beam match passes nothing
+    assert "jogPad(M, send, { current:" in m  # beam match passes no onEnter
     s = src("view3d/headsetup.js")
-    assert "jogPad(H, send, { onEnter: () => !blocked() && H.axis && touch() })" in s
+    assert "jogPad(H, send, { onEnter: () => !blocked() && H.axis && touch()," in s
 
 
 def test_target_ring_made_and_disposed():

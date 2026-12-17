@@ -8,6 +8,7 @@
 // /api/heads/output four times a second while it's on screen.
 // v26 (Heads page): `table` adds a labelled header (Coarse 0-255 / Fine / Angle); `angle(axis, ro)` words the angle.
 import { cmd, get } from "./api.js";
+import { stepBytes } from "./dmxstep.js";
 import { el } from "./dom.js";
 import { t } from "./i18n.js";
 
@@ -79,11 +80,9 @@ export function padReadout({ fid, send = null, others = true, disabled = () => f
     return inp;
   }
 
-  function step(axis, byte, d) {
+  function step(axis, byte, d) { // #102: the fine byte carries into the coarse one
     if (!ro) return;
-    const b = [...ro.dmx[axis]];
-    b[byte] = Math.max(0, Math.min(255, b[byte] + d));
-    sendBytes(axis, b);
+    sendBytes(axis, stepBytes(ro.dmx[axis], byte, d));
   }
 
   const btn = (axis, byte, d) => el("button", { type: "button", class: "ro-step", "data-axis": axis, "data-byte": byte ? "fine" : "coarse",
@@ -148,6 +147,7 @@ export function padReadout({ fid, send = null, others = true, disabled = () => f
     timer = setTimeout(poll, POLL_MS);
   }
   root.refresh = draw;
+  root.latest = () => ro; // #102: the jog pad starts its nudges from where the head really is
   if (onState) { // the main window: the live state already carries every head's output
     root.feed = (heads) => {
       if (root.isConnected) root.seen = true;
