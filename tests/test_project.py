@@ -149,9 +149,11 @@ def test_every_ui_text_key_exists():
     hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
           "boost_cooldown_s", "max_on_s", "rest_s", "min_gap_s", "warm_up_s", "auto_off_min", "mood_link", "mood_every_low",
           "mood_every_mid", "mood_every_high", "pause_between", "pause_blackout", "machine", "min_useful", "test_level",
-          "level", "default_mode", "pause_standby")  # v27: pause_standby
+          "level", "default_mode", "pause_standby",  # v27: pause_standby
+          "machine_type", "machine_mode", "fan_mode", "fan_level", "fan_min", "fan_run_on_s", "fan_idle")  # G1
     used |= {f"hazetab.{p}_{k}" for k in hz for p in ("f", "i")} | {"hazetab.i_live"}
-    used |= {f"hazetab.b_{b}" for b in ("auto", "boost", "protect", "link", "machine")} | {"hazetab.u_x"}
+    used |= {f"hazetab.b_{b}" for b in ("auto", "boost", "protect", "link", "machine", "fan")} | {"hazetab.u_x"}
+    used |= {f"hazetab.mmode_{m}" for m in ("1ch", "2ch")} | {f"hazetab.fan_{m}" for m in ("fixed", "follow", "pulse")}
     used |= {f"hazetab.mode_{m}" for m in ("off", "manual", "pulse")}
     used |= {f"hazetab.paused_{m}" for m in ("between", "blackout", "standby")}
     used |= {f"scenes.blend_{b}" for b in ("replace", "max", "add")}

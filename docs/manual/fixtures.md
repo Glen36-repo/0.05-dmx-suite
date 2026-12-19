@@ -38,7 +38,7 @@ Every step can be skipped. Run it again any time from the Setup page. It only op
 - **Import from Open Fixture Library…** reads a fixture file from [open-fixture-library.org](https://open-fixture-library.org); colour and gobo wheels and pixel layouts come across. Check it against the manual, tick **Checked on the real light**, then save.
 - **Export (OFL)** saves a type as an Open Fixture Library file to share.
 
-Channel roles: dimmer, red, green, blue, white, amber, uv, pan, tilt, pt_speed, colour_wheel, gobo, strobe, zoom, focus, frost, prism, haze, fixed. A `_fine` channel after dimmer, pan, tilt, zoom or focus makes it 16-bit.
+Channel roles: dimmer, red, green, blue, white, amber, uv, pan, tilt, pt_speed, colour_wheel, gobo, strobe, zoom, focus, frost, prism, haze, haze_fan (a 2-ch haze machine's fan, from 19/12/2026), fixed. A `_fine` channel after dimmer, pan, tilt, zoom or focus makes it 16-bit.
 
 From the command line:
 

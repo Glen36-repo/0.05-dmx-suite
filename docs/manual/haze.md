@@ -45,6 +45,22 @@ Every setting has a one-line ⓘ and saves as soon as you change it (backed up, 
 - **Linking** (optional, all off by default): more / less haze by Autopilot mood (the interval × the Low / Mid / High multiplier), pause between songs, pause while MASTER is off or BLACKOUT is on (Boost still works), pause while STANDBY is on (v27). Done in the haze controller only.
 - **Machine**: which light is the haze machine (the others get no haze output), the lowest level that actually makes haze (any output below it is raised to it), the Test burst level and **Test** (3 s; not under gig lock), the manual level and the tap / start-up mode.
 
+### 1-ch and 2-ch machines, the fan (from 19/12/2026)
+
+**Machine › Machine type** picks the haze machine's fixture type: the show's own haze types, and built-in ones marked ★ (the **Antari Z-350** is added to the show when you pick it). **Channels** is **1 ch** (haze output only) or **2 ch** (haze + fan): 2 ch needs the next DMX channel free, otherwise it's refused and names the light in the way. Both change the patch (backed up, not under gig lock). The same switch is on **Fixtures › Fixture types** for a haze type (**Haze channels**).
+
+Antari Z-350 DMX: ch 1 haze 0–4 off, 5–255 = 1–100 %; ch 2 fan 0–4 = 20 % (the fan never stops), 5–255 = 21–100 %. Turn the SMOKE and FAN knobs fully down for DMX control. Its lowest useful level is 5 %.
+
+The **Fan** card shows for a 2-ch machine only:
+
+- **Fan mode**: **Fixed** (the fan level while haze is on), **Follow output** (the fan follows the haze level, never under **Fan min**) or **Pulse + run-on** (the fan level during each output and for **Run-on** seconds after, default 5 s)
+- **Fan while idle**: between pulses, off, resting, auto-off, and while MASTER is off or BLACKOUT is on with the pause link on. Empty = the machine's minimum (the fan is never forced off)
+- **Test** fires the haze and the fan together
+
+Scenes, shows, the Autopilot and Flash FX never set either channel (rule 5). Blackout still leaves haze running unless **Linking › pause while MASTER is off or BLACKOUT** is on; then the haze goes to 0 and the fan idles.
+
+A show from before 19/12/2026 whose haze machine was patched with the fan on a `fixed` channel (the Z-350 as `smoke` + a fixed ch 2) is upgraded once: the machine becomes the Antari Z-350 type and the fixed value becomes the rig's **Fan level** (DMX 0 = 20 %). The original files are kept in `.backups`.
+
 ### Long pulses need a yes (from 19/12/2026)
 
 At the 18/12 gig the haze ran Auto at 100 % for 60 s every 60.2 s, so the machine was on nearly all night. Now:

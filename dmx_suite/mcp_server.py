@@ -1060,8 +1060,10 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         mood_link: false, pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
         default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240,
         variation_pct: 20}]}' (levels %). An Auto pulse (or preset) on for half its interval or more is refused
-        unless the settings carry confirm_long_pulse: true - ask the band first. Not during gig lock. Scenes and shows
-        never set haze (rule 5)."""
+        unless the settings carry confirm_long_pulse: true - ask the band first. G1 (2-ch machines such as the Antari
+        Z-350): fan: {mode: fixed | follow | pulse, level: 40, min: 20, run_on_s: 5, idle: 20} (levels %; idle empty =
+        the machine's minimum, the fan is never forced off); now_playing haze shows fan_pct, machine_type, machine_mode.
+        Not during gig lock. Scenes and shows never set haze (rule 5)."""
         out = []
         if settings_yaml.strip():
             out.append(t.save_haze_settings(settings_yaml))
@@ -1070,6 +1072,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         if action:
             out.append(t.set_haze(action))
         return "; ".join(out) or "nothing to do: give an action or settings"
+
+    @tool
+    def set_haze_machine(type_key: str = "", mode: str = "", fixture: str = "") -> str:
+        """G1: the haze machine's fixture type and channels. type_key: a haze type in the show or a built-in
+        (antari_z350: the Antari Z-350, haze + fan; added to fixtures.yaml when picked); mode: 1ch (haze output only)
+        or 2ch (haze + fan: the next DMX channel must be free, an overlap is refused naming the light). fixture: the
+        haze fixture (default the rig's machine). Backed up; not during gig lock. Rule 5 still holds."""
+        return t.set_haze_machine(type_key, mode, fixture)
 
     @tool
     def save_haze_settings(settings_yaml: str, rig: str = "") -> str:

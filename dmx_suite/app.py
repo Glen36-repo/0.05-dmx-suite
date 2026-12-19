@@ -1184,6 +1184,72 @@ class App:
         self.engine.haze_settings(cfg, source=source)
         return {"applied": True, "settings": cfg.to_dict(), "rig": rig_name}
 
+    def haze_machine_info(self) -> dict[str, Any]:
+        """G1: the haze machine (the chosen one, else the first haze fixture), its type and mode (1ch / 2ch), and the
+        haze types it can be (the show's own, then built-ins like the Antari Z-350 not in the show yet)."""
+        from .fixtypes import BUILTIN
+
+        e = self.engine
+        p = e.rig.patch
+        hz = [f for f in p.fixtures.values() if f.type.kind == Kind.HAZE]
+        m = p.fixtures.get(e.rig.haze.machine or "") or (hz[0] if hz else None)
+        types: list[dict[str, Any]] = [{"key": k, "name": t.name, "mode": t.haze_mode} for k, t in p.types.items()
+                                       if t.kind == Kind.HAZE]
+        types += [{"key": k, "name": d["name"], "mode": "2ch" if "haze_fan" in d["channels"] else "1ch", "builtin": True}
+                  for k, d in BUILTIN.items() if k not in p.types]
+        return {"machine_id": m.id if m else None, "machine_type": m.type.key if m else None,
+                "machine_mode": m.type.haze_mode if m else None, "machine_types": types}
+
+    def haze_machine(self, fixture: str | None = None, type_key: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """G1 (Perform › Haze › Machine, Fixtures › Fixture types): change the haze machine's fixture type (a built-in
+        like the Antari Z-350 is added to fixtures.yaml first) and / or a haze type's mode: 1ch (output) or 2ch
+        (output + fan; the next DMX channel must be free - an overlap is refused naming the light). Backed up;
+        gig-locked. Only the haze type changes: scenes and shows never write either channel (rule 5)."""
+        from .fixtypes import BUILTIN, builtin, haze_channels
+
+        if mode not in (None, "1ch", "2ch"):
+            raise ValueError("haze mode is 1ch or 2ch")
+        with self.store.edit():
+            data = self.store.read("fixtures", "fixtures")
+            types = data.setdefault("types", {})
+            fxs = data.get("fixtures") or []
+            fid = fixture or self.haze_machine_info()["machine_id"]
+            f = next((x for x in fxs if isinstance(x, dict) and x.get("id") == fid), None)
+            if f is None:
+                raise ValueError(f"no haze fixture {fid!r}")
+            what = []
+            if type_key and type_key != f.get("type"):
+                if type_key not in types:
+                    if type_key not in BUILTIN:
+                        raise ValueError(f"no fixture type {type_key!r}")
+                    types[type_key] = builtin(type_key)
+                if (types[type_key] or {}).get("kind") != "haze":
+                    raise ValueError(f"{type_key} isn't a haze type")
+                f["type"] = type_key
+                what.append(f"type {type_key}")
+            key = type_key or str(f.get("type"))
+            if mode:
+                t = dict(types[key])
+                new = haze_channels(mode, list(t.get("channels") or []))
+                if new != t.get("channels"):
+                    t["channels"] = new
+                    if mode == "1ch":
+                        t.pop("fan_dmx", None)
+                    types[key] = t
+                    what.append(f"{key} {mode}")
+            if not what:
+                return {"ok": True, "changed": False, **self.haze_machine_info()}
+            try:
+                from .fixtures import parse_patch
+
+                parse_patch(data)  # an overlap (2 ch needs the next channel free) is refused before anything is written
+            except ConfigError as e:
+                raise ValueError(str(e)) from e
+            bid = self.store.put("fixtures", "fixtures", data, f"haze machine {fid}: {', '.join(what)}")
+        log.info("haze machine %s: %s", fid, ", ".join(what))
+        self.reload()
+        return {"ok": True, "changed": True, "backup": bid, **self.haze_machine_info()}
+
     def _haze_today(self, session_s: float) -> float:
         """v12.1: the machine's on-time today (earlier sessions kept in app data, plus this one), saved every 30 s."""
         import datetime
@@ -5567,7 +5633,8 @@ class App:
                      "on_time_s": hz.on_time_s, "today_s": self._haze_today(hz.on_time_s),
                      "since_output_s": hz.since_output_s, "duty_10min_pct": hz.duty_10min_pct,  # G4
                      "presets": [preset_out(p) for p in e.haze.presets], "saved": e.rig.haze.to_dict(),
-                     "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE]},
+                     "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE],
+                     "fan_pct": round(hz.fan_level * 100, 1), **self.haze_machine_info()},  # G1
             "now": n.__dict__,
             "describe": self.ctl.describe(),
             "preview_s": e.previewing,

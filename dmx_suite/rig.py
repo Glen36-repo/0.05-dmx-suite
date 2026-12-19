@@ -4,7 +4,7 @@ nodes, outputs."""
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -101,6 +101,45 @@ class Placement:
 
 
 @dataclass
+class FanConfig:
+    """Gig fixes 19/12/2026 G1: a 2-ch haze machine's fan (levels 0-1). fixed: `level` while the haze is in use;
+    follow: the haze output, never under `min`; pulse: `level` while the machine puts out haze and `run_on_s` after.
+    Otherwise (off, between pulses, resting, auto-off, MASTER off / BLACKOUT) `idle` (None = the machine's minimum:
+    DMX 0, e.g. 20 % on the Z-350; the fan is never forced off)."""
+
+    mode: str = "fixed"  # fixed | follow | pulse
+    level: float = 0.2
+    min: float = 0.2
+    run_on_s: float = 5.0
+    idle: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"mode": self.mode, "level": round(self.level * 100, 1), "min": round(self.min * 100, 1),
+                             "run_on_s": self.run_on_s}
+        if self.idle is not None:
+            d["idle"] = round(self.idle * 100, 1)
+        return d
+
+
+FAN_MODES = ("fixed", "follow", "pulse")
+FAN_KEYS = {"mode", "level", "min", "run_on_s", "idle"}
+
+
+def parse_fan(v: Any) -> FanConfig:
+    """G1: the rig's `haze: fan:` block (levels in %)."""
+    if v is None:
+        return FanConfig()
+    if not isinstance(v, dict) or set(v) - FAN_KEYS:
+        raise ConfigError(f"haze fan: settings from {', '.join(sorted(FAN_KEYS))}, e.g. {{mode: fixed, level: 40}}")
+    mode = v.get("mode", "fixed")
+    if mode not in FAN_MODES:
+        raise ConfigError("haze fan mode must be fixed, follow or pulse")
+    return FanConfig(mode=mode, level=_pct(v.get("level", 20), "haze fan level"), min=_pct(v.get("min", 20), "haze fan min"),
+                     run_on_s=_hz_num(v.get("run_on_s", 5), "haze fan run_on_s", 0, 600),
+                     idle=None if v.get("idle") is None else _pct(v["idle"], "haze fan idle"))
+
+
+@dataclass
 class HazeConfig:
     enabled: bool = True
     default_mode: str = "off"  # off | manual | pulse
@@ -130,6 +169,7 @@ class HazeConfig:
     test_level: float | None = None  # the Test burst's level (None = level)
     # gig fixes 19/12/2026 G4: an Auto pulse on-time of half the interval or more was confirmed by a person
     long_pulse_ok: bool = False
+    fan: FanConfig = field(default_factory=FanConfig)  # G1: a 2-ch machine's fan
 
     def to_dict(self) -> dict[str, Any]:
         """The rig file's `haze:` block (levels in %, auto-off in minutes)."""
@@ -152,6 +192,7 @@ class HazeConfig:
             d["test_level"] = pc(self.test_level)
         if self.long_pulse_ok:
             d["long_pulse_ok"] = True
+        d["fan"] = self.fan.to_dict()
         return d
 
     def long_pulses(self) -> list[str]:
@@ -163,6 +204,13 @@ class HazeConfig:
             if "pulse_every_s" in p and p.get("pulse_on_s", 5) >= LONG_PULSE * p["pulse_every_s"]:
                 out.append(f"preset {p['name']}: {p.get('pulse_on_s', 5):g} s every {p['pulse_every_s']:g} s")
         return out
+
+
+def haze_machine_type(patch: Any, machine: str | None) -> Any:
+    """G1: the haze machine's fixture type (the chosen machine, else the first haze fixture in the patch), or None."""
+    if machine is not None and machine in patch.fixtures:
+        return patch.fixtures[machine].type
+    return next((f.type for f in patch.fixtures.values() if f.type.kind == Kind.HAZE), None)
 
 
 LONG_PULSE = 0.5  # G4: an Auto pulse on-time at or over this share of the interval needs confirming
@@ -495,6 +543,9 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         m = patch.fixtures.get(haze.machine)
         if m is None or m.type.kind != Kind.HAZE:
             raise ConfigError(f"haze machine: {haze.machine!r} isn't a haze fixture in the patch")
+    hm = haze_machine_type(patch, haze.machine)
+    if hm is not None and hm.min_useful and "min_useful" not in (data.get("haze") or {}):
+        haze = replace(haze, min_useful=hm.min_useful)  # G1: the machine type's lowest useful output (Z-350: 5 %)
     kick_data = data.get("kick_colour") or {"red": 100, "green": 100, "blue": 100}
     if not isinstance(kick_data, dict) or set(kick_data) - set(EMITTERS):
         raise ConfigError(f"kick_colour: emitter levels in %, from {', '.join(EMITTERS)}")
@@ -887,6 +938,7 @@ def parse_haze(d: Any) -> HazeConfig:
         min_useful=_pct(h.get("min_useful", 0), "haze min_useful"),
         test_level=None if h.get("test_level") is None else _pct(h["test_level"], "haze test_level"),
         long_pulse_ok=_flag(h.get("long_pulse_ok", False), "haze long_pulse_ok"),
+        fan=parse_fan(h.get("fan")),
     )
     if haze.default_mode not in ("off", "manual", "pulse"):
         raise ConfigError("haze default_mode must be off, manual or pulse")
@@ -925,7 +977,8 @@ HAZE_KEYS = {"enabled", "default_mode", "level", "boost_level", "pulse_on_s", "p
              "variation_pct", "start_delay_s", "min_gap_s", "warm_up_s", "mood_link", "mood_every", "pause_between",
              "pause_blackout", "machine", "min_useful", "test_level",
              "pause_standby",  # v27
-             "long_pulse_ok"}  # gig fixes 19/12/2026 G4
+             "long_pulse_ok",  # gig fixes 19/12/2026 G4
+             "fan"}  # G1
 
 
 def _hz_num(v: Any, what: str, lo: float, hi: float) -> float:

@@ -60,6 +60,7 @@ class HazeStatus:
     on_time_s: float = 0.0  # this session
     since_output_s: float | None = None  # since the machine last had output
     duty_10min_pct: float = 0.0  # G4: % of the last 10 min the machine had output
+    fan_level: float = 0.0  # G1: a 2-ch machine's fan level 0-1 (0 = its minimum)
 
 
 class Haze:
@@ -73,6 +74,7 @@ class Haze:
         self._on_since: float | None = None
         self._rest_until = -1e9
         self._out = 0.0
+        self.fan_out = 0.0  # G1: the fan level for a 2-ch machine (0-1; 0 = the machine's minimum)
         self._test: tuple[str, float, float, float] | None = None  # (mode, start, end, level)
         self.preset: str | None = None
         self.modified = False
@@ -318,6 +320,7 @@ class Haze:
         if not c.enabled:
             self._out = 0.0
             self._on_since = None
+            self.fan_out = c.fan.idle or 0.0
             return 0.0
         if self._boost_until is not None and now >= self._boost_until:
             self._end_boost(now)
@@ -371,7 +374,26 @@ class Haze:
             else:
                 self._runs.append([now, now])
         self._out = want
+        self.fan_out = self._fan(now, want, bool(paused))
         return want
+
+    def _fan(self, now: float, out: float, paused: bool) -> float:
+        """G1: the fan level for this frame. With output: Fixed = its level, Follow = the output (never under its
+        min), Pulse = its level. Without: Pulse / Follow run on for `run_on_s` after the output stops; Fixed keeps its
+        level while the haze is in use (on, not resting, paused or warming up); else the idle level (default the
+        machine's minimum - never forced off)."""
+        f = self.cfg.fan
+        idle = f.idle or 0.0
+        on_level = max(f.min, out) if f.mode == "follow" else f.level
+        if out > 0:
+            return on_level
+        if self._last_off is not None and now - self._last_off < f.run_on_s:
+            return f.min if f.mode == "follow" else f.level
+        in_use = (self.mode != HazeMode.OFF and not paused and now >= self._rest_until
+                  and now >= self._born + self.cfg.warm_up_s)
+        if f.mode == "fixed" and in_use:
+            return f.level
+        return idle
 
     def status(self, now: float) -> HazeStatus:
         c = self.cfg
@@ -414,4 +436,5 @@ class Haze:
             on_time_s=round(self.on_time_s, 1),
             since_output_s=(0.0 if self._out > 0 else round(now - self._last_off, 1) if self._last_off is not None else None),
             duty_10min_pct=round(self.duty(now) * 100, 1),
+            fan_level=self.fan_out,
         )

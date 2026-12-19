@@ -89,11 +89,12 @@ def check_frame(e: Engine, haze_before: list[int] | None, where: str) -> None:
 
 def rule_matrix(action: Callable[[Engine, Clock], Any], seconds: float = 2.0, haze: bool = False,
                 unused: tuple[str, ...] = (), rig: dict[str, Any] | None = None, look: dict[str, Any] | None = None,
-                profiles: tuple[str, ...] = PROFILES, after: Callable[[Engine, Clock], Any] | None = None) -> None:
+                profiles: tuple[str, ...] = PROFILES, after: Callable[[Engine, Clock], Any] | None = None,
+                patch: dict[str, Any] | None = None) -> None:
     """Run `action(engine, clock)` under each profile, then tick for `seconds`, checking the rules.
     `after(engine, clock)` runs after the ticks (e.g. to check what the feature did)."""
     for prof in profiles:
-        e, _view, clock = build(prof, rig, look)
+        e, _view, clock = build(prof, rig, look, patch)
         haze0 = None if haze else _haze(e)
         action(e, clock)
         e.tick()

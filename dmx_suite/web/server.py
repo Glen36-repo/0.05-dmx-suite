@@ -52,7 +52,7 @@ DEFAULT_PORT = 8505
 MAX_UPLOAD = 20 * 1024 * 1024
 CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view", "/api/steps/render",
                  "/api/routing/output", "/api/claude/haze",
-                 "/api/haze/settings", "/api/devices/set",
+                 "/api/haze/settings", "/api/haze/machine", "/api/devices/set",
                  "/api/nodes/assign", "/api/validate/scene", "/api/undo/claude", "/api/ride/check",
                  "/api/autopilot/check", "/api/generate",
                  "/api/test", "/api/cycle", "/api/faultfind", "/api/darkness", "/api/tempo",
@@ -1102,6 +1102,12 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, app.step_view(body.get("scene") or {}, int(body.get("index", 0))))
             if path == "/api/steps/edit" and method == "POST":  # one step of a saved step scene (Claude, editor)
                 return self._json(200, {"ok": True, **app.edit_step(str(body.get("op")), str(body.get("scene")), body)})
+            if path == "/api/haze/machine" and method == "POST":  # G1: the haze machine's type / 1ch or 2ch
+                try:
+                    return self._json(200, app.haze_machine(body.get("fixture") or None, body.get("type") or None,
+                                                            body.get("mode") or None))
+                except ValueError as e:
+                    raise ApiError(400, str(e)) from e
             if path == "/api/haze/settings" and method == "POST":  # Haze settings panel (and Claude, saving)
                 r = app.haze_settings(body.get("changes") or {}, bool(body.get("save")),
                                       "claude" if self._is_claude() else "ui")

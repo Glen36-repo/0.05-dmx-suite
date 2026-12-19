@@ -161,6 +161,9 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   G4 (19/12/2026): an Auto pulse (or Auto preset) on for half its interval or more is refused unless the settings
   carry confirm_long_pulse: true (saved as long_pulse_ok) - ask the band before confirming. Less / More keep the
   interval at least twice the on-time. get_alerts warns when the machine was on > 50 % of the last 10 min.
+  G1 (19/12/2026): a haze type is 1ch (output) or 2ch (output + fan, role haze_fan); built-in antari_z350 (haze
+  5-255 = 1-100 %, fan 0-4 = 20 %, 5-255 = 21-100 %). set_haze_machine picks the type / mode; settings fan: {mode
+  fixed|follow|pulse, level, min, run_on_s, idle}; now_playing haze fan_pct. Scenes and shows never write either.
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
   MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
@@ -363,7 +366,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone, starter_points,
     test_point
-  haze: set_haze, save_haze_settings
+  haze: set_haze, save_haze_settings, set_haze_machine
   outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
     stop_test_pattern, fault_find, check_outputs, test_output_methods
   3D view: get_view3d, set_place3d, save_prop, delete_prop, set_room, open_3d, snapshot_3d
@@ -1703,6 +1706,12 @@ class DmxTools:
         # longer than the engine's 10 s wait for the 3D window, so its "didn't send a picture" message gets through
         r = self._live("POST", "/api/view3d/snapshot", {"camera": camera, "width": width, "height": height}, timeout=15)
         return base64.b64decode(r["png"])
+
+    def set_haze_machine(self, type_key: str = "", mode: str = "", fixture: str = "") -> str:
+        r = self._live("POST", "/api/haze/machine", {"type": type_key, "mode": mode, "fixture": fixture})
+        if not r.get("changed"):
+            return f"haze machine {r.get('machine_id')}: already {r.get('machine_type')} ({r.get('machine_mode')})"
+        return f"haze machine {r['machine_id']}: {r['machine_type']} ({r['machine_mode']}), backup {r.get('backup')}"
 
     def set_haze(self, action: str, preset: str = "") -> str:
         acts = {"off": "off", "manual": "manual", "pulse": "pulse", "auto": "pulse", "toggle": "toggle", "more": "more",
