@@ -13,6 +13,7 @@
 #include "dmx_out.h"
 #include "proto.h"
 #include "radio.h"
+#include "reset_reason.h"
 
 using namespace proto;
 
@@ -181,6 +182,8 @@ static void send_beat(uint32_t now) {
 void setup() {
   boot_ms = millis();
   led(20, 20, 0);
+  Serial.setTxTimeoutMs(0);  // never wait on a USB port nobody is reading
+  Serial.printf("reset reason: %s\r\n", reset_reason_name());  // G3: a serial monitor sees why it restarted
   prefs.begin("rx", true);
   prefs.getBytes("name", my_name, NAME_LEN);
   my_universe = prefs.getUChar("universe", UNIVERSE_NONE);

@@ -43,7 +43,7 @@ DRUM_ROLES = ("kick", "snare", "hat", "tom", "cymbal")  # tempo onsets, and auto
 DEFAULT_WEIGHTS = {"kick": 1.0, "snare": 1.0, "hat": 0.5, "tom": 0.6, "cymbal": 0.4}
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 ZONE_KEYS = {"input", "name", "notes", "role", "weight", "velocity_floor", "tempo", "flash", "trigger", "colour",
-             "curve", "velocity"}
+             "curve", "velocity", "activity_floor"}
 FLASH_KEYS = {"fixtures", "min_level"}  # v7: no colour; v11: no length_ms (the Drum page's Flash time)
 TRIGGERS = ("scene", "preset", "flash_fx")
 ZONE_SUFFIXES = ("rim", "head", "pedal", "open", "closed", "bell", "edge", "bow", "x_stick", "xstick", "stick")
@@ -170,7 +170,9 @@ def parse_zone(pid: str, zid: str, d: Any, where: str) -> Zone:
         if not isinstance(t, dict) or len(t) != 1 or next(iter(t)) not in TRIGGERS:
             raise ConfigError(f"{where} trigger: one of {{scene: name}}, {{preset: id}}, {{flash_fx: id}}")
         z.trigger = {k: str(v) for k, v in t.items()}
-    z.extra = {k: copy.deepcopy(d[k]) for k in ("colour", "curve", "velocity") if k in d}
+    if d.get("activity_floor") is not None:  # G2: passed to the input (between songs activity floor)
+        _num(d["activity_floor"], f"{where} activity_floor", 0, 127)
+    z.extra = {k: copy.deepcopy(d[k]) for k in ("colour", "curve", "velocity", "activity_floor") if k in d}
     return z
 
 
@@ -298,7 +300,7 @@ def derive_kit(inputs_data: dict[str, Any], flashes: dict[str, dict[str, Any]], 
         notes = v.get("notes") or ([v["number"]] if "number" in v else [])
         z = Zone(zid, str(iid), list(notes), _role_of(roles, str(iid)), str(v.get("name") or ""))
         z.tempo = z.role in DRUM_ROLES
-        z.extra = {k: copy.deepcopy(v[k]) for k in ("colour", "curve", "velocity") if k in v}
+        z.extra = {k: copy.deepcopy(v[k]) for k in ("colour", "curve", "velocity", "activity_floor") if k in v}
         if str(iid) in flashes:
             z.flash = dict(flashes[str(iid)])
         piece = kit.pieces.setdefault(pid, Piece(pid, (v.get("name") or pid).split(" rim")[0] if zid == "head"

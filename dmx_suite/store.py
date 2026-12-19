@@ -210,7 +210,8 @@ class ShowStore:
         apply: it's the app catching up, not an edit. Returns (backup id, files upgraded)."""
         with self._lock:
             changes: dict[Path, str | None] = {}
-            before_v5 = before_v15 = False
+            before_v5 = before_v15 = before_v23 = False
+            fan_from: dict[str, int] = {}  # G1: haze fixture id -> its old fixed fan value
             self.upgrade_notes = []  # bug run 09/12/2026 B3: what the steps changed that a person should hear
             for p in show_files(self.root):
                 try:
@@ -220,6 +221,11 @@ class ShowStore:
                         raw = yaml.safe_load(text)
                         was = format_of(raw if isinstance(raw, dict) else {}, p.name)
                         before_v5, before_v15 = before_v5 or was < 5, before_v15 or was < 15
+                        if kind_of(p) == "fixtures" and was < 23 and isinstance(raw, dict):
+                            before_v23 = True
+                            conv = versions.fixed_fan_types(raw)
+                            fan_from = {str(f.get("id")): conv[f["type"]] for f in raw.get("fixtures") or []
+                                        if isinstance(f, dict) and f.get("type") in conv}
                         data = upgrade(raw, kind_of(p), p.name)  # no version: = format 1
                         changes[p] = update_text(text, stamped(data))
                         rel = p.relative_to(self.root).as_posix()
@@ -236,6 +242,11 @@ class ShowStore:
                     changes.update(self._migrate_v15(changes, running))
                 except (FormatError, ConfigError, OSError, yaml.YAMLError, KeyError, TypeError, ValueError):
                     log.exception("moving rig output curves to the fixture types (file format 15) failed")
+            if before_v23 and fan_from:
+                try:
+                    changes.update(self._migrate_v23(changes, fan_from))
+                except (FormatError, ConfigError, OSError, yaml.YAMLError, KeyError, TypeError, ValueError):
+                    log.exception("moving the haze fan value to the rigs (file format 23) failed")
             if not changes:
                 return None, []
             names = [p.relative_to(self.root).as_posix() for p in changes]  # same on Windows and Linux
@@ -313,6 +324,33 @@ class ShowStore:
         bid = self._commit(changes, "points: short names, the old descriptions kept as notes (v26.1)" if lines
                            else "points: migrated names checked (v26.1)")
         return {"ran": bool(lines), "tidied": lines, "report": report + lines, "backup": bid}
+
+    def _migrate_v23(self, staged: dict[Path, str | None], fan_from: dict[str, int]) -> dict[Path, str | None]:
+        """G1 (format 23): the haze machine that was patched with its fan on a fixed channel is now the Z-350; each rig
+        using it gets `haze: fan: {mode: fixed, level}` from that fixed value read through the Z-350 fan range (DMX 0-4
+        = 20 %, the fan's minimum). A rig that already has a fan block keeps it."""
+        from .fixtures import _type
+        from .fixtypes import builtin
+
+        z350 = _type("antari_z350", builtin("antari_z350"))
+        out: dict[Path, str | None] = {}
+        for p in sorted((self.root / "rigs").glob("*.yaml")):
+            text = staged.get(p)
+            if text is None:
+                text = p.read_text(encoding="utf-8")
+            d = upgrade(yaml.safe_load(text) or {}, kind_of(p), p.name)
+            hz: dict[str, Any] = d["haze"] if isinstance(d.get("haze"), dict) else {}
+            if "fan" in hz:
+                continue
+            machine = hz.get("machine") or next(iter(fan_from))
+            if machine not in fan_from:
+                continue
+            level = z350.fan_pct(fan_from[machine])
+            d["haze"] = {**hz, "fan": {"mode": "fixed", "level": level}}
+            self.upgrade_notes.append(f"{p.relative_to(self.root).as_posix()}: haze fan {level:g} % (was a fixed DMX "
+                                      f"{fan_from[machine]} on {machine})")
+            out[p] = update_text(text, stamped(d))
+        return out
 
     def _migrate_v15(self, staged: dict[Path, str | None], running: str | None) -> dict[Path, str | None]:
         """Format 15: the output curve lives on the fixture type only. Each rig's `curves: {type: {output}}` moves

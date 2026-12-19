@@ -26,6 +26,7 @@
 #include "echo_guard.h"
 #include "proto.h"
 #include "radio.h"
+#include "reset_reason.h"
 
 using namespace proto;
 
@@ -227,6 +228,7 @@ void setup() {
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   Serial.setTxTimeoutMs(0);  // never wait on a USB port nobody is reading
   Serial.begin(115200);
+  Serial.printf("reset reason: %s\r\n", reset_reason_name());  // G3: why it restarted (a serial monitor sees it)
   prefs.begin("midi", true);
   prefs.getBytes("name", my_name, NAME_LEN);
   channel = prefs.getUChar("channel", RADIO_CHANNEL);

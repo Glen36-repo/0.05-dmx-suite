@@ -363,7 +363,7 @@ def test_settings_survive_restart(app, tmp_path):
 
 
 def test_old_rig_loads_with_defaults_and_upgrades_to_22(tmp_path):
-    assert FORMAT == 22
+    assert FORMAT >= 22
     old = {"version": 21, "name": "r", "profile": "0.05_band", "haze": {"enabled": True}}
     new = upgrade(copy.deepcopy(old), "rig")
     assert new["standby"] == DEFAULTS and new["haze"]["pause_standby"] is False
@@ -383,7 +383,7 @@ def test_old_rig_loads_with_defaults_and_upgrades_to_22(tmp_path):
     versions.NOTES.clear()
     ShowStore(root).upgrade()
     back = yaml.safe_load(rig.read_text(encoding="utf-8"))
-    assert back["version"] == 22 and back["standby"]["slots"][1]["name"] == "Break"
+    assert back["version"] == FORMAT and back["standby"]["slots"][1]["name"] == "Break"
     assert back["haze"]["pause_standby"] is False
 
 

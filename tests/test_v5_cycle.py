@@ -70,6 +70,28 @@ def test_confirm_saves_the_live_step(open_app):
     wait(lambda: app.engine.test is None)
 
 
+def test_confirmed_only_once_the_rig_file_has_it(open_app):
+    """CI 19/12/2026: the page said "Saved" (state confirmed) before the rig file was written."""
+    app, p = open_app
+    app.engine.drivers[0]._d2xx_available = lambda: False
+    c = app.start_cycle(0, step_s=0.3)
+    assert c["state"] == "running"
+    seen = []
+    real = app.cycle.save
+
+    def save(index, changes):
+        seen.append(app.cycle.state)
+        time.sleep(0.2)  # a slow disk
+        real(index, changes)
+
+    app.cycle.save = save
+    wait(lambda: app.cycle.current == 1)
+    app.cycle_confirm()
+    assert seen == ["running"]
+    assert yaml.safe_load(p.read_text())["outputs"][0]["break_method"] == "baud_drop"
+    wait(lambda: app.engine.test is None)
+
+
 def test_no_tap_puts_the_output_back(open_app):
     app, p = open_app
     before = p.read_text()

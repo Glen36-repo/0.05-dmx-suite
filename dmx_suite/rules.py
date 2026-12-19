@@ -72,6 +72,7 @@ class ControlState:
     gate: float = 1.0  # MASTER on / blackout off fading the look back in (v3.4 priority release), 0-1
     gate_all: bool = False  # the fade is from a blackout: exempt lights fade in too
     drum: bool = False  # v11: DRUM mode (rule 2)
+    fan_level: float = 0.0  # G1: a 2-ch haze machine's fan, from the haze controller only (rule 5)
 
 
 def _byte(v: float) -> int:
@@ -124,8 +125,8 @@ class RuleLayer:
             fl = look.fixtures.get(fx.id)
             if look.solo and fl is None:  # v10: a solo look (match wizard, fade test): nothing else lights
                 fl = FixtureLook()
-                self._fixture(fx, fl, ControlState(state.master, True, {}, state.haze_level, state.now), masters,
-                              frames[fx.universe])
+                solo = ControlState(state.master, True, {}, state.haze_level, state.now, fan_level=state.fan_level)
+                self._fixture(fx, fl, solo, masters, frames[fx.universe])
                 continue
             self._fixture(fx, fl, state, masters, frames[fx.universe])
         return frames
@@ -135,14 +136,18 @@ class RuleLayer:
     def _fixture(self, fx: Fixture, fl: FixtureLook | None, st: ControlState, masters: Masters, frame: bytearray) -> None:
         t = fx.type
         for ch in t.channels:  # defaults for non-light channels; emitters/dimmer stay 0 (rule 4)
-            if ch.role not in EMITTERS and ch.role not in ("dimmer", "dimmer_fine", "haze") and ch.role not in EMITTER_FINE:
+            if (ch.role not in EMITTERS and ch.role not in ("dimmer", "dimmer_fine", "haze", "haze_fan")
+                    and ch.role not in EMITTER_FINE):
                 frame[fx.slot(ch)] = ch.default
 
         if t.kind == Kind.HAZE:  # rule 5: only the haze controller
             machine = getattr(getattr(self.rig, "haze", None), "machine", None)  # v12.1: only the chosen machine
             for ch in t.channels:
-                if ch.role == "haze":
-                    frame[fx.slot(ch)] = _byte(st.haze_level) if machine in (None, fx.id) else 0
+                mine = machine in (None, fx.id)
+                if ch.role == "haze":  # G1: through the type's DMX range (Z-350: 1 % -> 5)
+                    frame[fx.slot(ch)] = t.haze_byte(st.haze_level) if mine else 0
+                elif ch.role == "haze_fan":  # G1: the fan (0 = the machine's minimum, never off)
+                    frame[fx.slot(ch)] = t.fan_byte(st.fan_level) if mine else 0
             return
 
         self._position(fx, fl, frame)

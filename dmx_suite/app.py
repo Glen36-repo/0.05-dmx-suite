@@ -156,6 +156,7 @@ class App:
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
             darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
         self.ctl.tempo.tracker.on_seed = self.autopilot.note_tempo  # v26.2: tempo locks in the decision log
+        self.autopilot.input_name = self._input_name  # G2: names in the between-songs diagnostics
         self.router.ride = self.ride_action
         from .headtrim import TRIM
 
@@ -191,6 +192,12 @@ class App:
         self.gig_lock = False
         self.cycle: Any = None  # v5 break-method cycle test (dmxcheck.MethodCycle)
         self.output_health: dict[int, dict[str, Any]] = {}  # v5: FTDI / port checks per Open DMX output
+        # G3 (gig 18/12/2026, MAIN off USB until replugged): USB arrive / remove, the nodes' reset reasons, power check
+        from collections import deque
+
+        self.usb_events: deque[dict[str, Any]] = deque(maxlen=50)
+        self.node_resets: dict[str, dict[str, Any]] = {}  # port -> {reason, time, mac}
+        self.usb_power: dict[str, Any] | None = None
         self._health_wake = threading.Event()
         self._health_thread: threading.Thread | None = None
         self.health_probe: Any = None  # tests: a fake output.ftdi.Probe
@@ -498,7 +505,72 @@ class App:
         midi_bridge.attach(d.link, self.router.handle_mido)  # MIDI nodes -> the MIDI router
         d.link.on_message.append(self._din_out_watch)
         d.link.on_message.append(self._remember_watch)
+        d.link.on_message.append(functools.partial(self._node_log, d))  # G3: the node's own log lines
+        if hasattr(d.link.t, "present"):
+            d.link.t.present = self._port_present  # G3: "gone from USB" when Windows removed it
         d.on_connect = self.setup_node
+
+    # ------------------------------------------------------------------ G3: USB drops
+
+    def _usb_log(self, d: dict[str, Any], what: str) -> None:
+        """G3: every USB serial device that comes or goes, with the time, in the app log and the last 50 here."""
+        if d.get("kind") != "serial":
+            return
+        ev = {"time": time.time(), "event": {"added": "arrive", "removed": "remove"}.get(what, what), "port": d.get("port"),
+              "id": d.get("id"), "name": d.get("name"), "vid_pid": d.get("vid_pid"), "serial_number": d.get("serial_number")}
+        self.usb_events.append(ev)
+        log.info("usb %s %s %s %r SN %s", ev["event"], ev["port"], ev["vid_pid"] or "-", ev["name"],
+                 ev["serial_number"] or "-")
+
+    def _port_present(self, port: str) -> bool:
+        if self.registry is None:
+            return True
+        return any(x.get("port") == port for x in self.registry.all() if x.get("kind") == "serial")
+
+    def _node_log(self, d: Any, m: Any) -> None:
+        """G3: a node's LOG line (firmware 'reset reason: BROWNOUT' at boot and after a port opens) into the app log;
+        the reset reason is kept per port for node_health and the brownout alert."""
+        from .node.protocol import Log
+
+        if not isinstance(m, Log):
+            return
+        text = m.text.strip()
+        port = getattr(d, "port", "?")
+        if text.lower().startswith("reset reason:"):
+            reason = text.split(":", 1)[1].strip().upper()
+            was = self.node_resets.get(port)
+            self.node_resets[port] = {"reason": reason, "time": time.time(), "mac": d.link.node_mac, "port": port}
+            if was is None or was["reason"] != reason:
+                (log.warning if reason in ("BROWNOUT", "PANIC", "WDT", "INT_WDT", "TASK_WDT") else log.info)(
+                    "node on %s: reset reason %s", port, reason)
+            return
+        log.info("node on %s: %s", port, text)
+
+    def usb_alerts(self) -> list[dict[str, Any]]:
+        """G3: USB power saving on (start-up check), and a node reset by a brownout."""
+        out: list[dict[str, Any]] = []
+        pw = self.usb_power
+        if pw is not None and pw.get("result") == "warn":
+            out.append({"kind": "usb_power", "name": "USB power saving", "state": "warn",
+                        "detail": f"{pw['detail']}. Fix: {pw['fix']}"})
+        names = {m: n for m, n in self.engine.rig.nodes}
+        for port, r in list(self.node_resets.items()):
+            if r["reason"] == "BROWNOUT":
+                who = names.get(r.get("mac") or "", "") or f"node on {port}"
+                out.append({"kind": "node_reset", "name": who, "state": "warn",
+                            "detail": f"{who} reset by a brownout: check USB power / hub (cable, a powered hub, "
+                                      "another USB port)"})
+        return out
+
+    def check_usb_power(self) -> dict[str, Any]:
+        from . import usbpower
+
+        self.usb_power = r = usbpower.check()
+        if r["result"] == "warn":
+            log.warning("usb power check: %s", r["detail"])
+        elif r["result"] != "skipped":
+            log.info("usb power check: %s", r["detail"])
+        return r
 
     def start_node_finder(self) -> None:
         """Open every 0.05 node on USB as an output, now and whenever one is plugged in (registry rescans)."""
@@ -506,6 +578,11 @@ class App:
 
         if self.registry is None:
             return
+        self.registry.on_change.append(self._usb_log)  # G3
+        for d in self.registry.all():
+            if d.get("kind") == "serial":
+                log.info("usb present %s %s %r SN %s", d.get("port"), d.get("vid_pid") or "-", d.get("name"),
+                         d.get("serial_number") or "-")
         self.registry.on_change.append(self._usb_changed)
         for d in self.registry.all():
             if finder.is_candidate(d):
@@ -545,7 +622,18 @@ class App:
             drv = self.open_node(port)
         except Exception:  # noqa: BLE001 - busy or gone: the next plug-in tries again
             return
-        mac = finder.probe(drv, timeout=finder.KNOWN_PROBE_S if known else finder.PROBE_S)
+        try:
+            mac = finder.probe(drv, timeout=finder.KNOWN_PROBE_S if known else finder.PROBE_S)
+        except Exception:  # noqa: BLE001 - G3: never leave the port open (held) after a failed probe
+            log.exception("probing %s for a node failed", port)
+            try:
+                drv.close()
+            except Exception:  # noqa: BLE001
+                pass
+            with self._node_lock:
+                if dev_id:
+                    self.probe_failed.add(dev_id)
+            return
         if mac is None and known:
             log.warning("node on %s (in the rig's nodes) didn't answer in %.0f s: unplug and replug it", port,
                         finder.KNOWN_PROBE_S)
@@ -1152,25 +1240,102 @@ class App:
 
     # ------------------------------------------------------------------ haze settings (v4)
 
-    def haze_settings(self, changes: dict[str, Any], save: bool) -> dict[str, Any]:
+    def haze_settings(self, changes: dict[str, Any], save: bool, source: str = "ui") -> dict[str, Any]:
         """Haze settings panel: `changes` over the running rig's `haze:` block. save=False tries them live
         (not written, reverts on the next reload); save=True writes the rig file. Rule 5 is untouched:
-        this edits the haze controller only."""
-        from .rig import parse_haze
+        this edits the haze controller only.
+
+        G4 (gig 18/12/2026: Auto ran 60 s every 60.2 s): a change that makes an Auto pulse (or an Auto preset) run
+        half its interval or more is refused unless it carries `confirm_long_pulse: true`, saved as `long_pulse_ok`.
+        A rig that already has one isn't refused for other changes (its alert says so; `rig.haze_change`). Every save
+        is logged with who made it."""
+        from .rig import haze_change
 
         rig_name = self.names[0]
+        changes = dict(changes or {})
         data = self.store.read("rig", rig_name)
-        block = {**(data.get("haze") or {}), **(changes or {})}
-        cfg = parse_haze(block)  # checked before anything changes
-        if set(changes or {}) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
+        try:
+            block, cfg = haze_change(dict(data.get("haze") or {}), changes)
+        except ConfigError as e:
+            raise ValueError(str(e)) from e
+        confirm = changes.pop("confirm_long_pulse", False)
+        if set(changes) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
             self.engine.haze.preset = None  # v12.1: Auto settings set by hand replace the preset in use
+        log.info("haze settings %s (%s) on rig %s: %s", "saved" if save else "tried", source, rig_name,
+                 {**changes, **({"long_pulse_ok": True} if confirm else {})})
         if save:
             data["haze"] = block
-            bid = self.store.put("rig", rig_name, data, f"haze settings for rig {rig_name}")
+            bid = self.store.put("rig", rig_name, data, f"haze settings for rig {rig_name} ({source})")
             self.reload()
             return {"backup": bid, "settings": cfg.to_dict(), "rig": rig_name}
-        self.engine.haze_settings(cfg)
+        self.engine.haze_settings(cfg, source=source)
         return {"applied": True, "settings": cfg.to_dict(), "rig": rig_name}
+
+    def haze_machine_info(self) -> dict[str, Any]:
+        """G1: the haze machine (the chosen one, else the first haze fixture), its type and mode (1ch / 2ch), and the
+        haze types it can be (the show's own, then built-ins like the Antari Z-350 not in the show yet)."""
+        from .fixtypes import BUILTIN
+
+        e = self.engine
+        p = e.rig.patch
+        hz = [f for f in p.fixtures.values() if f.type.kind == Kind.HAZE]
+        m = p.fixtures.get(e.rig.haze.machine or "") or (hz[0] if hz else None)
+        types: list[dict[str, Any]] = [{"key": k, "name": t.name, "mode": t.haze_mode} for k, t in p.types.items()
+                                       if t.kind == Kind.HAZE]
+        types += [{"key": k, "name": d["name"], "mode": "2ch" if "haze_fan" in d["channels"] else "1ch", "builtin": True}
+                  for k, d in BUILTIN.items() if k not in p.types]
+        return {"machine_id": m.id if m else None, "machine_type": m.type.key if m else None,
+                "machine_mode": m.type.haze_mode if m else None, "machine_types": types}
+
+    def haze_machine(self, fixture: str | None = None, type_key: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """G1 (Perform › Haze › Machine, Fixtures › Fixture types): change the haze machine's fixture type (a built-in
+        like the Antari Z-350 is added to fixtures.yaml first) and / or a haze type's mode: 1ch (output) or 2ch
+        (output + fan; the next DMX channel must be free - an overlap is refused naming the light). Backed up;
+        gig-locked. Only the haze type changes: scenes and shows never write either channel (rule 5)."""
+        from .fixtypes import BUILTIN, builtin, haze_channels
+
+        if mode not in (None, "1ch", "2ch"):
+            raise ValueError("haze mode is 1ch or 2ch")
+        with self.store.edit():
+            data = self.store.read("fixtures", "fixtures")
+            types = data.setdefault("types", {})
+            fxs = data.get("fixtures") or []
+            fid = fixture or self.haze_machine_info()["machine_id"]
+            f = next((x for x in fxs if isinstance(x, dict) and x.get("id") == fid), None)
+            if f is None:
+                raise ValueError(f"no haze fixture {fid!r}")
+            what = []
+            if type_key and type_key != f.get("type"):
+                if type_key not in types:
+                    if type_key not in BUILTIN:
+                        raise ValueError(f"no fixture type {type_key!r}")
+                    types[type_key] = builtin(type_key)
+                if (types[type_key] or {}).get("kind") != "haze":
+                    raise ValueError(f"{type_key} isn't a haze type")
+                f["type"] = type_key
+                what.append(f"type {type_key}")
+            key = type_key or str(f.get("type"))
+            if mode:
+                t = dict(types[key])
+                new = haze_channels(mode, list(t.get("channels") or []))
+                if new != t.get("channels"):
+                    t["channels"] = new
+                    if mode == "1ch":
+                        t.pop("fan_dmx", None)
+                    types[key] = t
+                    what.append(f"{key} {mode}")
+            if not what:
+                return {"ok": True, "changed": False, **self.haze_machine_info()}
+            try:
+                from .fixtures import parse_patch
+
+                parse_patch(data)  # an overlap (2 ch needs the next channel free) is refused before anything is written
+            except ConfigError as e:
+                raise ValueError(str(e)) from e
+            bid = self.store.put("fixtures", "fixtures", data, f"haze machine {fid}: {', '.join(what)}")
+        log.info("haze machine %s: %s", fid, ", ".join(what))
+        self.reload()
+        return {"ok": True, "changed": True, "backup": bid, **self.haze_machine_info()}
 
     def _haze_today(self, session_s: float) -> float:
         """v12.1: the machine's on-time today (earlier sessions kept in app data, plus this one), saved every 30 s."""
@@ -1956,6 +2121,10 @@ class App:
             self.registry.on_change.append(lambda d, what: self._health_wake.set())
 
         def run() -> None:
+            try:
+                self.check_usb_power()  # G3: once at start (Windows)
+            except Exception:  # noqa: BLE001 - a check must never take anything down
+                log.warning("usb power check failed", exc_info=True)
             while True:
                 try:
                     self.check_outputs()
@@ -2376,7 +2545,7 @@ class App:
             if m.type == "note" and inp.kit:
                 self.kit_hits.append((time.time(), inp.id, m.value))
             if m.type == "note" and inp.roles:
-                self.bus.add(inp.id, inp.roles, inp.strength(m.value), now)
+                self.bus.add(inp.id, inp.roles, inp.strength(m.value), now, m.value, inp.activity_floor)  # G2: raw vel
                 # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag;
                 # v11: never from a Drum page test hit
                 if not self.router.test_hit:
@@ -3838,6 +4007,27 @@ class App:
             self.save_autopilot({"between": {"on": want}})
         return f"between songs {'on' if want else 'off'}"
 
+    def _input_name(self, iid: str) -> str:
+        i = self.router.inputs.inputs.get(iid) if self.router is not None else None
+        return i.name if i is not None else iid
+
+    def between_ignore(self, input_id: str) -> str:
+        """G2: Ignore for between songs (the ghost flag on the Drum page / MIDI tile): adds the input to Between songs
+        › Ignore inputs. A performance control like the Between songs switch: works under gig lock (only the gig
+        lock is lifted for this one change), backed up."""
+        iid = str(input_id or "").strip()
+        if not iid:
+            raise ValueError("between_ignore needs an input id")
+        if self.router is not None and iid not in self.router.inputs.inputs:
+            raise ValueError(f"no input {iid!r}")
+        ign = list(self.autopilot.cfg["between"].get("ignore") or [])
+        if iid in ign:
+            return f"{iid} already ignored for between songs"
+        with self.store.recovery():
+            self.save_autopilot({"between": {"ignore": [*ign, iid]}})
+        log.info("between songs: %s ignored (possible ghost notes / crosstalk)", iid)
+        return f"{iid} ignored for between songs"
+
     # ------------------------------------------------------------------ v14 head trim
 
     def trim_heads(self) -> list[str]:
@@ -4164,6 +4354,8 @@ class App:
             return action.replace("_", "-")
         if action == "between_toggle":  # v12.1: the Between songs switch (a performance control)
             return self.set_between(None if p.get("on") is None else bool(p["on"]))
+        if action == "between_ignore":  # G2: a possible ghost input -> Between songs › Ignore inputs
+            return self.between_ignore(str(p.get("input", "")))
         if action == "standby_toggle":  # v27: the STANDBY key (a performance control: works under gig lock)
             return self.set_standby(None if p.get("on") is None else bool(p["on"]), by="midi")
         if action.startswith("standby_slot_") and action[-1:].isdigit():
@@ -5466,10 +5658,32 @@ class App:
         for lp in self.midi_loops():  # one alert per loop for the session (dismiss holds: it never clears)
             out.append({"kind": "midi_loop", "name": f"{self._node_of(lp['from'])} → {self._node_of(lp['to'])}",
                         "state": "warn", "detail": lp["message"]})
+        out += self.haze_alerts()
+        out += self.usb_alerts()  # G3
         for n in self.nodes():
             if n.get("mac") and n["state"] in ("offline", "weak"):
                 out.append({"kind": "node", "name": n["name"] or n["mac"], "state": "bad" if n["state"] == "offline" else "warn",
                             "detail": f"{n['name'] or n['mac']} {n['state']}"})
+        return out
+
+    def haze_alerts(self) -> list[dict[str, Any]]:
+        """G4: the haze machine on for more than half of the last 10 min (the 18/12 gig: on ~99 % for 2 h 20 min), and
+        Auto settings with a pulse on for half the interval or more that nobody confirmed."""
+        from .haze import DUTY_ALERT, DUTY_WINDOW_S
+
+        out: list[dict[str, Any]] = []
+        e = self.engine
+        with e.lock:
+            now = e.clock()
+            duty = e.haze.duty(now)
+            longs = [] if e.haze.cfg.long_pulse_ok else e.haze.cfg.long_pulses()
+        if duty > DUTY_ALERT:
+            out.append({"kind": "haze", "name": "Haze machine", "state": "warn",
+                        "detail": f"Haze machine on {duty * 100:.0f} % of the last {DUTY_WINDOW_S / 60:.0f} min: check the "
+                                  "Haze tab (Auto on-time and interval, Less / More)"})
+        if longs:
+            out.append({"kind": "haze", "name": "Haze settings", "state": "warn",
+                        "detail": f"Haze Auto pulse on for half the time or more ({'; '.join(longs)}): check the Haze tab"})
         return out
 
     def alerts_view(self) -> dict[str, Any]:
@@ -5509,9 +5723,10 @@ class App:
                      "pulse_left_s": hz.pulse_left_s, "rest_left_s": hz.rest_left_s, "boost_left_s": hz.boost_left_s,
                      "warm_left_s": hz.warm_left_s, "modified": hz.modified, "paused": hz.paused,
                      "on_time_s": hz.on_time_s, "today_s": self._haze_today(hz.on_time_s),
-                     "since_output_s": hz.since_output_s,
+                     "since_output_s": hz.since_output_s, "duty_10min_pct": hz.duty_10min_pct,  # G4
                      "presets": [preset_out(p) for p in e.haze.presets], "saved": e.rig.haze.to_dict(),
-                     "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE]},
+                     "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE],
+                     "fan_pct": round(hz.fan_level * 100, 1), **self.haze_machine_info()},  # G1
             "now": n.__dict__,
             "describe": self.ctl.describe(),
             "preview_s": e.previewing,
@@ -5522,6 +5737,8 @@ class App:
             "fade_test": self.fade_test.status() if self.fade_test.started is not None else None,  # v10
             "fixtures": self.fixture_view(),
             "nodes": self.nodes(),
+            "usb_events": list(self.usb_events), "node_resets": list(self.node_resets.values()),  # G3
+            "usb_power": self.usb_power,
             "node_midi_out": self.engine.rig.node_midi_out,  # v19: laptop MIDI out to the nodes
             "nodes_forgotten": self._forgotten_list(),
             "node_setup": self.node_setup,

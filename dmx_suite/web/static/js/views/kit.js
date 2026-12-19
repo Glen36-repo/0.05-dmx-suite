@@ -49,6 +49,9 @@ function row(pid, piece, zid, z, first) {
     el("td", {}, el("select", { onchange: (e) => change(pid, zid, { role: e.target.value }) }, ...roles)),
     el("td", {}, inp({ class: "num", type: "number", step: 0.1, min: 0, max: 2, value: z.weight ?? "" }, (e) => change(pid, zid, { weight: e.value === "" ? null : +e.value }))),
     el("td", {}, inp({ class: "num", type: "number", min: 0, max: 127, value: z.velocity_floor ?? "" }, (e) => change(pid, zid, { velocity_floor: e.value === "" ? null : +e.value }))),
+    el("td", {}, inp({ class: "num", type: "number", min: 0, max: 127, value: z.activity_floor ?? "", "data-activity-floor": z.input,
+      title: t("kit.activity_floor_tip"), "aria-label": t("kit.activity_floor") },
+    (e) => change(pid, zid, { activity_floor: e.value === "" ? null : +e.value }))), // G2
     el("td", {}, el("input", { type: "checkbox", checked: z.tempo !== false || undefined, onchange: (e) => change(pid, zid, { tempo: e.target.checked }) })),
     el("td", {}, flashCell(pid, zid, z)),
     el("td", {}, inp({ class: "wide", value: triggerText(z.trigger) }, (e) => {

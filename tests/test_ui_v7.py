@@ -320,7 +320,8 @@ def test_between_songs_settings_save(ui):
     b = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text())["autopilot"]["between"]
     assert b.pop("on", True) is True  # v12.1: untouched by the settings panel
     assert b == {"gap_s": 6, "min_song_s": 30, "start": "count_in", "count_in": 3, "fade_in": 5,
-                 "fade_out": None, "ignore": [first], "look": {"scene": "blue_chase"}}
+                 "fade_out": None, "ignore": [first], "look": {"scene": "blue_chase"},
+                 "activity_floor": 20, "song_start_hits": 4}  # gig fixes 19/12/2026 G2
     page.wait_for_selector("#bt-look")
     page.select_option("#bt-look", "")  # back to a generated look
     page.click("#ap-settings-save")

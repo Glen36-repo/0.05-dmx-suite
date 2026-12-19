@@ -68,6 +68,7 @@ def test_defaults():
     b = parse_config(None)["between"]
     assert b == {"on": True, "gap_s": 4.0, "start": "first_hit", "count_in": 4, "min_song_s": 20.0,
                  "fade_in": None, "fade_out": None, "ignore": [],
+                 "activity_floor": 20, "song_start_hits": 4,  # gig fixes 19/12/2026 G2
                  "look": {"colour": "static", "palette": "white", "move": "kit", "feel": {"speed": 0.5, "fade": 1.0}}}
 
 

@@ -286,18 +286,18 @@ class MidiRouter:
                 return "release"
             try:
                 if a == "haze_toggle":
-                    return f"haze {e.haze_call('toggle').value}"
+                    return f"haze {e.haze_call('toggle', source='midi').value}"
                 if a in ("haze_more", "haze_less"):
-                    e.haze_call("nudge", 1 if a == "haze_more" else -1)
+                    e.haze_call("nudge", 1 if a == "haze_more" else -1, source="midi")
                     return a.replace("_", " ")
-                return f"haze preset {e.haze_call('step_preset', 1 if a.endswith('next') else -1)}"
+                return f"haze preset {e.haze_call('step_preset', 1 if a.endswith('next') else -1, source='midi')}"
             except ValueError as err:
                 return f"{a}: {err}"
         if a == "haze_preset":
             if not m.pressed:
                 return "release"
             try:
-                e.haze_preset(str(p.get("preset")))
+                e.haze_preset(str(p.get("preset")), source="midi")
             except ValueError as err:
                 return f"haze_preset: {err}"
             return f"haze preset {p.get('preset')}"
@@ -386,9 +386,9 @@ class MidiRouter:
             "blackout_on": lambda: e.set_blackout(True),
             "blackout_off": lambda: e.set_blackout(False),
             "blackout_toggle": e.toggle_blackout,
-            "haze_off": e.haze_stop,
-            "haze_manual": e.haze_toggle_manual,
-            "haze_pulse": lambda: e.haze_mode("pulse"),
+            "haze_off": lambda: e.haze_stop(source="midi"),
+            "haze_manual": lambda: e.haze_toggle_manual(source="midi"),
+            "haze_pulse": lambda: e.haze_mode("pulse", source="midi"),
         }
         res: Any = simple[a]()
         if (a.startswith("master") or a.startswith("drum_")) and self.shows is not None:

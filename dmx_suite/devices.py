@@ -18,6 +18,7 @@ alias (`outputs: - {device: usb:0403:6001:A1B2C3, alias: Stage DMX, universe: 0}
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
 from collections.abc import Callable
@@ -27,6 +28,7 @@ from .detect import guess
 
 GENERIC = ("ft232r usb uart", "usb serial port", "usb serial", "usb-serial", "usb <-> serial", "usb2.0-serial",
            "usb uart", "cp2102", "ch340", "usb jtag/serial debug unit")
+log = logging.getLogger(__name__)
 VENDORS = {0x0403: "FTDI", 0x303A: "Espressif", 0x10C4: "Silicon Labs", 0x1A86: "WCH"}
 
 
@@ -139,7 +141,10 @@ class DeviceRegistry:
 
     def _run(self) -> None:
         while not self._stop.wait(self.rescan_s):
-            self.scan()
+            try:
+                self.scan()
+            except Exception:  # noqa: BLE001 - G3: one bad scan (a port vanishing mid-listing) mustn't end hot-plug
+                log.exception("device scan failed; scanning again in %.0f s", self.rescan_s)
 
     def stop(self) -> None:
         self._stop.set()

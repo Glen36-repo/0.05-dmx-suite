@@ -73,6 +73,9 @@ class InputDef:
     tempo_weight: float | None = None  # None: the role's weight
     tempo_floor: int | None = None  # None: the tracker's velocity floor
     trigger: dict[str, str] | None = None  # {scene | preset | flash_fx: name}
+    # gig fixes 19/12/2026 G2: hits softer than this aren't activity for between songs / energy (None = the
+    # Autopilot's between `activity_floor`); separate from the velocity range and the tempo floor
+    activity_floor: int | None = None
 
     def keys(self) -> list[Key]:
         if self.type == "osc":
@@ -140,6 +143,8 @@ class InputDef:
             d["colour"] = self.colour
         if self.range != (0.0, 100.0):
             d["range"] = [self.range[0], self.range[1]]
+        if self.activity_floor is not None:
+            d["activity_floor"] = self.activity_floor
         return d
 
     def level(self, value: int) -> float:
@@ -286,7 +291,7 @@ def _numbers(d: dict[str, Any], where: str) -> list[int]:
 
 
 INPUT_KEYS = {"name", "type", "channel", "notes", "number", "numbers", "address", "port", "velocity", "curve",
-              "roles", "shared", "colour", "range"}
+              "roles", "shared", "colour", "range", "activity_floor"}
 
 
 def parse_input(iid: str, d: Any, device: Device) -> InputDef:
@@ -355,6 +360,11 @@ def parse_input(iid: str, d: Any, device: Device) -> InputDef:
             raise ConfigError(f"{where}: range is [heel, toe] in %, 0-100 (e.g. [0, 80])")
         i.range = (float(r[0]), float(r[1]))
     i.shared = bool(d.get("shared", False))
+    if d.get("activity_floor") is not None:  # G2
+        f = d["activity_floor"]
+        if isinstance(f, bool) or not isinstance(f, int) or not 0 <= f <= 127:
+            raise ConfigError(f"{where}: activity_floor is a velocity 0-127 (softer hits aren't activity)")
+        i.activity_floor = f
     if d.get("colour") is not None:
         c = str(d["colour"])
         if not re.match(r"^#[0-9a-fA-F]{6}$", c):
