@@ -7,7 +7,7 @@
 // each with a one-line ⓘ, saved as soon as it changes (backed up; refused under gig lock). Presets, Less / More,
 // mode, Pulse now and Boost are performance controls (they work under gig lock). Only the haze controller is
 // touched: scenes, shows and the Autopilot never set haze (rule 5).
-import { api, attempt, cmd } from "../api.js";
+import { api, attempt, cmd, toast } from "../api.js";
 import { paint, scale } from "../deskfader.js";
 import { $, el } from "../dom.js";
 import { keyMenu } from "../keymenu.js";
@@ -98,8 +98,17 @@ function save(key, value) {
     const changes = {};
     if (key.startsWith("mood_every.")) changes.mood_every = { ...(live.state?.haze?.saved?.mood_every || {}), [key.slice(11)]: value };
     else changes[key] = value;
-    const r = await attempt(() => api("POST", "/api/haze/settings", { changes, save: true }), t("hazetab.saved"));
-    if (!r) refresh(true); // refused (gig lock, a bad value): show what's set again
+    let r;
+    try {
+      r = await api("POST", "/api/haze/settings", { changes, save: true });
+    } catch (e) {
+      // G4: an Auto pulse on for half its interval or more needs a yes first (the 18/12 gig ran 60 s every 60.2 s)
+      if (/confirm_long_pulse/.test(e.message) && confirm(t("hazetab.long_pulse_confirm", { why: e.message }))) {
+        r = await attempt(() => api("POST", "/api/haze/settings", { changes: { ...changes, confirm_long_pulse: true }, save: true }));
+      } else toast(e.message, true);
+    }
+    if (r) toast(t("hazetab.saved"));
+    else refresh(true); // refused (gig lock, a bad value): show what's set again
   }, 300);
 }
 
@@ -119,7 +128,18 @@ function field([key, unit, min, max, step]) {
       ...["off", "manual", "pulse"].map((m) => el("option", { value: m }, t("hazetab.mode_" + m))));
   } else {
     input = el("input", { type: "number", class: "num", min, max, step, "data-hz": key,
-      onchange: (e) => { const v = Math.max(min, Math.min(max, +e.target.value)); if (!Number.isNaN(v)) save(key, v); } });
+      onchange: (e) => {
+        // G4: a value outside the field's range is refused, never clamped (an entry over 60 used to save as 60 s)
+        const v = +e.target.value;
+        if (e.target.value === "" || Number.isNaN(v) || v < min || v > max) {
+          toast(t("hazetab.out_of_range", { min, max }), true);
+          refresh(true);
+          return;
+        }
+        save(key, v);
+      } });
+    input.addEventListener("wheel", (e) => { if (document.activeElement === input) { e.preventDefault(); input.blur(); } },
+      { passive: false }); // G4: the mouse wheel never changes a focused setting
   }
   return el("label", { class: "hz-field" + (unit === "bool" ? " check" : "") }, lbl, input,
     UNIT[unit] ? el("span", { class: "muted", text: t(UNIT[unit]) }) : null, hint(key));
@@ -236,7 +256,8 @@ function refresh(force = false) {
     [t("hazetab.s_next"), h.mode === "pulse" ? (h.pulse_left_s != null ? t("hazetab.state_on", { t: mmss(h.pulse_left_s) }) : mmss(h.next_pulse_s ?? 0)) : "–"],
     [t("hazetab.s_preset"), h.preset ? h.preset + (h.modified ? ` (${t("hazetab.modified")})` : "") : "–"],
     [t("hazetab.s_on_time"), t("hazetab.on_time", { session: mmss(h.on_time_s || 0), today: mmss(h.today_s || 0) })],
-    [t("hazetab.s_since"), h.since_output_s == null ? "–" : h.since_output_s === 0 ? t("hazetab.now") : mmss(h.since_output_s)]];
+    [t("hazetab.s_since"), h.since_output_s == null ? "–" : h.since_output_s === 0 ? t("hazetab.now") : mmss(h.since_output_s)],
+    [t("hazetab.s_duty"), t("hazetab.duty", { pct: Math.round(h.duty_10min_pct || 0) })]]; // G4
   const status = $("#hz-status");
   const statusKey = JSON.stringify(rows);
   if (status.dataset.key !== statusKey) { // v23: only when a value changes

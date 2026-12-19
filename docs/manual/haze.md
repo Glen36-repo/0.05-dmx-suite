@@ -45,6 +45,17 @@ Every setting has a one-line ⓘ and saves as soon as you change it (backed up, 
 - **Linking** (optional, all off by default): more / less haze by Autopilot mood (the interval × the Low / Mid / High multiplier), pause between songs, pause while MASTER is off or BLACKOUT is on (Boost still works), pause while STANDBY is on (v27). Done in the haze controller only.
 - **Machine**: which light is the haze machine (the others get no haze output), the lowest level that actually makes haze (any output below it is raised to it), the Test burst level and **Test** (3 s; not under gig lock), the manual level and the tap / start-up mode.
 
+### Long pulses need a yes (from 19/12/2026)
+
+At the 18/12 gig the haze ran Auto at 100 % for 60 s every 60.2 s, so the machine was on nearly all night. Now:
+
+- An Auto pulse (or Auto preset) that is on for **half its interval or more** isn't saved until you say yes: the Haze tab asks, Claude has to send `confirm_long_pulse: true`. Once confirmed the rig file says `long_pulse_ok: true`.
+- **Less / More** never make the interval shorter than twice the on-time (unless long pulses are confirmed).
+- The **max continuous on-time** counts across short gaps (under 5 s), so "on 60 s, off 0.2 s" hits it and rests.
+- The status shows **Machine on: N % of the last 10 min**, and an alert (also in Claude's `get_alerts`) comes up when it's over 50 %.
+- A setting outside its range is refused with a message instead of being saved as the nearest limit, and the mouse wheel doesn't change a setting you clicked into.
+- Every haze change is written to the app log with who made it (`ui`, `midi`, `claude`), e.g. `haze more (midi): mode pulse, level 51 %, Auto pulse 51 % 5 s every 104 s`.
+
 In the rig file (`haze:`), levels in %:
 
 ```yaml

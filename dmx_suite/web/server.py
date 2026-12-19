@@ -124,12 +124,13 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
         e.set_flash_level(_f(a, "level"))
     elif cmd == "haze":
         act = a.get("action")
+        src = str(a.get("_source") or "ui")  # G4: who changed it (the haze log); Claude's route sets "claude"
         if act in ("off", "stop"):
-            e.haze_stop()
+            e.haze_stop(source=src)
         elif act in ("manual", "pulse"):
-            e.haze_mode(act)
+            e.haze_mode(act, source=src)
         elif act == "toggle_manual":
-            e.haze_toggle_manual()
+            e.haze_toggle_manual(source=src)
         elif act == "boost":
             if not e.haze_boost(True):
                 raise ApiError(409, "boost refused (disabled or cooling down)")
@@ -137,21 +138,21 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
             e.haze_boost(False)
         elif act == "preset":
             try:
-                e.haze_preset(str(a.get("preset", "")))
+                e.haze_preset(str(a.get("preset", "")), source=src)
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
         elif act in ("toggle", "preset_next", "preset_prev", "more", "less", "pulse_now", "level"):  # v12.1 Haze tab
             try:
                 if act == "toggle":
-                    e.haze_call("toggle")
+                    e.haze_call("toggle", source=src)
                 elif act in ("preset_next", "preset_prev"):
-                    e.haze_call("step_preset", 1 if act == "preset_next" else -1)
+                    e.haze_call("step_preset", 1 if act == "preset_next" else -1, source=src)
                 elif act in ("more", "less"):
-                    e.haze_call("nudge", 1 if act == "more" else -1)
+                    e.haze_call("nudge", 1 if act == "more" else -1, source=src)
                 elif act == "pulse_now":
-                    e.haze_call("pulse_now")
+                    e.haze_call("pulse_now", source=src)
                 else:
-                    e.haze_call("set_level", _f(a, "level"))
+                    e.haze_call("set_level", _f(a, "level"), source=src)
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
         else:
@@ -1102,7 +1103,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/steps/edit" and method == "POST":  # one step of a saved step scene (Claude, editor)
                 return self._json(200, {"ok": True, **app.edit_step(str(body.get("op")), str(body.get("scene")), body)})
             if path == "/api/haze/settings" and method == "POST":  # Haze settings panel (and Claude, saving)
-                r = app.haze_settings(body.get("changes") or {}, bool(body.get("save")))
+                r = app.haze_settings(body.get("changes") or {}, bool(body.get("save")),
+                                      "claude" if self._is_claude() else "ui")
                 return self._json(200, {"ok": True, **r})
             if path == "/api/view3d/window" and method == "POST":  # v13: camera / overlays / place (camera only: any time)
                 if body.get("reopen") is not None:
@@ -1341,7 +1343,7 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"ok": True, "backup": bid})
             if path == "/api/claude/haze" and method == "POST":
                 app.require_unlocked("changing haze")
-                return self._json(200, control(app, "haze", body))
+                return self._json(200, control(app, "haze", {**body, "_source": "claude"}))
             if path == "/api/preview" and method == "POST":
                 scene = body.get("scene") or body.get("scene_data")
                 if not isinstance(scene, (str, dict)):

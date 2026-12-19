@@ -1152,24 +1152,35 @@ class App:
 
     # ------------------------------------------------------------------ haze settings (v4)
 
-    def haze_settings(self, changes: dict[str, Any], save: bool) -> dict[str, Any]:
+    def haze_settings(self, changes: dict[str, Any], save: bool, source: str = "ui") -> dict[str, Any]:
         """Haze settings panel: `changes` over the running rig's `haze:` block. save=False tries them live
         (not written, reverts on the next reload); save=True writes the rig file. Rule 5 is untouched:
-        this edits the haze controller only."""
-        from .rig import parse_haze
+        this edits the haze controller only.
+
+        G4 (gig 18/12/2026: Auto ran 60 s every 60.2 s): a change that makes an Auto pulse (or an Auto preset) run
+        half its interval or more is refused unless it carries `confirm_long_pulse: true`, saved as `long_pulse_ok`.
+        A rig that already has one isn't refused for other changes (its alert says so; `rig.haze_change`). Every save
+        is logged with who made it."""
+        from .rig import haze_change
 
         rig_name = self.names[0]
+        changes = dict(changes or {})
         data = self.store.read("rig", rig_name)
-        block = {**(data.get("haze") or {}), **(changes or {})}
-        cfg = parse_haze(block)  # checked before anything changes
-        if set(changes or {}) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
+        try:
+            block, cfg = haze_change(dict(data.get("haze") or {}), changes)
+        except ConfigError as e:
+            raise ValueError(str(e)) from e
+        confirm = changes.pop("confirm_long_pulse", False)
+        if set(changes) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
             self.engine.haze.preset = None  # v12.1: Auto settings set by hand replace the preset in use
+        log.info("haze settings %s (%s) on rig %s: %s", "saved" if save else "tried", source, rig_name,
+                 {**changes, **({"long_pulse_ok": True} if confirm else {})})
         if save:
             data["haze"] = block
-            bid = self.store.put("rig", rig_name, data, f"haze settings for rig {rig_name}")
+            bid = self.store.put("rig", rig_name, data, f"haze settings for rig {rig_name} ({source})")
             self.reload()
             return {"backup": bid, "settings": cfg.to_dict(), "rig": rig_name}
-        self.engine.haze_settings(cfg)
+        self.engine.haze_settings(cfg, source=source)
         return {"applied": True, "settings": cfg.to_dict(), "rig": rig_name}
 
     def _haze_today(self, session_s: float) -> float:
@@ -5466,10 +5477,31 @@ class App:
         for lp in self.midi_loops():  # one alert per loop for the session (dismiss holds: it never clears)
             out.append({"kind": "midi_loop", "name": f"{self._node_of(lp['from'])} → {self._node_of(lp['to'])}",
                         "state": "warn", "detail": lp["message"]})
+        out += self.haze_alerts()
         for n in self.nodes():
             if n.get("mac") and n["state"] in ("offline", "weak"):
                 out.append({"kind": "node", "name": n["name"] or n["mac"], "state": "bad" if n["state"] == "offline" else "warn",
                             "detail": f"{n['name'] or n['mac']} {n['state']}"})
+        return out
+
+    def haze_alerts(self) -> list[dict[str, Any]]:
+        """G4: the haze machine on for more than half of the last 10 min (the 18/12 gig: on ~99 % for 2 h 20 min), and
+        Auto settings with a pulse on for half the interval or more that nobody confirmed."""
+        from .haze import DUTY_ALERT, DUTY_WINDOW_S
+
+        out: list[dict[str, Any]] = []
+        e = self.engine
+        with e.lock:
+            now = e.clock()
+            duty = e.haze.duty(now)
+            longs = [] if e.haze.cfg.long_pulse_ok else e.haze.cfg.long_pulses()
+        if duty > DUTY_ALERT:
+            out.append({"kind": "haze", "name": "Haze machine", "state": "warn",
+                        "detail": f"Haze machine on {duty * 100:.0f} % of the last {DUTY_WINDOW_S / 60:.0f} min: check the "
+                                  "Haze tab (Auto on-time and interval, Less / More)"})
+        if longs:
+            out.append({"kind": "haze", "name": "Haze settings", "state": "warn",
+                        "detail": f"Haze Auto pulse on for half the time or more ({'; '.join(longs)}): check the Haze tab"})
         return out
 
     def alerts_view(self) -> dict[str, Any]:
@@ -5509,7 +5541,7 @@ class App:
                      "pulse_left_s": hz.pulse_left_s, "rest_left_s": hz.rest_left_s, "boost_left_s": hz.boost_left_s,
                      "warm_left_s": hz.warm_left_s, "modified": hz.modified, "paused": hz.paused,
                      "on_time_s": hz.on_time_s, "today_s": self._haze_today(hz.on_time_s),
-                     "since_output_s": hz.since_output_s,
+                     "since_output_s": hz.since_output_s, "duty_10min_pct": hz.duty_10min_pct,  # G4
                      "presets": [preset_out(p) for p in e.haze.presets], "saved": e.rig.haze.to_dict(),
                      "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE]},
             "now": n.__dict__,

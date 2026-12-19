@@ -157,7 +157,10 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   pulse_every_s, variation_pct, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
   own); settings variation_pct, start_delay_s, min_gap_s, warm_up_s, mood_link, mood_every {low, mid, high},
   pause_between, pause_blackout, machine (fixture), min_useful, test_level. now_playing haze shows preset,
-  modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s.
+  modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s, duty_10min_pct.
+  G4 (19/12/2026): an Auto pulse (or Auto preset) on for half its interval or more is refused unless the settings
+  carry confirm_long_pulse: true (saved as long_pulse_ok) - ask the band before confirming. Less / More keep the
+  interval at least twice the on-time. get_alerts warns when the machine was on > 50 % of the last 10 min.
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
   MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
@@ -1453,12 +1456,10 @@ class DmxTools:
                 return f"saved (backup {r['backup']}) for rig {r['rig']}"
             except Offline:
                 rig = self._rig_name()
-        from .rig import parse_haze
+        from .rig import haze_change
 
         data = self.local.read("rig", rig)
-        block = {**(data.get("haze") or {}), **changes}
-        parse_haze(block)
-        data["haze"] = block
+        data["haze"], _ = haze_change(dict(data.get("haze") or {}), changes)  # G4: long pulses need confirming
         return f"saved to rigs/{rig}.yaml (backup {self.local.put('rig', rig, data, f'haze settings for rig {rig}')})"
 
     def now_playing(self) -> str:

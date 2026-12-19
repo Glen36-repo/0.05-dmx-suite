@@ -1049,7 +1049,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         boost_s: 0, boost_cooldown_s: 20, max_on_s: 60, rest_s: 30, min_gap_s: 0, warm_up_s: 0, auto_off_min: 120,
         mood_link: false, pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
         default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240,
-        variation_pct: 20}]}' (levels %). Not during gig lock. Scenes and shows never set haze (rule 5)."""
+        variation_pct: 20}]}' (levels %). An Auto pulse (or preset) on for half its interval or more is refused
+        unless the settings carry confirm_long_pulse: true - ask the band first. Not during gig lock. Scenes and shows
+        never set haze (rule 5)."""
         out = []
         if settings_yaml.strip():
             out.append(t.save_haze_settings(settings_yaml))

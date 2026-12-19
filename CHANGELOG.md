@@ -4,6 +4,11 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+### Gig fixes, 19/12/2026 (from the 18/12 gig; plan `docs/gig-fixes-2026-12-19-plan.md`)
+
+#### Fixed
+- **G4 — Haze ran Auto 100 % / 60 s every 60.2 s (about always on) while the saved level was 41 %.** The 60.2 s is Less / More's clamp (on-time + 0.2 s) and the 100 % is More pressed six times from 41 %; the 60 s on-time came from the settings (the Haze tab field saved anything over 60 as 60, or a Claude / preset save). The max on-time never tripped because each 0.2 s gap reset it. Now an Auto pulse or Auto preset on for half its interval or more needs a yes (Haze tab asks; Claude sends `confirm_long_pulse: true`; saved as `long_pulse_ok`), Less / More keep the interval at least twice the on-time, the max on-time counts across gaps under 5 s, out-of-range settings are refused instead of clamped (and the mouse wheel can't change them), the Haze tab shows **Machine on N % of the last 10 min** and an alert (and `get_alerts`) warns above 50 %, and every haze change is logged with who made it (`ui` / `midi` / `claude`). `now_playing` haze adds `duty_10min_pct`.
+
 ### Fixes from the rig, 16–17/12/2026 (plan `docs/fixes-100-107-plan.md`)
 
 #### Fixed

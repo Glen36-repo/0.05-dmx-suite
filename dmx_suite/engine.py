@@ -706,13 +706,15 @@ class Engine:
 
     # haze: separate controls (rule 5)
 
-    def haze_mode(self, mode: HazeMode | str) -> None:
+    def haze_mode(self, mode: HazeMode | str, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source  # G4: who changed it, for the haze log
             self.haze.set_mode(mode, self.clock())
         self._changed()
 
-    def haze_toggle_manual(self) -> None:
+    def haze_toggle_manual(self, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source
             self.haze.toggle_manual(self.clock())
         self._changed()
 
@@ -727,15 +729,17 @@ class Engine:
         self._changed()
         return ok
 
-    def haze_preset(self, name: str) -> None:
+    def haze_preset(self, name: str, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source
             self.haze.apply_preset(name, self.clock())
         self._changed()
 
-    def haze_call(self, fn: str, *args: Any) -> Any:
+    def haze_call(self, fn: str, *args: Any, source: str = "app") -> Any:
         """v12.1: one of the Haze controller's live controls (toggle, step_preset, nudge, pulse_now, set_level),
-        under the engine lock, now."""
+        under the engine lock, now. G4: `source` (ui / midi / claude / app) goes in the haze log."""
         with self.lock:
+            self.haze.source = source
             out = getattr(self.haze, fn)(*args) if fn == "set_level" else getattr(self.haze, fn)(*args, self.clock())
         self._changed()
         return out
@@ -746,14 +750,16 @@ class Engine:
         self._changed()
         return span
 
-    def haze_settings(self, cfg: HazeConfig) -> None:
+    def haze_settings(self, cfg: HazeConfig, source: str = "app") -> None:
         """Try haze settings live (the Haze settings panel) without saving them."""
         with self.lock:
+            self.haze.source = source
             self.haze.reconfigure(cfg, self.clock())
         self._changed()
 
-    def haze_stop(self) -> None:
+    def haze_stop(self, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source
             self.haze.stop(self.clock())
         self._changed()
 

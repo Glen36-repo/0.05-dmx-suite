@@ -11,17 +11,24 @@ channel through the haze controller; scenes, shows, the autopilot and Flash FX n
 
 from __future__ import annotations
 
+import logging
 import random
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
 
-from .rig import STARTER_PRESETS, HazeConfig
+from .rig import LONG_PULSE, STARTER_PRESETS, HazeConfig
+
+log = logging.getLogger(__name__)
 
 STEP_INTERVAL = 1.15  # Less / More: the interval x / / 1.15 (+/- 15 %)
 STEP_LEVEL = 0.10  # and the level -/+ 10 points
 TEST_S = 3.0  # the Test burst
+ON_RESET_S = 5.0  # G4: the max on-time counts across off gaps shorter than this (60 s on / 0.2 s off is "always on")
+DUTY_WINDOW_S = 600.0  # G4: the on-share alert looks back this far
+DUTY_ALERT = 0.5  # and warns above this share
 
 
 class HazeMode(str, Enum):
@@ -52,6 +59,7 @@ class HazeStatus:
     paused: str | None = None  # linking: "between" / "blackout" while it holds the output back
     on_time_s: float = 0.0  # this session
     since_output_s: float | None = None  # since the machine last had output
+    duty_10min_pct: float = 0.0  # G4: % of the last 10 min the machine had output
 
 
 class Haze:
@@ -73,6 +81,9 @@ class Haze:
         self._last_off: float | None = None  # when the output last went to 0
         self._last_tick: float | None = None
         self.on_time_s = 0.0
+        self._last_on: float | None = None  # G4: the last tick with output (the max on-time resets ON_RESET_S after it)
+        self._runs: deque[list[float]] = deque(maxlen=2000)  # G4: [start, end] of each output run (end = now while on)
+        self.source = "app"  # G4: who made the change being made (ui / midi / claude / app), for the log
         self._rng = random.Random(0x4A2E)  # seeded: a session replays the same intervals
         # v12.1 linking: the app hands in {mood, between, blackout} (None = no linking information)
         self.context: Callable[[], dict[str, Any]] | None = None
@@ -88,6 +99,25 @@ class Haze:
             self.cfg = replace(cfg, **{k: p[k] for k in keys if k in p})
         if not cfg.enabled:
             self.stop(now)
+        self._log("settings")
+
+    # ------------------------------------------------------------------ G4: change log, duty
+
+    def describe(self) -> str:
+        c = self.cfg
+        return (f"mode {self.mode.value}, level {c.level * 100:.0f} %, Auto pulse {self.pulse_level * 100:.0f} % "
+                f"{c.pulse_on_s:g} s every {c.pulse_every_s:g} s" + (f", preset {self.preset}" if self.preset else "")
+                + (" (modified)" if self.modified else ""))
+
+    def _log(self, what: str) -> None:
+        """G4: every haze change goes to the app log with who made it, so a wrong setting can be traced."""
+        log.info("haze %s (%s): %s", what, self.source, self.describe())
+
+    def duty(self, now: float, window_s: float = DUTY_WINDOW_S) -> float:
+        """G4: the share (0-1) of the last `window_s` the machine had output."""
+        lo = now - window_s
+        on = sum(max(0.0, min(e, now) - max(s, lo)) for s, e in self._runs if e > lo)
+        return min(1.0, on / window_s) if window_s > 0 else 0.0
 
     # ------------------------------------------------------------------ presets (v4; v12.1 Auto presets)
 
@@ -104,6 +134,9 @@ class Haze:
         if p is None:
             raise ValueError(f"no haze preset {name!r}; have {', '.join(x['name'] for x in self.presets) or 'none'}")
         if "pulse_every_s" in p:
+            if p.get("pulse_on_s", 5) >= LONG_PULSE * p["pulse_every_s"] and not self.cfg.long_pulse_ok:
+                raise ValueError(f"haze preset {name}: on {p.get('pulse_on_s', 5):g} s every {p['pulse_every_s']:g} s is "
+                                 "on for half the time or more; confirm long pulses on the Haze tab first")
             keys = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s")
             self.cfg = replace(self.cfg, **{k: p[k] for k in keys if k in p})
             self.preset, self.modified = name, False
@@ -112,10 +145,12 @@ class Haze:
                     self._next_pulse = now + self._interval()
             else:
                 self.set_mode(p.get("mode", "pulse"), now)
+            self._log(f"preset {name}")
             return
         self.cfg = replace(self.cfg, level=p["level"]) if p["mode"] != "pulse" else replace(self.cfg, pulse_level=p["level"])
         self.preset, self.modified = name, False
         self.set_mode(p["mode"], now)
+        self._log(f"preset {name}")
 
     def step_preset(self, d: int, now: float) -> str:
         """Next / previous preset (MIDI haze_preset_next / prev), wrapping round."""
@@ -134,12 +169,15 @@ class Haze:
         lo = max(self.cfg.min_useful, 0.01)
         every = c.pulse_every_s / STEP_INTERVAL if d > 0 else c.pulse_every_s * STEP_INTERVAL
         every = max(every, c.pulse_on_s + max(c.min_gap_s, 0.2))
+        if not c.long_pulse_ok:  # G4: never on for half the interval or more (60 s every 60.2 s at the 18/12 gig)
+            every = max(every, c.pulse_on_s / LONG_PULSE + 0.01)
         self.cfg = replace(c, pulse_every_s=round(every, 2),
                            pulse_level=round(min(1.0, max(lo, self.pulse_level + d * STEP_LEVEL)), 3),
                            level=round(min(1.0, max(lo, c.level + d * STEP_LEVEL)), 3))
         self.modified = True
         if self.mode == HazeMode.PULSE and not self._pulsing(now):
             self._next_pulse = min(self._next_pulse, now + self._interval())
+        self._log("more" if d > 0 else "less")
 
     def set_level(self, level: float) -> None:
         """The Haze tab's live level fader (manual level), not saved."""
@@ -183,8 +221,11 @@ class Haze:
         if mode == HazeMode.PULSE and self.mode != HazeMode.PULSE:
             self._next_pulse = now + self.cfg.start_delay_s  # v12.1: first pulse after the start delay
             self._pulse_start = None
+        changed = mode != self.mode
         self.mode = mode
         self._mode_since = now
+        if changed:
+            self._log("mode")
 
     def toggle(self, now: float) -> HazeMode:
         """The HAZE button's tap (v12.1): off <-> the default mode (the rig's default if it's manual or Auto, else Auto)."""
@@ -240,6 +281,8 @@ class Haze:
             every *= 1 + (c.variation_pct / 100) * (2 * self._rng.random() - 1)
         if c.mood_link:
             every *= c.mood_every.get(str(self._ctx().get("mood") or "mid"), 1.0)
+        if not c.long_pulse_ok:  # G4: a drawn interval never puts the machine on for half the time or more
+            every = max(every, c.pulse_on_s / LONG_PULSE)
         return max(every, c.pulse_on_s + 0.2)
 
     def _pulsing(self, now: float) -> bool:
@@ -304,9 +347,12 @@ class Haze:
         if now < self._rest_until:
             want = 0.0
         if want > 0:
+            if self._last_on is not None and now - self._last_on >= ON_RESET_S:
+                self._on_since = None  # G4: back on after a real break (>= ON_RESET_S off): a new continuous run
+            self._last_on = now
             if self._on_since is None:
                 self._on_since = now
-            elif now - self._on_since >= c.max_on_s:
+            if now - self._on_since >= c.max_on_s:
                 self._rest_until = now + c.rest_s
                 if self._boost_until is not None:
                     self._end_boost(now)
@@ -314,11 +360,16 @@ class Haze:
         if want > 0 and c.min_useful:
             want = max(want, c.min_useful)  # v12.1: below this the machine makes nothing
         if want == 0:
-            self._on_since = None
             if self._out > 0:
                 self._last_off = now
+            if self._last_on is None or now - self._last_on >= ON_RESET_S:
+                self._on_since = None  # G4: only a real break resets the max on-time (not a 0.2 s gap)
         else:
             self.on_time_s += dt if self._out > 0 else 0.0
+            if self._out > 0 and self._runs:
+                self._runs[-1][1] = now
+            else:
+                self._runs.append([now, now])
         self._out = want
         return want
 
@@ -362,4 +413,5 @@ class Haze:
             paused=paused,
             on_time_s=round(self.on_time_s, 1),
             since_output_s=(0.0 if self._out > 0 else round(now - self._last_off, 1) if self._last_off is not None else None),
+            duty_10min_pct=round(self.duty(now) * 100, 1),
         )

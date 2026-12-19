@@ -128,6 +128,8 @@ class HazeConfig:
     machine: str | None = None  # the haze machine's fixture id (None = every haze fixture)
     min_useful: float = 0.0  # the lowest level that actually makes haze: any output below it is raised to it
     test_level: float | None = None  # the Test burst's level (None = level)
+    # gig fixes 19/12/2026 G4: an Auto pulse on-time of half the interval or more was confirmed by a person
+    long_pulse_ok: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """The rig file's `haze:` block (levels in %, auto-off in minutes)."""
@@ -148,7 +150,22 @@ class HazeConfig:
                   "machine": self.machine or "", "min_useful": pc(self.min_useful)})
         if self.test_level is not None:
             d["test_level"] = pc(self.test_level)
+        if self.long_pulse_ok:
+            d["long_pulse_ok"] = True
         return d
+
+    def long_pulses(self) -> list[str]:
+        """G4: Auto pulses that run half their interval or more (the settings, then each Auto preset), described."""
+        out = []
+        if self.pulse_on_s >= LONG_PULSE * self.pulse_every_s:
+            out.append(f"{self.pulse_on_s:g} s every {self.pulse_every_s:g} s")
+        for p in self.presets:
+            if "pulse_every_s" in p and p.get("pulse_on_s", 5) >= LONG_PULSE * p["pulse_every_s"]:
+                out.append(f"preset {p['name']}: {p.get('pulse_on_s', 5):g} s every {p['pulse_every_s']:g} s")
+        return out
+
+
+LONG_PULSE = 0.5  # G4: an Auto pulse on-time at or over this share of the interval needs confirming
 
 
 PRESET_LEVELS = ("level", "pulse_level", "boost_level")
@@ -869,6 +886,7 @@ def parse_haze(d: Any) -> HazeConfig:
         machine=(str(h["machine"]) if h.get("machine") else None),
         min_useful=_pct(h.get("min_useful", 0), "haze min_useful"),
         test_level=None if h.get("test_level") is None else _pct(h["test_level"], "haze test_level"),
+        long_pulse_ok=_flag(h.get("long_pulse_ok", False), "haze long_pulse_ok"),
     )
     if haze.default_mode not in ("off", "manual", "pulse"):
         raise ConfigError("haze default_mode must be off, manual or pulse")
@@ -877,12 +895,37 @@ def parse_haze(d: Any) -> HazeConfig:
     return haze
 
 
+def haze_change(old: dict[str, Any], changes: dict[str, Any]) -> tuple[dict[str, Any], HazeConfig]:
+    """G4 (gig 18/12/2026: Auto ran 60 s every 60.2 s): `changes` over a rig's `haze:` block, checked. A change that
+    makes an Auto pulse (or an Auto preset) run half its interval or more is refused unless it carries
+    `confirm_long_pulse: true`, saved as `long_pulse_ok`. A block that already had one isn't refused for other
+    changes (the alert says so). Returns (the new block, its settings)."""
+    changes = dict(changes or {})
+    confirm = changes.pop("confirm_long_pulse", False)
+    if not isinstance(confirm, bool):
+        raise ConfigError("haze confirm_long_pulse: true or false")
+    block = {**(old or {}), **changes}
+    if confirm:
+        block["long_pulse_ok"] = True
+    cfg = parse_haze(block)
+    try:
+        before = set(parse_haze(old or {}).long_pulses())
+    except ConfigError:
+        before = set()
+    new_long = [x for x in cfg.long_pulses() if x not in before]
+    if new_long and not cfg.long_pulse_ok:
+        raise ConfigError(f"haze: {'; '.join(new_long)} is on for half the time or more, so the machine hardly rests. "
+                          "Shorten the on-time or lengthen the interval, or confirm long pulses (confirm_long_pulse: true)")
+    return block, cfg
+
+
 HAZE_KEYS = {"enabled", "default_mode", "level", "boost_level", "pulse_on_s", "pulse_every_s", "boost_s", "max_on_s",
              "rest_s", "boost_cooldown_s", "auto_off_min", "pulse_level", "presets",
              # v12.1
              "variation_pct", "start_delay_s", "min_gap_s", "warm_up_s", "mood_link", "mood_every", "pause_between",
              "pause_blackout", "machine", "min_useful", "test_level",
-             "pause_standby"}  # v27
+             "pause_standby",  # v27
+             "long_pulse_ok"}  # gig fixes 19/12/2026 G4
 
 
 def _hz_num(v: Any, what: str, lo: float, hi: float) -> float:
