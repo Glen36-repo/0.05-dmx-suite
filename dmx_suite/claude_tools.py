@@ -637,6 +637,10 @@ class DmxTools:
 
     def autopilot_status(self, n: int = 20) -> str:
         r = self._live("GET", f"/api/autopilot?n={int(n)}")
+        st = r.get("status") or {}
+        if "between_detail" in st:  # G2: between: {state, gap_left_s, last_activity: {input, velocity, t}, ghosts}
+            st["between_now"] = st.get("between")
+            st["between"] = st.pop("between_detail")
         return _dump(r)  # includes darkness: {darkness, now, source, set_darkness, cc}
 
     def list_kits(self) -> str:
@@ -656,12 +660,12 @@ class DmxTools:
     def set_kit_piece(self, kit: str, piece: str, zone: str = "head", notes: str = "", role: str = "",
                       weight: float | None = None, velocity_floor: int | None = None, tempo: bool | None = None,
                       flash_yaml: str = "", trigger_yaml: str = "", name: str = "", piece_name: str = "",
-                      remove: bool = False) -> str:
+                      remove: bool = False, activity_floor: int | None = None) -> str:
         changes: dict[str, Any] = {}
         if notes:
             changes["notes"] = [int(x) for x in str(notes).replace(",", " ").split()]
         for k, v in (("role", role), ("weight", weight), ("velocity_floor", velocity_floor), ("tempo", tempo),
-                     ("name", name), ("piece_name", piece_name)):
+                     ("name", name), ("piece_name", piece_name), ("activity_floor", activity_floor)):
             if v not in ("", None):
                 changes[k] = v
         if flash_yaml:

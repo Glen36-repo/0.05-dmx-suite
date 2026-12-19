@@ -2931,5 +2931,17 @@
  "hs.check_mount": "Mount",
  "hs.retouch_z": "Re-touch Z",
  "hs.check_loc": "Place",
- "hs.save_wait": "Point at front centre and answer Yes first"
+ "hs.save_wait": "Point at front centre and answer Yes first",
+ "between.reset_by": "Gap timer reset by {name}, vel {v}, {ago} s ago",
+ "between.gap_left": "{s} s to go",
+ "between.ghosts": "possible ghost notes: {names}",
+ "between.activity_floor": "Activity floor (velocity)",
+ "between.song_start_hits": "One-pad hits to start a song",
+ "between.ghost_help": "Hits softer than the activity floor don't count as playing. One pad on its own needs this many hits in 3 s to start or keep a song going; kick + snare (or a count-in) always does. A pad that keeps hitting on its own between songs is flagged amber on the Drum and MIDI pages (possible ghost notes or crosstalk): Ignore adds it to Ignore inputs.",
+ "drum.ghost": "Possible ghost notes: {name} hit {hits} times on its own in {s} s between songs (loudest vel {v})",
+ "drum.ghost_ignore": "Ignore for between songs",
+ "drum.ghost_ignore_tip": "Adds this pad to Autopilot › Between songs › Ignore inputs (backed up; works under gig lock). Its hits still flash the drum lights.",
+ "midi.maybe_ghost": "Possible ghost notes: {hits} hits on its own in {s} s between songs. Drum page: Ignore for between songs",
+ "kit.activity_floor": "Activity floor",
+ "kit.activity_floor_tip": "Hits softer than this aren't playing for between songs / energy (empty = the Autopilot's activity floor)"
 }

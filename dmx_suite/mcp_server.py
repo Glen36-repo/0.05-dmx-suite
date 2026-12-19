@@ -129,7 +129,12 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         (the rig's Width / Throw; clamping = heads held back by limits / room zones); move_master (v22) with `following`
         {master: n, of: m, own: {fx: metres}, as_before: [fx]} = how many shape Move FX follow the Master size.
         v27: standby, standby_slot, standby_scene, standby_for_s, drum_suspended (the Autopilot waits while STANDBY
-        is on: status.standby_paused). Engine must be running."""
+        is on: status.standby_paused). G2 (19/12/2026): status.between = {state off|song|between, gap_left_s,
+        last_activity: {input, name, velocity, t, ago_s} (what last reset the between-songs gap timer), ghosts: [{input,
+        name, hits, since_s, velocity}] (between songs, one input alone for > 10 s: possible ghost notes / crosstalk;
+        add it to save_autopilot_settings between.ignore once the band agrees), activity_floor, song_start_hits};
+        status.between_now = in the
+        between-songs look. Engine must be running."""
         return t.autopilot_status(n)
 
     @tool
@@ -147,15 +152,17 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def set_kit_piece(kit: str, piece: str, zone: str = "head", notes: str = "", role: str = "",
                       weight: float | None = None, velocity_floor: int | None = None, tempo: bool | None = None,
                       flash_yaml: str = "", trigger_yaml: str = "", name: str = "", piece_name: str = "",
-                      remove: bool = False) -> str:
+                      remove: bool = False, activity_floor: int | None = None) -> str:
         """Add or change one piece's zone of a kit: notes ('38 40'), role (kick, snare, hat, tom, cymbal, tap,
-        count_in, trigger_only), tempo weight 0-2, velocity_floor, tempo (include in tempo), flash_yaml
+        count_in, trigger_only), tempo weight 0-2, velocity_floor (tempo), activity_floor (G2: hits softer than this
+        aren't activity for between songs / energy; empty = the Autopilot's between activity_floor, default 20),
+        tempo (include in tempo), flash_yaml
         ('{fixtures: [bars], min_level: 0.6}' or 'none'; v7: a hit opens those lights onto the
         playing look, min_level = how bright the softest hit is), trigger_yaml ('{scene: blue_wave}',
         '{preset: x}', '{flash_fx: x}' or 'none'), name, piece_name. remove=True removes the zone (zone ''
         = the whole piece). Saved and backed up; not under gig lock."""
         return t.set_kit_piece(kit, piece, zone, notes, role, weight, velocity_floor, tempo, flash_yaml, trigger_yaml,
-                               name, piece_name, remove)
+                               name, piece_name, remove, activity_floor)
 
     @tool
     def set_active_kit(kit: str) -> str:
@@ -411,7 +418,9 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         layers: {move|colour|palette|darkness: {every_s: 30 | every_looks: 1.5 | on: song|set, spread: 0-50 (%),
         locked: bool}} (a layer's schedule replaces its old one).
         between: {on, gap_s, start: first_hit|count_in, count_in, min_song_s, fade_in, fade_out, ignore: [input ids],
-        look: {colour, move, palette, feel} | {scene: id}}.
+        activity_floor: 0-127 (softer hits aren't activity; default 20), song_start_hits: 2-16 (one input alone needs
+        this many hits in 3 s to keep a song going or start one; default 4), look: {colour, move, palette, feel} |
+        {scene: id}}.
         v14 head trim: yaml_text '{head_trim: {width: -40, throw: 30}}' - one pair for every moving head:
         width -100 (narrower, x0.5) ... 100 (wider, x2) and throw -100 (toward the stage) ... 100 (out to the crowd,
         3 m on a calibrated head), on the Autopilot's shape Move FX only; head limits and room
@@ -471,7 +480,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         """Add or change a named input in a device (made if new), e.g. device_id 'td25', name 'kick',
         value_yaml '{name: Kick, type: note, notes: [35], roles: [kick, activity]}'. Every MIDI map
         entry that names the input follows. Types: note (notes: [...]), program_change / control_change
-        (number), osc (address). Optional: channel (1-16 or any), port, velocity [lo, hi], shared, colour.
+        (number), osc (address). Optional: channel (1-16 or any), port, velocity [lo, hi], shared, colour,
+        activity_floor (G2: 0-127, softer hits aren't activity for between songs / energy; default the Autopilot's).
         device_info_yaml names a new device: '{name: TD-25 drums, port: TD-25, channel: 10}' (v16: also layout grid |
         pedal_board | drum_kit, how the MIDI page lays out its tiles). device_id is required."""
         return t.save_input(device_id, name, value_yaml, device_info_yaml)

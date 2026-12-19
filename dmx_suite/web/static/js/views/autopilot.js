@@ -733,7 +733,10 @@ function betweenSection() {
       fieldId(t("between.count_in"), num(b.count_in, 2, 8, 1, t("between.count_in")), "bt-count"),
       fieldId(t("between.fade_in"), num(b.fade_in, 0, 30, 0.1, t("between.fade_in")), "bt-fade-in"),
       fieldId(t("between.fade_out"), num(b.fade_out, 0, 30, 0.1, t("between.fade_out")), "bt-fade-out"),
+      fieldId(t("between.activity_floor"), num(b.activity_floor ?? 20, 0, 127, 1, t("between.activity_floor")), "bt-act-floor"), // G2
+      fieldId(t("between.song_start_hits"), num(b.song_start_hits ?? 4, 2, 16, 1, t("between.song_start_hits")), "bt-start-hits"),
       field(t("between.ignore"), ignore)),
+    el("p", { class: "muted", text: t("between.ghost_help") }),
     el("p", { class: "muted", text: t("between.fade_help") }),
     el("p", { class: "muted", text: t("between.scene_help") }),
     lookRow("look", t("between.look")));
@@ -751,6 +754,18 @@ export function momentLook(which, cur) {
   return built[which]?.dirty || cur?.scene || !cur ? builtLook(which) : cur;
 }
 
+// G2: what last reset the between-songs gap timer (so a ghost pad can be spotted), seconds left of the gap
+function drawBetweenReset(ap) {
+  const d = ap.between_detail, r = d?.last_activity;
+  const show = !!(ap.on && d && d.state !== "off" && r);
+  $("#ap-between-reset").classList.toggle("hidden", !show);
+  if (!show) return;
+  const parts = [t("between.reset_by", { name: r.name || r.input, v: r.velocity, ago: Math.round(r.ago_s) })];
+  if (d.state === "song" && d.gap_left_s != null) parts.push(t("between.gap_left", { s: Math.round(d.gap_left_s) }));
+  if (d.ghosts?.length) parts.push(t("between.ghosts", { names: d.ghosts.map((g) => g.name || g.input).join(", ") }));
+  $("#ap-between-reset").textContent = parts.join(" · ");
+}
+
 function fieldId(label, input, id) {
   input.id = id;
   return field(label, input);
@@ -766,7 +781,8 @@ function readBetween() {
   };
   const out = {
     between: { gap_s: +v("#bt-gap"), min_song_s: +v("#bt-min-song"), start: v("#bt-start"),
-      count_in: +v("#bt-count"), fade_in: opt("#bt-fade-in"), fade_out: opt("#bt-fade-out"), ignore: $("#bt-ignore").value },
+      count_in: +v("#bt-count"), fade_in: opt("#bt-fade-in"), fade_out: opt("#bt-fade-out"), ignore: $("#bt-ignore").value,
+      activity_floor: +v("#bt-act-floor"), song_start_hits: +v("#bt-start-hits") }, // G2
   };
   const bl = look("#bt-look", apCfg.between.look);
   if (bl) out.between.look = bl;
@@ -974,6 +990,7 @@ function update(s) {
   sw.classList.toggle("on", !!ap.between_on);
   sw.setAttribute("aria-checked", ap.between_on ? "true" : "false");
   $("#ap-between").textContent = t("between.badge", { s: Math.round(ap.since_hit_s ?? 0) });
+  drawBetweenReset(ap); // G2
   $("#ap-state").textContent = [t("autopilot.mood_now", { mood: t("autopilot.mood_" + ap.mood) }),
     ap.paused ? t("autopilot.paused") : ap.between ? t("autopilot.between", { s: Math.round(ap.since_hit_s ?? 0) })
       : ap.next_change_s != null ? t("autopilot.next_in", { s: Math.round(ap.next_change_s) }) : "",

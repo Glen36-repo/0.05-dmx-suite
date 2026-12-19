@@ -93,6 +93,10 @@ The rest is in **Autopilot settings › Between songs** (v7, saved with the rig;
 - **Song start**: the **first hit**, or a **count-in only** (then a stray hit while talking does nothing), and how many **count-in hits** (default 4)
 - **Fade in / Fade out** of the between-songs look (empty: the LOW fade in, the song's own fade out)
 - **Ignore inputs**: inputs that don't count as playing (a pad tapped while talking, the FCB1010)
+- **Activity floor** (from 19/12/2026): hits softer than this velocity (default 20) aren't playing. A pad or input can have its own (Drum Kit › **Activity floor**, or the input's `activity_floor`); empty uses this one
+- **One-pad hits to start a song** (from 19/12/2026, default 4): one input on its own needs this many hits within 3 s to start a song or keep one going. Two inputs together (kick + snare) or a count-in always do
+
+**Ghost notes** (from 19/12/2026): a trigger that sends stray notes (crosstalk, a loose cable, a pad set too sensitive) kept resetting the gap timer at the 18/12 gig, so the between-songs look never came in. Under the energy bar the Autopilot page now shows **Gap timer reset by Tom 3, vel 14, 2 s ago · 3 s to go**, so you can see which input is keeping the song going. Between songs, an input that keeps hitting on its own for more than 10 s is flagged amber on the **Drum** page (test button and a box) and on its **MIDI** page tile. **Ignore for between songs** in the Drum page box adds it to Ignore inputs (backed up; works under gig lock); its hits still flash the drum lights. Claude sees the same in `autopilot_status` (`between`).
 - **Between-songs look**, **Walk-on**, **Walk-off**: a generated look (default) or **any of your scenes**. A scene plays exactly as you made it: no Darkness and no layer timing. MASTER and haze work as always
 
 ### STANDBY (v27)

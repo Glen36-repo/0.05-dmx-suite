@@ -17,6 +17,8 @@ class Hit:
     input: str
     roles: tuple[str, ...]
     strength: float  # 0-1 after the input's velocity curve
+    velocity: int = 127  # G2: the raw MIDI velocity (the activity floor works on this)
+    floor: int | None = None  # G2: the input's own activity floor (None = the Autopilot's between `activity_floor`)
 
 
 class DrumBus:
@@ -25,9 +27,11 @@ class DrumBus:
         self.keep_s = keep_s
         self._lock = threading.Lock()
 
-    def add(self, input_id: str, roles: list[str] | tuple[str, ...], strength: float, now: float) -> None:
+    def add(self, input_id: str, roles: list[str] | tuple[str, ...], strength: float, now: float,
+            velocity: int | None = None, floor: int | None = None) -> None:
+        vel = int(round(max(0.0, min(1.0, strength)) * 127)) if velocity is None else int(velocity)
         with self._lock:
-            self.hits.append(Hit(now, input_id, tuple(roles), max(0.0, min(1.0, strength))))
+            self.hits.append(Hit(now, input_id, tuple(roles), max(0.0, min(1.0, strength)), vel, floor))
             while self.hits and now - self.hits[0].time > self.keep_s:
                 self.hits.popleft()
 

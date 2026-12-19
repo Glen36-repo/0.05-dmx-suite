@@ -40,6 +40,7 @@ Everything drum-related is on one page:
 - **Left out of DRUM**: tick lights, kinds (e.g. Moving heads) or groups. They keep running the Autopilot while DRUM is on and ignore drum hits, even a pad mapped to them. Saved with the rig (not the set). Default: none.
 - **Test hits**: a button per drum pad, and **All drum lights**, at the **Velocity** set. Each one is a hit sent through the same route as the real pad (velocity curve, flash, energy, triggers), but **never into the tempo**, and shows in the MIDI monitor and under **Drum notes heard** as `test`. Turn DRUM on (and MASTER on) to see them flash.
 - **Drum notes heard**: the last drum notes arriving, which input they were and what they did.
+- **Possible ghost notes** (from 19/12/2026): between songs, a pad that keeps hitting on its own for more than 10 s goes amber (its test button, and a box with how many hits and the loudest velocity). **Ignore for between songs** stops it counting as playing (Autopilot › Between songs › Ignore inputs); it still flashes. See [Between songs](auto-show.md#between-songs). The Drum Kit's **Activity floor** column sets a pad's own floor.
 - **Drum Kit**: the drummer's kit, pads, notes, Learn and which lights each pad flashes (see [MIDI and OSC](midi-osc.md)). It used to be on the MIDI page.
 
 Settings are rig changes: saved with a backup, and locked under Gig lock (DRUM itself and the test hits still work).

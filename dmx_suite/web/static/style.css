@@ -1486,3 +1486,9 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
   .top .toggle, .top .v3d-open { padding-inline: 9px; }
   .top #standby-btn, .top #ap-btn { min-width: 0; }
 }
+
+/* G2 (19/12/2026): possible ghost notes / crosstalk between songs */
+.between-reset { font-size: var(--fs-small, 0.85em); }
+.ghost-box { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--warn); border-radius: 6px;
+  background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.drum-hit.maybe-ghost, .tile.maybe-ghost { outline: 2px solid var(--warn); outline-offset: -2px; }

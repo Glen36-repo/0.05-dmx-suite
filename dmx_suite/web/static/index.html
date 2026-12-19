@@ -535,6 +535,7 @@
           <span class="tick" style="left:33%"></span><span class="tick" style="left:66%"></span></div>
         <button type="button" class="switch" id="ap-between-on" role="switch" aria-checked="false" data-i18n-title="between.toggle_tip"><span class="knob" aria-hidden="true"></span><span data-i18n="between.toggle"></span></button>
         <span class="badge between-badge hidden" id="ap-between"></span>
+        <span class="muted between-reset hidden" id="ap-between-reset"></span>
         <span class="muted" id="ap-state"></span><button type="button" class="info" data-info="autopilot.priority" aria-expanded="false">ⓘ</button>
       </div>
       <p class="warn-text hidden" id="ap-warn" role="status"></p>
@@ -795,6 +796,7 @@
       </div>
       <div class="row wrap drum-tests" id="drum-tests"></div>
       <div class="muted" id="drum-test-result"></div>
+      <div class="ghost-box hidden" id="drum-ghosts" role="status"></div>
       <h2 data-i18n="drum.heard"></h2>
       <ol class="drum-heard" id="drum-heard"></ol>
       <h2><span data-i18n="kit.title"></span> <button type="button" class="info" data-info="kit" aria-expanded="false">ⓘ</button></h2>
@@ -809,7 +811,7 @@
       <div id="kit-learning" class="mon-flag hidden"></div>
       <div class="table-scroll"><table class="grid-table kit-table">
         <thead><tr><th data-i18n="kit.piece"></th><th data-i18n="kit.zone"></th><th data-i18n="kit.notes"></th><th data-i18n="kit.role"></th>
-          <th data-i18n="kit.weight"></th><th data-i18n="kit.floor"></th><th data-i18n="kit.tempo"></th><th data-i18n="kit.flash"></th>
+          <th data-i18n="kit.weight"></th><th data-i18n="kit.floor"></th><th data-i18n="kit.activity_floor" data-i18n-title="kit.activity_floor_tip"></th><th data-i18n="kit.tempo"></th><th data-i18n="kit.flash"></th>
           <th data-i18n="kit.trigger"></th><th></th></tr></thead>
         <tbody id="kit-rows"></tbody></table></div>
       <div class="row wrap"><input id="kit-add-piece" maxlength="40" data-i18n-placeholder="kit.add_placeholder">

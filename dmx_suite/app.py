@@ -156,6 +156,7 @@ class App:
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
             darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
         self.ctl.tempo.tracker.on_seed = self.autopilot.note_tempo  # v26.2: tempo locks in the decision log
+        self.autopilot.input_name = self._input_name  # G2: names in the between-songs diagnostics
         self.router.ride = self.ride_action
         from .headtrim import TRIM
 
@@ -2387,7 +2388,7 @@ class App:
             if m.type == "note" and inp.kit:
                 self.kit_hits.append((time.time(), inp.id, m.value))
             if m.type == "note" and inp.roles:
-                self.bus.add(inp.id, inp.roles, inp.strength(m.value), now)
+                self.bus.add(inp.id, inp.roles, inp.strength(m.value), now, m.value, inp.activity_floor)  # G2: raw vel
                 # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag;
                 # v11: never from a Drum page test hit
                 if not self.router.test_hit:
@@ -3849,6 +3850,27 @@ class App:
             self.save_autopilot({"between": {"on": want}})
         return f"between songs {'on' if want else 'off'}"
 
+    def _input_name(self, iid: str) -> str:
+        i = self.router.inputs.inputs.get(iid) if self.router is not None else None
+        return i.name if i is not None else iid
+
+    def between_ignore(self, input_id: str) -> str:
+        """G2: Ignore for between songs (the ghost flag on the Drum page / MIDI tile): adds the input to Between songs
+        › Ignore inputs. A performance control like the Between songs switch: works under gig lock (only the gig
+        lock is lifted for this one change), backed up."""
+        iid = str(input_id or "").strip()
+        if not iid:
+            raise ValueError("between_ignore needs an input id")
+        if self.router is not None and iid not in self.router.inputs.inputs:
+            raise ValueError(f"no input {iid!r}")
+        ign = list(self.autopilot.cfg["between"].get("ignore") or [])
+        if iid in ign:
+            return f"{iid} already ignored for between songs"
+        with self.store.recovery():
+            self.save_autopilot({"between": {"ignore": [*ign, iid]}})
+        log.info("between songs: %s ignored (possible ghost notes / crosstalk)", iid)
+        return f"{iid} ignored for between songs"
+
     # ------------------------------------------------------------------ v14 head trim
 
     def trim_heads(self) -> list[str]:
@@ -4175,6 +4197,8 @@ class App:
             return action.replace("_", "-")
         if action == "between_toggle":  # v12.1: the Between songs switch (a performance control)
             return self.set_between(None if p.get("on") is None else bool(p["on"]))
+        if action == "between_ignore":  # G2: a possible ghost input -> Between songs › Ignore inputs
+            return self.between_ignore(str(p.get("input", "")))
         if action == "standby_toggle":  # v27: the STANDBY key (a performance control: works under gig lock)
             return self.set_standby(None if p.get("on") is None else bool(p["on"]), by="midi")
         if action.startswith("standby_slot_") and action[-1:].isdigit():
