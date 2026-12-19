@@ -1500,7 +1500,10 @@ class DmxTools:
                 carried.setdefault(r["node_mac"], []).append(r["universe"])
         return _dump({"nodes": s["nodes"], "universes_per_node_on_usb": carried,
                       "laptop_midi_out": s.get("node_midi_out", True), "forgotten": s.get("nodes_forgotten", []),
-                      "usb_dmx": outs, "recent_alerts": s["alerts"]})
+                      "usb_dmx": outs, "recent_alerts": s["alerts"],
+                      # G3: USB arrive / remove (last 50), each node's last reset reason, the USB power check
+                      "usb_events": s.get("usb_events", []), "reset_reasons": s.get("node_resets", []),
+                      "usb_power": s.get("usb_power")})
 
     # ------------------------------------------------------------------ validate (dry run)
 

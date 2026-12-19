@@ -153,6 +153,7 @@ def test_every_ui_text_key_exists():
           "machine_type", "machine_mode", "fan_mode", "fan_level", "fan_min", "fan_run_on_s", "fan_idle")  # G1
     used |= {f"hazetab.{p}_{k}" for k in hz for p in ("f", "i")} | {"hazetab.i_live"}
     used |= {f"hazetab.b_{b}" for b in ("auto", "boost", "protect", "link", "machine", "fan")} | {"hazetab.u_x"}
+    used |= {f"monitor.usb_{k}" for k in ("power_pass", "power_warn", "power_unknown", "arrive", "remove")}  # G3
     used |= {f"hazetab.mmode_{m}" for m in ("1ch", "2ch")} | {f"hazetab.fan_{m}" for m in ("fixed", "follow", "pulse")}
     used |= {f"hazetab.mode_{m}" for m in ("off", "manual", "pulse")}
     used |= {f"hazetab.paused_{m}" for m in ("between", "blackout", "standby")}

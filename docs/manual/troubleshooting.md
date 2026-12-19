@@ -47,9 +47,28 @@ Pages update live (signal, state, MIDI heard) without closing a dropdown you hav
 | A receiver blinks purple | It lost the node and is looking on every radio channel | Wait about 15 s; if it doesn't find it, check the node is on and the pairing key matches |
 | Claude says **Refused: …** | The app turned the call down (gig lock, a missing setting, a step out of order) | The reason follows *Refused:*; fix that and ask again. Only a malformed call shows a bare error |
 | Node shows **no reply from node, retrying (n)** after the Atom resets | The node rebooted when the port opened, or the port went stale | Nothing to do: the link asks for status every 0.5 s and reopens the port after 3 s, then 6, 12, 24 s; a known MAIN is given 15 s to answer and is added as a live output when it does. Still nothing after a minute: unplug and replug |
+| Node shows **no reply from node: unplug and replug it** | The port was reopened twice and the board reset (DTR / RTS) once, and it still didn't answer | Unplug the node's USB and plug it back in. Then see [USB drops](#usb-drops) |
+| Node shows **gone from USB (Windows removed it)** | Windows took the device off its USB list (power saving, a brownout, a bad cable or hub) | Unplug and replug it. See [USB drops](#usb-drops) |
+| Alert: **USB power saving** | The start-up check found USB selective suspend, or a USB hub / node allowed to power off | Do the fix in the alert (below), then restart the app |
+| Alert: **reset by a brownout: check USB power / hub** | The node's supply dipped and it restarted | Another USB port (on the laptop, not a hub), a shorter / better cable or a powered hub |
 | Claude says a tool **doesn't exist**, or `get_guide` starts with **WARNING: the app was updated** | The Claude app is still running the tools from before the 0.05 DMX Suite update | Quit the Claude app completely (tray icon too) and start it again: it starts the 0.05 tools fresh. `get_guide` shows `Build: tools … app …` and both should match |
 | A receiver died mid-gig | | Switch on a spare; Setup page: **Replace with spare…** on the dead one. The spare takes its name and universe |
 
+## USB drops
+
+At the 18/12/2026 gig the MAIN node and the Open DMX dropped off USB; MAIN only came back on a replug. Windows USB power saving is the usual cause. Turn it off on the gig laptop:
+
+1. Control Panel › Power Options › Change plan settings › Change advanced power settings › **USB settings › USB selective suspend setting**: Disabled, for **Plugged in** and **On battery**
+2. Device Manager › Universal Serial Bus controllers › each **USB Root Hub** (and the node's own USB device): Properties › Power Management, untick **Allow the computer to turn off this device to save power**
+3. Restart the app: the start-up check runs again and the alert clears
+
+Monitor › **USB** shows the power check, each node's last reset reason and the last 50 USB arrive / remove events (also in the log, `usb arrive` / `usb remove`). What the reset reason means:
+
+- **POWERON**: switched on or plugged in
+- **USB** / **SW**: reset over USB (the app's DTR / RTS reset, or opening the port)
+- **BROWNOUT**: the supply dipped: cable, hub or port
+- **PANIC**, **WDT**, **TASK_WDT**, **INT_WDT**: the firmware crashed or locked up: send the log
+
 ## Log file
 
-`%LOCALAPPDATA%\0.05 DMX Suite\logs\dmx-suite.log` (the last five are kept).
+`%LOCALAPPDATA%\0.05 DMX Suite\logs\dmx-suite.log` (the last five are kept). An unhandled error in any part of the app is written here as `CRITICAL … unhandled exception` with its traceback.

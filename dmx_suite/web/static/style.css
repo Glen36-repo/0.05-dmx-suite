@@ -1492,3 +1492,8 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .ghost-box { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--warn); border-radius: 6px;
   background: color-mix(in srgb, var(--warn) 15%, transparent); }
 .drum-hit.maybe-ghost, .tile.maybe-ghost { outline: 2px solid var(--warn); outline-offset: -2px; }
+
+/* G3 (19/12/2026): USB arrive / remove list on the Monitor page */
+.mon-usb { margin: 6px 0; }
+.mon-usb-events { max-height: 10em; overflow: auto; margin: 4px 0; padding-left: 1.2em; font-size: var(--fs-small, 0.85em); }
+.mon-usb-events .usb-remove b { color: var(--warn); }

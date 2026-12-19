@@ -19,6 +19,7 @@
 #include "dmx_out.h"
 #include "proto.h"
 #include "radio.h"
+#include "reset_reason.h"
 
 using namespace proto;
 
@@ -157,6 +158,16 @@ static void send_ack(uint8_t type, uint8_t code, bool has_req = false, uint8_t r
 }
 
 static void usb_log(const char* msg) { usb_send(MSG_LOG, msg, strlen(msg)); }
+
+// G3 (gig 18/12/2026): the reset reason goes to the app at boot (lost when the port isn't open yet) and again on the
+// first status request after the USB link was quiet (a port just opened), so a brownout shows in node_health.
+static uint32_t last_usb_rx_ms = 0;
+static bool reset_to_report = true;
+static void log_reset_reason() {
+  char line[40];
+  snprintf(line, sizeof line, "reset reason: %s", reset_reason_name());
+  usb_log(line);
+}
 
 static bool is_online(const Receiver& r, uint32_t now) { return elapsed(now, r.last_seen_ms) < RECEIVER_ONLINE_MS; }
 
@@ -325,6 +336,8 @@ static uint8_t set_fallback(uint8_t universe, const uint8_t* p, uint16_t len) {
 
 static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
   uint32_t now = millis();
+  if (elapsed(now, last_usb_rx_ms) > 3000) reset_to_report = true;  // quiet for 3 s: a new port open
+  last_usb_rx_ms = now;
   bool has_req = false;
   uint8_t req = 0;
   switch (type) {
@@ -367,6 +380,10 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
       return;
     case MSG_STATUS_REQ:
       send_status();
+      if (reset_to_report) {
+        reset_to_report = false;
+        log_reset_reason();
+      }
       return;
     case MSG_SET_FALLBACK: {  // v1: the node's own universe
       uint16_t want = Fallback::size(p, len);
@@ -642,6 +659,7 @@ void setup() {
   if (!dmx.begin()) other_errors++;
   fallback_start_ms = millis();
   send_own_beat(true);
+  log_reset_reason();
   if (!dmx.ok()) usb_log("DMX driver failed to start: check DMX_TX_PIN / DMX_RX_PIN");
   if (PAIRING_KEY_DEV) usb_log("built with the development pairing key: set PAIRING_KEY for the gig");
 }

@@ -192,6 +192,12 @@ class App:
         self.gig_lock = False
         self.cycle: Any = None  # v5 break-method cycle test (dmxcheck.MethodCycle)
         self.output_health: dict[int, dict[str, Any]] = {}  # v5: FTDI / port checks per Open DMX output
+        # G3 (gig 18/12/2026, MAIN off USB until replugged): USB arrive / remove, the nodes' reset reasons, power check
+        from collections import deque
+
+        self.usb_events: deque[dict[str, Any]] = deque(maxlen=50)
+        self.node_resets: dict[str, dict[str, Any]] = {}  # port -> {reason, time, mac}
+        self.usb_power: dict[str, Any] | None = None
         self._health_wake = threading.Event()
         self._health_thread: threading.Thread | None = None
         self.health_probe: Any = None  # tests: a fake output.ftdi.Probe
@@ -499,7 +505,72 @@ class App:
         midi_bridge.attach(d.link, self.router.handle_mido)  # MIDI nodes -> the MIDI router
         d.link.on_message.append(self._din_out_watch)
         d.link.on_message.append(self._remember_watch)
+        d.link.on_message.append(functools.partial(self._node_log, d))  # G3: the node's own log lines
+        if hasattr(d.link.t, "present"):
+            d.link.t.present = self._port_present  # G3: "gone from USB" when Windows removed it
         d.on_connect = self.setup_node
+
+    # ------------------------------------------------------------------ G3: USB drops
+
+    def _usb_log(self, d: dict[str, Any], what: str) -> None:
+        """G3: every USB serial device that comes or goes, with the time, in the app log and the last 50 here."""
+        if d.get("kind") != "serial":
+            return
+        ev = {"time": time.time(), "event": {"added": "arrive", "removed": "remove"}.get(what, what), "port": d.get("port"),
+              "id": d.get("id"), "name": d.get("name"), "vid_pid": d.get("vid_pid"), "serial_number": d.get("serial_number")}
+        self.usb_events.append(ev)
+        log.info("usb %s %s %s %r SN %s", ev["event"], ev["port"], ev["vid_pid"] or "-", ev["name"],
+                 ev["serial_number"] or "-")
+
+    def _port_present(self, port: str) -> bool:
+        if self.registry is None:
+            return True
+        return any(x.get("port") == port for x in self.registry.all() if x.get("kind") == "serial")
+
+    def _node_log(self, d: Any, m: Any) -> None:
+        """G3: a node's LOG line (firmware 'reset reason: BROWNOUT' at boot and after a port opens) into the app log;
+        the reset reason is kept per port for node_health and the brownout alert."""
+        from .node.protocol import Log
+
+        if not isinstance(m, Log):
+            return
+        text = m.text.strip()
+        port = getattr(d, "port", "?")
+        if text.lower().startswith("reset reason:"):
+            reason = text.split(":", 1)[1].strip().upper()
+            was = self.node_resets.get(port)
+            self.node_resets[port] = {"reason": reason, "time": time.time(), "mac": d.link.node_mac, "port": port}
+            if was is None or was["reason"] != reason:
+                (log.warning if reason in ("BROWNOUT", "PANIC", "WDT", "INT_WDT", "TASK_WDT") else log.info)(
+                    "node on %s: reset reason %s", port, reason)
+            return
+        log.info("node on %s: %s", port, text)
+
+    def usb_alerts(self) -> list[dict[str, Any]]:
+        """G3: USB power saving on (start-up check), and a node reset by a brownout."""
+        out: list[dict[str, Any]] = []
+        pw = self.usb_power
+        if pw is not None and pw.get("result") == "warn":
+            out.append({"kind": "usb_power", "name": "USB power saving", "state": "warn",
+                        "detail": f"{pw['detail']}. Fix: {pw['fix']}"})
+        names = {m: n for m, n in self.engine.rig.nodes}
+        for port, r in list(self.node_resets.items()):
+            if r["reason"] == "BROWNOUT":
+                who = names.get(r.get("mac") or "", "") or f"node on {port}"
+                out.append({"kind": "node_reset", "name": who, "state": "warn",
+                            "detail": f"{who} reset by a brownout: check USB power / hub (cable, a powered hub, "
+                                      "another USB port)"})
+        return out
+
+    def check_usb_power(self) -> dict[str, Any]:
+        from . import usbpower
+
+        self.usb_power = r = usbpower.check()
+        if r["result"] == "warn":
+            log.warning("usb power check: %s", r["detail"])
+        elif r["result"] != "skipped":
+            log.info("usb power check: %s", r["detail"])
+        return r
 
     def start_node_finder(self) -> None:
         """Open every 0.05 node on USB as an output, now and whenever one is plugged in (registry rescans)."""
@@ -507,6 +578,11 @@ class App:
 
         if self.registry is None:
             return
+        self.registry.on_change.append(self._usb_log)  # G3
+        for d in self.registry.all():
+            if d.get("kind") == "serial":
+                log.info("usb present %s %s %r SN %s", d.get("port"), d.get("vid_pid") or "-", d.get("name"),
+                         d.get("serial_number") or "-")
         self.registry.on_change.append(self._usb_changed)
         for d in self.registry.all():
             if finder.is_candidate(d):
@@ -546,7 +622,18 @@ class App:
             drv = self.open_node(port)
         except Exception:  # noqa: BLE001 - busy or gone: the next plug-in tries again
             return
-        mac = finder.probe(drv, timeout=finder.KNOWN_PROBE_S if known else finder.PROBE_S)
+        try:
+            mac = finder.probe(drv, timeout=finder.KNOWN_PROBE_S if known else finder.PROBE_S)
+        except Exception:  # noqa: BLE001 - G3: never leave the port open (held) after a failed probe
+            log.exception("probing %s for a node failed", port)
+            try:
+                drv.close()
+            except Exception:  # noqa: BLE001
+                pass
+            with self._node_lock:
+                if dev_id:
+                    self.probe_failed.add(dev_id)
+            return
         if mac is None and known:
             log.warning("node on %s (in the rig's nodes) didn't answer in %.0f s: unplug and replug it", port,
                         finder.KNOWN_PROBE_S)
@@ -2034,6 +2121,10 @@ class App:
             self.registry.on_change.append(lambda d, what: self._health_wake.set())
 
         def run() -> None:
+            try:
+                self.check_usb_power()  # G3: once at start (Windows)
+            except Exception:  # noqa: BLE001 - a check must never take anything down
+                log.warning("usb power check failed", exc_info=True)
             while True:
                 try:
                     self.check_outputs()
@@ -5568,6 +5659,7 @@ class App:
             out.append({"kind": "midi_loop", "name": f"{self._node_of(lp['from'])} → {self._node_of(lp['to'])}",
                         "state": "warn", "detail": lp["message"]})
         out += self.haze_alerts()
+        out += self.usb_alerts()  # G3
         for n in self.nodes():
             if n.get("mac") and n["state"] in ("offline", "weak"):
                 out.append({"kind": "node", "name": n["name"] or n["mac"], "state": "bad" if n["state"] == "offline" else "warn",
@@ -5645,6 +5737,8 @@ class App:
             "fade_test": self.fade_test.status() if self.fade_test.started is not None else None,  # v10
             "fixtures": self.fixture_view(),
             "nodes": self.nodes(),
+            "usb_events": list(self.usb_events), "node_resets": list(self.node_resets.values()),  # G3
+            "usb_power": self.usb_power,
             "node_midi_out": self.engine.rig.node_midi_out,  # v19: laptop MIDI out to the nodes
             "nodes_forgotten": self._forgotten_list(),
             "node_setup": self.node_setup,

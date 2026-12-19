@@ -2967,5 +2967,15 @@
  "hazetab.fan_idle_min": "min",
  "hazetab.machine_saved": "Haze machine changed (backed up)",
  "hazetab.s_fan": "Fan",
- "fixtures.haze_channels": "Haze channels"
+ "fixtures.haze_channels": "Haze channels",
+ "monitor.usb_title": "USB devices: arrived / removed",
+ "monitor.usb_power": "USB power check: {result} ({detail})",
+ "monitor.usb_power_na": "USB power check: Windows only",
+ "monitor.usb_power_pass": "OK",
+ "monitor.usb_power_warn": "power saving on",
+ "monitor.usb_power_unknown": "couldn't tell",
+ "monitor.usb_reset": "{port}: last reset {reason}",
+ "monitor.usb_arrive": "arrived",
+ "monitor.usb_remove": "removed",
+ "monitor.usb_none": "no USB devices came or went since the app started"
 }

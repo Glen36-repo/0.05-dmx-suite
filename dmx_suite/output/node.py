@@ -62,8 +62,14 @@ class NodeSerialDriver(OutputDriver):
             return {"kind": "output", "name": label, "state": "sim", "detail": "simulated node"}
         t = self.link.t
         if isinstance(t, ReconnectingSerial) and not t.is_open:
+            if t.gone:  # G3: Windows removed the device: only a replug brings it back
+                return {"kind": "output", "name": label, "state": "bad",
+                        "detail": f"{self.port} gone from USB (Windows removed it): unplug and replug it"}
             why = "unplugged" if t.connected_once else "not found"
             return {"kind": "output", "name": label, "state": "bad", "detail": f"{self.port} {why}, retrying"}
+        if self.link.replug:  # G3: reopened twice, reset, still no answer
+            return {"kind": "output", "name": label, "state": "bad",
+                    "detail": f"{self.port} · no reply from node: unplug and replug it"}
         st, at = self.link.stats.last_status, self.link.stats.last_status_at
         if st is None or at is None or time.monotonic() - at > 3.0:
             n = self.link.handshake_tries  # #106: reopened (as a replug) because it hadn't answered
