@@ -56,6 +56,7 @@ function drawTests() {
 // G2: between songs, one input hitting alone for > 10 s (possible ghost notes / crosstalk): amber on its test button,
 // a box with Ignore (adds it to Between songs › Ignore inputs; works under gig lock, backed up)
 function drawGhosts(s) {
+  // redraw-ok: rebuilt only when the ghost list changes (dataset.key) (#71)
   const ghosts = s?.autopilot?.between_detail?.ghosts || [];
   const ids = new Set(ghosts.map((g) => g.input));
   document.querySelectorAll("#drum-tests [data-hit]").forEach((b) => b.classList.toggle("maybe-ghost", ids.has(b.dataset.hit)));

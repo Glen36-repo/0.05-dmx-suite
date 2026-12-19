@@ -834,6 +834,8 @@ class Autopilot:
             # G2: what resets the gap timer / starts a song: activity at or above the floor, and not one input alone
             # (another input with it, or song_start_hits from it within LONE_WINDOW_S); a count-in always does
             act = self.energy.last_activity(now, st.last_activity, st.between)
+            if act is None and st.last_activity is None and not st.between:
+                act = self.energy.last("activity", now)  # the first hit after start-up starts the gap timer
             counted = st.between and self.energy.count_in(now)
             if act is not None or counted:
                 if act is not None:
