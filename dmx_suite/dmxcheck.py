@@ -82,9 +82,10 @@ class MethodCycle:
                 i += 1
             if self._confirm.is_set():
                 step = self.steps[self.current]
+                # saved before it reports "confirmed": the page says "Saved" only once the rig file has it
+                self.save(self.index, {"break_method": step["break_method"], "break_us": step["break_us"]})
                 self.result = {k: step[k] for k in ("step", "label", "break_method", "break_us")}
                 self.state = "confirmed"
-                self.save(self.index, {"break_method": step["break_method"], "break_us": step["break_us"]})
             else:
                 self.state = "stopped" if (self._stop.is_set() or not self._ours()) else "no_response"
                 self.drv.configure(**self.original)
