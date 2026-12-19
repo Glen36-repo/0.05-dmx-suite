@@ -738,7 +738,9 @@ body:has(#page-drum.on) main { max-width: none; } /* bug run 09/12/2026 B1: the 
 .tempo-params input[type=checkbox] { width: auto; }
 .tempo-params .tempo-group { grid-column: 1 / -1; margin: 6px 0 0; font-size: var(--fs-meta); }
 .tempo-wait:empty { display: none; }
-.kit-table input.num { width: 56px; } .kit-table input.notes { width: 80px; }
+.kit-table input.num { width: 48px; padding: 0 4px; -moz-appearance: textfield; appearance: textfield; } /* G2: room for Activity floor */
+.kit-table input.num::-webkit-inner-spin-button, .kit-table input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.kit-table input.notes { width: 80px; }
 /* B1: the Trigger field takes the spare width (input.wide's 260 px minimum made the table wider than the page) */
 .kit-table input.wide { min-width: 120px; width: 100%; }
 .kit-table td:has(> input.wide) { width: 100%; }
