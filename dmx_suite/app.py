@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -210,10 +211,25 @@ class App:
         self.waiting_for_output = False  # v7 start-up: the Autopilot comes on once an output is connected
         self.launch_notes: list[str] = []  # v7: e.g. the last show file wasn't found
         self.on_restart: Any = None  # restart the app on another show file (set by the cli)
+        # G5 (gig 19/12/2026: two copies fought over the ports): this copy's lock state, the second-launch notice and
+        # 'Switch to <file>?' prompt; the window shell sets front_hook; tests replace instance_alive / instance_kill
+        from . import instance as _instance
+
+        self.instance: dict[str, Any] = {"lock": None, "notice": None, "notice_at": None, "switch": None}
+        self.front_hook: Any = None
+        self.instance_alive = _instance.pid_alive
+        self.instance_kill = _instance._kill
         self.store = ShowStore(files.root, self._store_locked)
         from .calibration import Calibrator
 
         self.calibration = Calibrator(self)  # v9 calibration wizard
+        # H: held heads let go after hold_release_s, on Autopilot start and on Next look - not during a set-up session
+        self.engine.hold_keep = self.calibration.session_open
+        self.autopilot.bar_wait = self._bar_wait  # G7: timers snap to the next bar while a tempo is known
+        self.autopilot.bar_len = lambda: 240.0 / float(self.ctl.tempo.bpm) if self.ctl.tempo.bpm else None  # G8 / G9
+        self.autopilot.energy.label = self._input_label  # G8: crash = a cymbal named / zoned crash
+        self.autopilot.drums_present = self._drums_present()  # G7: Drum mode's default
+        self.autopilot.on_release_holds = lambda why: self.engine.release_positions(None, why)
         from .curvematch import Matcher
 
         self.matcher = Matcher(self)  # v10 match wizard (fixture light curves)
@@ -1259,7 +1275,7 @@ class App:
         except ConfigError as e:
             raise ValueError(str(e)) from e
         confirm = changes.pop("confirm_long_pulse", False)
-        if set(changes) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
+        if set(changes) & {"pulse_level", "pulse_on_s", "pulse_every_s", "boost_level", "boost_s"}:
             self.engine.haze.preset = None  # v12.1: Auto settings set by hand replace the preset in use
         log.info("haze settings %s (%s) on rig %s: %s", "saved" if save else "tried", source, rig_name,
                  {**changes, **({"long_pulse_ok": True} if confirm else {})})
@@ -1284,8 +1300,13 @@ class App:
                                        if t.kind == Kind.HAZE]
         types += [{"key": k, "name": d["name"], "mode": "2ch" if "haze_fan" in d["channels"] else "1ch", "builtin": True}
                   for k, d in BUILTIN.items() if k not in p.types]
+        n = len(m.type.channels) if m else 0
         return {"machine_id": m.id if m else None, "machine_type": m.type.key if m else None,
-                "machine_mode": m.type.haze_mode if m else None, "machine_types": types}
+                "machine_mode": m.type.haze_mode if m else None, "machine_types": types,
+                # G12: the Haze page header (machine · channels · address)
+                "machine_name": m.type.name if m else None, "machine_channels": n,
+                "machine_address": (f"U{m.universe} " if m and len(set(e.rig.universes)) > 1 else "")
+                + (f"DMX {m.address}" + (f"–{m.address + n - 1}" if n > 1 else "") if m else "")}
 
     def haze_machine(self, fixture: str | None = None, type_key: str | None = None, mode: str | None = None) -> dict[str, Any]:
         """G1 (Perform › Haze › Machine, Fixtures › Fixture types): change the haze machine's fixture type (a built-in
@@ -1371,7 +1392,7 @@ class App:
         h = self.engine.haze
         c = h.cfg
         new = {"name": name, "mode": "pulse", "pulse_level": round(h.pulse_level * 100, 1), "pulse_on_s": c.pulse_on_s,
-               "pulse_every_s": c.pulse_every_s, "variation_pct": c.variation_pct,
+               "pulse_every_s": c.pulse_every_s,
                "boost_level": round(c.boost_level * 100, 1), "boost_s": c.boost_s}
         presets = [preset_out(p) for p in h.presets]
         names = [p["name"] for p in presets]
@@ -2016,6 +2037,9 @@ class App:
                              f"(not {sorted(bad)})")
         outs[index] = {**outs[index], **{k: v for k, v in changes.items() if v is not None}}
         parse_outputs(outs)  # checked before writing
+        why = self.output_port_conflict(outs[index])  # G5: Open DMX can't take MAIN's port, nor a node an FTDI one
+        if why:
+            raise ValueError(why)
         data["outputs"] = outs
         bid = self.store.put("rig", rig_name, data, f"output {index + 1} on rig {rig_name}")
         notes = self.reload()
@@ -2190,6 +2214,84 @@ class App:
             self._lp_cache = (key, layout_problems(rig))
         return self._lp_cache[1]
 
+    # ------------------------------------------------------------------ G5: one copy per laptop
+
+    def _port_held_by(self, d: Any) -> dict[str, Any] | None:
+        """A driver whose port won't open because another copy of this app holds it: {pid, exe, message}."""
+        from . import instance
+
+        try:
+            status = d.status()
+        except Exception:  # noqa: BLE001 - a driver's status must never break the status bar
+            return None
+        err = str(status.get("last_error") or "")
+        t = getattr(getattr(d, "link", None), "t", None)
+        err = err or str(getattr(t, "last_error", "") or "")
+        holder = instance.port_holder(err, alive=self.instance_alive)
+        if holder is None:
+            return None
+        port = str((d.cfg or {}).get("port") or getattr(d, "port", "") or "the port")
+        return {**holder, "message": instance.held_message(port, holder)}
+
+    def output_port_conflict(self, o: dict[str, Any]) -> str | None:
+        """G5 output guard for one `outputs:` entry, from the devices plugged in now (None when it's fine)."""
+        from .instance import port_kind_conflict
+
+        if self.registry is None:
+            return None
+        port = o.get("port")
+        if o.get("device"):
+            port = self.registry.port_for(o["device"]) or port
+        return port_kind_conflict(str(o.get("driver") or ""), str(port or ""), self.registry.all())
+
+    def second_launch(self, shows: Any) -> dict[str, Any]:
+        """Another copy was started: bring this window to the front and say so; a different show file only after a yes
+        (`instance_switch`)."""
+        from .instance import ALREADY_OPEN
+
+        now = time.time()
+        self.instance["notice_at"] = now
+        self.instance["notice"] = ALREADY_OPEN
+        hook = getattr(self, "front_hook", None)
+        if hook is not None:
+            try:
+                hook()
+            except Exception:  # noqa: BLE001 - the window may be closing
+                log.exception("bring window to front failed")
+        want = str(shows or "").strip()
+        cur = self.current_show_path()
+        switch = bool(want) and Path(want).resolve() != Path(cur).resolve()
+        self.instance["switch"] = {"file": want, "at": now} if switch else None
+        log.info("instance: second launch%s: brought this copy to the front", f" with {want}" if switch else "")
+        return {"already_open": True, "switch": switch, "file": want if switch else None}
+
+    def current_show_path(self) -> str:
+        """The show this copy runs: its .dms file, else the show folder."""
+        p = self.project
+        return str(p.dms) if p is not None else str(self.files.root)
+
+    def instance_view(self) -> dict[str, Any]:
+        return {"pid": os.getpid(), "show": self.current_show_path(), "lock": self.instance.get("lock"),
+                "notice": self.instance.get("notice"), "notice_at": self.instance.get("notice_at"),
+                "switch": self.instance.get("switch")}
+
+    def instance_switch_answer(self, yes: bool) -> dict[str, Any] | None:
+        """The 'Switch to <file>?' answer: the file to open on yes (the server restarts on it), None on no."""
+        sw = self.instance.get("switch")
+        self.instance["switch"] = None
+        if not yes or not sw:
+            return None
+        return sw
+
+    def close_other_copy(self, pid: int, confirm: bool = False) -> dict[str, Any]:
+        """G5: Close the other copy (the held-port alert). Only after a confirm, and only the other copy's PID."""
+        from . import instance
+
+        if not confirm:
+            raise ValueError("close the other copy: confirm first (confirm: true)")
+        instance.kill_other(int(pid), alive=self.instance_alive, kill=self.instance_kill)
+        return {"closed": int(pid)}
+
     def devices(self) -> list[dict[str, Any]]:
         """Everything outside the engine, for the status bar: kind, name, state (ok/warn/bad/sim/idle), detail."""
         out: list[dict[str, Any]] = []
@@ -2224,6 +2326,11 @@ class App:
                 st["model"] = found["name"] if found else st["name"]
                 st["name"] = cfg.get("alias") or (found or {}).get("name") or st["name"]
             unis = [u for u in (sorted(set(self.engine.rig.universes)) or [0]) if d.carries(u)]
+            if st.get("state") == "bad":  # G5: a port held by another copy of this app says which, with a way out
+                held = self._port_held_by(d)
+                if held is not None:
+                    st["detail"] = held["message"]
+                    st["action"] = {"id": "close_other", "pid": held["pid"]}
             if unis and st.get("state") != "sim":  # which universe(s) it carries, at the front
                 st["detail"] = f"U{','.join(map(str, unis))} · {st['detail']}"
             out.append(st)
@@ -2417,6 +2524,7 @@ class App:
             files.inputs, files.midimap = inputs, mp
             self.router.map = mp
             self.router.inputs = inputs
+            self.autopilot.drums_present = self._drums_present()  # G7
             self._load_seen_doc(files.root)
             self.files_rev += 1
 
@@ -2473,6 +2581,7 @@ class App:
             self.ctl.files = new
             self.router.map = new.midimap
             self.router.inputs = new.inputs
+            self.autopilot.drums_present = self._drums_present()  # G7
             self.ctl.replay()
             self._replay_standby()  # v27
             notes.append(f"rig {new.rig.name} updated live")
@@ -2548,7 +2657,7 @@ class App:
                 self.bus.add(inp.id, inp.roles, inp.strength(m.value), now, m.value, inp.activity_floor)  # G2: raw vel
                 # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag;
                 # v11: never from a Drum page test hit
-                if not self.router.test_hit:
+                if not self.router.test_hit and self.autopilot.drum_mode:  # G7: no drum tempo with Drum mode off
                     self.ctl.tempo.hit(inp.roles, m.value, now, inp.tempo_weight, inp.tempo_floor, inp.tempo)
             if m.type == "note" and inp.trigger:
                 self._kit_trigger(inp.trigger)
@@ -4007,6 +4116,40 @@ class App:
             self.save_autopilot({"between": {"on": want}})
         return f"between songs {'on' if want else 'off'}"
 
+    def set_drum_mode(self, on: bool | None = None) -> str:
+        """G7: Drum mode on / off (None = toggle) - the rig's `autopilot: drum_mode`, saved (backed up). A performance
+        control like Between songs: works under gig lock (only the gig lock is lifted for this one change)."""
+        want = (not self.autopilot.drum_mode) if on is None else bool(on)
+        with self.store.recovery():
+            self.save_autopilot({"drum_mode": want})
+        return f"drum mode {'on' if want else 'off'}"
+
+    def _drums_present(self) -> bool:
+        """G7: the show has drum inputs (a kit, or inputs with a drum role): Drum mode's default."""
+        from .autopilot import DRUM_ROLES
+
+        ins = getattr(self.router, "inputs", None) if self.router is not None else None
+        for i in (getattr(ins, "inputs", None) or {}).values():
+            if getattr(i, "kit", None) or set(getattr(i, "roles", ()) or ()) & set(DRUM_ROLES):
+                return True
+        return False
+
+    def _bar_wait(self, now: float) -> float | None:
+        """G7: seconds to the next bar (4 beats) while a tempo is known; None = no tempo (timers on the clock)."""
+        from .tempo import BEAT_S
+
+        tc = self.ctl.tempo
+        if not tc.bpm:
+            return None
+        beats = tc.eff(now) / BEAT_S
+        left = (4 - (beats % 4)) % 4
+        return left * 60.0 / float(tc.bpm)  # beats left at the tempo heard
+
+    def _input_label(self, iid: str) -> str:
+        """G8: an input's id, name and kit zone in one string (crash / ride / hat by name)."""
+        i = self.router.inputs.inputs.get(iid) if self.router is not None else None
+        return " ".join(str(x) for x in (iid, getattr(i, "name", ""), getattr(i, "kit", "") or "") if x)
+
     def _input_name(self, iid: str) -> str:
         i = self.router.inputs.inputs.get(iid) if self.router is not None else None
         return i.name if i is not None else iid
@@ -4354,6 +4497,12 @@ class App:
             return action.replace("_", "-")
         if action == "between_toggle":  # v12.1: the Between songs switch (a performance control)
             return self.set_between(None if p.get("on") is None else bool(p["on"]))
+        if action == "between_look":  # G7: the Between look button (works under gig lock)
+            return ap.between_look(None if p.get("on") is None else bool(p["on"]), now)
+        if action == "alert_mute_toggle":  # G11: alert sound off / back (a performance control: works under gig lock)
+            return self.alert_center.toggle_mute()
+        if action == "drum_mode_toggle":  # G7: Drum mode (a performance control: works under gig lock)
+            return self.set_drum_mode(None if p.get("on") is None else bool(p["on"]))
         if action == "between_ignore":  # G2: a possible ghost input -> Between songs › Ignore inputs
             return self.between_ignore(str(p.get("input", "")))
         if action == "standby_toggle":  # v27: the STANDBY key (a performance control: works under gig lock)
@@ -5663,7 +5812,8 @@ class App:
         for n in self.nodes():
             if n.get("mac") and n["state"] in ("offline", "weak"):
                 out.append({"kind": "node", "name": n["name"] or n["mac"], "state": "bad" if n["state"] == "offline" else "warn",
-                            "detail": f"{n['name'] or n['mac']} {n['state']}"})
+                            "detail": f"{n['name'] or n['mac']} {n['state']}",
+                            "unnamed": not n["name"]})  # G11: asked once to name or ignore it
         return out
 
     def haze_alerts(self) -> list[dict[str, Any]]:
@@ -5687,7 +5837,7 @@ class App:
         return out
 
     def alerts_view(self) -> dict[str, Any]:
-        self.alert_center.update(self.alert_devices())
+        self.alert_center.update(self.alert_devices(), gig_lock=self.gig_lock)  # G11: gig lock beeps critical only
         return self.alert_center.snapshot()
 
     def snapshot(self) -> dict[str, Any]:
@@ -5726,7 +5876,8 @@ class App:
                      "since_output_s": hz.since_output_s, "duty_10min_pct": hz.duty_10min_pct,  # G4
                      "presets": [preset_out(p) for p in e.haze.presets], "saved": e.rig.haze.to_dict(),
                      "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE],
-                     "fan_pct": round(hz.fan_level * 100, 1), **self.haze_machine_info()},  # G1
+                     "fan_pct": round(hz.fan_level * 100, 1), **self.haze_machine_info(),  # G1
+                     "history": e.haze.history(e.clock())},  # G12: the Haze page timeline
             "now": n.__dict__,
             "describe": self.ctl.describe(),
             "preview_s": e.previewing,
@@ -5744,6 +5895,8 @@ class App:
             "node_setup": self.node_setup,
             "alerts": self._recent_alerts(),
             "alert_center": self.alerts_view(),
+            "instance": self.instance_view(),  # G5: second launch notice / switch prompt
+            "held_heads": self.engine.held_view(),  # H: heads held by Test / aim, and when they let go
             "autopilot": {**self.autopilot.status(e.clock()), **self.standby_status(),  # v27: standby fields too
                           "darkness": self.darkness.status(e.clock()),
                           "crossfade": self.crossfade_status(now), "head_trim": self.trim_status(),
@@ -5776,7 +5929,7 @@ class App:
         """Everything the 3D window draws that doesn't change frame to frame: stage, room, every light's place
         (with confirmed / seeded / calibrated / approximate flags), props, fixture figures and channel maps, calibration
         marks, stage points, room zones, saved cameras. Refetched by the window when the show files change."""
-        from .place3d import counts, placements, room_view, stage_size, type_figures
+        from .place3d import aim_check, counts, placements, room_view, stage_size, type_figures
         from .showpoints import view as points_show_view
         from .stagecal import pose_warnings, room_zone_dict
 
@@ -5806,10 +5959,12 @@ class App:
                               "reverse": bool(getattr(full.get(f.id), "reverse", False))} for f in rig.fixtures],
                 "types": types, "props": list(rig.props), "counts": counts(pl),
                 "pose_warnings": pose_warnings(rig),  # #101 / #103: shared poses, 3D place vs calibration mount
+                "aim_mismatch": [c for c in aim_check(rig) if not c["ok"]],  # G10: DMX sent vs the 3D beam > 1°
                 "marks": {k: list(v) for k, v in (cal.marks.items() if cal is not None and getattr(cal, "marks", None) else [])},
                 "points": {n: list(p.at) for n, p in rig.points.items() if p.at is not None},
                 "room_zones": [{**room_zone_dict(b), "type": b.type} for b in rig.room_zones],
-                "points_show": points_show_view(rig),  # v26 B3: show-wide points, aims, zones, safe park, report
+                # v26 B3: show-wide points, aims, zones, safe park, report; G10 (#100): restore shared places offer
+                "points_show": {**points_show_view(rig), "restore_places": self.store.point_places_backup()},
                 "centre": {"x": lay[0], "y": lay[1]}, "exempt": sorted(rig.exempt),
                 "head_limits": {k: {"pan": list(v.pan), "tilt": list(v.tilt)} for k, v in rig.head_limits.items()},
                 "profile": rig.profile.summary(), "simulator": self.simulated_output()}
@@ -5834,7 +5989,8 @@ class App:
                 "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0),
                 "running": self.ctl.mode != "look",
                 "focus": getattr(self, "view3d_focus", None), "gig_lock": bool(self.gig_lock),
-                "follow": getattr(getattr(self.files.palettes, "stage", None), "follow", None)}
+                "follow": getattr(getattr(self.files.palettes, "stage", None), "follow", None),
+                "held_heads": e.held_view()}  # H: the 3D window's Held badges
 
     def view3d_select(self, ids: list[str], by: str = "", focus: bool = False) -> dict[str, Any]:
         """v13: the lights selected in a 3D window or on the Layout page; the other side follows (through the state
@@ -5934,7 +6090,7 @@ class App:
                         and not isinstance(v.get("face"), bool) and abs((float(v["face"]) - was + 180) % 360 - 180) > 0.01):
                     cleared.append(str(fid))
                 if v.get("at") is not None and live_rig.pose(str(fid)) is not None and str(fid) not in cleared:
-                    moved[str(fid)] = v.pop("at")
+                    moved[str(fid)] = v["at"]  # G10: the 3D place moves and the head aims from it
             fixed[str(fid)] = v
         positions = fixed
         with self.store.edit():
@@ -5954,11 +6110,15 @@ class App:
             if moved:
                 cal = dict(data.get("calibration") or {})
                 heads = dict(cal.get("heads") or {})
+                from .place3d import beam_origin, head_size
+
                 for fid, at in moved.items():
                     if fid in heads:
                         if not isinstance(at, (list, tuple)) or len(at) != 3:
                             raise ValueError(f"{fid} at: [x, y, z] in metres")
-                        heads[fid] = {**heads[fid], "pos": [round(float(x), 4) for x in at], "source": "edited"}
+                        rot = heads[fid].get("rot") or [0.0, 0.0, 0.0]
+                        heads[fid] = {**heads[fid], "pos": list(beam_origin(at, rot, head_size(live_rig, fid))),
+                                      "source": "edited"}
                 cal["heads"] = heads
                 data["calibration"] = cal
             for fid, v in positions.items():

@@ -160,8 +160,8 @@ def test_aim_is_refused_under_gig_lock_and_while_a_show_runs(app):
         aim_at(app, ["mh_a"], 0, 2, 0)
     app.set_gig_lock(False)
     app.autopilot.set_on(True, app.t.t)
-    with pytest.raises(ValueError, match="stop the show"):
-        aim_at(app, ["mh_a"], 0, 2, 0)
+    # H (gig 19/12/2026): with the Autopilot on, aim holds only the heads it moves (was refused)
+    assert aim_at(app, ["mh_a"], 0, 2, 0)["moved"] == ["mh_a"] and set(app.engine.position_override) == {"mh_a"}
     app.autopilot.set_on(False, app.t.t)
 
 

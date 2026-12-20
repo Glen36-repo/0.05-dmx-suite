@@ -192,7 +192,8 @@ def test_fill_and_crash_forces_an_early_change(app):
     ap.set_on(True, app.t.t)
     app.t.advance(5)
     ap.tick(app.t.t)
-    hits(app.bus, app.t.t, 6, 0.1, roles=("snare", "activity"))
+    for k in range(6):  # G8 (20/12/2026): a fill is toms + snare (2+ toms), over 1.5 x the groove's tom + snare rate
+        app.bus.add("x", ["tom" if k % 2 else "snare", "activity"], 0.8, app.t.t + k * 0.1)
     app.bus.add("crash", ["cymbal", "activity"], 1.0, app.t.t + 0.65)
     app.t.advance(0.8)
     d = ap.tick(app.t.t)

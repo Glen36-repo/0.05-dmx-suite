@@ -153,9 +153,9 @@ class BeamMatch:
         cal["heads"] = heads
         data = self.cal._data()
         data["calibration"] = cal
-        from .place3d import sync_place
+        from .place3d import head_size, sync_place
 
-        sync_place(data, fid, r.pose)  # #103: pose (hung / upright) follows the mount
+        sync_place(data, fid, r.pose, head_size(self.rig, fid))  # #103: pose (hung / upright) follows the mount
         places = dict(data.get("place3d") or {})
         if fid in places:  # the refined front of the base, for the 3D model (place3d is otherwise unused once matched)
             places[fid] = {**places[fid], "face": round(r.facing, 1)}

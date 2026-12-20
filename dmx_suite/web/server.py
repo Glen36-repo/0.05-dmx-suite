@@ -50,7 +50,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 DEFAULT_PORT = 8505
 # what Claude's token may change (everything else is the people at the laptop's call)
 MAX_UPLOAD = 20 * 1024 * 1024
-CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view", "/api/steps/render",
+CLAUDE_WRITES = ("/api/alerts",  # G11: set_alert_sound, mute_alert
+                 "/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view", "/api/steps/render",
                  "/api/routing/output", "/api/claude/haze",
                  "/api/haze/settings", "/api/haze/machine", "/api/devices/set",
                  "/api/nodes/assign", "/api/validate/scene", "/api/undo/claude", "/api/ride/check",
@@ -62,6 +63,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/look",  # v15 Looks: hold / exit a saved look (Claude: refused under gig lock)
                  "/api/autopilot/power",  # #104: start / stop the Autopilot (Claude: refused under gig lock)
+                 "/api/autopilot/mode",  # G7: Drum mode, the Between look (Claude: refused under gig lock)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
                  "/api/autopilot/move_master",  # v22 Move FX master size (a live control, like the head trim)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
@@ -141,7 +143,8 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
                 e.haze_preset(str(a.get("preset", "")), source=src)
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
-        elif act in ("toggle", "preset_next", "preset_prev", "more", "less", "pulse_now", "level"):  # v12.1 Haze tab
+        elif act in ("toggle", "preset_next", "preset_prev", "more", "less", "pulse_now", "level",
+                     "fan_level"):  # v12.1 Haze tab (G12: fan_level, level target "mode")
             try:
                 if act == "toggle":
                     e.haze_call("toggle", source=src)
@@ -151,13 +154,15 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
                     e.haze_call("nudge", 1 if act == "more" else -1, source=src)
                 elif act == "pulse_now":
                     e.haze_call("pulse_now", source=src)
+                elif act == "fan_level":
+                    e.haze_call("set_fan_level", _f(a, "level"), source=src)
                 else:
-                    e.haze_call("set_level", _f(a, "level"), source=src)
+                    e.haze_call("set_level", _f(a, "level"), "mode" if a.get("target") == "mode" else "manual", source=src)
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
         else:
             raise ApiError(400, "haze action: off, manual, pulse, toggle, toggle_manual, boost, release, preset, "
-                                "preset_next, preset_prev, more, less, pulse_now, level")
+                                "preset_next, preset_prev, more, less, pulse_now, level, fan_level")
     elif cmd == "show":
         c.select_show(a["show"], a.get("set"))
     elif cmd == "set":
@@ -206,9 +211,9 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
             e.override_position(a["fixture"])
         else:
             e.override_position(a["fixture"], _f(a, "pan"), _f(a, "tilt"))
-    elif cmd == "release_positions":
-        for fid in list(e.position_override):
-            e.override_position(fid)
+    elif cmd == "release_positions":  # H: all, or `heads` [ids]
+        heads = a.get("heads")
+        e.release_positions(None if not heads else [str(h) for h in heads], f"released by {a.get('by') or 'hand'}")
     elif cmd == "preview_end":
         e.end_preview()
     elif cmd == "flash_test":  # drum-flash check from the setup page
@@ -406,6 +411,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, self._access_status())
             if path == "/api/ping":
                 return self._json(200, {"ok": True, "gig_lock": app.gig_lock})
+            if path == "/api/instance":  # G5 / G6: this copy's PID and show (the MCP follows it)
+                return self._json(200, app.instance_view())
             if path == "/api/effects":
                 return self._json(200, app.effects_catalogue())
             if path == "/api/settings":
@@ -533,7 +540,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/points/show":  # v26 B3: show-wide points, zones, safe park, migration report
                 from ..showpoints import view as points_show_view
 
-                return self._json(200, points_show_view(app.engine.rig))
+                # G10 (#100): points sharing one place get an offer to restore them from a backup where they were apart
+                return self._json(200, {**points_show_view(app.engine.rig), "restore_places": app.store.point_places_backup()})
             if path == "/api/points":  # head points of the running rig, plus what each is used by
                 rig = app.engine.rig
                 from ..stagepoints import points_view
@@ -564,7 +572,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 n = int(q.get("n", 50))
                 from ..autopilot import DEFAULTS as AP_DEFAULTS
 
-                return self._json(200, {"status": {**app.autopilot.status(app.engine.clock()), **app.standby_status()},  # v27
+                return self._json(200, {"status": {**app.autopilot.status(app.engine.clock()), **app.standby_status(),  # v27
+                                                   "held_heads": app.engine.held_view()},  # H
                                         "log": app.autopilot.log_since(n),
                                         "priority": app.priority(), "config": app.autopilot.cfg,
                                         "head_trim": app.trim_status(),  # v14
@@ -716,6 +725,22 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 raise ApiError(409, "this copy of the app can't switch show files; restart it with the file")
             app.on_restart(target)
             return {"ok": True, "restarting": True, "file": str(target)}
+
+        def _instance(self, action: str, b: dict) -> dict[str, Any]:
+            """G5: `second` (another copy was launched: front + notice + maybe 'Switch to <file>?'), `switch` (the
+            answer: yes opens the file, no keeps this one), `close_other` (the held-port alert, confirmed)."""
+            if not self._local():
+                raise PermissionError("only on the laptop")
+            if action == "second":
+                return {"ok": True, **app.second_launch(b.get("shows"))}
+            if action == "switch":
+                sw = app.instance_switch_answer(bool(b.get("yes")))
+                if sw is None:
+                    return {"ok": True, "switched": False}
+                return {**self._switch(Path(sw["file"]), b), "switched": True}
+            if action == "close_other":
+                return {"ok": True, **app.close_other_copy(int(b["pid"]), bool(b.get("confirm")))}
+            raise ApiError(404, f"unknown instance action {action!r}")
 
         def _project(self, action: str, b: dict) -> dict[str, Any]:
             from ..package import DmsError, create, is_dms, pack
@@ -985,6 +1010,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, self._ofl_import(body))
             if path.startswith("/api/project/") and method == "POST":
                 return self._json(200, self._project(path.rsplit("/", 1)[1], body))
+            if path.startswith("/api/instance/") and method == "POST":  # G5: second launch, switch prompt, other copy
+                return self._json(200, self._instance(path.rsplit("/", 1)[1], body))
             if path in ("/api/undo", "/api/redo", "/api/undo/claude") and method == "POST":
                 if path == "/api/redo":
                     done = app.store.redo()
@@ -1015,7 +1042,17 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     if r.get("ran"):
                         app.reload()
                     return self._json(200, {"ok": True, **r})
-                raise ApiError(400, "points action: test, fine, starter, preview, migrate or migrate_preview")
+                if a == "release":  # H: held heads go back to the show / Autopilot (a live control: fine under gig lock)
+                    heads = body.get("heads")
+                    gone = app.engine.release_positions([str(h) for h in heads] if heads else None,
+                                                        "released by " + ("claude" if self._is_claude() else "hand"))
+                    return self._json(200, {"ok": True, "released": gone})
+                if a == "restore_places":  # G10 (#100): Restore places from backup <id>
+                    bid = app.store.restore_point_places(str(body.get("backup") or "") or None)
+                    app.reload()
+                    return self._json(200, {"ok": True, "backup": bid})
+                raise ApiError(400, "points action: test, fine, starter, preview, migrate, migrate_preview, release or "
+                                    "restore_places")
             if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
                 from ..stagepoints import set_follow
 
@@ -1136,6 +1173,22 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     raise ApiError(400, "on: true or false")
                 res = app.ride_action("autopilot", {"state": "on" if body["on"] else "off"})
                 return self._json(200, {"ok": True, "result": res, "on": bool(app.autopilot.st.on)})
+            if path == "/api/ride/mode" and method == "POST":  # G7: Drum mode / the Between look (Claude: not under gig lock)
+                if self._is_claude():
+                    app.require_unlocked("Claude changing Drum mode or the between-songs look")
+                said: list[str] = []
+                if "drum_mode" in body:
+                    said.append(app.set_drum_mode(None if body["drum_mode"] is None else bool(body["drum_mode"])))
+                if "between_look" in body:
+                    v = body["between_look"]
+                    try:
+                        said.append(app.autopilot.between_look(None if v is None else bool(v), app.engine.clock()))
+                    except ValueError as e:
+                        raise ApiError(409, str(e)) from e
+                if not said:
+                    raise ApiError(400, "give drum_mode and / or between_look")
+                return self._json(200, {"ok": True, "result": "; ".join(said), "drum_mode": app.autopilot.drum_mode,
+                                        "between": bool(app.autopilot.st.between)})
             if path == "/api/ride/look" and method == "POST":  # v15 Looks for Claude (the page uses /api/autopilot/action)
                 if self._is_claude():
                     app.require_unlocked("Claude holding or exiting a look")
@@ -1379,8 +1432,17 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                         ac.mute(str(body["id"]), bool(body.get("on", True)))
                     elif a == "quiet":
                         ac.set_quiet(bool(body.get("on", True)))
+                    elif a == "sound":  # G11: off / critical / all (works under gig lock)
+                        ac.set_sound(str(body.get("sound", "")))
+                    elif a == "sound_toggle":  # G11
+                        ac.toggle_mute()
+                    elif a == "ignore":  # G11: an unnamed / unknown device never alerts
+                        ac.ignore(str(body["id"]), bool(body.get("on", True)))
+                    elif a == "mute_device":  # G11: Claude's mute_alert {device, on}
+                        ac.mute(ac.find(str(body.get("device", ""))), bool(body.get("on", True)))
                     else:
-                        raise ApiError(400, "alerts action: dismiss, minimise, snooze, mute or quiet")
+                        raise ApiError(400, "alerts action: dismiss, minimise, snooze, mute, mute_device, quiet, sound, "
+                                            "sound_toggle or ignore")
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
                 return self._json(200, {"ok": True, **app.alerts_view()})

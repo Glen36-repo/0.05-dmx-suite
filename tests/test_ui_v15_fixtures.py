@@ -132,6 +132,7 @@ def test_haze_machine_one_value_two_places(ui):
     assert _wait(page, lambda: (_rig(root, "full").get("haze") or {}).get("machine") == "smoke")
     go(page, "haze")
     page.wait_for_function("document.querySelector('[data-hz=machine]')?.value === 'smoke'")
+    page.evaluate("document.getElementById('hz-more-machine').open = true")  # Machine is under More (G12)
     page.select_option("[data-hz=machine]", "")  # back to every haze light, from the Haze tab
     assert _wait(page, lambda: not (_rig(root, "full").get("haze") or {}).get("machine"))
     fixtures_page(page, "rig")

@@ -265,15 +265,63 @@ def mount_pose(mount: str, current: str | None = None) -> str | None:
     return current if current in ok else ok[0]
 
 
-def sync_place(data: dict[str, Any], fid: str, pose: Any) -> None:
+AIM_TOL_DEG = 1.0  # G10: the solver's beam and the 3D view's beam must agree this closely
+
+
+def aim_check(rig: Any) -> list[dict[str, Any]]:
+    """G10: for every head with a pose and every placed stage point, the beam the sent DMX gives (the solver's aim,
+    back through the pose) against the 3D view's beam (from the head's 3D place + lens height to the point). One
+    entry per head with its worst point; `ok` False above AIM_TOL_DEG. Points a head can't reach are left out."""
+    from . import stagegeo as g
+
+    saved = getattr(rig, "place3d", None) or {}
+    points = {n: p.at for n, p in (getattr(rig, "points", None) or {}).items() if getattr(p, "at", None) is not None}
+    out: list[dict[str, Any]] = []
+    for f in rig.fixtures:
+        pose = rig.pose(f.id) if f.type.has("pan") and not f.type.colour_only else None
+        if pose is None or not points:
+            continue
+        size = head_size(rig, f.id)
+        base = saved[f.id]["at"] if f.id in saved else base_of(pose.pos, pose.rot, size)
+        origin = beam_origin(base, pose.rot, size)  # where the 3D view draws the beam leaving the head
+        lim = rig.limit(f.id)
+        worst: tuple[float, str] | None = None
+        for name, at in points.items():
+            try:
+                a = g.aim_point(pose, tuple(at), (lim.pan, lim.tilt))
+            except g.CalibrationError:
+                continue
+            if not a.reachable:
+                continue
+            want = g.sub(tuple(at), origin)
+            if g.norm(want) < 1e-6:
+                continue
+            deg = math.degrees(g.angle(g.beam(pose, a.pan, a.tilt), want))
+            if worst is None or deg > worst[0]:
+                worst = (deg, name)
+        if worst is not None:
+            out.append({"head": f.id, "point": worst[1], "deg": round(worst[0], 2), "ok": worst[0] <= AIM_TOL_DEG})
+    return out
+
+
+def head_size(rig: Any, fid: str) -> list[float] | None:
+    """G10: a head's size_m (its type's, else the kind default) - the lens height comes from it."""
+    f = rig.patch.fixtures.get(fid) if rig is not None else None
+    return type_figures(f.type).get("size_m") if f is not None else None
+
+
+def sync_place(data: dict[str, Any], fid: str, pose: Any, size_m: list[float] | None = None) -> None:
     """#103: a calibration being saved (rig data, in place) brings the head's 3D place along: pose (hung / upright from
-    the pose's mount) and face (the front of the base the pose gives). Only a head that has a place3d entry."""
+    the pose's mount) and face (the front of the base the pose gives). G10: and its place - `at` is the base under the
+    pose's beam origin, so the head aims from where the 3D view draws it (created when the head had no place3d)."""
     from . import stagegeo as g
 
     places = dict(data.get("place3d") or {})
     if fid not in places:
-        return
+        places[fid] = {"at": base_of(pose.pos, pose.rot, size_m), "pose": mount_pose(pose.mount) or "floor",
+                       "face": 0.0, "tilt": 0.0}
     p = dict(places[fid])
+    p["at"] = base_of(pose.pos, pose.rot, size_m)
     want = mount_pose(pose.mount, p.get("pose"))
     if want is not None:
         p["pose"] = want
@@ -283,6 +331,28 @@ def sync_place(data: dict[str, Any], fid: str, pose: Any) -> None:
 
 
 LENS_H = 0.75  # the beam leaves the head this far up its height (js/view3d/models.js approxPose)
+
+
+def lens_offset(rot: Any, size_m: list[float] | None = None) -> tuple[float, float, float]:
+    """G10: base -> beam origin: the lens height up the yoke axis (the pose's head z in the room)."""
+    from . import stagegeo as g
+
+    z = g.mat_vec(g.rotation(tuple(float(v) for v in rot)), (0.0, 0.0, 1.0))  # type: ignore[arg-type]
+    h = (size_m or [0.3, 0.3, 0.45])[2] * LENS_H
+    return (z[0] * h, z[1] * h, z[2] * h)
+
+
+def beam_origin(at: Any, rot: Any, size_m: list[float] | None = None) -> tuple[float, float, float]:
+    """G10: where a head's beam leaves it - its 3D place (the base) plus the lens height up its yoke axis. The 3D
+    view's placeHead puts the tilt pivot here, so the DMX solve and the picture agree."""
+    o = lens_offset(rot, size_m)
+    return (round(float(at[0]) + o[0], 4), round(float(at[1]) + o[1], 4), round(float(at[2]) + o[2], 4))
+
+
+def base_of(pos: Any, rot: Any, size_m: list[float] | None = None) -> list[float]:
+    """G10: the reverse of beam_origin - the 3D place (base) a pose's beam origin sits on."""
+    o = lens_offset(rot, size_m)
+    return [round(float(pos[0]) - o[0], 4), round(float(pos[1]) - o[1], 4), round(float(pos[2]) - o[2], 4)]
 
 
 def approx_pose(place: dict[str, Any], mount: str | None, size_m: list[float] | None = None,

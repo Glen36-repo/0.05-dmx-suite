@@ -362,10 +362,11 @@ def view(rig: Any) -> dict[str, Any]:
 
 def test_point(app: Any, pid: str) -> dict[str, Any]:
     """Test: all heads here - each moving head to its own aim (pose / approximate + fine) or the fallback, held like
-    the Heads page (Release there). Refused under gig lock or while a show / the Autopilot runs (it moves the heads)."""
+    the Heads page (Release there). Refused under gig lock or while a show runs; with the Autopilot on, only these
+    heads are held (H) and they let go on Next look, Autopilot start or after hold_release_s."""
     from .stagepoints import _guard
 
-    _guard(app, "testing a point")
+    _guard(app, "testing a point", autopilot_ok=True)  # H: with the Autopilot on only these heads are held
     ax = getattr(getattr(app, "calibration", None), "axis", None)  # #107: an Axis set's solve, checked before saving
     solved = {ax.head: ax.result[ax.head].pose} if ax is not None and ax.head in ax.result else {}
     aims = head_aims(app.engine.rig, pid, solved)

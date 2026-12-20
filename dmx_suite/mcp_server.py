@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from .claude_tools import DmxTools
+from .claude_tools import DmxTools, tag_save
 
 PING_S = 20  # how often Claude Desktop tells the engine the 0.05 tools are loaded
 
@@ -57,14 +57,33 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         def wrapper(*args, **kwargs):
             t.call_label = fn.__name__
             try:
-                t.refresh()  # a .dms show file the app saved since the last call
-                return fn(*args, **kwargs)
+                t.refresh()  # G6: follow the running app's show; a .dms show file the app saved since the last call
+                return tag_save(fn(*args, **kwargs), t.write_mode)
             except REFUSALS as e:  # #104: the SDK hides any other exception's text ("Error executing tool")
                 return refused(e)
             finally:
                 t.call_label = None
 
         return server.tool()(wrapper)
+
+    @tool
+    def get_status() -> str:
+        """Which show the running app has open and which the 0.05 tools are working on (they follow the app),
+        and whether saves go live or only to the show file. The tools never start an engine or open a port."""
+        return t.get_status()
+
+    @tool
+    def release_positions(heads: list[str] | None = None) -> str:
+        """Let held heads go (test_point, aim and the Heads page hold them): they follow the show / Autopilot again.
+        heads: ids, or none for every held head. Held heads also let go by themselves after the rig's autopilot
+        hold_release_s (default 60 s; not during a calibration / head setup), on Autopilot start and on Next look."""
+        return t.release_positions(heads)
+
+    @tool
+    def restore_point_places(backup: str = "") -> str:
+        """Points that ended up on one place (list_points warns and gives restore_places): put their places back from
+        the newest backup where they were apart, or from `backup`. Only those points' x / y / z change; backed up."""
+        return t.restore_point_places(backup)
 
     @tool
     def get_guide() -> str:
@@ -327,15 +346,18 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_tempo_params(params_yaml, save)
 
     @tool
-    def set_autopilot(darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None) -> str:
+    def set_autopilot(darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None,
+                      drum_mode: bool | None = None, between_look: bool | None = None) -> str:
         """Autopilot Darkness 0-100 %: black put into the Autopilot's effects (narrower bands, black palette
         slots, gaps), never a dimmer; the kick light is exempt; hand-made scenes and Override aren't touched.
         Eases in over the look's fade; holds until the next LOW / MID / HIGH set change. Allowed under gig lock
         (a live control). v15 Looks: look = a saved look's id (list_presets) to play and hold (the Autopilot stops
         changing the look), or 'exit' to go back; hold = exit (until exited, default) | song (until the next
         between-songs gap) | look (one look's time). Looks are refused under gig lock for Claude. on: true starts
-        the Autopilot, false stops it (refused under gig lock; stop it before aim / test_point / head setup)."""
-        return t.set_autopilot(darkness, look, hold, on)
+        the Autopilot, false stops it (refused under gig lock). G7: drum_mode true = the kit drives tempo, song
+        start / stop, energy and fills; false = plain Autopilot on clock timers (saved). between_look true plays and
+        holds the between-songs look (needs Between songs on), false ends it (also Next look)."""
+        return t.set_autopilot(darkness, look, hold, on, drum_mode, between_look)
 
     @tool
     def set_darkness(mode: str | None = None, min: float | None = None, max: float | None = None,
@@ -458,6 +480,19 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.get_alerts()
 
     @tool
+    def set_alert_sound(sound: str) -> str:
+        """Alert sound (G11): "off", "critical" (default: beeps only for no DMX out, MAIN lost or a node offline over
+        30 s) or "all" (also other alerts still bad after 10 s; never weak signal or haze duty). Works under gig lock;
+        with gig lock on only critical alerts beep whatever this says."""
+        return t.set_alert_sound(sound)
+
+    @tool
+    def mute_alert(device: str, on: bool = True) -> str:
+        """Mute (on=True) or unmute one device's alerts for this rig: no banner, no beep (critical alerts still show).
+        device: the name the alert shows (e.g. "MAIN", a receiver's MAC) or its alert id ("node:E8:F6:0A:98:EF:94")."""
+        return t.mute_alert(device, on)
+
+    @tool
     def list_inputs() -> str:
         """Named MIDI/OSC inputs (inputs.yaml): devices, each input's notes / numbers / OSC address, roles. With the
         engine running (v15): each input's `does` (the MIDI page's Does column) and the Does item ids; v16: each input's
@@ -517,7 +552,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def test_point(name: str) -> str:
         """v26: every moving head to a point now (its own aim, or its fallback angles), held like the Heads page
-        (release_positions lets go). Not under gig lock or while a show / the Autopilot runs."""
+        (release_positions lets go). Not under gig lock or while a show runs;
+        with the Autopilot on only these heads are held (they let go on Next look or after hold_release_s)."""
         return t.test_point(name)
 
     @tool
@@ -531,7 +567,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def aim(fixture: str, x: float, y: float, z: float = 0.0) -> str:
         """v9: point calibrated moving heads (a fixture, a group or 'all') at a spot in metres now (x left -> right,
         y downstage -> upstage, z up from the stage floor). Held like the Heads page (release_positions lets go).
-        Heads that aren't calibrated don't move. Not under gig lock or while a show / the Autopilot runs."""
+        Heads that aren't calibrated don't move. Not under gig lock or while a show runs; with the Autopilot on
+        only these heads are held."""
         return t.aim(fixture, x, y, z)
 
     @tool
@@ -1053,13 +1090,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def set_haze(action: str = "", settings_yaml: str = "", preset: str = "") -> str:
         """Haze: action off, manual, pulse (Auto), toggle, more, less, next or prev ('' to leave it); preset = an
-        Auto preset's name (e.g. Small pub: its pulse level / on-time / interval / variation, Auto stays on).
+        Auto preset's name (e.g. Small pub: its pulse level / on-time / interval, Auto stays on).
         With settings_yaml, also tune the haze controller and save it to the running rig: '{level: 41,
-        pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61, variation_pct: 15, start_delay_s: 0, boost_level: 100,
+        pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61, start_delay_s: 0, boost_level: 100,
         boost_s: 0, boost_cooldown_s: 20, max_on_s: 60, rest_s: 30, min_gap_s: 0, warm_up_s: 0, auto_off_min: 120,
-        mood_link: false, pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
-        default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240,
-        variation_pct: 20}]}' (levels %). An Auto pulse (or preset) on for half its interval or more is refused
+        pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
+        default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240}]}'
+        (levels %; variation_pct / mood_link / mood_every were removed 20/12/2026 and are refused). An Auto pulse
+        (or preset) on for half its interval or more is refused
         unless the settings carry confirm_long_pulse: true - ask the band first. G1 (2-ch machines such as the Antari
         Z-350): fan: {mode: fixed | follow | pulse, level: 40, min: 20, run_on_s: 5, idle: 20} (levels %; idle empty =
         the machine's minimum, the fan is never forced off); now_playing haze shows fan_pct, machine_type, machine_mode.

@@ -501,6 +501,11 @@ button.big { min-height: var(--perform-h); padding: 0 18px; font-size: var(--fs-
 .energy .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }  /* LOW | MID | HIGH */
 .energy-l { font-size: var(--fs-meta); }
 .energy i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--warn), var(--bad)); transition: width .3s; }
+.song-energy { position: relative; width: 120px; height: 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }  /* G9: song energy against the groove (60 % tick = the groove) */
+.song-energy .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }
+.song-energy i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.song-energy.off { opacity: .4; }
+.groove-line { font-size: var(--fs-meta); }
 .grid-host.strip { height: clamp(230px, 16.8vw, 480px); max-height: none; overflow: hidden; padding: 4px; } /* grows with the window */
 /* v12.1: no Flash FX bank; the page uses the window's width (more tiles per row when wider) */
 body:has(#page-autopilot.on) main { max-width: none; }
@@ -1160,29 +1165,88 @@ svg.zones .zone-label { fill: #ddd; font-size: var(--fs-meta); }
 .haze-menu.hidden { display: none; }
 .hz-menu-presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .hz-menu-presets .sel, .hz-preset.sel { background: #ffd23a; color: #000; border-color: #ffd23a; }
-/* Haze tab */
-.hz-presets { gap: 6px; margin-bottom: 10px; align-items: center; }
-.hz-preset { min-height: 44px; }
-.hz-sep { width: 1px; align-self: stretch; background: var(--line); }
-.hz-live { display: flex; gap: 14px; align-items: stretch; margin-bottom: 12px; }
-.hz-level-strip { flex: 0 0 96px; height: 330px; }
-.hz-level-strip .desk-track { min-height: 0; }  /* v23.1: the fader fits the 330 px strip */
-.hz-live-controls { flex: 1; display: flex; flex-direction: column; gap: 8px; }
-#hz-modes button.on { background: #ffd23a; color: #000; border-color: #ffd23a; }
-#hz-modes button.on[data-hz-mode=off] { background: var(--panel-2); color: var(--text); border-color: var(--accent); }
-.hz-status { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
-.hz-status dt { color: var(--muted); }
-.hz-status dd { margin: 0; font-variant-numeric: tabular-nums; }
-.hz-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
-.hz-block { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--panel-pad); }
-.hz-block h3 { display: flex; align-items: center; gap: 8px; margin-top: 0; }
-.hz-field { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; margin: 4px 0; }
+/* Haze page (G12, design D: docs/design/haze-page-D.html; theme 005 colours, yellow = haze, cyan = fan) */
+#page-haze { --hz: #ffd23a; --hz-sel: #2a2612; --fan: #2fd6e2; --hz-slot: #050507; --hz-cap: #3a3c45; }
+#page-haze.on { display: flex; flex-direction: column; gap: 16px; min-height: calc(100vh - 140px); }
+.hz-head { display: flex; align-items: center; gap: 12px; }
+.hz-head h2 { margin: 0; font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.hz-rig { font-size: var(--fs-meta); }
+.hz-chip { padding: 6px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+.hz-chip b { color: var(--text); font-variant-numeric: tabular-nums; }
+.hz-body { display: flex; gap: 16px; flex: 1; min-height: 0; }
+.hz-faders { display: flex; gap: 10px; flex: none; }
+.hz-fader { width: 96px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 420px; }
+.hz-fader.hidden { display: none; }
+.hz-fader output { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hz-fader .hz-name { font-weight: 600; }
+.hz-fader .hz-sub { color: var(--muted); font-size: var(--fs-meta); }
+.hz-track { position: relative; width: 48px; flex: 1; background: var(--hz-slot); border-radius: 4px; touch-action: none; cursor: ns-resize; }
+.hz-track .hz-fill { position: absolute; left: 21px; width: 6px; bottom: 0; background: var(--hz); border-radius: 3px; }
+.hz-track .hz-cap { position: absolute; left: 1px; width: 46px; height: 30px; background: var(--hz-cap); border-radius: 3px;
+  box-shadow: 0 4px 6px #000c; border-top: 2px solid var(--hz); transform: translateY(50%); }
+.hz-track .hz-min { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--fan) 10%, transparent);
+  border-top: 1px dashed var(--fan); }
+.hz-fader.fan .hz-fill { background: var(--fan); }
+.hz-fader.fan .hz-cap { border-top-color: var(--fan); }
+.hz-track input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: ns-resize;
+  writing-mode: vertical-lr; direction: rtl; }
+.hz-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.hz-timeline { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: flex;
+  align-items: center; gap: 18px; }
+.hz-next { display: flex; flex-direction: column; gap: 2px; flex: none; width: 120px; }
+.hz-next span:first-child, .hz-tl-legend, .hz-tl-scale { color: var(--muted); font-size: var(--fs-meta); }
+.hz-next b { white-space: nowrap; font-size: 34px; font-weight: 600; line-height: 1; color: var(--hz); font-variant-numeric: tabular-nums; }
+.hz-tl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hz-tl-scale { display: flex; justify-content: space-between; }
+.hz-tl-bar { position: relative; height: 34px; background: #0c0c10; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.hz-tl-bar .p { position: absolute; top: 4px; bottom: 14px; min-width: 3px; background: var(--hz); border-radius: 2px; }
+.hz-tl-bar .p.next { background: none; border: 1px dashed var(--hz); }
+.hz-tl-bar .f { position: absolute; bottom: 4px; height: 6px; background: var(--fan); opacity: .35; border-radius: 2px; }
+.hz-tl-bar .now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+.hz-tl-legend { display: flex; flex-direction: column; gap: 4px; flex: none; width: 120px; }
+.hz-tl-legend b { color: var(--text); font-variant-numeric: tabular-nums; }
+.hz-key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--hz); }
+.hz-key.fan { background: var(--fan); opacity: .6; margin-left: 6px; }
+.hz-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.hz-tile { text-align: left; padding: 16px; min-height: 150px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.hz-tile.perform { font-size: inherit; font-weight: 400; min-height: 150px; padding: 16px; }
+.hz-tile .t { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.hz-tile .d { color: var(--muted); }
+.hz-tile .n { font-variant-numeric: tabular-nums; margin-top: auto; }
+.hz-tile .s { font-variant-numeric: tabular-nums; }
+.hz-tile .badge-on { display: none; padding: 2px 8px; border-radius: 10px; background: var(--hz); color: #000; font-size: var(--fs-meta); font-weight: 600; }
+.hz-tile.on, .hz-tile.on:hover:not(:disabled) { background: var(--hz-sel); border: 2px solid var(--hz); padding: 15px; }
+.hz-tile.on .badge-on { display: inline-block; }
+.hz-tile.on .s { color: var(--hz); }
+.hz-tile .ready { color: var(--ok); }
+.hz-presets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hz-presets > span.lbl { color: var(--muted); margin-right: 4px; }
+.hz-presets button { min-height: 44px; padding: 0 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
+.hz-presets .hz-preset.sel { background: var(--hz); color: #000; border-color: var(--hz); font-weight: 600; }
+.hz-presets button.hz-admin { min-height: 32px; padding: 0 10px; background: none; color: var(--muted); font-size: var(--fs-meta); }
+.hz-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 6px; }
+.hz-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0; align-items: start; }
+.hz-block { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.hz-block.hidden { display: none; }
+.hz-block h3 { margin: 0; font-size: 14px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.hz-block[data-block=auto] > h3 { color: var(--hz); }
+.hz-block[data-block=fan] > h3 { color: var(--fan); }
+.hz-field { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; }
+.hz-field > span:first-child { color: var(--muted); }
 .hz-field.check { grid-template-columns: 1fr auto auto; }
-.hz-field .num { width: 96px; }
+.hz-field .num { width: 76px; text-align: right; }
 .hz-hint { border: 0; background: none; color: var(--muted); padding: 0 2px; min-height: 0; cursor: help; }
+.hz-more { margin-top: auto; }
+.hz-more > summary { color: var(--muted); cursor: pointer; text-decoration: underline; }
+.hz-more > summary:hover { color: var(--text); }
+.hz-more[open] > summary { margin-bottom: 6px; }
 .hz-manage ol { padding-left: 20px; }
 .hz-manage li { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
-@media (max-width: 760px) { .hz-live { flex-direction: column; } .hz-level-strip { flex-basis: auto; height: 300px; } }
+@media (max-width: 1100px) { .hz-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hz-cards { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .hz-body { flex-direction: column; } .hz-faders { justify-content: center; } .hz-fader { min-height: 300px; }
+  .hz-timeline { flex-wrap: wrap; } }
 
 /* v13: the 3D button (top bar, after HAZE) */
 .top .v3d-open { min-height: var(--perform-h); padding: 0 14px; font-weight: 600; }
@@ -1499,3 +1563,7 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .mon-usb { margin: 6px 0; }
 .mon-usb-events { max-height: 10em; overflow: auto; margin: 4px 0; padding-left: 1.2em; font-size: var(--fs-small, 0.85em); }
 .mon-usb-events .usb-remove b { color: var(--warn); }
+
+/* H: heads held by Test / aim, tap to release */
+.held-row { gap: 6px; align-items: center; margin: 4px 0; }
+.held-badge { border-color: var(--warn, #e0a030); color: var(--warn, #e0a030); }

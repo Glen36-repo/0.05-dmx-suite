@@ -88,6 +88,15 @@ When two heads at different places end up with the same pose (or its exact mirro
 
 Saving a calibration (wizard, beam match, Axis set, Copy to pair) also sets the head's 3D place pose (hung / upright) and facing from it, so the 3D view draws it the way it's calibrated. An older place that still disagrees is drawn as calibrated and flagged on the card.
 
+**Where a head aims from (G10, 20/12/2026).** A pose is only the head's axes: which way it hangs and turns, tilt zero, and the pan / tilt ranges. Where the beam leaves the head always comes from its **3D place** (the base, plus the lens height up the yoke), the same spot the 3D view draws it at. So:
+
+- **Copy to pair** copies the axes only, never the position: *same way round* as-is, *mirrored* about the head's own vertical axis (pan the other way). The partner aims from its own 3D place.
+- Moving a calibrated head's 3D place (Setup › Lights, or `set_place3d`) moves where it aims from. It's then badged **Approximate** until it's matched or set up again.
+- Saving a calibration writes the head's 3D place from where the solve put it, so the two can't drift apart.
+- `calibration_status` (`pose_check`) and `get_view3d` (`aim_mismatch`) check every head against every placed stage point: the beam the DMX sends must be within 1° of the 3D view's beam. Over that, the head's card warns: save its calibration or 3D place again.
+
+A head saved before 20/12/2026 with no 3D place keeps aiming from its saved position until its next save.
+
 Moving a saved head's position marks it **Approximate**.
 
 ## Next: stage points and room zones

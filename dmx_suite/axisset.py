@@ -252,9 +252,9 @@ class AxisSet:
         heads[fid] = entry
         cal["heads"] = heads
         data["calibration"] = cal
-        from .place3d import sync_place
+        from .place3d import head_size, sync_place
 
-        sync_place(data, fid, g.HeadPose.from_dict(entry))  # #103: pose (hung / upright) and face follow the calibration
+        sync_place(data, fid, g.HeadPose.from_dict(entry), head_size(self.rig, fid))  # #103 / G10: pose, face, place
         if facing is not None and fid in (data.get("place3d") or {}):
             data["place3d"][fid]["face"] = round(facing, 1)
 
@@ -308,17 +308,14 @@ class AxisSet:
             return None
         return "same" if same else "mirrored"
 
-    def _partner_pos(self, to: str, mirrored: g.Vec3) -> g.Vec3:
-        """Where the partner's beam leaves it: its own 3D place (saved, not seeded), else its pose, else the mirror."""
-        from .place3d import approx_pose, placements, type_figures
+    def _partner_pos(self, to: str, rot: g.Vec3, mirrored: g.Vec3) -> g.Vec3:
+        """G10: where the partner's beam leaves it - its own saved 3D place plus the lens height up the copied pose's
+        yoke axis; with no saved place, its own pose's origin, else the source's mirrored across the centreline."""
+        from .place3d import beam_origin, head_size
 
-        place = placements(self.rig)[to]
         saved = (getattr(self.rig, "place3d", None) or {}).get(to)
         if saved is not None:
-            t = self.rig.patch.fixtures[to].type
-            mount = self.rig.mount.get(to)
-            return approx_pose({**place, "at": saved["at"]}, mount, type_figures(t).get("size_m"), t.pan_range,
-                               t.tilt_range).pos
+            return beam_origin(saved["at"], rot, head_size(self.rig, to))
         pose = self.rig.pose(to)
         return pose.pos if pose is not None else mirrored
 
@@ -346,10 +343,12 @@ class AxisSet:
         else:
             guessed = False
         t = self.rig.patch.fixtures[to].type
+        # G10: axis geometry only. same = as-is; mirrored = reflected about the head's own vertical axis (pan the
+        # other way, facing mirrored) - the same rotation as a mirror about x = 0, but the position is the partner's
         m = g.mirror_pose(pose)
-        pos = self._partner_pos(to, m.pos)
         sign = (1 if m.pan_range >= 0 else -1) if how == "mirrored" else (1 if pose.pan_range >= 0 else -1)
         base = m if how == "mirrored" else pose
+        pos = self._partner_pos(to, base.rot, m.pos)
         m = g.HeadPose(pos, base.rot, base.tilt_zero, abs(t.pan_range) * sign, t.tilt_range)
         data = self.cal._data()
         self._write_pose(data, to, {**m.to_dict(), "source": "approx",

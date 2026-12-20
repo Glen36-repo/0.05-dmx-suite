@@ -807,7 +807,11 @@ function renderSettings() {
     el("table", { class: "grid-table ap-layers-table" },
       el("thead", {}, el("tr", {}, ...[t("layers.layer"), t("layers.changes"), t("layers.value"), t("layers.spread")].map((h) => el("th", { text: h })))),
       el("tbody", {}, ...LAYERS.map((k) => layerRow(k, apCfg.layers[k])))),
-    el("p", { class: "muted", text: t("layers.help") }));
+    el("p", { class: "muted", text: t("layers.help") }),
+    // H: a head held by Test / aim lets go after this long with no new aim (0 = never)
+    el("div", { class: "row wrap" }, fieldId(t("apset.hold_release_s"),
+      num(apCfg.hold_release_s ?? 60, 0, 3600, 5, t("apset.hold_release_s")), "ap-hold-release")),
+    el("p", { class: "muted", text: t("apset.hold_release_help") }));
   body.replaceChildren(
     el("div", { class: "ap-set-cards" }, layers, between.card),
     ...between.walks,
@@ -909,7 +913,8 @@ function readLayers() {
 
 async function saveSettings() {
   const timing = $("#ap-timing button.on")?.dataset.timing || "together";
-  const r = await attempt(() => api("POST", "/api/autopilot/settings", { changes: { timing, layers: readLayers(), ...readBetween() } }),
+  const r = await attempt(() => api("POST", "/api/autopilot/settings", { changes: { timing, layers: readLayers(), ...readBetween(),
+    hold_release_s: +($("#ap-hold-release")?.value ?? 60) } }),
     t("apset.saved"));
   if (r) { apCfg = r.config; renderSettings(); }
 }
@@ -972,6 +977,21 @@ function storeSetDarkness(set, value) {
   return attempt(() => api("POST", "/api/darkness/set", { set, value: v }));
 }
 
+function drawGroove(ap) {
+  // G9: song energy (against this song's groove, 60 % = the groove) beside mood energy; hits / s and the baseline;
+  // G8: fill + crash triggers held back by the cooldown
+  const g = ap.groove, se = ap.song_energy ?? 0;
+  $("#ap-song-energy").style.width = Math.round(se * 100) + "%";
+  $("#ap-song-energy").parentElement.setAttribute("aria-valuenow", Math.round(se * 100));
+  $("#ap-song-energy").parentElement.classList.toggle("off", !ap.drum_mode);
+  $("#ap-groove").classList.toggle("hidden", !ap.drum_mode || !g);
+  if (!g) return;
+  const parts = [t("groove.hits", { n: g.hits_s.toFixed(1) }),
+    g.learned ? t("groove.baseline", { n: g.baseline.toFixed(1) }) : t("groove.learning")];
+  if (g.fill_suppressed) parts.push(t("groove.suppressed", { n: g.fill_suppressed }));
+  $("#ap-groove").textContent = parts.join(" · ");
+}
+
 function update(s) {
   if (!s || !fx || !$("#page-autopilot").classList.contains("on")) return;
   const ap = s.autopilot, pick = s.ride.pick;
@@ -985,10 +1005,18 @@ function update(s) {
     b.dataset.mood === "auto" ? !ap.mood_manual : ap.mood_manual && ap.mood === b.dataset.mood));
   $("#ap-energy").style.width = Math.round(ap.energy * 100) + "%";
   $("#ap-energy").parentElement.setAttribute("aria-valuenow", Math.round(ap.energy * 100));
+  drawGroove(ap); // G8 / G9
   $("#ap-between").classList.toggle("hidden", !(ap.on && ap.between));
   const sw = $("#ap-between-on"); // v12.1: Between songs on / off, right of the energy bar
   sw.classList.toggle("on", !!ap.between_on);
   sw.setAttribute("aria-checked", ap.between_on ? "true" : "false");
+  const dm = $("#ap-drum-mode"); // G7: Drum mode on / off (the kit drives tempo, songs, energy, fills)
+  dm.classList.toggle("on", !!ap.drum_mode);
+  dm.setAttribute("aria-checked", ap.drum_mode ? "true" : "false");
+  const bl = $("#ap-between-look"); // G7: the Between look button (manual between songs), with Between songs on
+  bl.classList.toggle("hidden", !ap.between_on);
+  bl.classList.toggle("on", !!ap.between);
+  bl.setAttribute("aria-pressed", ap.between ? "true" : "false");
   $("#ap-between").textContent = t("between.badge", { s: Math.round(ap.since_hit_s ?? 0) });
   drawBetweenReset(ap); // G2
   $("#ap-state").textContent = [t("autopilot.mood_now", { mood: t("autopilot.mood_" + ap.mood) }),
@@ -1016,6 +1044,8 @@ export function init() {
   $("#ap-toggle").onclick = () => act("autopilot", { state: "toggle" });
   $("#ap-hold").onclick = () => act("hold");
   $("#ap-between-on").onclick = () => act("between_toggle"); // v12.1: a performance control (works under gig lock)
+  $("#ap-drum-mode").onclick = () => act("drum_mode_toggle"); // G7: a performance control (works under gig lock)
+  $("#ap-between-look").onclick = () => act("between_look"); // G7: hold the between-songs look / end it
   $("#ap-next").onclick = () => act("look_next");
   $("#ap-prev").onclick = () => act("look_prev");
   document.querySelectorAll("#ride-moods [data-mood]").forEach((b) => (b.onclick = () => act("mood", { mood: b.dataset.mood })));

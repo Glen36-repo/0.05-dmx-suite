@@ -19,6 +19,7 @@ def test_pick_z350_then_fan_card(ui):
     go(page, "haze")
     page.wait_for_selector("[data-hz-machine=mtype] option[value=antari_z350]", state="attached")
     page.wait_for_selector('#hz-tab [data-block="fan"].hidden', state="attached")  # 1-ch machine: no fan card
+    page.evaluate("document.getElementById('hz-more-machine').open = true")  # machine settings are under More (G12)
     page.select_option("[data-hz-machine=mtype]", "antari_z350")
     assert _wait(page, lambda: app.snapshot()["haze"]["machine_mode"] == "2ch")
     fx = yaml.safe_load((root / "fixtures.yaml").read_text(encoding="utf-8"))

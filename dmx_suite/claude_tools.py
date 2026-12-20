@@ -7,11 +7,13 @@ otherwise edits the show folder directly through the same validated, backed-up s
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,8 @@ from .scenes import parse_scene_strict
 from .showfiles import folder_palettes
 from .store import ShowStore, StoreError
 from .versions import upgrade
+
+log = logging.getLogger(__name__)
 
 DEFAULT_URL = "http://127.0.0.1:8505"
 
@@ -154,9 +158,9 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   default_mode, presets [{name, mode, level}]). Scenes and shows still never set haze (rule 5).
   v12.1: Auto presets are how haze is run live: set_haze {preset: Small pub} (Auto stays on, the next pulse uses
   it), set_haze {action: more | less | next | prev | toggle}; presets [{name, pulse_level, pulse_on_s,
-  pulse_every_s, variation_pct, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
-  own); settings variation_pct, start_delay_s, min_gap_s, warm_up_s, mood_link, mood_every {low, mid, high},
-  pause_between, pause_blackout, machine (fixture), min_useful, test_level. now_playing haze shows preset,
+  pulse_every_s, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
+  own); settings start_delay_s, min_gap_s, warm_up_s, pause_between, pause_blackout, machine (fixture), min_useful,
+  test_level. now_playing haze shows preset,
   modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s, duty_10min_pct.
   G4 (19/12/2026): an Auto pulse (or Auto preset) on for half its interval or more is refused unless the settings
   carry confirm_long_pulse: true (saved as long_pulse_ok) - ask the band before confirming. Less / More keep the
@@ -164,6 +168,8 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   G1 (19/12/2026): a haze type is 1ch (output) or 2ch (output + fan, role haze_fan); built-in antari_z350 (haze
   5-255 = 1-100 %, fan 0-4 = 20 %, 5-255 = 21-100 %). set_haze_machine picks the type / mode; settings fan: {mode
   fixed|follow|pulse, level, min, run_on_s, idle}; now_playing haze fan_pct. Scenes and shows never write either.
+  G12 (20/12/2026): Vary (variation_pct) and Follow mood (mood_link, mood_every) were removed: refused in a change,
+  dropped from old files on load. now_playing haze adds history (pulses and fan above idle, last 5 min).
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
   MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
@@ -289,7 +295,11 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   Stew, Glen, Audience L / R, Ceiling from the stage size; test_point sends every head to a point (held).
   Zones have type keep_out (beam slides round) | black (colour off) | allowed (beams stay inside), in
   save_room_zone. A new show / the migration gets an Audience keep-out zone (1.0-2.0 m) and safe park on;
-  migrate_points shows the migration report (or a preview).
+  migrate_points shows the migration report (or a preview). G10: save_point without x / y / z keeps the point's
+  place (at: null unplaces it). Points sharing one place: list_points gives restore_places, restore_point_places puts
+  them back from the newest backup where they were apart. A head aims from its 3D place (+ lens height); a pose is
+  only its axes, so axis_set_copy_pair copies axes and set_place3d on a calibrated head moves where it aims from.
+  calibration_status pose_check / get_view3d aim_mismatch: sent DMX vs the 3D beam, flagged over 1 degree.
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -340,17 +350,25 @@ Every save keeps the previous file in .backups/ (list_backups, restore_backup); 
 undoes your own last change (never one made at the laptop).
 Gig lock (set by the band at the laptop): read only, no preview, no haze changes.
 
+SHOW AND APP (G6): the tools work on the show the running app has open (a different --shows is followed away
+from and logged); get_status gives app_show, mcp_show and followed. With no app running they edit the show file
+itself. Every save ends (live) = the running app has it, or (file only) = written to the file, the app picks it up
+when it opens. The tools never start an engine or open a port: only one copy of the app runs per laptop.
 TOOLS (every tool you have; after an app update, restart the Claude app so new ones load):
-  read: get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx, get_quality_rules,
-    autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets, get_alerts, list_inputs,
-    list_points, migrate_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
+  read: get_status, get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx,
+    get_quality_rules, autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets,
+    get_alerts, list_inputs,
+    list_points, migrate_points, restore_point_places, list_room_zones, list_head_zones, list_curves, list_backups,
+    now_playing, get_layout,
     list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
+  alerts G11: set_alert_sound, mute_alert
   shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
     preview_look, generate, save_preset, undo_last_change, restore_backup
   palettes: save_palette_entry, set_palette_moods, delete_palette_entry, play_palette, exclude_palette
   autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
     save_fx, set_fx_priority, set_fx_size, set_fx_moods, duplicate_fx, delete_fx
   standby v27: set_standby, save_standby_settings
+  heads H: release_positions
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group, list_raw_mappings, edit_raw_mapping
@@ -429,14 +447,42 @@ def _yaml(text: str | dict, what: str) -> dict:
     return data
 
 
+def _same_path(a: str | None, b: str | None) -> bool:
+    if not a or not b:
+        return a == b
+    try:
+        return Path(a).resolve() == Path(b).resolve()
+    except OSError:
+        return os.path.normcase(a) == os.path.normcase(b)
+
+
+def tag_save(result: Any, mode: str | None) -> Any:
+    """G6: every save answer says whether it reached the running app or only the show file."""
+    if not isinstance(result, str) or mode is None:
+        return result
+    low = result.lower()
+    if not (low.startswith(("saved", "undone", "deleted", "removed", "renamed", "restored")) or "(backup" in low):
+        return result
+    return result + (" (live)" if mode == "live" else " (file only)")
+
+
 class DmxTools:
     def __init__(self, shows: Path | None = None, url: str | None = None, token: str | None = None) -> None:
-        from .package import DmsProject, is_dms, work_dir
-
-        self.shows = Path(shows or default_shows())
         self.url = (url or os.environ.get("DMX_SUITE_URL") or DEFAULT_URL).rstrip("/")
         self._token = token
-        # a .dms show file: Claude reads its own unpacked copy, refreshed when the file changes
+        self.call_label: str | None = None  # which Claude tool is running, for the status bar
+        # G6: the show Claude was started on (--shows); the running app's show wins while it runs
+        self.arg_show = str(Path(shows or default_shows()))
+        self.app_show: str | None = None
+        self.write_mode: str | None = None  # "live" / "file" for the current call's save (G6)
+        self._open(self.arg_show)
+
+    def _open(self, show: str) -> None:
+        """Point the tools at a show (.dms file or folder); a .dms is read from Claude's own unpacked copy."""
+        from .package import DmsProject, is_dms, work_dir
+
+        self.source = show
+        self.shows = Path(show)
         self.project = None
         if is_dms(self.shows):
             self.project = DmsProject(self.shows, work_dir(self.shows, "-claude"), lock=False)
@@ -445,7 +491,6 @@ class DmxTools:
         self.local = ShowStore(self.shows, giglock_on)  # the app's gig lock binds offline edits too
         if self.project is not None:
             self.local.after_commit = self.project.save
-        self.call_label: str | None = None  # which Claude tool is running, for the status bar
 
     # ------------------------------------------------------------------ transport
 
@@ -468,7 +513,10 @@ class DmxTools:
         req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read() or b"null")
+                out = json.loads(r.read() or b"null")
+            if method != "GET":
+                self.write_mode = "live"
+            return out
         except urllib.error.HTTPError as e:
             try:
                 msg = json.loads(e.read()).get("error", str(e))
@@ -505,9 +553,44 @@ class DmxTools:
             bid = self._offline(local)
             return f"saved to the show files (backup {bid}); the engine isn't running"
 
+    def running_show(self) -> str | None:
+        """G6: the show the running app has open (its .dms file or folder); None when no app answers."""
+        saved, self.call_label = self.call_label, None
+        try:
+            v = self._call("GET", "/api/instance", timeout=1.0)
+        except (Offline, StoreError):
+            return None
+        finally:
+            self.call_label = saved
+        return (v or {}).get("show") or None
+
+    def follow_app(self) -> None:
+        """G6: the MCP works on the running app's show; `--shows` only while no app runs."""
+        self.app_show = self.running_show()
+        want = self.app_show or self.arg_show
+        if _same_path(want, self.source):
+            return
+        if self.app_show:
+            log.info("mcp: following the app's show %s (started with %s)", self.app_show, self.arg_show)
+        else:
+            log.info("mcp: no app running, back on %s", self.arg_show)
+        self._open(want)
+
+    def get_status(self) -> str:
+        """G6: which show the app and the MCP are on, and whether saves go live."""
+        self.follow_app()
+        return _dump({"app_running": self.app_show is not None, "app_show": self.app_show,
+                      "mcp_show": self.source, "started_with": self.arg_show,
+                      "followed": self.app_show is not None and not _same_path(self.app_show, self.arg_show),
+                      "saves": "live" if self.app_show else "file only",
+                      "engine_and_ports": "the MCP never starts an engine or opens a port"})
+
     def refresh(self) -> None:
         """Pick up a .dms show file saved by the app since the last call; v26 A1 (#85): while the app has the file
-        open (its lock is live), follow the app's own working copy, saved into the .dms or not."""
+        open (its lock is live), follow the app's own working copy, saved into the .dms or not. G6: first follow
+        the running app onto its show."""
+        self.write_mode = None
+        self.follow_app()
         if self.project is not None:
             self.project.refresh()
             from .package import lock_holder, work_dir
@@ -517,6 +600,7 @@ class DmxTools:
 
     def _offline(self, change: Any) -> Any:
         """An edit with the app closed; a .dms show file is locked while it's written."""
+        self.write_mode = "file"
         if self.project is None:
             return change()
         from .package import drop_lock, take_lock
@@ -645,6 +729,14 @@ class DmxTools:
             st["between_now"] = st.get("between")
             st["between"] = st.pop("between_detail")
         return _dump(r)  # includes darkness: {darkness, now, source, set_darkness, cc}
+
+    def release_positions(self, heads: Sequence[str] | None = None) -> str:
+        """H: held heads (test_point, aim, the Heads page) go back to the show / Autopilot; none named = all."""
+        body: dict[str, Any] = {"action": "release"}
+        if heads:
+            body["heads"] = list(heads)
+        gone = self._live("POST", "/api/points/show", body).get("released") or []
+        return f"released {', '.join(sorted(gone))}" if gone else "no head was held"
 
     def list_kits(self) -> str:
         r = self._live("GET", "/api/kits")
@@ -845,10 +937,18 @@ class DmxTools:
         return (f"saved (backup {r.get('backup')}): left out of DRUM mode: {', '.join(r['excluded']) or 'none'}; "
                 f"{len(r['drum_lights'])} drum lights")
 
-    def set_autopilot(self, darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None) -> str:
+    def set_autopilot(self, darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None,
+                      drum_mode: bool | None = None, between_look: bool | None = None) -> str:
         out = []
         if on is not None:  # #104: start / stop (refused under gig lock, like the other Autopilot controls)
             out.append(self._live("POST", "/api/autopilot/power", {"on": bool(on)})["result"])
+        mode: dict[str, Any] = {}
+        if drum_mode is not None:  # G7
+            mode["drum_mode"] = bool(drum_mode)
+        if between_look is not None:
+            mode["between_look"] = bool(between_look)
+        if mode:
+            out.append(self._live("POST", "/api/autopilot/mode", mode)["result"])
         if look or hold:  # v15 Looks: hold a saved look / exit / change the hold mode
             out.append(self._live("POST", "/api/autopilot/look", {"look": look, "hold": hold})["result"])
         if darkness is not None:
@@ -856,7 +956,7 @@ class DmxTools:
             back = " (Auto darkness is off: back to Manual)" if r.get("dropped") else ""
             out.append(f"darkness {r['darkness']:g} % (eases in over the look's fade; holds until the next set change){back}")
         if not out:
-            raise StoreError("give on, darkness, look or hold")
+            raise StoreError("give on, drum_mode, between_look, darkness, look or hold")
         return "; ".join(out)
 
     def set_darkness(self, mode: str | None = None, mn: float | None = None, mx: float | None = None,
@@ -1150,6 +1250,16 @@ class DmxTools:
     def get_alerts(self) -> str:
         return _dump(self._live("GET", "/api/alerts"))
 
+    def set_alert_sound(self, sound: str) -> str:
+        """G11: Alerts › Sound: off / critical (no DMX out, MAIN lost, a node offline > 30 s) / all."""
+        r = self._live("POST", "/api/alerts", {"action": "sound", "sound": sound})
+        return f"alert sound {r.get('sound', sound)}"
+
+    def mute_alert(self, device: str, on: bool = True) -> str:
+        """G11: mute (on) / unmute one device's alerts for this rig (by name or alert id, e.g. node:E8:F6:0A:98:EF:94)."""
+        r = self._live("POST", "/api/alerts", {"action": "mute_device", "device": device, "on": bool(on)})
+        return f"{device} alerts {'muted' if on else 'unmuted'} (muted now: {', '.join(r.get('muted') or []) or 'none'})"
+
     def list_inputs(self) -> str:
         try:  # v15: with the engine running, each input with its Does (what it drives) and the Does item ids
             r = self._call("GET", "/api/inputs")
@@ -1210,9 +1320,22 @@ class DmxTools:
                                "zones": v["zones"], "safe_park": v["safe_park"], "heads": v["heads"]}
         if v["warnings"]:
             out["warnings"] = v["warnings"]
+        offer = v.get("restore_places") if "restore_places" in v else self.local.point_places_backup()
+        if offer:  # G10 (#100): restore_point_places puts them back
+            out["restore_places"] = offer
         if legacy:
             out["legacy_rig_points"] = legacy
         return _dump(out)
+
+    def restore_point_places(self, backup: str = "") -> str:
+        """G10 (#100): points sharing one place get their places back from a backup where they were apart (the newest,
+        or `backup`). Only those points' x / y / z change."""
+        try:
+            r = self._call("POST", "/api/points/show", {"action": "restore_places", "backup": backup})
+            return f"saved (backup {r['backup']}): point places restored"
+        except Offline:
+            bid = self._offline(lambda: self.local.restore_point_places(backup or None))
+            return f"saved to the show files (backup {bid}): point places restored; the engine isn't running"
 
     def migrate_points(self) -> str:
         """v26 B3: the points migration's report - what it did (stored in points.yaml), or a read-only preview."""
@@ -1473,6 +1596,7 @@ class DmxTools:
         s = self._live("GET", "/api/state")
         keep = {k: s[k] for k in ("describe", "master", "drum", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s",
                                   "rig")}
+        keep["held_heads"] = s.get("held_heads") or []  # H: heads held by test_point / aim (release_positions)
         sb = s.get("standby") or {}  # v27
         keep.update({k: sb.get(k) for k in ("standby", "standby_slot", "standby_scene", "standby_for_s", "drum_suspended")})
         keep["standby_name"] = sb.get("standby_name")
@@ -1658,14 +1782,14 @@ class DmxTools:
             v = self._call("GET", "/api/view3d" + (f"?rig={urllib.parse.quote(rig)}" if rig else ""))
             st = self._call("GET", "/api/state").get("view3d") or {}
         except Offline:
-            from .place3d import counts, placements, stage_size, type_figures
+            from .place3d import aim_check, counts, placements, stage_size, type_figures
 
             r = load_rig(self.shows / "rigs" / f"{rig or self._rig_name()}.yaml", load_patch(self.shows / "fixtures.yaml"))
             pl = placements(r)
             from .stagecal import pose_warnings
 
             v = {"rig": r.name, "stage": stage_size(r), "room": r.room, "props": r.props, "counts": counts(pl),
-                 "pose_warnings": pose_warnings(r),
+                 "pose_warnings": pose_warnings(r), "aim_mismatch": [c for c in aim_check(r) if not c["ok"]],
                  "fixtures": [{"id": f.id, "place": pl[f.id]} for f in r.fixtures],
                  "types": {f.type.key: type_figures(f.type) for f in r.fixtures}}
             st = {}
@@ -1675,6 +1799,7 @@ class DmxTools:
                                          if k in f["place"]}
                            for f in v["fixtures"]},
                **({"warnings": v["pose_warnings"]} if v.get("pose_warnings") else {}),
+               **({"aim_mismatch": v["aim_mismatch"]} if v.get("aim_mismatch") else {}),  # G10
                "types": {k: {x: t.get(x) for x in ("size_m", "beam_deg", "lens", "move_speed", "defaults")}
                          for k, t in v["types"].items()},
                "window_open": bool(st.get("open")), "cameras": st.get("cameras", {})}

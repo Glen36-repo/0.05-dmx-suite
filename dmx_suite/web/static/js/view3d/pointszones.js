@@ -376,6 +376,14 @@ export function install(view) {
         el("button", { id: "v3d-pz-starter", disabled: lock || undefined, title: t("pz.starter_tip"),
           onclick: () => pointAction({ action: "starter" }, t("pz.starter_done")) }, t("pz.starter"))),
       P.mode === "point" ? el("p", { class: "pz-help", id: "v3d-pz-help", text: help }) : null,
+      // G10 (#100): points that ended up on one place - put them back from a backup where they were apart
+      sp.restore_places ? el("div", { class: "row wrap warn", id: "v3d-pz-restore" },
+        el("span", { class: "grow", text: t("pz.restore_places_q", { names: Object.keys(sp.restore_places.points).join(", ") }) }),
+        el("button", { id: "v3d-pz-restore-btn", disabled: lock || undefined, onclick: () => {
+          if (confirm(t("pz.restore_places_confirm", { id: sp.restore_places.id }))) {
+            pointAction({ action: "restore_places", backup: sp.restore_places.id }, t("pz.restore_places_done"));
+          }
+        } }, t("pz.restore_places", { id: sp.restore_places.id }))) : null,
       // 2. the list
       points.length ? el("div", { class: "pz-list", id: "v3d-pz-points", role: "listbox", "aria-label": t("pz.points") },
         ...points.map((pt) => el("div", { class: "pz-row" + (pt.id === P.sel ? " on" : ""), "data-pz-point": pt.id, role: "option",

@@ -33,6 +33,8 @@
 <div class="banners" id="banners" aria-live="assertive"></div>
 <div class="alerts-panel hidden" id="alerts-panel">
   <div class="row"><h2><span data-i18n="alerts.title"></span> <button type="button" class="info" data-info="top.alerts" aria-expanded="false">ⓘ</button></h2><span class="grow"></span>
+    <label class="row" data-i18n-title="alerts.sound_tip"><span data-i18n="alerts.sound"></span>
+      <select id="alerts-sound"><option value="off" data-i18n="alerts.sound_off"></option><option value="critical" data-i18n="alerts.sound_critical"></option><option value="all" data-i18n="alerts.sound_all"></option></select></label>
     <label class="row"><input type="checkbox" id="alerts-quiet"><span data-i18n="alerts.quiet"></span></label>
     <button id="alerts-close" class="mini">✕</button></div>
   <ul class="alerts-list" id="alerts-list"></ul>
@@ -77,6 +79,7 @@
           <input type="range" id="sim-glow" min="0" max="1" step="0.05" aria-label="Glow"></label>
 </div>
       <div class="grid-host strip stageview" id="live-grid"></div>
+      <div class="row wrap held-row hidden" id="live-held"></div>
       <h2><span data-i18n="live.shows"></span> <button type="button" class="info" data-info="live.shows" aria-expanded="false">ⓘ</button></h2>
       <div class="btn-grid" id="shows" data-order="shows"></div>
       <div class="btn-grid sets" id="sets"></div>
@@ -536,7 +539,12 @@
         <span class="energy-l muted" data-i18n="autopilot.energy_label"></span>
         <div class="energy" data-i18n-title="autopilot.energy" role="meter" aria-valuemin="0" aria-valuemax="100"><i id="ap-energy"></i>
           <span class="tick" style="left:33%"></span><span class="tick" style="left:66%"></span></div>
+        <div class="song-energy" data-i18n-title="groove.song_tip" role="meter" aria-valuemin="0" aria-valuemax="100"><i id="ap-song-energy"></i>
+          <span class="tick" style="left:60%"></span></div>
+        <span class="muted groove-line" id="ap-groove" data-i18n-title="groove.line_tip"></span>
+        <button type="button" class="switch" id="ap-drum-mode" role="switch" aria-checked="false" data-i18n-title="drummode.tip"><span class="knob" aria-hidden="true"></span><span data-i18n="drummode.toggle"></span></button>
         <button type="button" class="switch" id="ap-between-on" role="switch" aria-checked="false" data-i18n-title="between.toggle_tip"><span class="knob" aria-hidden="true"></span><span data-i18n="between.toggle"></span></button>
+        <button type="button" class="mini hidden" id="ap-between-look" aria-pressed="false" data-i18n-title="between.look_btn_tip" data-i18n="between.look_btn"></button>
         <span class="badge between-badge hidden" id="ap-between"></span>
         <span class="muted between-reset hidden" id="ap-between-reset"></span>
         <span class="muted" id="ap-state"></span><button type="button" class="info" data-info="autopilot.priority" aria-expanded="false">ⓘ</button>
@@ -766,11 +774,21 @@
 
     <!-- MASTERS (v12): every master fader in one place -->
     <!-- HAZE (v12.1): every haze control in one place -->
+    <!-- G12 (20/12/2026): design D (docs/design/haze-page-D.html): HAZE / FAN faders left; timeline, mode tiles,
+         presets and 3 settings cards right -->
     <section id="page-haze" class="page">
-      <div class="row masters-head"><h2><span data-i18n="hazetab.title"></span> <button type="button" class="info" data-info="haze.tab" aria-expanded="false">ⓘ</button></h2>
-        <span class="muted" id="hz-rig"></span></div>
-      <div class="row wrap hz-presets" id="hz-presets"></div>
-      <div class="hz-tab" id="hz-tab"></div>
+      <div class="hz-head"><h2><span data-i18n="hazetab.title"></span> <button type="button" class="info" data-info="haze.tab" aria-expanded="false">ⓘ</button></h2>
+        <span class="muted" id="hz-machine-line"></span><span class="muted hz-rig" id="hz-rig"></span><span class="grow"></span>
+        <span class="hz-chip" id="hz-duty"></span><span class="hz-chip" id="hz-today"></span></div>
+      <div class="hz-body">
+        <div class="hz-faders" id="hz-faders"></div>
+        <div class="hz-main">
+          <div class="hz-timeline" id="hz-timeline"></div>
+          <div class="hz-tiles" id="hz-modes"></div>
+          <div class="hz-presets" id="hz-presets"></div>
+          <div class="hz-tab hz-cards" id="hz-tab"></div>
+        </div>
+      </div>
     </section>
 
     <section id="page-masters" class="page">

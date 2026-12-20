@@ -92,17 +92,21 @@ def with_stage_points(pal: Any, rig: Any) -> Any:
 # --------------------------------------------------------------------------------- live actions on the app
 
 
-def _guard(app: Any, what: str) -> None:
+def _guard(app: Any, what: str, autopilot_ok: bool = False) -> None:
+    """Refused under gig lock and while a show runs. H: Test / aim (autopilot_ok) hold only the heads they move while
+    the Autopilot runs; the rest keep following it."""
     if app.gig_lock:
         raise ValueError(f"{what} is off under gig lock")
-    if getattr(app.autopilot.st, "on", False) or app.ctl.now().mode == "show":
+    if app.ctl.now().mode == "show":
+        raise ValueError(f"stop the show first: {what} moves the heads")
+    if not autopilot_ok and getattr(app.autopilot.st, "on", False):
         raise ValueError(f"stop the show and the Autopilot first: {what} moves the heads")
 
 
 def aim_at(app: Any, targets: list[str], x: float, y: float, z: float) -> dict[str, Any]:
     """Point the calibrated heads among `targets` (fixtures or groups) at (x, y, z) metres now. Held like the
     Heads page (release there, or `release_positions`). Returns which heads moved and which can't."""
-    _guard(app, "aiming")
+    _guard(app, "aiming", autopilot_ok=True)
     rig = app.engine.rig
     fids = app.files.patch.resolve(targets or ["all"])
     heads = [f for f in fids if f in rig.present and rig.patch.fixtures[f].type.has("pan")

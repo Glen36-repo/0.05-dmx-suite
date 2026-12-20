@@ -32,7 +32,7 @@ def first_pulse_after(h, start, end, step=0.05):
 
 def test_starters_and_linking_off_by_default():
     c = parse_haze({})
-    assert c.mood_link is False and c.pause_between is False and c.pause_blackout is False
+    assert c.pause_between is False and c.pause_blackout is False
     h = Haze(c, 0)
     assert [p["name"] for p in h.presets][:3] == ["Light", "Medium", "Heavy"] and len(h.presets) == len(STARTER_PRESETS)
 
@@ -67,7 +67,7 @@ def test_less_more_step_and_clamp():
 
 
 def test_variation_start_delay_and_min_gap():
-    h = Haze(cfg(variation_pct=20, start_delay_s=8), 0)
+    h = Haze(cfg(start_delay_s=8), 0)
     h.set_mode("pulse", 0)
     assert h.tick(1) == 0 and h.status(1).next_pulse_in_s == pytest.approx(7)
     gaps, last = [], None
@@ -80,7 +80,7 @@ def test_variation_start_delay_and_min_gap():
             last = (t, on)
         t += 0.1
     gaps = gaps[1:]  # the first is the start delay
-    assert all(60 * 0.8 - 5 - 1 < g < 60 * 1.2 - 5 + 1 for g in gaps) and max(gaps) - min(gaps) > 5  # interval varies +/- 20 %
+    assert all(abs(g - (60 - 5)) < 0.3 for g in gaps)  # G12: no Vary: every gap is the interval less the on-time
     g = Haze(cfg(min_gap_s=30, pulse_on_s=5, pulse_every_s=10), 0)
     g.set_mode("pulse", 0)
     starts, prev = [], False
@@ -113,13 +113,12 @@ def test_max_on_and_rest_and_on_time():
 
 def test_linking_moods_and_pauses():
     ctx = {"mood": "high", "between": False, "blackout": False}
-    h = Haze(cfg(mood_link=True, mood_every={"low": 2.0, "mid": 1.0, "high": 0.5}, pause_between=True,
-                 pause_blackout=True), 0)
+    h = Haze(cfg(pause_between=True, pause_blackout=True), 0)
     h.context = lambda: ctx
     h.set_mode("pulse", 0)
     h.tick(0)
     h.tick(6)
-    assert h.status(6).next_pulse_in_s == pytest.approx(24)  # 60 s x 0.5 in High
+    assert h.status(6).next_pulse_in_s == pytest.approx(54)  # G12: no Follow mood: the plain 60 s, whatever the mood
     ctx["between"] = True
     assert h.tick(30.1) == 0 and h.status(30.1).paused == "between"
     ctx["between"] = False
@@ -142,15 +141,14 @@ def test_machine_fixture_and_settings_round_trip(running):
     app, url, root = running
     hz = [f.id for f in app.engine.rig.patch.fixtures.values() if f.type.kind.value == "haze"]
     assert hz
-    changes = {"variation_pct": 12, "start_delay_s": 3, "min_gap_s": 4, "warm_up_s": 0, "mood_link": True,
-               "mood_every": {"low": 1.4, "mid": 1.0, "high": 0.6}, "pause_between": True, "pause_blackout": False,
+    changes = {"start_delay_s": 3, "min_gap_s": 4, "warm_up_s": 0, "pause_between": True, "pause_blackout": False,
                "machine": hz[0], "min_useful": 15, "test_level": 70, "auto_off_min": 30}
     app.haze_settings(changes, True)
     saved = yaml.safe_load((root / "rigs" / f"{app.names[0]}.yaml").read_text(encoding="utf-8"))["haze"]
     for k, v in changes.items():
         assert saved[k] == v
     c = app.engine.rig.haze
-    assert c.variation_pct == 12 and c.machine == hz[0] and c.min_useful == pytest.approx(0.15) and c.auto_off_s == 1800
+    assert c.machine == hz[0] and c.min_useful == pytest.approx(0.15) and c.auto_off_s == 1800
     with pytest.raises(Exception, match="isn't a haze fixture"):
         app.haze_settings({"machine": "bar_1"}, True)
     from dmx_suite.app import App
@@ -158,7 +156,7 @@ def test_machine_fixture_and_settings_round_trip(running):
     from dmx_suite.showfiles import load_show
 
     again = App(load_show(root), [LogDriver()])  # a restart
-    assert again.engine.rig.haze.mood_every == {"low": 1.4, "mid": 1.0, "high": 0.6} and again.engine.rig.haze.pause_between
+    assert again.engine.rig.haze.pause_between and again.engine.rig.haze.min_gap_s == 4
 
 
 def test_presets_save_update_delete_survive_restart(running):

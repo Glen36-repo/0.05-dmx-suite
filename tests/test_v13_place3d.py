@@ -75,7 +75,8 @@ def test_seeding_the_full_rig():
     assert (s["width"], s["depth"]) == plan_size(rig)  # v26 B1: the stage plan's size (was a guess >= 6 x 4)
 
 
-def test_calibrated_head_ignores_place3d(tmp_path):
+def test_calibrated_head_aims_from_place3d(tmp_path):
+    """G10 (was: the calibration's position won over place3d): the pose gives the axes, the 3D place the position."""
     root = tmp_path / "shows"
     shutil.copytree(SHOWS, root, ignore=shutil.ignore_patterns(".backups"))
     p = root / "rigs" / "full.yaml"
@@ -87,7 +88,10 @@ def test_calibrated_head_ignores_place3d(tmp_path):
     p.write_text(yaml.safe_dump(rig), encoding="utf-8")
     r = load_show(root).rig
     pl = placements(r)
-    assert pl["mh_a"]["calibrated"] and pl["mh_a"]["at"] == [-2.0, 3.2, 2.1] and pl["mh_a"]["mount"] == "hung"
+    lens = type_figures(r.patch.fixtures["mh_a"].type)["size_m"][2] * 0.75
+    assert pl["mh_a"]["calibrated"] and pl["mh_a"]["mount"] == "hung"
+    assert pl["mh_a"]["at"] == pytest.approx([5, 5, 5 - lens], abs=0.02)  # hung: the lens is below the base
+    assert pl["mh_a"]["calib"]["pos"] == pl["mh_a"]["at"] and r.pose("mh_a").rot == (3.1, 0.0, 0.0)
     assert pl["bar_1"]["at"] == [-3.0, 1.2, 0.0] and pl["bar_1"]["confirmed"] and not pl["bar_1"]["seeded"]
     assert tuple(stage_size(r).values()) == plan_size(r)  # v26 B1: the stage plan wins over the calibration's stage
 

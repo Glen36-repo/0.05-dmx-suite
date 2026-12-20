@@ -18,6 +18,14 @@ The Heads page is for live control; a head's mount, facing and place are set in 
 
 On the **Heads** page, drag on a head's pad to hold it at a spot. **Fine** makes a drag move the head a tenth as far, for small adjustments. Where a head type has its pan/tilt range set, the pad shows degrees. **Release** hands the head back to the show.
 
+**Held heads let go (H, 20/12/2026).** A held head keeps its spot over the show and the Autopilot. With the Autopilot running, **Test** on a point (or Claude's `test_point` / `aim`) holds only the heads it sends; the rest keep following the Autopilot. A hold lets go by itself:
+
+- after **Held heads let go after** seconds with no new aim (Autopilot › Settings, default 60, 0 = never), but never while a head is being set up (calibration, Set up head, beam match)
+- when the Autopilot starts, and on **Next look**
+- when you tap its **Held** badge (Live page under the stage view, and the 3D window's status bar), or **Release all**
+
+Claude: `release_positions` (some heads, or all); `now_playing` and `autopilot_status` list `held_heads` with how long each has been held and when it lets go. Gig lock and a running show still refuse Test and aim; releasing works under gig lock.
+
 Beside each pad (v22) the **readout** shows the head's pan and tilt as actually sent: DMX coarse / fine and degrees from centre, with **limited** in amber when a limit or zone is holding it back. Type a value and press Enter, use − / +, or the mouse wheel over a number (Shift = the fine byte). **Other heads** lists the other moving heads live, with **Copy from**. The Heads page readout works under gig lock, like the pad.
 
 **Clear calibration** (under **⋯** on the card since v26; v22) drops that head's calibration (any kind) so it goes back to head angles. The confirm lists what changes, including any room zones that stop protecting it; **Undo** puts it back. See [Axis set › Clear](axis-set.md#clear).

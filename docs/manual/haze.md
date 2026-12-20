@@ -24,26 +24,27 @@ It works under gig lock, like MASTER and DRUM: gig lock stops haze *settings* be
 
 ## Auto presets: quick changes for the room
 
-The main way to run haze live. Along the top of the Haze tab, one button per preset; the one in use is lit. A preset holds the Auto pulse level, on-time, interval and random variation (and boost level / length). Every rig starts with **Light**, **Medium**, **Heavy** and room presets (**Small pub**, **Big room**, **Outdoor**, **Aircon on**).
+The main way to run haze live. Along the top of the Haze tab, one button per preset; the one in use is lit. A preset holds the Auto pulse level, on-time and interval (and boost level / length). Every rig starts with **Light**, **Medium**, **Heavy** and room presets (**Small pub**, **Big room**, **Outdoor**, **Aircon on**).
 
 - Tap a preset: it applies at once. If Auto is running it stays on, the countdown starts again and the next pulse uses the new settings.
 - **Less** / **More** for "not enough / too much right now": each press makes the gap 15 % longer / shorter and the level 10 points lower / higher, within the machine-protection limits. A **modified** mark shows until you save it or pick a preset again.
 - **Save current as…** makes a new preset from what's set now; **Update preset** saves Less / More changes into the preset in use; **Manage presets** renames, deletes and reorders them.
 - MIDI: `haze_preset` (with `preset: Small pub`), `haze_preset_next`, `haze_preset_prev`, `haze_more`, `haze_less`, `haze_toggle` (and `haze_pulse`, `haze_boost` as before), e.g. on FCB1010 pedals. They work under gig lock.
 
-## Live
+## The Haze page (from 20/12/2026)
 
-Mode (**Off**, **Manual**, **Auto pulse**), the manual **level** fader, **Pulse now** (one pulse at the pulse level), **Boost** (held, or timed if a boost length is set) and the status: state, next pulse, preset, the machine's on-time this session and today, and time since the last output.
+One screen, laid out for a laptop at the side of the stage (1280 px wide):
 
-## Settings
+- **Header**: the machine (type · 1 ch / 2 ch · DMX address), the rig, and two chips: **Duty 10 min** (% of the last 10 min the machine was on) and **On today**.
+- **Faders** down the left, 96 px wide: **HAZE** sets the level of the mode in use (Auto: the pulse level, which marks a preset **modified**; Manual: the manual level). **FAN** shows on a 2-ch machine only and sets the fan level (never under **Fan min**). Both are live: they aren't saved until you save a preset or the setting.
+- **Timeline**: the last 5 min of output (yellow) and fan above idle (cyan) to **now**, the next pulse dashed, and a big countdown: **Next pulse in 0:42**, or **Pulse on for 0:03** while one fires. Output and fan levels now on the right.
+- **Mode tiles**: **Off**, **Manual**, **Auto pulse** and **Boost** (press and hold; timed if a boost length is set). The one in use is yellow with **ON** and its countdown; Boost says **Ready**, cooling down or resting.
+- **Presets** row: the Auto presets, **Less** / **More**, **Pulse now** (one pulse at the pulse level), then **Save current as…**, **Update preset** and **Manage presets**.
+- **Settings cards**: **Auto (pulse)** (level, on-time, interval), **Fan** (2-ch only: mode, level, run-on, idle) and **Machine protection** (max on-time, rest, auto-off, pause between songs / when MASTER off or BLACKOUT / while STANDBY). **More (machine)** folds away the rest: start delay, minimum gap, warm-up, boost level / length / cooldown, which light is the haze machine, machine type and channels, lowest useful level, fan min, Test level and **Test**, manual level and start-up mode.
 
 Every setting has a one-line ⓘ and saves as soon as you change it (backed up, refused under gig lock).
 
-- **Auto (pulse)**: pulse level, pulse on-time, pulse interval, random variation (each gap varies by up to ± this %, drawn once per gap), start delay (after Auto is turned on).
-- **Boost**: level, length (0 = while held), cooldown.
-- **Machine protection**: max continuous on-time, rest after it, minimum gap between outputs, warm-up after power-on (counted from when the app starts: no output until then), auto-off after N minutes; the on-time readout.
-- **Linking** (optional, all off by default): more / less haze by Autopilot mood (the interval × the Low / Mid / High multiplier), pause between songs, pause while MASTER is off or BLACKOUT is on (Boost still works), pause while STANDBY is on (v27). Done in the haze controller only.
-- **Machine**: which light is the haze machine (the others get no haze output), the lowest level that actually makes haze (any output below it is raised to it), the Test burst level and **Test** (3 s; not under gig lock), the manual level and the tap / start-up mode.
+**Removed 20/12/2026: Vary and Follow mood.** Random variation (`variation_pct`) and more / less haze by Autopilot mood (`mood_link`, `mood_every`) are gone: the pulse interval is exactly what you set. An older rig file that still has them loads with them dropped (they go from the file at its next save); a change that sets them is refused.
 
 ### 1-ch and 2-ch machines, the fan (from 19/12/2026)
 
@@ -57,7 +58,7 @@ The **Fan** card shows for a 2-ch machine only:
 - **Fan while idle**: between pulses, off, resting, auto-off, and while MASTER is off or BLACKOUT is on with the pause link on. Empty = the machine's minimum (the fan is never forced off)
 - **Test** fires the haze and the fan together
 
-Scenes, shows, the Autopilot and Flash FX never set either channel (rule 5). Blackout still leaves haze running unless **Linking › pause while MASTER is off or BLACKOUT** is on; then the haze goes to 0 and the fan idles.
+Scenes, shows, the Autopilot and Flash FX never set either channel (rule 5). Blackout still leaves haze running unless **Machine protection › Pause when MASTER is off or BLACKOUT is on** is on; then the haze goes to 0 and the fan idles.
 
 A show from before 19/12/2026 whose haze machine was patched with the fan on a `fixed` channel (the Z-350 as `smoke` + a fixed ch 2) is upgraded once: the machine becomes the Antari Z-350 type and the fixed value becomes the rig's **Fan level** (DMX 0 = 20 %). The original files are kept in `.backups`.
 
@@ -80,14 +81,13 @@ haze:
   pulse_level: 45
   pulse_on_s: 5
   pulse_every_s: 120
-  variation_pct: 15
   min_gap_s: 20
   warm_up_s: 60
   machine: haze
   min_useful: 12
   presets:
-    - {name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240, variation_pct: 20}
+    - {name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240}
     - {name: Haze 4 Med, mode: manual, level: 41}   # v4 presets still work
 ```
 
-Claude: `set_haze {preset: Small pub}`, `set_haze {action: more | less | next | prev | toggle}`, `save_haze_settings` (every setting above, and `presets`); `now_playing` shows the preset, modified, `next_pulse_s`, `pulse_left_s`, `rest_left_s` and the on-time.
+Claude: `set_haze {preset: Small pub}`, `set_haze {action: more | less | next | prev | toggle}`, `save_haze_settings` (every setting above, and `presets`; `variation_pct`, `mood_link` and `mood_every` are refused); `now_playing` shows the preset, modified, `next_pulse_s`, `pulse_left_s`, `rest_left_s`, the on-time and `history` (the timeline's pulses and fan runs).

@@ -372,5 +372,11 @@ def pose_warnings(rig: Any) -> list[str]:
         if mm:
             out.append(f"{fid}: its 3D place says {mm['place3d']}, its calibration says {mm['calibration']} (drawn as "
                        "calibrated; save the calibration again or set the place's pose to match)")
+    from .place3d import AIM_TOL_DEG, aim_check
+
+    for c in aim_check(rig):  # G10: the real head and the 3D view must aim the same way
+        if not c["ok"]:
+            out.append(f"{c['head']}: aiming at {c['point']} the DMX sent is {c['deg']:.1f}° off the 3D view's beam "
+                       f"(over {AIM_TOL_DEG:.0f}°): save its calibration or 3D place again")
     return out
 

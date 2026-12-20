@@ -84,6 +84,8 @@ On the Heads page, a head that aims from a stage point shows that point's crossh
 
 A spot a head can't reach inside its limits holds it at the nearest it can; checking the show files (Files page) warns about it.
 
+A point keeps its place unless you give it a new one: saving a point's name, tags or angles (or Claude's `save_point` without `x` / `y` / `z`) never moves it, and old word places (centre, middle, low) are only used for a point that has no place yet. When points end up sharing one place, Points & zones shows **Restore places from backup <id>**: it puts back each point that moved onto the spot (the one that was there first keeps it), from the newest backup where they were apart. Only their places change, and it's backed up first. Claude: `list_points` gives `restore_places`, `restore_point_places` puts them back.
+
 ## Effects in stage space
 
 Once heads are calibrated, the Move FX draw in metres on the stage instead of in pan / tilt: a hung head and one on a stand draw the same circle on the same spot, "left" is stage left on every head, Sky scan always goes up into the ceiling and Tilt nod always dips down. Set it per effect in its FX settings (hold the tile):

@@ -1,6 +1,6 @@
 // Live page: the rig's lights, shows and sets, setlist (v12.1: haze moved to Perform › Haze).
 import { cmd } from "../api.js";
-import { $, $$, el, remember } from "../dom.js";
+import { $, $$, busy, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
 import { sceneTile } from "../scenetile.js";
 import { sim } from "../grid.js";
@@ -24,7 +24,8 @@ function stageFold(folded) {
 function buildCatalogue(cat) {
   if (!grid) {
     view = new StageView($("#live-grid"), { centre: remember.get("live.centrelines", false),
-      marks: (s) => Object.keys(s.override?.lights || {}) }); // lights held by Override buttons
+      // lights held by Override buttons, and (H) heads held by Test / aim
+      marks: (s) => [...Object.keys(s.override?.lights || {}), ...(s.held_heads || []).map((h) => h.id)] });
     grid = view.grid;
   }
   view.build(cat);
@@ -105,10 +106,27 @@ function render(s) {
   }
   [...songs.children].forEach((li, i) => li.classList.toggle("cur", i === s.now.song));
 
+  renderHeld(s.held_heads || []);
   if (s.grand !== undefined) $("#grand-readout").textContent = t("live.grand_readout", { n: Math.round(s.grand * 100) }); // v12
 
 
   view.update(s);
+}
+
+// H: heads held by Test / aim (they keep that position over the show / Autopilot): tap one to let it go
+function renderHeld(held) {
+  const box = $("#live-held");
+  const key = held.map((h) => `${h.id}:${h.releases_in_s == null ? "-" : Math.ceil(h.releases_in_s / 5)}`).join(",");
+  if (box.dataset.key === key || busy(box)) return; // never swap a badge out from under a press (#71)
+  box.dataset.key = key;
+  box.classList.toggle("hidden", !held.length);
+  box.replaceChildren(...(held.length ? [
+    el("span", { class: "muted", text: t("held.title") }),
+    ...held.map((h) => el("button", { type: "button", class: "mini held-badge", "data-held": h.id, title: t("held.tap_release"),
+      onclick: () => cmd("release_positions", { heads: [h.id] }) },
+      t(h.releases_in_s == null ? "held.badge" : "held.badge_in", { head: h.id, s: Math.ceil(h.releases_in_s) }))),
+    held.length > 1 ? el("button", { type: "button", class: "mini", id: "live-held-all",
+      onclick: () => cmd("release_positions", {}) }, t("held.release_all")) : null] : []));
 }
 
 export function init() {

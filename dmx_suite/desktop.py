@@ -175,6 +175,32 @@ def hand_over(port: int, shows: Any) -> bool:
         return False
 
 
+def _default_guard() -> Any:
+    from .instance import InstanceGuard
+
+    return InstanceGuard()
+
+
+def tell_running(port: int, shows: Any) -> bool:
+    """G5: a second launch tells the running copy (POST /api/instance/second with the app's own token)."""
+    import json as _json
+
+    from .paths import app_token_file
+
+    try:
+        saved_port, token = app_token_file().read_text(encoding="utf-8").split()
+        if int(saved_port) != port:
+            return False
+        body = {"shows": str(Path(shows).resolve()) if shows else ""}
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/instance/second", method="POST",
+                                     data=_json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-DMX-Token": token})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status == 200
+    except (OSError, ValueError):
+        return False
+
+
 class Desktop:
     """Owns the window, the tray and (unless another copy is running) the engine session."""
 
@@ -189,6 +215,10 @@ class Desktop:
         self.told_tray = False
         self.windows3d: dict[str, Any] = {}  # v13: view id -> its 3D window
         self.port: int | None = None
+        self.guard: Any = None  # G5: instance.InstanceGuard
+        self.make_guard: Callable[[], Any] = _default_guard
+        self.second_wait_s = 20.0
+        self.guard_sim = False  # tests: take the instance guard in simulator mode too
 
     # ------------------------------------------------------------------ actions
 
@@ -334,6 +364,12 @@ class Desktop:
     def create(self) -> int:
         """Set up the window (and engine). Returns the exit code to use after the window closes."""
         port = self.args.port
+        if self.guard_sim or not getattr(self.args, "sim", False):  # G5: one copy per laptop, decided first
+            self.guard = self.make_guard()
+            if not self.guard.acquire(getattr(self.args, "dms_path", None) or self.args.shows, port):
+                self.second_copy(port)
+                return 0
+            self.args.instance_lock = self.guard.state
         if running_ui(port):  # already open: hand it the show file (double-clicked), or another window on it
             dms = getattr(self.args, "dms_path", None)
             if dms is not None and hand_over(port, dms):
@@ -355,8 +391,23 @@ class Desktop:
         app = getattr(self.session, "app", None)
         if app is not None:  # v13: MIDI open_3d / Claude open_3d ask the shell
             app.open_3d_hook = lambda view="1": self.open_3d(view)
+            app.front_hook = self.open  # G5: a second launch brings this window to the front
         self.tray = make_tray(self.open, self.blackout, self.is_blackout, self.quit)
         return 0
+
+    def second_copy(self, port: int) -> bool:
+        """G5: this is a second copy. Tell the running one (it comes to the front and says it's already open; another
+        show file is only opened after a yes there), then quit without an engine, window or ports."""
+        deadline = time.monotonic() + self.second_wait_s
+        while not running_ui(port, timeout=0.5):  # the first copy may still be starting (19/12: 6 s apart)
+            if time.monotonic() >= deadline:
+                log.warning("instance: another copy holds the lock but its UI isn't answering on port %s", port)
+                return False
+            time.sleep(0.5)
+        shows = getattr(self.args, "dms_path", None) or getattr(self.args, "shows_given", None)
+        ok = tell_running(port, shows)
+        log.info("instance: second launch handed to the running copy (%s)", "ok" if ok else "no answer")
+        return ok
 
     def smoke(self, seconds: float) -> None:
         """Build check: wait (up to `seconds`, at least 30) for the page to be this app's UI and
@@ -396,6 +447,8 @@ class Desktop:
 
     def run(self) -> int:
         code = self.create()
+        if self.window is None:  # G5: a second copy - nothing to show here
+            return code
         if self.tray is not None:
             self.tray.run_detached()
         smoke = getattr(self.args, "smoke_test", None)
@@ -412,6 +465,8 @@ class Desktop:
                 self.tray.stop()
             if self.session is not None:
                 self.session.stop()
+            if self.guard is not None:
+                self.guard.release()
         return code if self.smoke_ok else 3
 
 

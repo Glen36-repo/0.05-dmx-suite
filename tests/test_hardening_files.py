@@ -222,8 +222,9 @@ def test_alert_log_lines_stay_in_order(tmp_path):
         ac.update([bad])
         clock.t += 1
         ac.update([ok])
-        clock.t += 1
+        clock.t += 200  # G11: 3 drops inside 5 min would mark it unstable; this test is about log order
     events = [json.loads(line)["event"] for p in (tmp_path / "logs").glob("*.jsonl") for line in p.read_text().splitlines()]
+    events = [e for e in events if e != "beep"]  # G11 (20/12/2026): beeps are logged too, beside their alert
     assert events == ["new", "new", "cleared", "cleared"] * 5  # as before the change: written in order, none lost
 
 

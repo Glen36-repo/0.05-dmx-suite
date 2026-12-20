@@ -247,8 +247,13 @@ def test_position_edit_marks_a_match_edited_and_dms_round_trip(app, tmp_path):
     assert load_show(tmp_path / "back").rig.calibration.heads["mh_a"].source == "match"
     app.set_place3d({"mh_a": {"at": [-1.8, 3.5, 2.6]}})
     h = rig_file(app)["calibration"]["heads"]["mh_a"]
-    assert h["source"] == "edited" and h["pos"] == [-1.8, 3.5, 2.6]
-    from dmx_suite.place3d import placements
+    from dmx_suite.place3d import beam_origin, head_size, placements
+
+    # G10: the 3D place moves and the head aims from it (the base plus the lens height up the yoke axis)
+    origin = list(beam_origin([-1.8, 3.5, 2.6], h["rot"], head_size(app.engine.rig, "mh_a")))
+    assert h["source"] == "edited" and h["pos"] == origin
+    assert rig_file(app)["place3d"]["mh_a"]["at"] == [-1.8, 3.5, 2.6]
+    assert list(app.engine.rig.pose("mh_a").pos) == pytest.approx(origin)
 
     assert placements(app.engine.rig)["mh_a"]["approximate"] is True  # badged approximate until re-matched
 
