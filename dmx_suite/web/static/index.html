@@ -33,6 +33,8 @@
 <div class="banners" id="banners" aria-live="assertive"></div>
 <div class="alerts-panel hidden" id="alerts-panel">
   <div class="row"><h2><span data-i18n="alerts.title"></span> <button type="button" class="info" data-info="top.alerts" aria-expanded="false">ⓘ</button></h2><span class="grow"></span>
+    <label class="row" data-i18n-title="alerts.sound_tip"><span data-i18n="alerts.sound"></span>
+      <select id="alerts-sound"><option value="off" data-i18n="alerts.sound_off"></option><option value="critical" data-i18n="alerts.sound_critical"></option><option value="all" data-i18n="alerts.sound_all"></option></select></label>
     <label class="row"><input type="checkbox" id="alerts-quiet"><span data-i18n="alerts.quiet"></span></label>
     <button id="alerts-close" class="mini">✕</button></div>
   <ul class="alerts-list" id="alerts-list"></ul>

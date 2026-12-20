@@ -50,7 +50,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 DEFAULT_PORT = 8505
 # what Claude's token may change (everything else is the people at the laptop's call)
 MAX_UPLOAD = 20 * 1024 * 1024
-CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view", "/api/steps/render",
+CLAUDE_WRITES = ("/api/alerts",  # G11: set_alert_sound, mute_alert
+                 "/api/store", "/api/preview", "/api/layout/positions", "/api/steps/edit", "/api/steps/view", "/api/steps/render",
                  "/api/routing/output", "/api/claude/haze",
                  "/api/haze/settings", "/api/haze/machine", "/api/devices/set",
                  "/api/nodes/assign", "/api/validate/scene", "/api/undo/claude", "/api/ride/check",
@@ -1428,8 +1429,17 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                         ac.mute(str(body["id"]), bool(body.get("on", True)))
                     elif a == "quiet":
                         ac.set_quiet(bool(body.get("on", True)))
+                    elif a == "sound":  # G11: off / critical / all (works under gig lock)
+                        ac.set_sound(str(body.get("sound", "")))
+                    elif a == "sound_toggle":  # G11
+                        ac.toggle_mute()
+                    elif a == "ignore":  # G11: an unnamed / unknown device never alerts
+                        ac.ignore(str(body["id"]), bool(body.get("on", True)))
+                    elif a == "mute_device":  # G11: Claude's mute_alert {device, on}
+                        ac.mute(ac.find(str(body.get("device", ""))), bool(body.get("on", True)))
                     else:
-                        raise ApiError(400, "alerts action: dismiss, minimise, snooze, mute or quiet")
+                        raise ApiError(400, "alerts action: dismiss, minimise, snooze, mute, mute_device, quiet, sound, "
+                                            "sound_toggle or ignore")
                 except ValueError as e:
                     raise ApiError(400, str(e)) from e
                 return self._json(200, {"ok": True, **app.alerts_view()})

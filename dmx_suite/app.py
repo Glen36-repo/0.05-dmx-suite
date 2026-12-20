@@ -4494,6 +4494,8 @@ class App:
             return self.set_between(None if p.get("on") is None else bool(p["on"]))
         if action == "between_look":  # G7: the Between look button (works under gig lock)
             return ap.between_look(None if p.get("on") is None else bool(p["on"]), now)
+        if action == "alert_mute_toggle":  # G11: alert sound off / back (a performance control: works under gig lock)
+            return self.alert_center.toggle_mute()
         if action == "drum_mode_toggle":  # G7: Drum mode (a performance control: works under gig lock)
             return self.set_drum_mode(None if p.get("on") is None else bool(p["on"]))
         if action == "between_ignore":  # G2: a possible ghost input -> Between songs › Ignore inputs
@@ -5805,7 +5807,8 @@ class App:
         for n in self.nodes():
             if n.get("mac") and n["state"] in ("offline", "weak"):
                 out.append({"kind": "node", "name": n["name"] or n["mac"], "state": "bad" if n["state"] == "offline" else "warn",
-                            "detail": f"{n['name'] or n['mac']} {n['state']}"})
+                            "detail": f"{n['name'] or n['mac']} {n['state']}",
+                            "unnamed": not n["name"]})  # G11: asked once to name or ignore it
         return out
 
     def haze_alerts(self) -> list[dict[str, Any]]:
@@ -5829,7 +5832,7 @@ class App:
         return out
 
     def alerts_view(self) -> dict[str, Any]:
-        self.alert_center.update(self.alert_devices())
+        self.alert_center.update(self.alert_devices(), gig_lock=self.gig_lock)  # G11: gig lock beeps critical only
         return self.alert_center.snapshot()
 
     def snapshot(self) -> dict[str, Any]:

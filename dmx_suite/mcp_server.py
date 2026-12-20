@@ -480,6 +480,19 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.get_alerts()
 
     @tool
+    def set_alert_sound(sound: str) -> str:
+        """Alert sound (G11): "off", "critical" (default: beeps only for no DMX out, MAIN lost or a node offline over
+        30 s) or "all" (also other alerts still bad after 10 s; never weak signal or haze duty). Works under gig lock;
+        with gig lock on only critical alerts beep whatever this says."""
+        return t.set_alert_sound(sound)
+
+    @tool
+    def mute_alert(device: str, on: bool = True) -> str:
+        """Mute (on=True) or unmute one device's alerts for this rig: no banner, no beep (critical alerts still show).
+        device: the name the alert shows (e.g. "MAIN", a receiver's MAC) or its alert id ("node:E8:F6:0A:98:EF:94")."""
+        return t.mute_alert(device, on)
+
+    @tool
     def list_inputs() -> str:
         """Named MIDI/OSC inputs (inputs.yaml): devices, each input's notes / numbers / OSC address, roles. With the
         engine running (v15): each input's `does` (the MIDI page's Does column) and the Does item ids; v16: each input's

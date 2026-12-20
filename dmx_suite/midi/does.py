@@ -44,6 +44,7 @@ _ITEMS: list[tuple[str, str, str | None, dict[str, Any], str | None]] = [
     ("between_toggle", "autopilot", "between_toggle", {}, None),
     ("between_look", "autopilot", "between_look", {}, None),  # G7: the Between look button (manual between songs)
     ("drum_mode_toggle", "autopilot", "drum_mode_toggle", {}, None),  # G7: Drum mode on / off
+    ("alert_mute_toggle", "controls", "alert_mute_toggle", {}, None),  # G11: alert sound off / on
     ("standby_toggle", "controls", "standby_toggle", {}, None),  # v27 STANDBY key
     ("standby_slot_1", "controls", "standby_slot_1", {}, None), ("standby_slot_2", "controls", "standby_slot_2", {}, None),
     ("standby_slot_3", "controls", "standby_slot_3", {}, None), ("standby_slot_4", "controls", "standby_slot_4", {}, None),

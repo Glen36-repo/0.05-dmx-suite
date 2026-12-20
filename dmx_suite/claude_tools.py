@@ -359,6 +359,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     list_points, migrate_points, restore_point_places, list_room_zones, list_head_zones, list_curves, list_backups,
     now_playing, get_layout,
     list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
+  alerts G11: set_alert_sound, mute_alert
   shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
     preview_look, generate, save_preset, undo_last_change, restore_backup
   palettes: save_palette_entry, set_palette_moods, delete_palette_entry, play_palette, exclude_palette
@@ -1246,6 +1247,16 @@ class DmxTools:
 
     def get_alerts(self) -> str:
         return _dump(self._live("GET", "/api/alerts"))
+
+    def set_alert_sound(self, sound: str) -> str:
+        """G11: Alerts › Sound: off / critical (no DMX out, MAIN lost, a node offline > 30 s) / all."""
+        r = self._live("POST", "/api/alerts", {"action": "sound", "sound": sound})
+        return f"alert sound {r.get('sound', sound)}"
+
+    def mute_alert(self, device: str, on: bool = True) -> str:
+        """G11: mute (on) / unmute one device's alerts for this rig (by name or alert id, e.g. node:E8:F6:0A:98:EF:94)."""
+        r = self._live("POST", "/api/alerts", {"action": "mute_device", "device": device, "on": bool(on)})
+        return f"{device} alerts {'muted' if on else 'unmuted'} (muted now: {', '.join(r.get('muted') or []) or 'none'})"
 
     def list_inputs(self) -> str:
         try:  # v15: with the engine running, each input with its Does (what it drives) and the Does item ids

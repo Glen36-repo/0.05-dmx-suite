@@ -18,6 +18,9 @@ When something drops out (a MIDI interface unplugged, a DMX output down, a node 
 - the **bell** shows how many alerts are open and opens the alerts list: time, device, message and state
 - **Not using this today** mutes a device's alerts for this rig config (greyed in the status strip); switching rig clears it
 - **Quiet** (in the alerts list): only critical alerts make banners; the rest go quietly to the list
+- **Sound** (in the alerts list, from 20/12/2026): **Off**, **Critical only** (the default) or **All**. Critical = no DMX going out (an output down, every output lost, the engine) or a node offline for over 30 s; with gig lock on only these beep. With **All**, other alerts beep once they're still bad after 10 s (back within 10 s = no beep). Weak signal and the haze duty alert never beep or show a banner: they're on the bell and in the list. Open DMX running slow beeps only under 50 % of its frame rate for 10 s. A pedal can switch the sound off and back (MIDI action `alert_mute_toggle`); Claude: `set_alert_sound`, `mute_alert {device}`
+- a device that drops out 3 times in 5 minutes is **unstable**: one banner (no beep), then it stays quiet until it's been steady for 5 minutes (at the 19/12 gig an unnamed receiver did this 359 times and beeped all night)
+- a receiver known only by its MAC asks once: **Name it** (Monitor › Setup › 0.05 nodes › Rename…) or **Ignore** (it never alerts again, on any rig; kept in `alerts.json` in app data)
 
 Every alert is kept in the gig log (`logs/alerts-YYYY-MM-DD.jsonl` in app data), and Claude can read the list.
 

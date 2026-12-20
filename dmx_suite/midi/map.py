@@ -83,6 +83,7 @@ ACTIONS: dict[str, set[str]] = {
     "between_toggle": {"on"},  # v12.1: Between songs on / off (no on = toggle)
     "between_look": {"on"},  # G7: the between-songs look now (held until pressed again or Next look)
     "drum_mode_toggle": {"on"},  # G7: Drum mode on / off (no on = toggle)
+    "alert_mute_toggle": set(),  # G11: alert sound off / back to what it was
     "walk_off": set(),
     "autopilot_fx": {"bank", "item"},
     "autopilot_palette": {"palette"},
@@ -116,6 +117,7 @@ AUTOPILOT_ACTIONS = {"autopilot", "hold", "look_next", "look_prev", "mood", "wal
                      "autopilot_palette", "exclude_palette", "autopilot_lock", "palette_lock", "feel_speed", "feel_fade",
                      "feel_fan", "feel_size", "feel_shift", "darkness", "preset", "follow_x", "follow_y",
                      "between_toggle", "between_look", "drum_mode_toggle",  # G7
+                     "alert_mute_toggle",  # G11
                      "trim_width", "trim_throw", "look_hold", "look_exit",
                      "move_size_master",  # v12.1, v14, v15, v22
                      "standby_toggle", "standby_slot_1", "standby_slot_2", "standby_slot_3", "standby_slot_4"}  # v27

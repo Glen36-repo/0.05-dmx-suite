@@ -464,9 +464,13 @@ class EnttecOpenDriver(OutputDriver):
     def state(self) -> dict[str, Any]:
         s = self._p.state("USB DMX (Open)", self.universe)
         if s["state"] == "ok":
-            warn = self.timing()["warnings"]
+            tm = self.timing()
+            warn = tm["warnings"]
             if warn:
                 s["state"], s["detail"] = "warn", f"{s['detail']} · {warn[0]}"
+            fps, target = tm["measured"].get("fps"), tm["target"].get("fps")
+            if fps is not None and target:
+                s["fps_pct"] = round(100 * fps / float(target))  # G11: the alert beeps only under 50 % for 10 s
         return s
 
 

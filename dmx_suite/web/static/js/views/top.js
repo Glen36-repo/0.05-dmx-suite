@@ -10,7 +10,7 @@ import { focusPane, openFaultFind } from "./monitor.js";
 const PANE = { output: "dmx", routing: "dmx", device: "dmx", midi: "midi-in", device_new: "midi-in", dmx_check: "dmx", test: "test" };
 import { live, onConnection, onState } from "../state.js";
 
-let lastNewBanner = null;
+let lastBeep = null; // G11: the page beeps on the alert centre's beep_at (the sound decision), not on every banner
 let audio;
 
 function beep() {
@@ -180,6 +180,10 @@ function renderAlerts(ac) {
     $("#banners").replaceChildren(...ac.banners.map((b) => el("div", { class: `banner ${b.severity}`, role: "alert", "data-alert": b.id },
       el("span", { class: "msg", text: `${b.device}: ${b.message}` }),
       ...(b.action?.id === "close_other" ? [el("button", { class: "snooze", onclick: () => closeOther(b.action.pid) }, t("instance.close_other"))] : []),
+      // G11: an unnamed device: name it (Monitor) or ignore it for good
+      ...(b.action?.id === "name_or_ignore" ? [
+        el("button", { class: "snooze", onclick: () => { alertAction("dismiss", b.id); go("monitor"); } }, t("alerts.name_it")),
+        el("button", { class: "snooze", onclick: () => alertAction("ignore", b.action.device, { on: true }) }, t("alerts.ignore"))] : []),
       ...(b.severity === "critical"
         ? [el("button", { class: "x", title: t("alerts.minimise"), onclick: () => alertAction("minimise", b.id) }, "–")]
         : [el("button", { class: "snooze", title: t("alerts.snooze"), onclick: () => alertAction("snooze", b.id, { for: "10min" }) }, t("alerts.snooze_10")),
@@ -189,8 +193,9 @@ function renderAlerts(ac) {
   bell.classList.toggle("on", ac.count > 0);
   bell.classList.toggle("critical", ac.critical);
   $("#bell-count").textContent = ac.count || "";
-  if (lastNewBanner !== null && ac.new_at > lastNewBanner) beep();
-  lastNewBanner = ac.new_at;
+  if (lastBeep !== null && ac.beep_at > lastBeep) beep();
+  lastBeep = ac.beep_at ?? 0;
+  if (document.activeElement !== $("#alerts-sound")) $("#alerts-sound").value = ac.sound || "critical";
   const now = Date.now() / 1000;
   $("#alerts-quiet").checked = ac.quiet;
   const lSig = JSON.stringify([ac.list.map((a) => [a.id, a.state, a.severity, a.device, a.message]), ac.muted]);
@@ -224,6 +229,7 @@ export function init() {
   $("#bell").onclick = () => $("#alerts-panel").classList.toggle("hidden");
   $("#alerts-close").onclick = () => $("#alerts-panel").classList.add("hidden");
   $("#alerts-quiet").onchange = (e) => alertAction("quiet", "", { on: e.target.checked });
+  $("#alerts-sound").onchange = (e) => alertAction("sound", "", { sound: e.target.value }); // G11
   onState(render);
   onConnection((ok) => {
     document.body.classList.toggle("offline", !ok);
