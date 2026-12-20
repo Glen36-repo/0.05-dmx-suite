@@ -800,7 +800,8 @@ class Engine:
         under the engine lock, now. G4: `source` (ui / midi / claude / app) goes in the haze log."""
         with self.lock:
             self.haze.source = source
-            out = getattr(self.haze, fn)(*args) if fn == "set_level" else getattr(self.haze, fn)(*args, self.clock())
+            live = fn in ("set_level", "set_fan_level")  # no clock argument
+            out = getattr(self.haze, fn)(*args) if live else getattr(self.haze, fn)(*args, self.clock())
         self._changed()
         return out
 

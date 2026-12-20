@@ -2,13 +2,15 @@
 // HAZE button: yellow while haze is active; the box shows the Auto countdown to the next pulse (then the pulse's
 // on-time left), the manual level, boost / rest / warm-up time or OFF. Tap = on in the default mode / off;
 // long-press or right-click = quick menu (Auto presets, Less / More, Open Haze tab).
-// Haze tab: Auto presets along the top (one tap; Less / More; Save current as / Update preset; manage), Live (mode,
-// level fader, Pulse now, Boost, status), then the settings - Auto, Boost, Machine protection, Linking, Machine -
-// each with a one-line ⓘ, saved as soon as it changes (backed up; refused under gig lock). Presets, Less / More,
-// mode, Pulse now and Boost are performance controls (they work under gig lock). Only the haze controller is
-// touched: scenes, shows and the Autopilot never set haze (rule 5).
+// Haze page (G12, 20/12/2026, design D: docs/design/haze-page-D.html): HAZE and FAN desk faders on the left (HAZE =
+// the level of the mode in use, FAN = the fan level for a 2-ch machine, dashed at its minimum); a timeline strip
+// (next-pulse countdown, the last 5 min of pulses and fan, the next pulse dashed, output and fan now); four mode
+// tiles (Off / Manual / Auto pulse / Boost, held); the preset row (presets, Less / More, Pulse now, save / update /
+// manage); three settings cards (Auto pulse, Fan for 2 ch, Machine & safety with More machine settings…), saved as
+// soon as a field changes (backed up; refused under gig lock). Tiles, faders, presets, Less / More, Pulse now and
+// Boost are performance controls (they work under gig lock). Only the haze controller is touched: scenes, shows and
+// the Autopilot never set haze (rule 5). Vary and Follow mood were removed (G12).
 import { api, attempt, cmd, toast } from "../api.js";
-import { paint, scale } from "../deskfader.js";
 import { $, el } from "../dom.js";
 import { keyMenu } from "../keymenu.js";
 import { t } from "../i18n.js";
@@ -17,20 +19,18 @@ import { live, onState } from "../state.js";
 
 // [key, unit, min, max, step] per settings block
 const BLOCKS = {
-  auto: [["pulse_level", "pct", 0, 100, 1], ["pulse_on_s", "s", 0.1, 60, 0.1], ["pulse_every_s", "s", 0.2, 3600, 1],
-    ["variation_pct", "pct", 0, 90, 1], ["start_delay_s", "s", 0, 600, 1]],
-  boost: [["boost_level", "pct", 0, 100, 1], ["boost_s", "s", 0, 120, 0.5], ["boost_cooldown_s", "s", 0, 600, 1]],
-  protect: [["max_on_s", "s", 1, 600, 1], ["rest_s", "s", 0, 600, 1], ["min_gap_s", "s", 0, 600, 1],
-    ["warm_up_s", "s", 0, 1800, 5], ["auto_off_min", "min", 0, 600, 1]],
-  link: [["mood_link", "bool"], ["mood_every.low", "x", 0.2, 5, 0.05], ["mood_every.mid", "x", 0.2, 5, 0.05],
-    ["mood_every.high", "x", 0.2, 5, 0.05], ["pause_between", "bool"], ["pause_blackout", "bool"], ["pause_standby", "bool"]],
-  machine: [["machine", "machine"], ["machine_type", "mtype"], ["machine_mode", "mmode"], ["min_useful", "pct", 0, 100, 1],
-    ["test_level", "pct", 0, 100, 1], ["level", "pct", 0, 100, 1], ["default_mode", "mode"]],
+  auto: [["pulse_level", "pct", 0, 100, 1], ["pulse_on_s", "s", 0.1, 60, 0.1], ["pulse_every_s", "s", 0.2, 3600, 1]],
   // G1: a 2-ch machine's fan (shown only for 2 ch)
-  fan: [["fan.mode", "fanmode"], ["fan.level", "pct", 0, 100, 1], ["fan.min", "pct", 0, 100, 1],
-    ["fan.run_on_s", "s", 0, 600, 0.5], ["fan.idle", "pct", 0, 100, 1]],
+  fan: [["fan.mode", "fanmode"], ["fan.level", "pct", 0, 100, 1], ["fan.run_on_s", "s", 0, 600, 0.5], ["fan.idle", "pct", 0, 100, 1]],
+  protect: [["max_on_s", "s", 1, 600, 1], ["rest_s", "s", 0, 600, 1], ["auto_off_min", "min", 0, 600, 1],
+    ["pause_between", "bool"], ["pause_blackout", "bool"], ["pause_standby", "bool"]],
 };
-const UNIT = { pct: "haze.u_pct", s: "haze.u_s", min: "haze.u_min", x: "hazetab.u_x" };
+// More machine settings… (inside the Machine & safety card)
+const MORE = [["start_delay_s", "s", 0, 600, 1], ["min_gap_s", "s", 0, 600, 1], ["warm_up_s", "s", 0, 1800, 5],
+  ["boost_level", "pct", 0, 100, 1], ["boost_s", "s", 0, 120, 0.5], ["boost_cooldown_s", "s", 0, 600, 1],
+  ["machine", "machine"], ["machine_type", "mtype"], ["machine_mode", "mmode"], ["min_useful", "pct", 0, 100, 1],
+  ["fan.min", "pct", 0, 100, 1], ["test_level", "pct", 0, 100, 1], ["level", "pct", 0, 100, 1], ["default_mode", "mode"]];
+const UNIT = { pct: "haze.u_pct", s: "haze.u_s", min: "haze.u_min" };
 const timers = {};
 let built = false;
 
@@ -102,8 +102,7 @@ function save(key, value) {
   clearTimeout(timers[key]);
   timers[key] = setTimeout(async () => {
     const changes = {};
-    if (key.startsWith("mood_every.")) changes.mood_every = { ...(live.state?.haze?.saved?.mood_every || {}), [key.slice(11)]: value };
-    else if (key === "fan") {
+    if (key === "fan") {
       changes.fan = { ...(live.state?.haze?.saved?.fan || {}), ...fanEdits };
       for (const k of Object.keys(fanEdits)) delete fanEdits[k];
     } else changes[key] = value;
@@ -168,41 +167,129 @@ function field([key, unit, min, max, step]) {
     UNIT[unit] ? el("span", { class: "muted", text: t(UNIT[unit]) }) : null, hint(key));
 }
 
+// a desk fader: the drawn fill and cap follow a native upright range laid over the track (touch, mouse, wheel, keys)
+function fader(id, name, cls, send) {
+  const inp = el("input", { type: "range", min: 0, max: 100, step: 1, id, "aria-label": name, "aria-orientation": "vertical" });
+  const box = el("div", { class: "hz-fader " + cls, id: id + "-strip" },
+    el("output", { id: id + "-v" }),
+    el("div", { class: "hz-track" }, el("div", { class: "hz-min" }), el("div", { class: "hz-fill" }), el("div", { class: "hz-cap" }), inp),
+    el("span", { class: "hz-name", text: name }), el("span", { class: "hz-sub", id: id + "-sub" }));
+  let last = 0;
+  inp.addEventListener("input", () => {
+    drawFader(id, +inp.value);
+    const now = performance.now();
+    if (now - last > 60) { last = now; send(inp.value / 100); }
+  });
+  inp.addEventListener("change", () => send(inp.value / 100));
+  return box;
+}
+
+function drawFader(id, pct, minPct = null) {
+  const box = $(`#${id}-strip`);
+  if (!box) return;
+  $(`#${id}-v`).textContent = `${Math.round(pct)} %`;
+  box.querySelector(".hz-fill").style.height = `${pct}%`;
+  box.querySelector(".hz-cap").style.bottom = `${pct}%`;
+  const m = box.querySelector(".hz-min");
+  m.style.display = minPct == null ? "none" : "";
+  if (minPct != null) m.style.height = `${minPct}%`;
+}
+
+function tile(mode, extra = {}) {
+  return el("button", { type: "button", class: "hz-tile", "data-hz-mode": mode, "aria-pressed": "false", ...extra },
+    el("span", { class: "t" }, el("span", { text: t("hazetab.tile_" + mode) }), el("span", { class: "badge-on", text: t("hazetab.on_badge") })),
+    el("span", { class: "d", text: t("hazetab.tile_" + mode + "_d") }),
+    el("span", { class: "n", "data-n": mode }), el("span", { class: "s", "data-s": mode }));
+}
+
 function build() {
-  const modes = el("span", { class: "seg-row", id: "hz-modes" },
-    ...["off", "manual", "pulse"].map((m) => el("button", { "data-hz-mode": m, onclick: () => cmd("haze", { action: m }) }, t("hazetab.mode_" + m))));
-  const boost = el("button", { class: "hold perform", id: "hz-boost" }, t("haze.boost"));
-  boost.addEventListener("pointerdown", (e) => { e.preventDefault(); boost.classList.add("on"); cmd("haze", { action: "boost" }); });
-  const up = () => { if (boost.classList.contains("on")) { boost.classList.remove("on"); cmd("haze", { action: "release" }); } };
+  $("#hz-faders").replaceChildren(
+    fader("hz-level", t("hazetab.fader_haze"), "haze", (v) => cmd("haze", { action: "level", level: v, target: "mode" })),
+    fader("hz-fan", t("hazetab.fader_fan"), "fan", (v) => cmd("haze", { action: "fan_level", level: v })));
+  const boost = tile("boost", { id: "hz-boost", class: "hz-tile hold perform" });
+  boost.addEventListener("pointerdown", (e) => { e.preventDefault(); boost.classList.add("held"); cmd("haze", { action: "boost" }); });
+  const up = () => { if (boost.classList.contains("held")) { boost.classList.remove("held"); cmd("haze", { action: "release" }); } };
   boost.addEventListener("pointerup", up);
   boost.addEventListener("pointerleave", up);
-  const level = el("input", { type: "range", min: 0, max: 100, step: 1, class: "desk-fader", id: "hz-level", "aria-label": t("hazetab.level"),
-    "aria-orientation": "vertical" });
-  let last = 0;
-  level.addEventListener("input", () => {
-    $("#hz-level-v").textContent = level.value + " %";
-    paint(level);
-    const now = performance.now();
-    if (now - last > 60) { last = now; cmd("haze", { action: "level", level: level.value / 100 }); }
-  });
-  level.addEventListener("change", () => cmd("haze", { action: "level", level: level.value / 100 }));
-  const liveBox = el("div", { class: "hz-live" },
-    el("div", { class: "desk-strip hz-level-strip" }, el("output", { class: "desk-level", id: "hz-level-v" }),
-      el("div", { class: "desk-track" }, scale(), level), el("span", { class: "desk-name", text: t("hazetab.level") })),
-    el("div", { class: "hz-live-controls" },
-      el("h3", {}, el("span", { text: t("hazetab.live") }), hint("live")), modes,
-      el("div", { class: "row wrap" }, el("button", { id: "hz-pulse-now", onclick: () => cmd("haze", { action: "pulse_now" }) }, t("hazetab.pulse_now")), boost),
-      el("dl", { class: "hz-status", id: "hz-status" })));
-  const blocks = Object.entries(BLOCKS).map(([b, fields]) => {
-    const head = el("h3", {}, el("span", { text: t("hazetab.b_" + b) }));
-    if (b === "machine") head.append(el("button", { class: "mini", id: "hz-test", title: t("haze.test_tip"),
+  $("#hz-modes").replaceChildren(
+    ...["off", "manual", "pulse"].map((m) => tile(m, { onclick: () => cmd("haze", { action: m }) })), boost);
+  $("#hz-timeline").replaceChildren(
+    el("div", { class: "hz-next" }, el("span", { id: "hz-next-lbl", text: t("hazetab.next_pulse_in") }), el("b", { id: "hz-next" }, "–")),
+    el("div", { class: "hz-tl" },
+      el("div", { class: "hz-tl-scale" }, el("span", { text: t("hazetab.tl_last") }), el("span", { text: t("hazetab.tl_now") }),
+        el("span", { text: t("hazetab.tl_next") })),
+      el("div", { class: "hz-tl-bar", id: "hz-tl-bar", role: "img", "aria-label": t("hazetab.tl_aria") })),
+    el("div", { class: "hz-tl-legend" },
+      el("span", {}, t("hazetab.tl_output") + " ", el("b", { id: "hz-out-now" })),
+      el("span", { id: "hz-fan-now-row" }, t("hazetab.tl_fan") + " ", el("b", { id: "hz-fan-now" })),
+      el("span", {}, el("span", { class: "hz-key" }), " " + t("hazetab.tl_haze") + " ", el("span", { class: "hz-key fan" }), " " + t("hazetab.tl_fan_key"))),
+    el("dl", { class: "hidden", id: "hz-status" }));
+  const card = (b, fields, title) => el("div", { class: "hz-block", "data-block": b },
+    el("h3", {}, el("span", { text: title }), hint("b_" + b)), ...fields.map(field));
+  const more = el("details", { class: "hz-more", id: "hz-more-machine" },
+    el("summary", { id: "hz-more-open", text: t("hazetab.more_machine") }),
+    ...MORE.map(field),
+    el("button", { class: "mini", id: "hz-test", title: t("haze.test_tip"),
       onclick: () => attempt(() => api("POST", "/api/haze/test", { mode: "machine" }), t("hazetab.testing")) }, t("haze.test")));
-    return el("div", { class: "hz-block", "data-block": b }, head, ...fields.map(field),
-      b === "protect" ? el("p", { class: "muted", id: "hz-ontime" }) : null);
-  });
-  $("#hz-tab").replaceChildren(liveBox, el("div", { class: "hz-blocks" }, ...blocks));
-  for (const b of document.querySelectorAll("#hz-modes [data-hz-mode]")) b.setAttribute("aria-pressed", "false");
+  const protect = card("protect", BLOCKS.protect, t("hazetab.b_protect"));
+  protect.append(el("p", { class: "muted", id: "hz-ontime" }), more);
+  $("#hz-tab").replaceChildren(card("auto", BLOCKS.auto, t("hazetab.b_auto")), card("fan", BLOCKS.fan, t("hazetab.b_fan")), protect);
   built = true;
+}
+
+// the timeline: the last 5 min of pulses (yellow) and fan above idle (cyan), now, and the next pulse (dashed)
+function drawTimeline(h) {
+  const hist = h.history || { window_s: 300, pulses: [], fan: [] };
+  const back = hist.window_s || 300, ahead = 120, span = back + ahead;
+  const x = (ago) => ((back - ago) / span) * 100; // seconds ago -> % from the left
+  const bar = $("#hz-tl-bar");
+  const parts = [...(hist.pulses || []).map(([s, e]) => el("div", { class: "p", style: `left:${x(s)}%;width:${Math.max(0.4, x(e) - x(s))}%` })),
+    ...(hist.fan || []).map(([s, e]) => el("div", { class: "f", style: `left:${x(s)}%;width:${Math.max(0.4, x(e) - x(s))}%` }))];
+  const nxt = h.mode === "pulse" && h.next_pulse_s != null && h.next_pulse_s > 0 && h.next_pulse_s < ahead ? h.next_pulse_s : null;
+  if (nxt != null) {
+    const w = ((hist.pulse_on_s || 1) / span) * 100;
+    parts.push(el("div", { class: "p next", style: `left:${x(-nxt)}%;width:${Math.max(0.6, w)}%` }));
+  }
+  parts.push(el("div", { class: "now", style: `left:${x(0)}%` }));
+  const sig = JSON.stringify([hist.pulses, hist.fan, nxt == null ? null : Math.round(nxt)]);
+  if (bar.dataset.sig !== sig) { bar.dataset.sig = sig; bar.replaceChildren(...parts); }
+  const pulsing = h.mode === "pulse" && h.pulse_left_s != null;
+  // one line, as design D: the label says which countdown it is
+  $("#hz-next-lbl").textContent = t(pulsing ? "hazetab.pulse_on_for" : "hazetab.next_pulse_in");
+  $("#hz-next").textContent = h.mode !== "pulse" ? "–" : pulsing ? mmss(h.pulse_left_s) : mmss(h.next_pulse_s ?? 0);
+  $("#hz-out-now").textContent = `${Math.round((h.level || 0) * 100)} %`;
+  $("#hz-fan-now").textContent = `${Math.round(h.fan_pct ?? 0)} %`;
+  $("#hz-fan-now-row").classList.toggle("hidden", h.machine_mode !== "2ch");
+}
+
+function drawTiles(h, set) {
+  const fan = set.fan || {};
+  const twoCh = h.machine_mode === "2ch";
+  const fanTxt = twoCh ? " · " + t("hazetab.fan_" + (fan.mode || "fixed")) + ` ${Math.round(fan.level ?? 0)} %` : "";
+  const pl = set.pulse_level ?? set.level ?? 0;
+  const n = {
+    off: "",
+    manual: t("hazetab.tile_manual_n", { level: Math.round(set.level ?? 0) }) + fanTxt,
+    pulse: t("hazetab.tile_pulse_n", { level: Math.round(pl), on: set.pulse_on_s ?? 0, every: set.pulse_every_s ?? 0 }),
+    boost: t("hazetab.tile_boost_n", { level: Math.round(set.boost_level ?? 100), max: set.max_on_s ?? 0, rest: set.rest_s ?? 0 }),
+  };
+  const s = {
+    off: "", manual: h.mode === "manual" ? buttonText(h) : "",
+    pulse: h.mode === "pulse" ? (h.pulse_left_s != null ? t("hazetab.state_on", { t: mmss(h.pulse_left_s) })
+      : t("hazetab.tile_next", { t: mmss(h.next_pulse_s ?? 0) })) : "",
+    boost: h.boosting ? t("hazetab.state_boost") : h.boost_cooldown_s > 0 ? t("hazetab.tile_cooling", { t: mmss(h.boost_cooldown_s) })
+      : t("hazetab.tile_ready"),
+  };
+  for (const b of document.querySelectorAll("#hz-modes [data-hz-mode]")) {
+    const m = b.dataset.hzMode;
+    const on = m === "boost" ? !!h.boosting : h.mode === m && !h.boosting;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.querySelector("[data-n]").textContent = n[m];
+    const st = b.querySelector("[data-s]");
+    st.textContent = s[m];
+    st.classList.toggle("ready", m === "boost" && !h.boosting && !(h.boost_cooldown_s > 0));
+  }
 }
 
 function presetBar(h) {
@@ -212,21 +299,23 @@ function presetBar(h) {
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.replaceChildren(...[
+    el("span", { class: "lbl", text: t("hazetab.preset_label") }),
     ...presets.map((p) => el("button", { class: "hz-preset" + (h.preset === p.name ? " sel" : ""), "data-hz-preset": p.name,
-      title: p.pulse_every_s ? t("hazetab.preset_tip", { level: p.pulse_level, on: p.pulse_on_s, every: p.pulse_every_s, v: p.variation_pct || 0 }) : `${p.level} %`,
+      title: p.pulse_every_s ? t("hazetab.preset_tip", { level: p.pulse_level, on: p.pulse_on_s, every: p.pulse_every_s }) : `${p.level} %`,
       onclick: () => cmd("haze", { action: "preset", preset: p.name }) }, p.name)),
     el("span", { class: "hz-sep" }),
     el("button", { id: "hz-less", onclick: () => cmd("haze", { action: "less" }) }, t("hazetab.less")),
     el("button", { id: "hz-more", onclick: () => cmd("haze", { action: "more" }) }, t("hazetab.more")),
+    el("button", { id: "hz-pulse-now", onclick: () => cmd("haze", { action: "pulse_now" }) }, t("hazetab.pulse_now")),
     h.modified ? el("span", { class: "badge", id: "hz-modified", text: t("hazetab.modified") }) : null,
     el("span", { class: "grow" }),
-    el("button", { id: "hz-save-as", onclick: async () => {
+    el("button", { id: "hz-save-as", class: "hz-admin", onclick: async () => {
       const name = (prompt(t("hazetab.save_as_prompt")) || "").trim();
       if (name) await attempt(() => api("POST", "/api/haze/preset", { name }), t("hazetab.saved"));
     } }, t("hazetab.save_as")),
-    h.preset && presets.some((p) => p.name === h.preset && p.pulse_every_s) ? el("button", { id: "hz-update", onclick: () =>
+    h.preset && presets.some((p) => p.name === h.preset && p.pulse_every_s) ? el("button", { id: "hz-update", class: "hz-admin", onclick: () =>
       attempt(() => api("POST", "/api/haze/preset", { name: h.preset, update: true }), t("hazetab.saved")) }, t("hazetab.update")) : null,
-    el("button", { id: "hz-manage", onclick: () => manage(h) }, t("hazetab.manage"))].filter(Boolean));
+    el("button", { id: "hz-manage", class: "hz-admin", onclick: () => manage(h) }, t("hazetab.manage"))].filter(Boolean));
 }
 
 function manage(h) {
@@ -255,15 +344,20 @@ function refresh(force = false) {
   if (!h || !$("#page-haze").classList.contains("on")) return;
   if (!built) build();
   $("#hz-rig").textContent = t("haze.rig", { rig: h.rig || "" });
+  $("#hz-machine-line").textContent = h.machine_name
+    ? [h.machine_name, t("hazetab.channels", { n: h.machine_channels }), h.machine_address].filter(Boolean).join(" · ") : t("hazetab.no_machine");
+  $("#hz-duty").replaceChildren(t("hazetab.chip_duty") + " ", el("b", { text: `${Math.round(h.duty_10min_pct || 0)} %` }));
+  $("#hz-today").replaceChildren(t("hazetab.chip_today") + " ", el("b", { text: mmss(h.today_s || 0) }));
   presetBar(h);
   const set = h.settings || {};
+  const twoCh = h.machine_mode === "2ch";
   const mach = $("[data-hz=machine]");
   const ms = (h.machines || []).join("|");
   if (mach && mach.dataset.ms !== ms) {
     mach.dataset.ms = ms;
     mach.replaceChildren(el("option", { value: "" }, t("hazetab.machine_all")), ...(h.machines || []).map((m) => el("option", { value: m }, m)));
   }
-  // G1: machine type / mode pickers and the fan card (2 ch only)
+  // G1: machine type / mode pickers and the fan card / fader (2 ch only)
   const mt = $("[data-hz-machine=mtype]");
   const tk = JSON.stringify(h.machine_types || []);
   if (mt && mt.dataset.k !== tk) {
@@ -275,7 +369,9 @@ function refresh(force = false) {
   const mm = $("[data-hz-machine=mmode]");
   if (mm && document.activeElement !== mm) mm.value = h.machine_mode || "1ch";
   for (const x of [mt, mm]) if (x) x.disabled = !h.machine_id;
-  document.querySelector('#hz-tab [data-block="fan"]')?.classList.toggle("hidden", h.machine_mode !== "2ch");
+  document.querySelector('#hz-tab [data-block="fan"]')?.classList.toggle("hidden", !twoCh);
+  $("#hz-fan-strip").classList.toggle("hidden", !twoCh);
+  document.querySelector('#hz-tab [data-hz="fan.min"]')?.closest(".hz-field")?.classList.toggle("hidden", !twoCh);
   for (const inp of document.querySelectorAll("#hz-tab [data-hz]")) {
     if (!force && document.activeElement === inp) continue; // don't overwrite what's being typed
     const k = inp.dataset.hz;
@@ -286,23 +382,29 @@ function refresh(force = false) {
     if (inp.type === "checkbox") inp.checked = !!v;
     else if (v != null) inp.value = String(v);
   }
-  document.querySelectorAll("#hz-modes [data-hz-mode]").forEach((b) => b.classList.toggle("on", b.dataset.hzMode === h.mode));
+  drawTiles(h, set);
+  // HAZE: the level of the mode in use (Auto: the pulse level; else the manual level); FAN: the fan level
   const lv = $("#hz-level");
-  if (document.activeElement !== lv) { lv.value = String(set.level ?? 0); paint(lv); $("#hz-level-v").textContent = `${Math.round(set.level ?? 0)} %`; }
+  const lvPct = h.mode === "pulse" ? (set.pulse_level ?? set.level ?? 0) : (set.level ?? 0);
+  if (document.activeElement !== lv) { lv.value = String(Math.round(lvPct)); drawFader("hz-level", lvPct); }
+  $("#hz-level-sub").textContent = t(h.mode === "pulse" ? "hazetab.fader_pulse" : "hazetab.fader_manual");
+  const fan = set.fan || {};
+  const fv = $("#hz-fan");
+  if (twoCh && document.activeElement !== fv) { fv.value = String(Math.round(fan.level ?? 0)); drawFader("hz-fan", fan.level ?? 0, fan.min ?? 0); }
+  $("#hz-fan-sub").textContent = t("hazetab.fader_fan_min", { min: Math.round(fan.min ?? 0) });
+  drawTimeline(h);
+  // the status list (kept for Claude-free checks and screen readers; the strip and tiles show the same)
   const rows = [[t("hazetab.s_state"), buttonText(h) + (h.paused ? ` · ${t("hazetab.paused_" + h.paused)}` : "")],
-    [t("hazetab.s_next"), h.mode === "pulse" ? (h.pulse_left_s != null ? t("hazetab.state_on", { t: mmss(h.pulse_left_s) }) : mmss(h.next_pulse_s ?? 0)) : "–"],
     [t("hazetab.s_preset"), h.preset ? h.preset + (h.modified ? ` (${t("hazetab.modified")})` : "") : "–"],
-    [t("hazetab.s_on_time"), t("hazetab.on_time", { session: mmss(h.on_time_s || 0), today: mmss(h.today_s || 0) })],
-    [t("hazetab.s_since"), h.since_output_s == null ? "–" : h.since_output_s === 0 ? t("hazetab.now") : mmss(h.since_output_s)],
-    [t("hazetab.s_duty"), t("hazetab.duty", { pct: Math.round(h.duty_10min_pct || 0) })], // G4
-    ...(h.machine_mode === "2ch" ? [[t("hazetab.s_fan"), `${Math.round(h.fan_pct ?? 0)} %`]] : [])]; // G1
+    [t("hazetab.s_on_time"), t("hazetab.on_time", { session: mmss(h.on_time_s || 0), today: mmss(h.today_s || 0) })]];
   const status = $("#hz-status");
   const statusKey = JSON.stringify(rows);
-  if (status.dataset.key !== statusKey) { // v23: only when a value changes
+  if (status.dataset.key !== statusKey) {
     status.dataset.key = statusKey;
     status.replaceChildren(...rows.flatMap(([a, b]) => [el("dt", { text: a }), el("dd", { text: b })]));
   }
-  $("#hz-ontime").textContent = t("hazetab.on_time", { session: mmss(h.on_time_s || 0), today: mmss(h.today_s || 0) });
+  $("#hz-ontime").textContent = t("hazetab.on_time", { session: mmss(h.on_time_s || 0), today: mmss(h.today_s || 0) })
+    + (h.paused ? ` · ${t("hazetab.paused_" + h.paused)}` : "");
 }
 
 export function init() {

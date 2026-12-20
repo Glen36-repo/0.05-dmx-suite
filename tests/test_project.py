@@ -146,13 +146,14 @@ def test_every_ui_text_key_exists():
     used |= {f"pz.type_{k}" for k in ("keep_out", "black", "allowed")}
     used |= {f"v3d.{k}" for k in ("orbit", "reduce_flash", "on_top", "caption")}  # Part F: check boxes (extras.js)
     # v12.1 Haze tab (views/haze.js): field labels, hints, blocks, modes, pause reasons built at run time
-    hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "start_delay_s", "boost_level", "boost_s",
-          "boost_cooldown_s", "max_on_s", "rest_s", "min_gap_s", "warm_up_s", "auto_off_min", "mood_link", "mood_every_low",
-          "mood_every_mid", "mood_every_high", "pause_between", "pause_blackout", "machine", "min_useful", "test_level",
-          "level", "default_mode", "pause_standby",  # v27: pause_standby
-          "machine_type", "machine_mode", "fan_mode", "fan_level", "fan_min", "fan_run_on_s", "fan_idle")  # G1
-    used |= {f"hazetab.{p}_{k}" for k in hz for p in ("f", "i")} | {"hazetab.i_live"}
-    used |= {f"hazetab.b_{b}" for b in ("auto", "boost", "protect", "link", "machine", "fan")} | {"hazetab.u_x"}
+    # G12 (design D): the cards' and More machine settings' fields, the cards' ⓘ, the mode tiles
+    hz = ("pulse_level", "pulse_on_s", "pulse_every_s", "fan_mode", "fan_level", "fan_run_on_s", "fan_idle", "max_on_s",
+          "rest_s", "auto_off_min", "pause_between", "pause_blackout", "pause_standby", "start_delay_s", "min_gap_s",
+          "warm_up_s", "boost_level", "boost_s", "boost_cooldown_s", "machine", "machine_type", "machine_mode",
+          "min_useful", "fan_min", "test_level", "level", "default_mode")
+    used |= {f"hazetab.{p}_{k}" for k in hz for p in ("f", "i")}
+    used |= {f"hazetab.i_b_{b}" for b in ("auto", "fan", "protect")}
+    used |= {f"hazetab.tile_{m}{d}" for m in ("off", "manual", "pulse", "boost") for d in ("", "_d")}
     used |= {f"monitor.usb_{k}" for k in ("power_pass", "power_warn", "power_unknown", "arrive", "remove")}  # G3
     used |= {f"hazetab.mmode_{m}" for m in ("1ch", "2ch")} | {f"hazetab.fan_{m}" for m in ("fixed", "follow", "pulse")}
     used |= {f"hazetab.mode_{m}" for m in ("off", "manual", "pulse")}

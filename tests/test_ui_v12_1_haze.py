@@ -87,13 +87,13 @@ def test_haze_tab_presets_settings_and_one_place(ui):
     page.click("#hz-less")
     page.wait_for_selector("#hz-modified")
     # a setting saves at once (backed up), and the status panel reads the controller
-    page.fill("#hz-tab [data-hz=variation_pct]", "25")
-    page.dispatch_event("#hz-tab [data-hz=variation_pct]", "change")
+    page.fill("#hz-tab [data-hz=rest_s]", "25")
+    page.dispatch_event("#hz-tab [data-hz=rest_s]", "change")
     rig = root / "rigs" / f"{app.names[0]}.yaml"
-    assert _wait(page, lambda: (yaml.safe_load(rig.read_text(encoding="utf-8")).get("haze") or {}).get("variation_pct") == 25)
+    assert _wait(page, lambda: (yaml.safe_load(rig.read_text(encoding="utf-8")).get("haze") or {}).get("rest_s") == 25)
     page.check("#hz-tab [data-hz=pause_between]")
     assert _wait(page, lambda: yaml.safe_load(rig.read_text(encoding="utf-8"))["haze"].get("pause_between") is True)
-    assert "this session" in page.inner_text("#hz-status")
+    assert "this session" in (page.text_content("#hz-status") or "")
     # every setting has its one-line hint
     fields = page.eval_on_selector_all("#hz-tab .hz-field", "fs => fs.map(f => !!f.querySelector('.hz-hint[title]'))")
     assert fields and all(fields)
@@ -106,8 +106,8 @@ def test_haze_tab_presets_settings_and_one_place(ui):
     app.set_gig_lock(True)
     page.click("#hz-presets [data-hz-preset=Heavy]")
     assert _wait(page, lambda: app.engine.haze.preset == "Heavy")
-    page.fill("#hz-tab [data-hz=variation_pct]", "30")
-    page.dispatch_event("#hz-tab [data-hz=variation_pct]", "change")
+    page.fill("#hz-tab [data-hz=rest_s]", "30")
+    page.dispatch_event("#hz-tab [data-hz=rest_s]", "change")
     page.wait_for_selector("#toast.err")
     app.set_gig_lock(False)
     errors.clear()  # the refused save logs a 423 in the console

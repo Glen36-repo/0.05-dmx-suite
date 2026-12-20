@@ -158,9 +158,9 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   default_mode, presets [{name, mode, level}]). Scenes and shows still never set haze (rule 5).
   v12.1: Auto presets are how haze is run live: set_haze {preset: Small pub} (Auto stays on, the next pulse uses
   it), set_haze {action: more | less | next | prev | toggle}; presets [{name, pulse_level, pulse_on_s,
-  pulse_every_s, variation_pct, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
-  own); settings variation_pct, start_delay_s, min_gap_s, warm_up_s, mood_link, mood_every {low, mid, high},
-  pause_between, pause_blackout, machine (fixture), min_useful, test_level. now_playing haze shows preset,
+  pulse_every_s, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
+  own); settings start_delay_s, min_gap_s, warm_up_s, pause_between, pause_blackout, machine (fixture), min_useful,
+  test_level. now_playing haze shows preset,
   modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s, duty_10min_pct.
   G4 (19/12/2026): an Auto pulse (or Auto preset) on for half its interval or more is refused unless the settings
   carry confirm_long_pulse: true (saved as long_pulse_ok) - ask the band before confirming. Less / More keep the
@@ -168,6 +168,8 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   G1 (19/12/2026): a haze type is 1ch (output) or 2ch (output + fan, role haze_fan); built-in antari_z350 (haze
   5-255 = 1-100 %, fan 0-4 = 20 %, 5-255 = 21-100 %). set_haze_machine picks the type / mode; settings fan: {mode
   fixed|follow|pulse, level, min, run_on_s, idle}; now_playing haze fan_pct. Scenes and shows never write either.
+  G12 (20/12/2026): Vary (variation_pct) and Follow mood (mood_link, mood_every) were removed: refused in a change,
+  dropped from old files on load. now_playing haze adds history (pulses and fan above idle, last 5 min).
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
   MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI

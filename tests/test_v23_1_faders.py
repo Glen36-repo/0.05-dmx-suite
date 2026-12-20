@@ -9,7 +9,7 @@ STATIC = Path(__file__).resolve().parent.parent / "dmx_suite" / "web" / "static"
 def test_fill_follows_the_value():
     js = (STATIC / "js" / "deskfader.js").read_text(encoding="utf-8")
     assert 'setProperty("--f"' in js
-    for view in ("masters.js", "haze.js"):
+    for view in ("masters.js",):  # G12 (20/12/2026): the Haze page has design D's own 96 px faders
         src = (STATIC / "js" / "views" / view).read_text(encoding="utf-8")
         assert 'from "../deskfader.js"' in src and "paint(" in src and "scale(" in src
 

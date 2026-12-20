@@ -1,9 +1,9 @@
 """Haze controls: off / manual / pulse (Auto), plus boost. Separate from scenes, shows, MASTER and the
 grand master (rule 5). Safety: max continuous on-time, then a rest; boost cooldown; auto-off timer.
 
-v12.1 (the Haze tab): Auto pulses are scheduled one gap at a time - each interval drawn with the set variation
-(+/- %), scaled by the Autopilot mood when linking is on - so the countdown is exact and a preset change takes
-effect at the next pulse. Also: start delay, minimum gap between outputs, warm-up after the app starts, the
+v12.1 (the Haze tab): Auto pulses are scheduled one gap at a time, so the countdown is exact and a preset change
+takes effect at the next pulse (G12, 20/12/2026: the Vary and Follow mood scaling of the interval were removed).
+Also: start delay, minimum gap between outputs, warm-up after the app starts, the
 machine's minimum useful level, pause between songs / under MASTER off or BLACKOUT (linking, off by default),
 Auto presets with Less / More, Pulse now, and on-time counters. Everything here only ever drives the haze
 channel through the haze controller; scenes, shows, the autopilot and Flash FX never do (rule 5).
@@ -28,6 +28,7 @@ STEP_LEVEL = 0.10  # and the level -/+ 10 points
 TEST_S = 3.0  # the Test burst
 ON_RESET_S = 5.0  # G4: the max on-time counts across off gaps shorter than this (60 s on / 0.2 s off is "always on")
 DUTY_WINDOW_S = 600.0  # G4: the on-share alert looks back this far
+HISTORY_S = 300.0  # G12: the Haze page timeline shows the last 5 min
 DUTY_ALERT = 0.5  # and warns above this share
 
 
@@ -85,6 +86,7 @@ class Haze:
         self.on_time_s = 0.0
         self._last_on: float | None = None  # G4: the last tick with output (the max on-time resets ON_RESET_S after it)
         self._runs: deque[list[float]] = deque(maxlen=2000)  # G4: [start, end] of each output run (end = now while on)
+        self._fan_runs: deque[list[float]] = deque(maxlen=2000)  # G12: [start, end] of the fan above its idle level
         self.source = "app"  # G4: who made the change being made (ui / midi / claude / app), for the log
         self._rng = random.Random(0x4A2E)  # seeded: a session replays the same intervals
         # v12.1 linking: the app hands in {mood, between, blackout} (None = no linking information)
@@ -97,7 +99,7 @@ class Haze:
         self.modified = False
         p = next((x for x in self.presets if x["name"] == self.preset and "pulse_every_s" in x), None)
         if p is not None:  # v12.1: the Auto preset in use stays in use over a settings save / reload
-            keys = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s")
+            keys = ("pulse_level", "pulse_on_s", "pulse_every_s", "boost_level", "boost_s")
             self.cfg = replace(cfg, **{k: p[k] for k in keys if k in p})
         if not cfg.enabled:
             self.stop(now)
@@ -139,7 +141,7 @@ class Haze:
             if p.get("pulse_on_s", 5) >= LONG_PULSE * p["pulse_every_s"] and not self.cfg.long_pulse_ok:
                 raise ValueError(f"haze preset {name}: on {p.get('pulse_on_s', 5):g} s every {p['pulse_every_s']:g} s is "
                                  "on for half the time or more; confirm long pulses on the Haze tab first")
-            keys = ("pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s")
+            keys = ("pulse_level", "pulse_on_s", "pulse_every_s", "boost_level", "boost_s")
             self.cfg = replace(self.cfg, **{k: p[k] for k in keys if k in p})
             self.preset, self.modified = name, False
             if self.mode == HazeMode.PULSE:
@@ -181,9 +183,21 @@ class Haze:
             self._next_pulse = min(self._next_pulse, now + self._interval())
         self._log("more" if d > 0 else "less")
 
-    def set_level(self, level: float) -> None:
-        """The Haze tab's live level fader (manual level), not saved."""
-        self.cfg = replace(self.cfg, level=min(1.0, max(0.0, level)))
+    def set_level(self, level: float, target: str = "manual") -> None:
+        """The Haze tab's live level fader, not saved. G12: target "mode" = the level of the mode in use (Auto: the
+        pulse level, marking a preset modified; else the manual level)."""
+        v = min(1.0, max(0.0, level))
+        if target == "mode" and self.mode == HazeMode.PULSE:
+            self.cfg = replace(self.cfg, pulse_level=v)
+            self.modified = self.modified or self.preset is not None
+        else:
+            self.cfg = replace(self.cfg, level=v)
+
+    def set_fan_level(self, level: float) -> None:
+        """G12: the FAN fader (2-ch machines): the fan's level, live and not saved; never under the machine's
+        minimum."""
+        f = self.cfg.fan
+        self.cfg = replace(self.cfg, fan=replace(f, level=min(1.0, max(f.min, level))))
 
     def test(self, mode: str, now: float) -> float:
         """Run one cycle of a mode now (manual: 3 s; pulse: one pulse; boost: its time or 3 s; machine: the Test
@@ -276,13 +290,9 @@ class Haze:
             return {}
 
     def _interval(self) -> float:
-        """The next gap: the interval, +/- the variation (drawn once per gap), x the mood multiplier when linked."""
+        """The next gap: the interval (G12: no Vary / Follow mood any more)."""
         c = self.cfg
         every = c.pulse_every_s
-        if c.variation_pct:
-            every *= 1 + (c.variation_pct / 100) * (2 * self._rng.random() - 1)
-        if c.mood_link:
-            every *= c.mood_every.get(str(self._ctx().get("mood") or "mid"), 1.0)
         if not c.long_pulse_ok:  # G4: a drawn interval never puts the machine on for half the time or more
             every = max(every, c.pulse_on_s / LONG_PULSE)
         return max(every, c.pulse_on_s + 0.2)
@@ -374,8 +384,25 @@ class Haze:
             else:
                 self._runs.append([now, now])
         self._out = want
+        before = self.fan_out
         self.fan_out = self._fan(now, want, bool(paused))
+        idle = self.cfg.fan.idle or 0.0
+        if self.fan_out > idle + 1e-6:  # G12: the timeline's fan band (above idle)
+            if before > idle + 1e-6 and self._fan_runs:
+                self._fan_runs[-1][1] = now
+            else:
+                self._fan_runs.append([now, now])
         return want
+
+    def history(self, now: float, back_s: float = HISTORY_S) -> dict[str, Any]:
+        """G12 (the Haze page timeline): output runs (pulses) and fan-above-idle runs in the last `back_s`, as
+        [seconds ago at the start, seconds ago at the end] (0 = still on), and the next pulse in seconds."""
+        def runs(src: deque[list[float]]) -> list[list[float]]:
+            return [[round(now - max(s, now - back_s), 1), round(max(0.0, now - e), 1)] for s, e in src if e > now - back_s]
+
+        st = self.status(now)
+        return {"window_s": back_s, "pulses": runs(self._runs), "fan": runs(self._fan_runs),
+                "next_pulse_s": st.next_pulse_in_s, "pulse_on_s": self.cfg.pulse_on_s}
 
     def _fan(self, now: float, out: float, paused: bool) -> float:
         """G1: the fan level for this frame. With output: Fixed = its level, Follow = the output (never under its

@@ -155,12 +155,11 @@ class HazeConfig:
     pulse_level: float | None = None  # v4: pulse output level (None = level)
     presets: list[dict[str, Any]] = field(default_factory=list)  # v4: [{name, mode, level}], e.g. Haze 4 Med = 41 %
     # v12.1 (Haze tab): Auto (pulse) extras, machine protection, linking, the machine itself
-    variation_pct: float = 0.0  # each interval varies by +/- this % (drawn once per gap)
     start_delay_s: float = 0.0  # Auto turned on -> first pulse after this
     min_gap_s: float = 0.0  # at least this long between the end of one output and the start of the next
     warm_up_s: float = 0.0  # after the app starts, no output until the machine is warm
-    mood_link: bool = False  # Autopilot mood scales the pulse interval (off by default)
-    mood_every: dict[str, float] = field(default_factory=lambda: {"low": 1.5, "mid": 1.0, "high": 0.7})
+    # G12 (20/12/2026): Vary (variation_pct) and Follow mood (mood_link, mood_every) were removed: old files still
+    # load (the keys are read and dropped, so both are off) and the next save leaves them out
     pause_between: bool = False  # no Auto / manual output between songs (off by default)
     pause_blackout: bool = False  # no Auto / manual output while MASTER is off or BLACKOUT is on (off by default)
     pause_standby: bool = False  # v27: no Auto / manual output while STANDBY is on (off by default)
@@ -183,8 +182,7 @@ class HazeConfig:
             d["pulse_level"] = pc(self.pulse_level)
         if self.presets:
             d["presets"] = [preset_out(p) for p in self.presets]
-        d.update({"variation_pct": self.variation_pct, "start_delay_s": self.start_delay_s, "min_gap_s": self.min_gap_s,
-                  "warm_up_s": self.warm_up_s, "mood_link": self.mood_link, "mood_every": dict(self.mood_every),
+        d.update({"start_delay_s": self.start_delay_s, "min_gap_s": self.min_gap_s, "warm_up_s": self.warm_up_s,
                   "pause_between": self.pause_between, "pause_blackout": self.pause_blackout,
                   "pause_standby": self.pause_standby,
                   "machine": self.machine or "", "min_useful": pc(self.min_useful)})
@@ -226,10 +224,10 @@ def preset_out(p: dict[str, Any]) -> dict[str, Any]:
 
 # v12.1: Auto presets every rig starts with (quick changes for the room); a rig's own presets replace them
 STARTER_PRESETS: list[dict[str, Any]] = [
-    {"name": n, "mode": "pulse", "pulse_level": lv / 100, "pulse_on_s": on, "pulse_every_s": every, "variation_pct": var}
-    for n, lv, on, every, var in (("Light", 30, 3, 180, 15), ("Medium", 45, 5, 120, 15), ("Heavy", 70, 8, 60, 10),
-                                  ("Small pub", 25, 2, 240, 20), ("Big room", 60, 8, 90, 15), ("Outdoor", 80, 10, 45, 10),
-                                  ("Aircon on", 55, 6, 75, 15))
+    {"name": n, "mode": "pulse", "pulse_level": lv / 100, "pulse_on_s": on, "pulse_every_s": every}
+    for n, lv, on, every in (("Light", 30, 3, 180), ("Medium", 45, 5, 120), ("Heavy", 70, 8, 60),
+                             ("Small pub", 25, 2, 240), ("Big room", 60, 8, 90), ("Outdoor", 80, 10, 45),
+                             ("Aircon on", 55, 6, 75))  # G12: no Vary any more
 ]
 
 
@@ -927,6 +925,7 @@ def parse_haze(d: Any) -> HazeConfig:
     bad = set(h) - HAZE_KEYS
     if bad:
         raise ConfigError(f"haze: unknown settings {sorted(bad)}; known: {', '.join(sorted(HAZE_KEYS))}")
+    h = drop_removed(h)  # G12: Vary / Follow mood from an old file: off
     mode = h.get("default_mode", "off")
     if mode is False:  # YAML reads a bare `off` as false
         mode = "off"
@@ -944,12 +943,9 @@ def parse_haze(d: Any) -> HazeConfig:
         auto_off_s=_secs(h.get("auto_off_min", 0), "haze auto_off_min") * 60,
         pulse_level=None if h.get("pulse_level") is None else _pct(h["pulse_level"], "haze pulse_level"),
         presets=_haze_presets(h.get("presets")),
-        variation_pct=_hz_num(h.get("variation_pct", 0), "haze variation_pct", 0, 90),
         start_delay_s=_secs(h.get("start_delay_s", 0), "haze start_delay_s"),
         min_gap_s=_secs(h.get("min_gap_s", 0), "haze min_gap_s"),
         warm_up_s=_secs(h.get("warm_up_s", 0), "haze warm_up_s"),
-        mood_link=_flag(h.get("mood_link", False), "haze mood_link"),
-        mood_every=_mood_every(h.get("mood_every")),
         pause_between=_flag(h.get("pause_between", False), "haze pause_between"),
         pause_blackout=_flag(h.get("pause_blackout", False), "haze pause_blackout"),
         pause_standby=_flag(h.get("pause_standby", False), "haze pause_standby"),
@@ -972,10 +968,14 @@ def haze_change(old: dict[str, Any], changes: dict[str, Any]) -> tuple[dict[str,
     `confirm_long_pulse: true`, saved as `long_pulse_ok`. A block that already had one isn't refused for other
     changes (the alert says so). Returns (the new block, its settings)."""
     changes = dict(changes or {})
+    gone = [k for k in REMOVED_HAZE_KEYS if k in changes]
+    if gone or any(isinstance(p, dict) and "variation_pct" in p for p in changes.get("presets") or []):
+        raise ConfigError(f"haze: {', '.join(gone) or 'variation_pct'} was removed (20/12/2026): Vary and Follow mood "
+                          "are gone; pulses run at the set interval")
     confirm = changes.pop("confirm_long_pulse", False)
     if not isinstance(confirm, bool):
         raise ConfigError("haze confirm_long_pulse: true or false")
-    block = {**(old or {}), **changes}
+    block = drop_removed({**(old or {}), **changes})  # G12: the save leaves the removed keys out
     if confirm:
         block["long_pulse_ok"] = True
     cfg = parse_haze(block)
@@ -996,6 +996,7 @@ HAZE_KEYS = {"enabled", "default_mode", "level", "boost_level", "pulse_on_s", "p
              "variation_pct", "start_delay_s", "min_gap_s", "warm_up_s", "mood_link", "mood_every", "pause_between",
              "pause_blackout", "machine", "min_useful", "test_level",
              "pause_standby",  # v27
+             # G12: removed, still accepted from old files (read and dropped): variation_pct, mood_link, mood_every
              "long_pulse_ok",  # gig fixes 19/12/2026 G4
              "fan"}  # G1
 
@@ -1012,23 +1013,24 @@ def _flag(v: Any, what: str) -> bool:
     return v
 
 
-def _mood_every(d: Any) -> dict[str, float]:
-    out = {"low": 1.5, "mid": 1.0, "high": 0.7}
-    if d is None:
-        return out
-    if not isinstance(d, dict) or set(d) - set(out):
-        raise ConfigError("haze mood_every: {low, mid, high} interval multipliers, e.g. {low: 1.5, mid: 1, high: 0.7}")
-    for k, v in d.items():
-        out[k] = _hz_num(v, f"haze mood_every {k}", 0.2, 5)
+REMOVED_HAZE_KEYS = ("variation_pct", "mood_link", "mood_every")  # G12: dropped on load, refused in a change
+
+
+def drop_removed(block: dict[str, Any]) -> dict[str, Any]:
+    """G12: a `haze:` block without Vary / Follow mood (its presets too): old files load with both off."""
+    out = {k: v for k, v in block.items() if k not in REMOVED_HAZE_KEYS}
+    if isinstance(out.get("presets"), list):
+        out["presets"] = [{k: v for k, v in p.items() if k != "variation_pct"} if isinstance(p, dict) else p
+                          for p in out["presets"]]
     return out
 
 
-AUTO_PRESET_KEYS = {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}
+AUTO_PRESET_KEYS = {"pulse_level", "pulse_on_s", "pulse_every_s", "boost_level", "boost_s"}
 
 
 def _haze_presets(d: Any) -> list[dict[str, Any]]:
     """Named haze settings: v4 [{name: Haze 4 Med, mode: manual, level: 41}], or v12.1 Auto presets
-    [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240, variation_pct: 20, boost_level, boost_s}] -
+    [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240, boost_level, boost_s}] -
     picked on the Haze tab, the HAZE button or from MIDI (haze_preset). Only the haze controller uses them (rule 5)."""
     if d is None:
         return []
@@ -1056,7 +1058,6 @@ def _haze_presets(d: Any) -> list[dict[str, Any]]:
             q["pulse_every_s"] = _secs(p.get("pulse_every_s", 120), f"haze preset {name} pulse_every_s", 0.2)
             if q["pulse_on_s"] >= q["pulse_every_s"]:
                 raise ConfigError(f"haze preset {name}: pulse_on_s must be shorter than pulse_every_s")
-            q["variation_pct"] = _hz_num(p.get("variation_pct", 0), f"haze preset {name} variation_pct", 0, 90)
             if "boost_level" in p:
                 q["boost_level"] = _pct(p["boost_level"], f"haze preset {name} boost_level")
             if "boost_s" in p:

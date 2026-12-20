@@ -143,7 +143,8 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
                 e.haze_preset(str(a.get("preset", "")), source=src)
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
-        elif act in ("toggle", "preset_next", "preset_prev", "more", "less", "pulse_now", "level"):  # v12.1 Haze tab
+        elif act in ("toggle", "preset_next", "preset_prev", "more", "less", "pulse_now", "level",
+                     "fan_level"):  # v12.1 Haze tab (G12: fan_level, level target "mode")
             try:
                 if act == "toggle":
                     e.haze_call("toggle", source=src)
@@ -153,13 +154,15 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
                     e.haze_call("nudge", 1 if act == "more" else -1, source=src)
                 elif act == "pulse_now":
                     e.haze_call("pulse_now", source=src)
+                elif act == "fan_level":
+                    e.haze_call("set_fan_level", _f(a, "level"), source=src)
                 else:
-                    e.haze_call("set_level", _f(a, "level"), source=src)
+                    e.haze_call("set_level", _f(a, "level"), "mode" if a.get("target") == "mode" else "manual", source=src)
             except ValueError as err:
                 raise ApiError(400, str(err)) from err
         else:
             raise ApiError(400, "haze action: off, manual, pulse, toggle, toggle_manual, boost, release, preset, "
-                                "preset_next, preset_prev, more, less, pulse_now, level")
+                                "preset_next, preset_prev, more, less, pulse_now, level, fan_level")
     elif cmd == "show":
         c.select_show(a["show"], a.get("set"))
     elif cmd == "set":

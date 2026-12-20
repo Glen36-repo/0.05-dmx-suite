@@ -1275,7 +1275,7 @@ class App:
         except ConfigError as e:
             raise ValueError(str(e)) from e
         confirm = changes.pop("confirm_long_pulse", False)
-        if set(changes) & {"pulse_level", "pulse_on_s", "pulse_every_s", "variation_pct", "boost_level", "boost_s"}:
+        if set(changes) & {"pulse_level", "pulse_on_s", "pulse_every_s", "boost_level", "boost_s"}:
             self.engine.haze.preset = None  # v12.1: Auto settings set by hand replace the preset in use
         log.info("haze settings %s (%s) on rig %s: %s", "saved" if save else "tried", source, rig_name,
                  {**changes, **({"long_pulse_ok": True} if confirm else {})})
@@ -1300,8 +1300,13 @@ class App:
                                        if t.kind == Kind.HAZE]
         types += [{"key": k, "name": d["name"], "mode": "2ch" if "haze_fan" in d["channels"] else "1ch", "builtin": True}
                   for k, d in BUILTIN.items() if k not in p.types]
+        n = len(m.type.channels) if m else 0
         return {"machine_id": m.id if m else None, "machine_type": m.type.key if m else None,
-                "machine_mode": m.type.haze_mode if m else None, "machine_types": types}
+                "machine_mode": m.type.haze_mode if m else None, "machine_types": types,
+                # G12: the Haze page header (machine · channels · address)
+                "machine_name": m.type.name if m else None, "machine_channels": n,
+                "machine_address": (f"U{m.universe} " if m and len(set(e.rig.universes)) > 1 else "")
+                + (f"DMX {m.address}" + (f"–{m.address + n - 1}" if n > 1 else "") if m else "")}
 
     def haze_machine(self, fixture: str | None = None, type_key: str | None = None, mode: str | None = None) -> dict[str, Any]:
         """G1 (Perform › Haze › Machine, Fixtures › Fixture types): change the haze machine's fixture type (a built-in
@@ -1387,7 +1392,7 @@ class App:
         h = self.engine.haze
         c = h.cfg
         new = {"name": name, "mode": "pulse", "pulse_level": round(h.pulse_level * 100, 1), "pulse_on_s": c.pulse_on_s,
-               "pulse_every_s": c.pulse_every_s, "variation_pct": c.variation_pct,
+               "pulse_every_s": c.pulse_every_s,
                "boost_level": round(c.boost_level * 100, 1), "boost_s": c.boost_s}
         presets = [preset_out(p) for p in h.presets]
         names = [p["name"] for p in presets]
@@ -5871,7 +5876,8 @@ class App:
                      "since_output_s": hz.since_output_s, "duty_10min_pct": hz.duty_10min_pct,  # G4
                      "presets": [preset_out(p) for p in e.haze.presets], "saved": e.rig.haze.to_dict(),
                      "machines": [f.id for f in e.rig.patch.fixtures.values() if f.type.kind == Kind.HAZE],
-                     "fan_pct": round(hz.fan_level * 100, 1), **self.haze_machine_info()},  # G1
+                     "fan_pct": round(hz.fan_level * 100, 1), **self.haze_machine_info(),  # G1
+                     "history": e.haze.history(e.clock())},  # G12: the Haze page timeline
             "now": n.__dict__,
             "describe": self.ctl.describe(),
             "preview_s": e.previewing,

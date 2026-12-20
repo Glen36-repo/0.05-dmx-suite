@@ -41,7 +41,7 @@ def test_less_more_with_long_pulses_confirmed_keeps_the_old_clamp():
 
 
 def test_drawn_intervals_never_go_below_twice_the_on_time():
-    h = Haze(cfg(pulse_on_s=5, pulse_every_s=12, variation_pct=60), 0)
+    h = Haze(cfg(pulse_on_s=5, pulse_every_s=12), 0)  # G12: no Vary any more; the floor still holds
     assert all(h._interval() >= 10 for _ in range(200))
 
 

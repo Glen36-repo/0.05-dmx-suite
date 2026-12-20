@@ -1090,13 +1090,14 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def set_haze(action: str = "", settings_yaml: str = "", preset: str = "") -> str:
         """Haze: action off, manual, pulse (Auto), toggle, more, less, next or prev ('' to leave it); preset = an
-        Auto preset's name (e.g. Small pub: its pulse level / on-time / interval / variation, Auto stays on).
+        Auto preset's name (e.g. Small pub: its pulse level / on-time / interval, Auto stays on).
         With settings_yaml, also tune the haze controller and save it to the running rig: '{level: 41,
-        pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61, variation_pct: 15, start_delay_s: 0, boost_level: 100,
+        pulse_level: 30, pulse_on_s: 1, pulse_every_s: 61, start_delay_s: 0, boost_level: 100,
         boost_s: 0, boost_cooldown_s: 20, max_on_s: 60, rest_s: 30, min_gap_s: 0, warm_up_s: 0, auto_off_min: 120,
-        mood_link: false, pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
-        default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240,
-        variation_pct: 20}]}' (levels %). An Auto pulse (or preset) on for half its interval or more is refused
+        pause_between: false, pause_blackout: false, machine: haze, min_useful: 0,
+        default_mode: off, presets: [{name: Small pub, pulse_level: 25, pulse_on_s: 2, pulse_every_s: 240}]}'
+        (levels %; variation_pct / mood_link / mood_every were removed 20/12/2026 and are refused). An Auto pulse
+        (or preset) on for half its interval or more is refused
         unless the settings carry confirm_long_pulse: true - ask the band first. G1 (2-ch machines such as the Antari
         Z-350): fan: {mode: fixed | follow | pulse, level: 40, min: 20, run_on_s: 5, idle: 20} (levels %; idle empty =
         the machine's minimum, the fan is never forced off); now_playing haze shows fan_pct, machine_type, machine_mode.

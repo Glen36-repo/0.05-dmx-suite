@@ -774,11 +774,21 @@
 
     <!-- MASTERS (v12): every master fader in one place -->
     <!-- HAZE (v12.1): every haze control in one place -->
+    <!-- G12 (20/12/2026): design D (docs/design/haze-page-D.html): HAZE / FAN faders left; timeline, mode tiles,
+         presets and 3 settings cards right -->
     <section id="page-haze" class="page">
-      <div class="row masters-head"><h2><span data-i18n="hazetab.title"></span> <button type="button" class="info" data-info="haze.tab" aria-expanded="false">ⓘ</button></h2>
-        <span class="muted" id="hz-rig"></span></div>
-      <div class="row wrap hz-presets" id="hz-presets"></div>
-      <div class="hz-tab" id="hz-tab"></div>
+      <div class="hz-head"><h2><span data-i18n="hazetab.title"></span> <button type="button" class="info" data-info="haze.tab" aria-expanded="false">ⓘ</button></h2>
+        <span class="muted" id="hz-machine-line"></span><span class="muted hz-rig" id="hz-rig"></span><span class="grow"></span>
+        <span class="hz-chip" id="hz-duty"></span><span class="hz-chip" id="hz-today"></span></div>
+      <div class="hz-body">
+        <div class="hz-faders" id="hz-faders"></div>
+        <div class="hz-main">
+          <div class="hz-timeline" id="hz-timeline"></div>
+          <div class="hz-tiles" id="hz-modes"></div>
+          <div class="hz-presets" id="hz-presets"></div>
+          <div class="hz-tab hz-cards" id="hz-tab"></div>
+        </div>
+      </div>
     </section>
 
     <section id="page-masters" class="page">
