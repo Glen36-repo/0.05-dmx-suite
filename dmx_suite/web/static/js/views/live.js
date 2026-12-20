@@ -1,6 +1,6 @@
 // Live page: the rig's lights, shows and sets, setlist (v12.1: haze moved to Perform › Haze).
 import { cmd } from "../api.js";
-import { $, $$, el, remember } from "../dom.js";
+import { $, $$, busy, el, remember } from "../dom.js";
 import { fillGrid } from "../btngrid.js";
 import { sceneTile } from "../scenetile.js";
 import { sim } from "../grid.js";
@@ -117,7 +117,7 @@ function render(s) {
 function renderHeld(held) {
   const box = $("#live-held");
   const key = held.map((h) => `${h.id}:${h.releases_in_s == null ? "-" : Math.ceil(h.releases_in_s / 5)}`).join(",");
-  if (box.dataset.key === key) return;
+  if (box.dataset.key === key || busy(box)) return; // never swap a badge out from under a press (#71)
   box.dataset.key = key;
   box.classList.toggle("hidden", !held.length);
   box.replaceChildren(...(held.length ? [
