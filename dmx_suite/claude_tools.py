@@ -934,10 +934,18 @@ class DmxTools:
         return (f"saved (backup {r.get('backup')}): left out of DRUM mode: {', '.join(r['excluded']) or 'none'}; "
                 f"{len(r['drum_lights'])} drum lights")
 
-    def set_autopilot(self, darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None) -> str:
+    def set_autopilot(self, darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None,
+                      drum_mode: bool | None = None, between_look: bool | None = None) -> str:
         out = []
         if on is not None:  # #104: start / stop (refused under gig lock, like the other Autopilot controls)
             out.append(self._live("POST", "/api/autopilot/power", {"on": bool(on)})["result"])
+        mode: dict[str, Any] = {}
+        if drum_mode is not None:  # G7
+            mode["drum_mode"] = bool(drum_mode)
+        if between_look is not None:
+            mode["between_look"] = bool(between_look)
+        if mode:
+            out.append(self._live("POST", "/api/autopilot/mode", mode)["result"])
         if look or hold:  # v15 Looks: hold a saved look / exit / change the hold mode
             out.append(self._live("POST", "/api/autopilot/look", {"look": look, "hold": hold})["result"])
         if darkness is not None:
@@ -945,7 +953,7 @@ class DmxTools:
             back = " (Auto darkness is off: back to Manual)" if r.get("dropped") else ""
             out.append(f"darkness {r['darkness']:g} % (eases in over the look's fade; holds until the next set change){back}")
         if not out:
-            raise StoreError("give on, darkness, look or hold")
+            raise StoreError("give on, drum_mode, between_look, darkness, look or hold")
         return "; ".join(out)
 
     def set_darkness(self, mode: str | None = None, mn: float | None = None, mx: float | None = None,

@@ -86,6 +86,10 @@ No `activity` hits for the **no activity time** (4 s) = the song has ended: the 
 
 **Between songs** on / off is the switch at the top of the Autopilot page, right of the energy bar (v12.1; lit when on). Off is for continuous, DJ-style sets. It's saved with the rig, works under gig lock like MASTER and DRUM, and can be put on a pedal (MIDI action `between_toggle`).
 
+**Drum mode** (from 20/12/2026) is the switch beside Between songs. On, the kit drives the Autopilot: tempo, song start / stop (the gap timer above), energy, fills and builds, and a due look change waits for the next bar once a tempo is known. Off, it's a plain Autopilot: each layer changes on its own timer at the mood you pick, and drum hits change nothing (they still flash the drum lights under DRUM: Drum mode and the DRUM button are separate). A show with drum inputs starts with Drum mode on, one without starts with it off; the switch saves with the rig (`autopilot: drum_mode`), works under gig lock and can go on a pedal (MIDI action `drum_mode_toggle`).
+
+With Drum mode off nothing tells the Autopilot a song has ended, so Between songs is by hand: the **Between look** button (shown while Between songs is on; MIDI action `between_look`) plays the between-songs look and holds it until you press it again or **Next look**. With Drum mode on it works too, and the next song's first hits also end it. Switching Between songs off always ends between songs (a walk-off look still holds until Next look or the next song).
+
 The rest is in **Autopilot settings › Between songs** (v7, saved with the rig; v15: a card beside the **Layers** card, its fields in two columns and the between-songs look picker inside):
 
 - **No activity time**: how much silence ends a song (default 4 s)

@@ -225,6 +225,8 @@ class App:
         self.calibration = Calibrator(self)  # v9 calibration wizard
         # H: held heads let go after hold_release_s, on Autopilot start and on Next look - not during a set-up session
         self.engine.hold_keep = self.calibration.session_open
+        self.autopilot.bar_wait = self._bar_wait  # G7: timers snap to the next bar while a tempo is known
+        self.autopilot.drums_present = self._drums_present()  # G7: Drum mode's default
         self.autopilot.on_release_holds = lambda why: self.engine.release_positions(None, why)
         from .curvematch import Matcher
 
@@ -2515,6 +2517,7 @@ class App:
             files.inputs, files.midimap = inputs, mp
             self.router.map = mp
             self.router.inputs = inputs
+            self.autopilot.drums_present = self._drums_present()  # G7
             self._load_seen_doc(files.root)
             self.files_rev += 1
 
@@ -2571,6 +2574,7 @@ class App:
             self.ctl.files = new
             self.router.map = new.midimap
             self.router.inputs = new.inputs
+            self.autopilot.drums_present = self._drums_present()  # G7
             self.ctl.replay()
             self._replay_standby()  # v27
             notes.append(f"rig {new.rig.name} updated live")
@@ -2646,7 +2650,7 @@ class App:
                 self.bus.add(inp.id, inp.roles, inp.strength(m.value), now, m.value, inp.activity_floor)  # G2: raw vel
                 # v6: the drums tempo (tap pads, count-in too), with the kit zone's weight / floor / tempo flag;
                 # v11: never from a Drum page test hit
-                if not self.router.test_hit:
+                if not self.router.test_hit and self.autopilot.drum_mode:  # G7: no drum tempo with Drum mode off
                     self.ctl.tempo.hit(inp.roles, m.value, now, inp.tempo_weight, inp.tempo_floor, inp.tempo)
             if m.type == "note" and inp.trigger:
                 self._kit_trigger(inp.trigger)
@@ -4105,6 +4109,35 @@ class App:
             self.save_autopilot({"between": {"on": want}})
         return f"between songs {'on' if want else 'off'}"
 
+    def set_drum_mode(self, on: bool | None = None) -> str:
+        """G7: Drum mode on / off (None = toggle) - the rig's `autopilot: drum_mode`, saved (backed up). A performance
+        control like Between songs: works under gig lock (only the gig lock is lifted for this one change)."""
+        want = (not self.autopilot.drum_mode) if on is None else bool(on)
+        with self.store.recovery():
+            self.save_autopilot({"drum_mode": want})
+        return f"drum mode {'on' if want else 'off'}"
+
+    def _drums_present(self) -> bool:
+        """G7: the show has drum inputs (a kit, or inputs with a drum role): Drum mode's default."""
+        from .autopilot import DRUM_ROLES
+
+        ins = getattr(self.router, "inputs", None) if self.router is not None else None
+        for i in (getattr(ins, "inputs", None) or {}).values():
+            if getattr(i, "kit", None) or set(getattr(i, "roles", ()) or ()) & set(DRUM_ROLES):
+                return True
+        return False
+
+    def _bar_wait(self, now: float) -> float | None:
+        """G7: seconds to the next bar (4 beats) while a tempo is known; None = no tempo (timers on the clock)."""
+        from .tempo import BEAT_S
+
+        tc = self.ctl.tempo
+        if not tc.bpm:
+            return None
+        beats = tc.eff(now) / BEAT_S
+        left = (4 - (beats % 4)) % 4
+        return left * 60.0 / float(tc.bpm)  # beats left at the tempo heard
+
     def _input_name(self, iid: str) -> str:
         i = self.router.inputs.inputs.get(iid) if self.router is not None else None
         return i.name if i is not None else iid
@@ -4452,6 +4485,10 @@ class App:
             return action.replace("_", "-")
         if action == "between_toggle":  # v12.1: the Between songs switch (a performance control)
             return self.set_between(None if p.get("on") is None else bool(p["on"]))
+        if action == "between_look":  # G7: the Between look button (works under gig lock)
+            return ap.between_look(None if p.get("on") is None else bool(p["on"]), now)
+        if action == "drum_mode_toggle":  # G7: Drum mode (a performance control: works under gig lock)
+            return self.set_drum_mode(None if p.get("on") is None else bool(p["on"]))
         if action == "between_ignore":  # G2: a possible ghost input -> Between songs › Ignore inputs
             return self.between_ignore(str(p.get("input", "")))
         if action == "standby_toggle":  # v27: the STANDBY key (a performance control: works under gig lock)

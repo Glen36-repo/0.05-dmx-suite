@@ -124,7 +124,10 @@ DEFAULTS: dict[str, Any] = {
     "crossfade_cut_on_beat": False,
     "darkness_exponent": 2.0,  # v10: Darkness in perceived brightness (light = perceived ^ exponent)
     "hold_release_s": 60.0,  # H: a head held by Test / aim with no new aim this long lets go (0 = never)
+    # G7: Drum mode - tempo, song start / stop, energy, fills from the kit. None = on when the show has drum inputs
+    "drum_mode": None,
 }
+DRUM_ROLES = ("kick", "snare", "hat", "tom", "cymbal", "activity", "count_in")  # G7: an input that makes a show "drums"
 LAYERS: tuple[str, ...] = ("move", "colour", "palette", "darkness")  # v7 (v11: no drum FX layer)
 PICK_LAYERS = ("move", "colour", "palette")
 SCHEDULE_KEYS = ("every_s", "every_looks", "on")
@@ -184,6 +187,8 @@ def parse_config(d: Any) -> dict[str, Any]:
             v = out[k].get(m)
             if not isinstance(v, (int, float)) or v < 0 or (k == "moods" and v < 2):
                 raise ConfigError(f"autopilot {k} {m}: seconds ({'2 or more' if k == 'moods' else '0 or more'})")
+    if out["drum_mode"] is not None and not isinstance(out["drum_mode"], bool):
+        raise ConfigError("autopilot drum_mode: true, false, or empty (on when the show has drum inputs)")
     hr = out["hold_release_s"]
     if isinstance(hr, bool) or not isinstance(hr, (int, float)) or not 0 <= hr <= 3600:
         raise ConfigError("autopilot hold_release_s: 0-3600 seconds (0 = held heads never let go by themselves)")
@@ -568,6 +573,8 @@ class State:
     paused_at: float | None = None  # v27: STANDBY is on (since then): everything waits, clocks moved on at the end
     between_since: float | None = None  # G2: when the between-songs look came in
     last_reset: Any = None  # G2: the hit that last reset the gap timer (drums.Hit)
+    between_why: str = ""  # G7: gap (kit gap detection) | manual (the Between look button) | walk_off
+    snap_at: float | None = None  # G7: a due timer waiting for the next bar (a tempo is known)
 
 
 class Autopilot:
@@ -608,8 +615,40 @@ class Autopilot:
         self._stop = threading.Event()
         self.on_held_end: Callable[[float, str], Any] | None = None  # v15: the app ends a held look (time, hold mode)
         self.on_release_holds: Callable[[str], Any] | None = None  # H: Autopilot start / Next look let held heads go
+        self.drums_present = True  # G7: the show has drum inputs (the app sets it); drum_mode None follows it
+        self.bar_wait: Callable[[float], float | None] | None = None  # G7: seconds to the next bar, None = no tempo
 
     # ------------------------------------------------------------------ controls (pedals, buttons, Claude)
+
+    @property
+    def drum_mode(self) -> bool:
+        """G7: Drum mode - the kit drives tempo, song start / stop, energy and fills. Off: plain Autopilot (layer timers
+        on the clock at the manual mood; drum hits change nothing). The rig's `drum_mode`, else on with drum inputs."""
+        v = self.cfg.get("drum_mode")
+        return self.drums_present if v is None else bool(v)
+
+    def _leave_between(self) -> None:
+        self.st.between, self.st.between_since, self.st.between_why = False, None, ""
+
+    def between_look(self, on: bool | None, now: float) -> str:
+        """G7: the Between look button / pedal (manual between songs): plays the between-songs look and holds it until
+        pressed again or Next look. With Drum mode on the kit's next song also ends it (G2 rules)."""
+        with self._lock:
+            want = (not self.st.between) if on is None else bool(on)
+            if want and not self.cfg["between"]["on"]:
+                raise ValueError("Between songs is off: turn it on first (Autopilot › Between songs)")
+            if want == self.st.between:
+                return f"between songs look {'on' if want else 'off'}"
+            if want:
+                self.st.between, self.st.between_since, self.st.between_why = True, now, "manual"
+                self._play_look(self.cfg["between"]["look"], now, "song_end", "between songs (button)", self._fade_in())
+            else:
+                self._leave_between()
+                self.st.song_start = now
+                fo = self.cfg["between"].get("fade_out")
+                if self.st.on:
+                    self.change(now, "song_start", extra="between songs off (button)", fade=None if fo is None else float(fo))
+            return f"between songs look {'on' if want else 'off'}"
 
     def set_on(self, on: bool, now: float) -> None:
         started = False
@@ -619,6 +658,7 @@ class Autopilot:
             if on and not self.st.on:
                 self.st.on = True
                 self.st.last_activity = None
+                self._leave_between()  # G7: a fresh start is never stuck between songs
                 self.st.song_start = now
                 self.change(now, "start")
                 started = True
@@ -728,6 +768,8 @@ class Autopilot:
 
     def next(self, now: float) -> None:
         with self._lock:
+            self._leave_between()  # G7: Next look ends between songs (the timers run again after it)
+            self.st.snap_at = None
             self.change(now, "next")
         self._release_holds("Next look")
 
@@ -743,6 +785,7 @@ class Autopilot:
         with self._lock:
             self.st.between = which == "walk_off"
             self.st.between_since = now if self.st.between else None  # G2: ghost detection counts from here
+            self.st.between_why = "walk_off" if self.st.between else ""
             self._play_look(self.cfg[which], now, which, f"{which.replace('_', '-')} look", self._fade_in())
 
     def _fade_in(self) -> float:
@@ -838,7 +881,10 @@ class Autopilot:
             if not st.on:
                 return None
             b = self.cfg["between"]
-            last = self.energy.last("activity", now)  # v7: ignored inputs don't count
+            drums = self.drum_mode  # G7: off = plain Autopilot, drum hits change nothing
+            if st.between and not b["on"] and st.between_why != "walk_off":  # G7: switched off while between songs
+                self._leave_between()
+            last = self.energy.last("activity", now) if drums else None  # v7: ignored inputs don't count
             if not st.mood_manual and last is not None:
                 self._follow_energy(e)
             if self.master_off():  # MASTER off: the rig is dark (v11: a blackout but the kick light); the autopilot waits
@@ -851,44 +897,66 @@ class Autopilot:
             self._last_tick = now
             # G2: what resets the gap timer / starts a song: activity at or above the floor, and not one input alone
             # (another input with it, or song_start_hits from it within LONE_WINDOW_S); a count-in always does
-            act = self.energy.last_activity(now, st.last_activity, st.between)
-            if act is None and st.last_activity is None and not st.between:
+            act = self.energy.last_activity(now, st.last_activity, st.between) if drums else None
+            if drums and act is None and st.last_activity is None and not st.between:
                 act = self.energy.last("activity", now)  # the first hit after start-up starts the gap timer
-            counted = st.between and self.energy.count_in(now)
+            counted = drums and st.between and self.energy.count_in(now)
             if act is not None or counted:
                 if act is not None:
                     st.last_activity, st.last_reset = act.time, act
                 else:
                     st.last_activity = now
                 if st.between and (b["start"] == "first_hit" or counted):  # song starting (v7: count_in mode waits)
-                    st.between = False
-                    st.between_since = None
+                    self._leave_between()
                     st.song_start = now
                     why = "count-in" if counted else (
                         "first hits after the gap" + (f" ({act.input})" if act is not None else ""))
                     fo = b.get("fade_out")
                     return self.change(now, "song_start", extra=why, fade=None if fo is None else float(fo))
-            if (b["on"] and not st.between and st.last_activity is not None
+            if (drums and b["on"] and not st.between and st.last_activity is not None
                     and now - st.last_activity >= float(b["gap_s"]) and not st.hold
                     and (st.song_start is None or now - st.song_start >= float(b["min_song_s"]))):
-                st.between = True
-                st.between_since = now
+                st.between, st.between_since, st.between_why = True, now, "gap"
                 return self._play_look(b["look"], now, "song_end",
                                        f"no activity for {now - st.last_activity:.1f} s: between-songs look", self._fade_in())
             if st.hold or st.between:
                 return None
-            if self.energy.fill_then_crash(now, since):
-                return self.change(now, "fill_crash")  # v12.1: no Colour hit (Flash FX left the Autopilot)
-            tr = self.energy.trend(now)
-            if tr >= 0.35 and now - st.last_change > 6:
-                return self.change(now, "build", extra=f"energy up {tr:+.2f}")
-            if tr <= -0.35 and now - st.last_change > 6:
-                return self.change(now, "breakdown", extra=f"energy down {tr:+.2f}")
+            if drums:  # G7: fills, builds and breakdowns come from the kit
+                if self.energy.fill_then_crash(now, since):
+                    return self.change(now, "fill_crash")  # v12.1: no Colour hit (Flash FX left the Autopilot)
+                tr = self.energy.trend(now)
+                if tr >= 0.35 and now - st.last_change > 6:
+                    return self.change(now, "build", extra=f"energy up {tr:+.2f}")
+                if tr <= -0.35 and now - st.last_change > 6:
+                    return self.change(now, "breakdown", extra=f"energy down {tr:+.2f}")
             if self.staggered:
+                if any(now >= v for v in st.layer_next.values()) and not self._bar_due(now):
+                    return None
                 return self._layer_timers(now)
             if now >= st.next_change:
+                if not self._bar_due(now):
+                    return None
                 return self.change(now, "timer")
             return None
+
+    def _bar_due(self, now: float) -> bool:
+        """G7: a due timer fires on the next bar while a tempo is known (Drum mode), else straight away."""
+        st = self.st
+        if st.snap_at is not None:
+            if now >= st.snap_at - 1e-6:
+                st.snap_at = None
+                return True
+            return False
+        w = None
+        if self.bar_wait is not None and self.drum_mode:
+            try:
+                w = self.bar_wait(now)
+            except Exception:  # noqa: BLE001 - no tempo: the clock
+                w = None
+        if w is None or w < 0.06:
+            return True
+        st.snap_at = now + w
+        return False
 
     # ------------------------------------------------------------------ v7 layer timing
 
@@ -1173,6 +1241,7 @@ class Autopilot:
                fade: float | None = None) -> Decision:
         """A new look. `layers` (v7): only these layers; None = what this trigger changes (see _event_layers)."""
         whole = layers is None
+        self.st.snap_at = None  # G7: a change landed - no timer waits for a bar any more
         if layers is None:
             layers = self._event_layers(trigger)
         pick_layers = tuple(k for k in layers if k in PICK_LAYERS)
@@ -1240,7 +1309,10 @@ class Autopilot:
 
     def _status(self, now: float) -> dict[str, Any]:
         st = self.st
-        return {"on": st.on, "hold": st.hold, "mood": st.mood, "mood_manual": st.mood_manual, "between": st.between,
+        return {"on": st.on, "hold": st.hold, "mood": st.mood, "mood_manual": st.mood_manual,
+                # G7: never between songs while Between songs is off (a walk-off look still counts)
+                "between": st.between and (bool(self.cfg["between"]["on"]) or st.between_why == "walk_off"),
+                "between_why": st.between_why or None, "drum_mode": self.drum_mode,
                 "energy": self.energy.level(now), "next_change_s": round(max(0.0, st.next_change - now), 1) if st.on else None,
                 "paused": st.on and (self.master_off() or st.paused_at is not None),
                 "standby_paused": st.on and st.paused_at is not None,
@@ -1270,7 +1342,8 @@ class Autopilot:
         ghosts = self.energy.ghosts(now, st.between_since) if st.between and st.between_since is not None else []
         for g in ghosts:
             g["name"] = name(g["input"])
-        return {"state": state, "gap_left_s": left, "last_activity": last, "ghosts": ghosts,
+        return {"state": state, "gap_left_s": left if self.drum_mode else None, "last_activity": last, "ghosts": ghosts,
+                "mode": "kit" if self.drum_mode else "manual",  # G7: kit gap detection, or the Between look button
                 "activity_floor": b.get("activity_floor", 20), "song_start_hits": b.get("song_start_hits", 4)}
 
     def _layer_status(self, now: float) -> dict[str, Any]:

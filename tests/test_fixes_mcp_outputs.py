@@ -27,13 +27,14 @@ def mcp(t, name, **args):
 
 # ---------------------------------------------------------------- #104 refusals and the Autopilot on / off
 
-def test_aim_with_the_autopilot_running_says_why(running):
+def test_aim_with_the_autopilot_running_is_allowed(running):
+    """H (20/12/2026): aim no longer refuses with the Autopilot running; it holds only the heads it moves."""
     app, url, root = running
     t = DmxTools(shows=root, url=url, token=CLAUDE)
     app.ctl.select_look()
     app.autopilot.set_on(True, app.engine.clock())
     out = mcp(t, "aim", fixture="mh_a", x=0.0, y=2.0, z=0.0)
-    assert out.startswith("Refused: ") and "Autopilot" in out, out
+    assert not out.startswith("Refused: ") and "Autopilot" not in out, out
 
 
 def test_axis_set_solve_with_only_y_names_the_missing_touch(running):

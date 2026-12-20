@@ -994,6 +994,13 @@ function update(s) {
   const sw = $("#ap-between-on"); // v12.1: Between songs on / off, right of the energy bar
   sw.classList.toggle("on", !!ap.between_on);
   sw.setAttribute("aria-checked", ap.between_on ? "true" : "false");
+  const dm = $("#ap-drum-mode"); // G7: Drum mode on / off (the kit drives tempo, songs, energy, fills)
+  dm.classList.toggle("on", !!ap.drum_mode);
+  dm.setAttribute("aria-checked", ap.drum_mode ? "true" : "false");
+  const bl = $("#ap-between-look"); // G7: the Between look button (manual between songs), with Between songs on
+  bl.classList.toggle("hidden", !ap.between_on);
+  bl.classList.toggle("on", !!ap.between);
+  bl.setAttribute("aria-pressed", ap.between ? "true" : "false");
   $("#ap-between").textContent = t("between.badge", { s: Math.round(ap.since_hit_s ?? 0) });
   drawBetweenReset(ap); // G2
   $("#ap-state").textContent = [t("autopilot.mood_now", { mood: t("autopilot.mood_" + ap.mood) }),
@@ -1021,6 +1028,8 @@ export function init() {
   $("#ap-toggle").onclick = () => act("autopilot", { state: "toggle" });
   $("#ap-hold").onclick = () => act("hold");
   $("#ap-between-on").onclick = () => act("between_toggle"); // v12.1: a performance control (works under gig lock)
+  $("#ap-drum-mode").onclick = () => act("drum_mode_toggle"); // G7: a performance control (works under gig lock)
+  $("#ap-between-look").onclick = () => act("between_look"); // G7: hold the between-songs look / end it
   $("#ap-next").onclick = () => act("look_next");
   $("#ap-prev").onclick = () => act("look_prev");
   document.querySelectorAll("#ride-moods [data-mood]").forEach((b) => (b.onclick = () => act("mood", { mood: b.dataset.mood })));

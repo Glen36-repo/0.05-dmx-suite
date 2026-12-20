@@ -346,15 +346,18 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.set_tempo_params(params_yaml, save)
 
     @tool
-    def set_autopilot(darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None) -> str:
+    def set_autopilot(darkness: float | None = None, look: str = "", hold: str = "", on: bool | None = None,
+                      drum_mode: bool | None = None, between_look: bool | None = None) -> str:
         """Autopilot Darkness 0-100 %: black put into the Autopilot's effects (narrower bands, black palette
         slots, gaps), never a dimmer; the kick light is exempt; hand-made scenes and Override aren't touched.
         Eases in over the look's fade; holds until the next LOW / MID / HIGH set change. Allowed under gig lock
         (a live control). v15 Looks: look = a saved look's id (list_presets) to play and hold (the Autopilot stops
         changing the look), or 'exit' to go back; hold = exit (until exited, default) | song (until the next
         between-songs gap) | look (one look's time). Looks are refused under gig lock for Claude. on: true starts
-        the Autopilot, false stops it (refused under gig lock; stop it before aim / test_point / head setup)."""
-        return t.set_autopilot(darkness, look, hold, on)
+        the Autopilot, false stops it (refused under gig lock). G7: drum_mode true = the kit drives tempo, song
+        start / stop, energy and fills; false = plain Autopilot on clock timers (saved). between_look true plays and
+        holds the between-songs look (needs Between songs on), false ends it (also Next look)."""
+        return t.set_autopilot(darkness, look, hold, on, drum_mode, between_look)
 
     @tool
     def set_darkness(mode: str | None = None, min: float | None = None, max: float | None = None,

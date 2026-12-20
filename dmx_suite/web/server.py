@@ -62,6 +62,7 @@ CLAUDE_WRITES = ("/api/store", "/api/preview", "/api/layout/positions", "/api/st
                  "/api/autopilot/palette",  # v7 palette bank: play / leave out (a live control)
                  "/api/autopilot/look",  # v15 Looks: hold / exit a saved look (Claude: refused under gig lock)
                  "/api/autopilot/power",  # #104: start / stop the Autopilot (Claude: refused under gig lock)
+                 "/api/autopilot/mode",  # G7: Drum mode, the Between look (Claude: refused under gig lock)
                  "/api/autopilot/fx",  # v8 FX settings (store edits; the gig lock applies)
                  "/api/autopilot/move_master",  # v22 Move FX master size (a live control, like the head trim)
                  "/api/follow",  # v9 D: the Follow target (refused under gig lock)
@@ -1168,6 +1169,22 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     raise ApiError(400, "on: true or false")
                 res = app.ride_action("autopilot", {"state": "on" if body["on"] else "off"})
                 return self._json(200, {"ok": True, "result": res, "on": bool(app.autopilot.st.on)})
+            if path == "/api/ride/mode" and method == "POST":  # G7: Drum mode / the Between look (Claude: not under gig lock)
+                if self._is_claude():
+                    app.require_unlocked("Claude changing Drum mode or the between-songs look")
+                said: list[str] = []
+                if "drum_mode" in body:
+                    said.append(app.set_drum_mode(None if body["drum_mode"] is None else bool(body["drum_mode"])))
+                if "between_look" in body:
+                    v = body["between_look"]
+                    try:
+                        said.append(app.autopilot.between_look(None if v is None else bool(v), app.engine.clock()))
+                    except ValueError as e:
+                        raise ApiError(409, str(e)) from e
+                if not said:
+                    raise ApiError(400, "give drum_mode and / or between_look")
+                return self._json(200, {"ok": True, "result": "; ".join(said), "drum_mode": app.autopilot.drum_mode,
+                                        "between": bool(app.autopilot.st.between)})
             if path == "/api/ride/look" and method == "POST":  # v15 Looks for Claude (the page uses /api/autopilot/action)
                 if self._is_claude():
                     app.require_unlocked("Claude holding or exiting a look")
