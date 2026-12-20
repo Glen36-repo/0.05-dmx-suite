@@ -26,7 +26,7 @@ Rig config (all optional):
       variation: 0.2                        # +- share of that, random
       no_repeat: 4                          # not one of the last N looks
       fade: {low: 4, mid: 2, high: 0.5}     # crossfade into a new look, seconds
-      energy: {window_s: 4, full_rate: 6}   # hits a second for full energy
+      energy: {window_s: 4, full_rate: 8}   # G9: weighted hits a second for full mood energy (groove.py)
       fill: {window_s: 1.2, hits: 5, crash_s: 1.0, cooldown_bars: 4, cooldown_s: 8}  # G8: fill = toms + snare
       between:                              # v7 (format 6: gap_s / count_in / talking at the top)
         on: true                            # off: never between songs (DJ-style sets)
@@ -79,7 +79,8 @@ DEFAULTS: dict[str, Any] = {
     "variation": 0.2,
     "no_repeat": 4,
     "fade": {"low": 4.0, "mid": 2.0, "high": 0.5},
-    "energy": {"window_s": 4.0, "full_rate": 6.0},
+    # G9: full_rate = weighted hits / s (kick 1, snare 1, hat 0.5, tom 0.6, cymbal 0.4, x strength) for mood energy 1.0
+    "energy": {"window_s": 4.0, "full_rate": 8.0},
     # G8: a fill is toms + snare over 1.5 x the groove's own rate (2+ toms), then a crash; one per cooldown
     "fill": {"window_s": 1.2, "hits": 5, "crash_s": 1.0, "cooldown_bars": 4, "cooldown_s": 8.0},
     # v7: between songs in one block (format 6 had gap_s / count_in / talking at the top; still read)
@@ -409,7 +410,7 @@ class Energy:
     def __init__(self, bus: Any, cfg: dict[str, Any]) -> None:
         self.bus = bus
         self.cfg = cfg
-        self.history: deque[tuple[float, float]] = deque(maxlen=400)  # (time, energy), for build/breakdown
+        self.history: deque[tuple[float, float]] = deque(maxlen=400)  # (time, song energy), for build/breakdown
         from .groove import Groove
 
         self.groove = Groove()  # G8 / G9: this song's groove baseline
@@ -492,28 +493,28 @@ class Energy:
         return weighted_rate(hits, w), len(hits) / w, sum(float(h.strength) for h in fills) / w
 
     def level(self, now: float) -> float:
-        w = float(self.cfg["energy"]["window_s"])
-        hits = self.recent("activity", now, w)
-        if not hits:
-            return 0.0
-        rate = len(hits) / w
-        strength = sum(h.strength for h in hits) / len(hits)
-        backbone = 0.1 if any("kick" in h.roles for h in hits) and any("snare" in h.roles for h in hits) else 0.0
-        e = min(1.0, 0.65 * min(1.0, rate / float(self.cfg["energy"]["full_rate"])) + 0.3 * strength + backbone)
-        return round(e, 3)
+        """G9 mood energy (absolute): weighted hits / s over `full_rate`. Drives LOW / MID / HIGH."""
+        rate, _, _ = self.rates(now)
+        return round(min(1.0, rate / float(self.cfg["energy"]["full_rate"])), 3)
+
+    def song_level(self, now: float) -> float:
+        """G9 song energy (relative to this song's groove): 0.6 at the groove, 1.0 at 1.5 x. Drives builds /
+        breakdowns."""
+        rate, _, _ = self.rates(now)
+        return self.groove.song_energy(rate)
 
     def sample(self, now: float, learn: bool = True) -> float:
-        """Each tick: learn the groove while playing (G8: the fill rule's tom + snare baseline)."""
-        if learn:
-            rate, _, fill = self.rates(now)
-            self.groove.update(now, rate, fill, self.bar_s, float(self.cfg["energy"]["window_s"]))
-        e = self.level(now)
+        """Each tick: learn the groove (while playing) and keep the song-energy history; returns mood energy."""
+        rate, _, fill = self.rates(now)
+        if learn and self.groove.update(now, rate, fill, self.bar_s, float(self.cfg["energy"]["window_s"])):
+            self.history.clear()  # the baseline just came in: builds / breakdowns count from here
+        se = self.groove.song_energy(rate)
         if not self.history or now - self.history[-1][0] >= 0.5:
-            self.history.append((now, e))
-        return e
+            self.history.append((now, se))
+        return round(min(1.0, rate / float(self.cfg["energy"]["full_rate"])), 3)
 
     def trend(self, now: float, back_s: float = 8.0) -> float:
-        """Energy now minus the average a few seconds ago (+ = building, - = breaking down)."""
+        """Song energy now minus the average a few seconds ago (+ = building, - = breaking down)."""
         old = [e for t, e in self.history if now - back_s - 2 <= t <= now - back_s + 2]
         if not old or not self.history:
             return 0.0
@@ -984,7 +985,7 @@ class Autopilot:
                         st.last_fill = now
                         # v12.1: no Colour hit (Flash FX left the Autopilot)
                         return self.change(now, "fill_crash", extra=f"cooldown {cool:.1f} s")
-                tr = self.energy.trend(now)
+                tr = self.energy.trend(now) if self.energy.groove.learned else 0.0  # G9: against the song's groove
                 if tr >= 0.35 and now - st.last_change > 6:
                     return self.change(now, "build", extra=f"energy up {tr:+.2f}")
                 if tr <= -0.35 and now - st.last_change > 6:
@@ -1395,9 +1396,10 @@ class Autopilot:
                 "warnings": [w for w in (*getattr(self, "fx_warnings", {}).values(), getattr(self, "palette_warning", ""))
                              if w]}  # v12: e.g. no palette in a mood
 
-    def _energy_status(self, now: float) -> dict[str, Any]:  # G8: the groove and suppressed fills
+    def _energy_status(self, now: float) -> dict[str, Any]:
         rate, raw, fill = self.energy.rates(now)
-        return {"groove": {**self.energy.groove.view(), "weighted_s": round(rate, 2), "hits_s": round(raw, 2),
+        return {"song_energy": self.energy.groove.song_energy(rate),
+                "groove": {**self.energy.groove.view(), "weighted_s": round(rate, 2), "hits_s": round(raw, 2),
                            "fill_s": round(fill, 2), "fill_suppressed": self.st.fill_suppressed,
                            "fill_cooldown_s": round(self._fill_cooldown(), 1)}}
 

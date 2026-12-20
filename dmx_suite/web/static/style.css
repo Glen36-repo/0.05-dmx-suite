@@ -501,6 +501,11 @@ button.big { min-height: var(--perform-h); padding: 0 18px; font-size: var(--fs-
 .energy .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }  /* LOW | MID | HIGH */
 .energy-l { font-size: var(--fs-meta); }
 .energy i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--warn), var(--bad)); transition: width .3s; }
+.song-energy { position: relative; width: 120px; height: 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }  /* G9: song energy against the groove (60 % tick = the groove) */
+.song-energy .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }
+.song-energy i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.song-energy.off { opacity: .4; }
+.groove-line { font-size: var(--fs-meta); }
 .grid-host.strip { height: clamp(230px, 16.8vw, 480px); max-height: none; overflow: hidden; padding: 4px; } /* grows with the window */
 /* v12.1: no Flash FX bank; the page uses the window's width (more tiles per row when wider) */
 body:has(#page-autopilot.on) main { max-width: none; }

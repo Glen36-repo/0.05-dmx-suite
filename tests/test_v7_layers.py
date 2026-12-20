@@ -80,7 +80,10 @@ def test_together_replays_the_v6_decisions(app):
     """With the v6 bank (the v8 types left out, priority 0) a seeded session replays draw for draw. v11: regenerated
     when the drum FX draw went; the timers draw from the same random stream, so timer change times moved too.
     Gig fixes 19/12/2026 G2: the session's one pad alone needs 4 hits to start a song, so the song start after the
-    gap (and every change after it) comes 0.75 s later; every look is the same."""
+    gap (and every change after it) comes 0.75 s later; every look is the same.
+    Gig fixes 20/12/2026 G9: regenerated for the weighted energy and the song's groove baseline: the session's kick +
+    snare at 2 hits / s is LOW and 4 hits / s MID (it used to saturate at HIGH), with one build where the rate
+    doubles and one breakdown into the gap."""
     from dmx_suite.fxbanks import BY_ID
 
     for k in V8_TYPES:

@@ -977,6 +977,21 @@ function storeSetDarkness(set, value) {
   return attempt(() => api("POST", "/api/darkness/set", { set, value: v }));
 }
 
+function drawGroove(ap) {
+  // G9: song energy (against this song's groove, 60 % = the groove) beside mood energy; hits / s and the baseline;
+  // G8: fill + crash triggers held back by the cooldown
+  const g = ap.groove, se = ap.song_energy ?? 0;
+  $("#ap-song-energy").style.width = Math.round(se * 100) + "%";
+  $("#ap-song-energy").parentElement.setAttribute("aria-valuenow", Math.round(se * 100));
+  $("#ap-song-energy").parentElement.classList.toggle("off", !ap.drum_mode);
+  $("#ap-groove").classList.toggle("hidden", !ap.drum_mode || !g);
+  if (!g) return;
+  const parts = [t("groove.hits", { n: g.hits_s.toFixed(1) }),
+    g.learned ? t("groove.baseline", { n: g.baseline.toFixed(1) }) : t("groove.learning")];
+  if (g.fill_suppressed) parts.push(t("groove.suppressed", { n: g.fill_suppressed }));
+  $("#ap-groove").textContent = parts.join(" · ");
+}
+
 function update(s) {
   if (!s || !fx || !$("#page-autopilot").classList.contains("on")) return;
   const ap = s.autopilot, pick = s.ride.pick;
@@ -990,6 +1005,7 @@ function update(s) {
     b.dataset.mood === "auto" ? !ap.mood_manual : ap.mood_manual && ap.mood === b.dataset.mood));
   $("#ap-energy").style.width = Math.round(ap.energy * 100) + "%";
   $("#ap-energy").parentElement.setAttribute("aria-valuenow", Math.round(ap.energy * 100));
+  drawGroove(ap); // G8 / G9
   $("#ap-between").classList.toggle("hidden", !(ap.on && ap.between));
   const sw = $("#ap-between-on"); // v12.1: Between songs on / off, right of the energy bar
   sw.classList.toggle("on", !!ap.between_on);
