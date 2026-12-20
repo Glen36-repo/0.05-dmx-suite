@@ -58,7 +58,7 @@ It picks a Move FX + Colour FX + palette + ride settings and changes them on a t
 
 - **Energy** comes from your MIDI only (no microphone): how many hits a second on inputs with the `activity` role, and how hard. Any instrument can drive it (give a keyboard or pad controller the roles)
 - **Mood** follows the energy unless you set it with a button or pedal (MIDI action `mood`, mood: low / mid / high / up / down / auto); with no drum MIDI it's manual
-- a **drum fill then a crash** changes the look early and fires a colour hit
+- a **drum fill then a crash** changes the look early (Drum mode only). From 20/12/2026 a fill is toms and snare only, faster than the song's own toms and snare by half again, with at least two tom hits; the crash must be a cymbal named or zoned **crash** (a ride, bell, splash, china or hi-hat never counts; an unnamed cymbal does). After one, the next waits out a cooldown: 4 bars once a tempo is known, else 8 s (`autopilot: fill: cooldown_bars / cooldown_s`). Fills held back by the cooldown are counted on the Autopilot page and in `autopilot_status` (`groove.fill_suppressed`). At the 19/12 gig an ordinary groove met the old rule nine times in 1.5 s
 - a **build** (energy climbing) gets faster, bigger looks; a **breakdown** (energy falling) gets slower, sparser ones
 - **MASTER off**: the rig is dark (the kick light stays on) and the autopilot waits. With **DRUM** on the autopilot keeps running: the drum lights show its colours on each hit and lights left out of DRUM keep playing it
 - picking a show, scene or look by hand turns the autopilot off

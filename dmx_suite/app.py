@@ -226,6 +226,8 @@ class App:
         # H: held heads let go after hold_release_s, on Autopilot start and on Next look - not during a set-up session
         self.engine.hold_keep = self.calibration.session_open
         self.autopilot.bar_wait = self._bar_wait  # G7: timers snap to the next bar while a tempo is known
+        self.autopilot.bar_len = lambda: 240.0 / float(self.ctl.tempo.bpm) if self.ctl.tempo.bpm else None  # G8 / G9
+        self.autopilot.energy.label = self._input_label  # G8: crash = a cymbal named / zoned crash
         self.autopilot.drums_present = self._drums_present()  # G7: Drum mode's default
         self.autopilot.on_release_holds = lambda why: self.engine.release_positions(None, why)
         from .curvematch import Matcher
@@ -4137,6 +4139,11 @@ class App:
         beats = tc.eff(now) / BEAT_S
         left = (4 - (beats % 4)) % 4
         return left * 60.0 / float(tc.bpm)  # beats left at the tempo heard
+
+    def _input_label(self, iid: str) -> str:
+        """G8: an input's id, name and kit zone in one string (crash / ride / hat by name)."""
+        i = self.router.inputs.inputs.get(iid) if self.router is not None else None
+        return " ".join(str(x) for x in (iid, getattr(i, "name", ""), getattr(i, "kit", "") or "") if x)
 
     def _input_name(self, iid: str) -> str:
         i = self.router.inputs.inputs.get(iid) if self.router is not None else None

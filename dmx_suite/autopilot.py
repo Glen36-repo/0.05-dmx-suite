@@ -27,7 +27,7 @@ Rig config (all optional):
       no_repeat: 4                          # not one of the last N looks
       fade: {low: 4, mid: 2, high: 0.5}     # crossfade into a new look, seconds
       energy: {window_s: 4, full_rate: 6}   # hits a second for full energy
-      fill: {window_s: 1.2, hits: 5, crash_s: 1.0}
+      fill: {window_s: 1.2, hits: 5, crash_s: 1.0, cooldown_bars: 4, cooldown_s: 8}  # G8: fill = toms + snare
       between:                              # v7 (format 6: gap_s / count_in / talking at the top)
         on: true                            # off: never between songs (DJ-style sets)
         gap_s: 4                            # silence that ends a song
@@ -80,7 +80,8 @@ DEFAULTS: dict[str, Any] = {
     "no_repeat": 4,
     "fade": {"low": 4.0, "mid": 2.0, "high": 0.5},
     "energy": {"window_s": 4.0, "full_rate": 6.0},
-    "fill": {"window_s": 1.2, "hits": 5, "crash_s": 1.0},
+    # G8: a fill is toms + snare over 1.5 x the groove's own rate (2+ toms), then a crash; one per cooldown
+    "fill": {"window_s": 1.2, "hits": 5, "crash_s": 1.0, "cooldown_bars": 4, "cooldown_s": 8.0},
     # v7: between songs in one block (format 6 had gap_s / count_in / talking at the top; still read)
     "between": {
         "on": True,
@@ -409,6 +410,11 @@ class Energy:
         self.bus = bus
         self.cfg = cfg
         self.history: deque[tuple[float, float]] = deque(maxlen=400)  # (time, energy), for build/breakdown
+        from .groove import Groove
+
+        self.groove = Groove()  # G8 / G9: this song's groove baseline
+        self.bar_s: float | None = None  # G8 / G9: a bar in seconds while a tempo is known (the Autopilot sets it)
+        self.label: Callable[[str], str] | None = None  # G8: input id -> its name and kit zone (the app sets it)
 
     def ignored(self) -> set[str]:
         """v7: inputs that don't count as activity (Between songs › Ignore inputs)."""
@@ -475,6 +481,16 @@ class Energy:
                             "velocity": max(h.velocity for h in run)})
         return out
 
+    def rates(self, now: float) -> tuple[float, float, float]:
+        """G9: (weighted hits / s, raw hits / s, tom + snare strength / s) over the energy window (G8: a soft ghost
+        note counts its strength, so a busy ghost-note groove doesn't raise the fill bar)."""
+        from .groove import fill_hits, weighted_rate
+
+        w = float(self.cfg["energy"]["window_s"])
+        hits = self.recent("activity", now, w)
+        fills = fill_hits([h for h in self.bus.recent(None, now, w) if self.counts(h, None)])
+        return weighted_rate(hits, w), len(hits) / w, sum(float(h.strength) for h in fills) / w
+
     def level(self, now: float) -> float:
         w = float(self.cfg["energy"]["window_s"])
         hits = self.recent("activity", now, w)
@@ -486,7 +502,11 @@ class Energy:
         e = min(1.0, 0.65 * min(1.0, rate / float(self.cfg["energy"]["full_rate"])) + 0.3 * strength + backbone)
         return round(e, 3)
 
-    def sample(self, now: float) -> float:
+    def sample(self, now: float, learn: bool = True) -> float:
+        """Each tick: learn the groove while playing (G8: the fill rule's tom + snare baseline)."""
+        if learn:
+            rate, _, fill = self.rates(now)
+            self.groove.update(now, rate, fill, self.bar_s, float(self.cfg["energy"]["window_s"]))
         e = self.level(now)
         if not self.history or now - self.history[-1][0] >= 0.5:
             self.history.append((now, e))
@@ -499,15 +519,37 @@ class Energy:
             return 0.0
         return self.history[-1][1] - sum(old) / len(old)
 
-    def fill_then_crash(self, now: float, since: float) -> bool:
-        """A drum fill (snare/tom hits close together) followed by a crash, since `since`."""
+    def is_crash(self, h: Any) -> bool:
+        """G8: a crash: a cymbal-role input named / zoned crash; ride and hats never. A cymbal with neither name
+        counts (a generic kit)."""
+        if "cymbal" not in h.roles or "hat" in h.roles:
+            return False
+        label = (self.label(h.input) if self.label is not None else h.input).lower()
+        if "crash" in label:
+            return True
+        return not any(w in label for w in ("ride", "hat", "hh", "bell", "china", "splash"))
+
+    def fill_then_crash(self, now: float, since: float) -> Any:
+        """G8: a drum fill (tom + snare hits only, over 1.5 x the groove's own tom + snare rate (by strength), 2+ toms,
+        at least `hits`) then a crash, since `since`. The crash hit, else None."""
         f = self.cfg["fill"]
+        win = float(f["window_s"])
+        need = self.groove.fill_threshold()
         for crash in self.bus.recent("cymbal", now, max(0.05, now - since)):
-            before = [h for h in self.bus.recent(None, crash.time, float(f["window_s"]) + float(f["crash_s"]))
-                      if ("snare" in h.roles or "tom" in h.roles) and h.time < crash.time]
-            if len(before) >= int(f["hits"]) and crash.time - before[-1].time <= float(f["crash_s"]):
-                return True
-        return False
+            if not self.is_crash(crash) or not self.counts(crash, None):
+                continue
+            before = [h for h in self.bus.recent(None, crash.time, win + float(f["crash_s"]))
+                      if ("snare" in h.roles or "tom" in h.roles) and h.time < crash.time and self.counts(h, None)]
+            if not before or crash.time - before[-1].time > float(f["crash_s"]):
+                continue
+            fill = [h for h in before if h.time >= before[-1].time - win]
+            toms = sum(1 for h in fill if "tom" in h.roles)
+            span = fill[-1].time - fill[0].time
+            # strength / s over the fill itself (as the groove's tom + snare rate)
+            rate = sum(float(h.strength) for h in fill[1:]) / span if span > 0 else float("inf")
+            if len(fill) >= int(f["hits"]) and toms >= 2 and rate > need:
+                return crash
+        return None
 
     def count_in(self, now: float) -> bool:
         """`count_in` hits with the count_in role, evenly spaced (within 25 %), just now."""
@@ -573,6 +615,8 @@ class State:
     paused_at: float | None = None  # v27: STANDBY is on (since then): everything waits, clocks moved on at the end
     between_since: float | None = None  # G2: when the between-songs look came in
     last_reset: Any = None  # G2: the hit that last reset the gap timer (drums.Hit)
+    last_fill: float | None = None  # G8: the last fill + crash change (the cooldown runs from it)
+    fill_suppressed: int = 0  # G8: fill + crash triggers inside the cooldown (counted, no change)
     between_why: str = ""  # G7: gap (kit gap detection) | manual (the Between look button) | walk_off
     snap_at: float | None = None  # G7: a due timer waiting for the next bar (a tempo is known)
 
@@ -617,6 +661,8 @@ class Autopilot:
         self.on_release_holds: Callable[[str], Any] | None = None  # H: Autopilot start / Next look let held heads go
         self.drums_present = True  # G7: the show has drum inputs (the app sets it); drum_mode None follows it
         self.bar_wait: Callable[[float], float | None] | None = None  # G7: seconds to the next bar, None = no tempo
+        self.bar_len: Callable[[], float | None] | None = None  # G8 / G9: a bar in seconds, None = no tempo
+        self._groove_song: float | None = None  # G9: the song the groove baseline is learning
 
     # ------------------------------------------------------------------ controls (pedals, buttons, Claude)
 
@@ -876,12 +922,19 @@ class Autopilot:
             self.on_held_end(now, due)
         with self._lock:
             self._log_tempo()
-            e = self.energy.sample(now)
             st = self.st
+            drums = self.drum_mode  # G7: off = plain Autopilot, drum hits change nothing
+            try:
+                self.energy.bar_s = self.bar_len() if self.bar_len is not None and drums else None
+            except Exception:  # noqa: BLE001 - no tempo: 2 s bars
+                self.energy.bar_s = None
+            if st.song_start != self._groove_song:  # G9: a new song learns its own groove
+                self._groove_song = st.song_start
+                self.energy.groove.reset(now)
+            e = self.energy.sample(now, learn=drums and st.on and not st.between)
             if not st.on:
                 return None
             b = self.cfg["between"]
-            drums = self.drum_mode  # G7: off = plain Autopilot, drum hits change nothing
             if st.between and not b["on"] and st.between_why != "walk_off":  # G7: switched off while between songs
                 self._leave_between()
             last = self.energy.last("activity", now) if drums else None  # v7: ignored inputs don't count
@@ -922,8 +975,15 @@ class Autopilot:
             if st.hold or st.between:
                 return None
             if drums:  # G7: fills, builds and breakdowns come from the kit
-                if self.energy.fill_then_crash(now, since):
-                    return self.change(now, "fill_crash")  # v12.1: no Colour hit (Flash FX left the Autopilot)
+                crash = self.energy.fill_then_crash(now, since)
+                if crash is not None:
+                    cool = self._fill_cooldown()
+                    if st.last_fill is not None and now - st.last_fill < cool:
+                        st.fill_suppressed += 1  # G8: inside the cooldown: counted, no change
+                    else:
+                        st.last_fill = now
+                        # v12.1: no Colour hit (Flash FX left the Autopilot)
+                        return self.change(now, "fill_crash", extra=f"cooldown {cool:.1f} s")
                 tr = self.energy.trend(now)
                 if tr >= 0.35 and now - st.last_change > 6:
                     return self.change(now, "build", extra=f"energy up {tr:+.2f}")
@@ -938,6 +998,13 @@ class Autopilot:
                     return None
                 return self.change(now, "timer")
             return None
+
+    def _fill_cooldown(self) -> float:
+        """G8: fill + crash cooldown: `cooldown_bars` bars while a tempo is known, else `cooldown_s`."""
+        f = self.cfg["fill"]
+        if self.energy.bar_s:
+            return float(f.get("cooldown_bars", 4)) * self.energy.bar_s
+        return float(f.get("cooldown_s", 8.0))
 
     def _bar_due(self, now: float) -> bool:
         """G7: a due timer fires on the next bar while a tempo is known (Drum mode), else straight away."""
@@ -1313,6 +1380,7 @@ class Autopilot:
                 # G7: never between songs while Between songs is off (a walk-off look still counts)
                 "between": st.between and (bool(self.cfg["between"]["on"]) or st.between_why == "walk_off"),
                 "between_why": st.between_why or None, "drum_mode": self.drum_mode,
+                **self._energy_status(now),  # G8 / G9: song energy, hits / s, groove baseline, suppressed fills
                 "energy": self.energy.level(now), "next_change_s": round(max(0.0, st.next_change - now), 1) if st.on else None,
                 "paused": st.on and (self.master_off() or st.paused_at is not None),
                 "standby_paused": st.on and st.paused_at is not None,
@@ -1326,6 +1394,12 @@ class Autopilot:
                 "held_for_s": round(now - st.held_since, 1) if st.held_look is not None else None,
                 "warnings": [w for w in (*getattr(self, "fx_warnings", {}).values(), getattr(self, "palette_warning", ""))
                              if w]}  # v12: e.g. no palette in a mood
+
+    def _energy_status(self, now: float) -> dict[str, Any]:  # G8: the groove and suppressed fills
+        rate, raw, fill = self.energy.rates(now)
+        return {"groove": {**self.energy.groove.view(), "weighted_s": round(rate, 2), "hits_s": round(raw, 2),
+                           "fill_s": round(fill, 2), "fill_suppressed": self.st.fill_suppressed,
+                           "fill_cooldown_s": round(self._fill_cooldown(), 1)}}
 
     def _between_detail(self, now: float) -> dict[str, Any]:
         """G2 diagnostics: state (off / song / between), seconds left of the gap, what last reset the gap timer, and
