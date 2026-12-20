@@ -52,6 +52,9 @@ Pages update live (signal, state, MIDI heard) without closing a dropdown you hav
 | Alert: **USB power saving** | The start-up check found USB selective suspend, or a USB hub / node allowed to power off | Do the fix in the alert (below), then restart the app |
 | Alert: **reset by a brownout: check USB power / hub** | The node's supply dipped and it restarted | Another USB port (on the laptop, not a hub), a shorter / better cable or a powered hub |
 | Claude says a tool **doesn't exist**, or `get_guide` starts with **WARNING: the app was updated** | The Claude app is still running the tools from before the 0.05 DMX Suite update | Quit the Claude app completely (tray icon too) and start it again: it starts the 0.05 tools fresh. `get_guide` shows `Build: tools … app …` and both should match |
+| **DMX Suite is already open** | The app was started again while it was running | Nothing: the running window comes to the front. If you opened a different show file it asks **Switch to …?**; No keeps the show that's running. Only one copy runs per laptop |
+| Banner: **COM4 held by 0.05 DMX Suite.exe, PID …** | Another program has the port; here, a second copy of the app | **Close the other copy** (asks first, then closes only that copy). Another program named: close it yourself |
+| Output refused: **COM… is a 0.05 node (MAIN), not a USB DMX interface** (or the reverse) | The node's COM port was picked for an Open DMX output, or the reverse | Pick the right device: Setup › Outputs. At start-up such an output isn't opened and the log says why |
 | A receiver died mid-gig | | Switch on a spare; Setup page: **Replace with spare…** on the dead one. The spare takes its name and universe |
 
 ## USB drops
@@ -72,3 +75,5 @@ Monitor › **USB** shows the power check, each node's last reset reason and the
 ## Log file
 
 `%LOCALAPPDATA%\0.05 DMX Suite\logs\dmx-suite.log` (the last five are kept). An unhandled error in any part of the app is written here as `CRITICAL … unhandled exception` with its traceback.
+
+The first line of each start is `start-up: PID …, show …, instance lock …`: which process ran, which show it opened and whether it was the only copy (`taken`, `stale lock from PID n cleared`, or `not taken` in the simulator).

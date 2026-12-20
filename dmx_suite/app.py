@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -210,6 +211,14 @@ class App:
         self.waiting_for_output = False  # v7 start-up: the Autopilot comes on once an output is connected
         self.launch_notes: list[str] = []  # v7: e.g. the last show file wasn't found
         self.on_restart: Any = None  # restart the app on another show file (set by the cli)
+        # G5 (gig 19/12/2026: two copies fought over the ports): this copy's lock state, the second-launch notice and
+        # 'Switch to <file>?' prompt; the window shell sets front_hook; tests replace instance_alive / instance_kill
+        from . import instance as _instance
+
+        self.instance: dict[str, Any] = {"lock": None, "notice": None, "notice_at": None, "switch": None}
+        self.front_hook: Any = None
+        self.instance_alive = _instance.pid_alive
+        self.instance_kill = _instance._kill
         self.store = ShowStore(files.root, self._store_locked)
         from .calibration import Calibrator
 
@@ -2016,6 +2025,9 @@ class App:
                              f"(not {sorted(bad)})")
         outs[index] = {**outs[index], **{k: v for k, v in changes.items() if v is not None}}
         parse_outputs(outs)  # checked before writing
+        why = self.output_port_conflict(outs[index])  # G5: Open DMX can't take MAIN's port, nor a node an FTDI one
+        if why:
+            raise ValueError(why)
         data["outputs"] = outs
         bid = self.store.put("rig", rig_name, data, f"output {index + 1} on rig {rig_name}")
         notes = self.reload()
@@ -2190,6 +2202,84 @@ class App:
             self._lp_cache = (key, layout_problems(rig))
         return self._lp_cache[1]
 
+    # ------------------------------------------------------------------ G5: one copy per laptop
+
+    def _port_held_by(self, d: Any) -> dict[str, Any] | None:
+        """A driver whose port won't open because another copy of this app holds it: {pid, exe, message}."""
+        from . import instance
+
+        try:
+            status = d.status()
+        except Exception:  # noqa: BLE001 - a driver's status must never break the status bar
+            return None
+        err = str(status.get("last_error") or "")
+        t = getattr(getattr(d, "link", None), "t", None)
+        err = err or str(getattr(t, "last_error", "") or "")
+        holder = instance.port_holder(err, alive=self.instance_alive)
+        if holder is None:
+            return None
+        port = str((d.cfg or {}).get("port") or getattr(d, "port", "") or "the port")
+        return {**holder, "message": instance.held_message(port, holder)}
+
+    def output_port_conflict(self, o: dict[str, Any]) -> str | None:
+        """G5 output guard for one `outputs:` entry, from the devices plugged in now (None when it's fine)."""
+        from .instance import port_kind_conflict
+
+        if self.registry is None:
+            return None
+        port = o.get("port")
+        if o.get("device"):
+            port = self.registry.port_for(o["device"]) or port
+        return port_kind_conflict(str(o.get("driver") or ""), str(port or ""), self.registry.all())
+
+    def second_launch(self, shows: Any) -> dict[str, Any]:
+        """Another copy was started: bring this window to the front and say so; a different show file only after a yes
+        (`instance_switch`)."""
+        from .instance import ALREADY_OPEN
+
+        now = time.time()
+        self.instance["notice_at"] = now
+        self.instance["notice"] = ALREADY_OPEN
+        hook = getattr(self, "front_hook", None)
+        if hook is not None:
+            try:
+                hook()
+            except Exception:  # noqa: BLE001 - the window may be closing
+                log.exception("bring window to front failed")
+        want = str(shows or "").strip()
+        cur = self.current_show_path()
+        switch = bool(want) and Path(want).resolve() != Path(cur).resolve()
+        self.instance["switch"] = {"file": want, "at": now} if switch else None
+        log.info("instance: second launch%s: brought this copy to the front", f" with {want}" if switch else "")
+        return {"already_open": True, "switch": switch, "file": want if switch else None}
+
+    def current_show_path(self) -> str:
+        """The show this copy runs: its .dms file, else the show folder."""
+        p = self.project
+        return str(p.dms) if p is not None else str(self.files.root)
+
+    def instance_view(self) -> dict[str, Any]:
+        return {"pid": os.getpid(), "show": self.current_show_path(), "lock": self.instance.get("lock"),
+                "notice": self.instance.get("notice"), "notice_at": self.instance.get("notice_at"),
+                "switch": self.instance.get("switch")}
+
+    def instance_switch_answer(self, yes: bool) -> dict[str, Any] | None:
+        """The 'Switch to <file>?' answer: the file to open on yes (the server restarts on it), None on no."""
+        sw = self.instance.get("switch")
+        self.instance["switch"] = None
+        if not yes or not sw:
+            return None
+        return sw
+
+    def close_other_copy(self, pid: int, confirm: bool = False) -> dict[str, Any]:
+        """G5: Close the other copy (the held-port alert). Only after a confirm, and only the other copy's PID."""
+        from . import instance
+
+        if not confirm:
+            raise ValueError("close the other copy: confirm first (confirm: true)")
+        instance.kill_other(int(pid), alive=self.instance_alive, kill=self.instance_kill)
+        return {"closed": int(pid)}
+
     def devices(self) -> list[dict[str, Any]]:
         """Everything outside the engine, for the status bar: kind, name, state (ok/warn/bad/sim/idle), detail."""
         out: list[dict[str, Any]] = []
@@ -2224,6 +2314,11 @@ class App:
                 st["model"] = found["name"] if found else st["name"]
                 st["name"] = cfg.get("alias") or (found or {}).get("name") or st["name"]
             unis = [u for u in (sorted(set(self.engine.rig.universes)) or [0]) if d.carries(u)]
+            if st.get("state") == "bad":  # G5: a port held by another copy of this app says which, with a way out
+                held = self._port_held_by(d)
+                if held is not None:
+                    st["detail"] = held["message"]
+                    st["action"] = {"id": "close_other", "pid": held["pid"]}
             if unis and st.get("state") != "sim":  # which universe(s) it carries, at the front
                 st["detail"] = f"U{','.join(map(str, unis))} · {st['detail']}"
             out.append(st)
@@ -5744,6 +5839,7 @@ class App:
             "node_setup": self.node_setup,
             "alerts": self._recent_alerts(),
             "alert_center": self.alerts_view(),
+            "instance": self.instance_view(),  # G5: second launch notice / switch prompt
             "autopilot": {**self.autopilot.status(e.clock()), **self.standby_status(),  # v27: standby fields too
                           "darkness": self.darkness.status(e.clock()),
                           "crossfade": self.crossfade_status(now), "head_trim": self.trim_status(),

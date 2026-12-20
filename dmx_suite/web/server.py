@@ -406,6 +406,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, self._access_status())
             if path == "/api/ping":
                 return self._json(200, {"ok": True, "gig_lock": app.gig_lock})
+            if path == "/api/instance":  # G5 / G6: this copy's PID and show (the MCP follows it)
+                return self._json(200, app.instance_view())
             if path == "/api/effects":
                 return self._json(200, app.effects_catalogue())
             if path == "/api/settings":
@@ -717,6 +719,22 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             app.on_restart(target)
             return {"ok": True, "restarting": True, "file": str(target)}
 
+        def _instance(self, action: str, b: dict) -> dict[str, Any]:
+            """G5: `second` (another copy was launched: front + notice + maybe 'Switch to <file>?'), `switch` (the
+            answer: yes opens the file, no keeps this one), `close_other` (the held-port alert, confirmed)."""
+            if not self._local():
+                raise PermissionError("only on the laptop")
+            if action == "second":
+                return {"ok": True, **app.second_launch(b.get("shows"))}
+            if action == "switch":
+                sw = app.instance_switch_answer(bool(b.get("yes")))
+                if sw is None:
+                    return {"ok": True, "switched": False}
+                return {**self._switch(Path(sw["file"]), b), "switched": True}
+            if action == "close_other":
+                return {"ok": True, **app.close_other_copy(int(b["pid"]), bool(b.get("confirm")))}
+            raise ApiError(404, f"unknown instance action {action!r}")
+
         def _project(self, action: str, b: dict) -> dict[str, Any]:
             from ..package import DmsError, create, is_dms, pack
             from ..paths import bundled_shows
@@ -985,6 +1003,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, self._ofl_import(body))
             if path.startswith("/api/project/") and method == "POST":
                 return self._json(200, self._project(path.rsplit("/", 1)[1], body))
+            if path.startswith("/api/instance/") and method == "POST":  # G5: second launch, switch prompt, other copy
+                return self._json(200, self._instance(path.rsplit("/", 1)[1], body))
             if path in ("/api/undo", "/api/redo", "/api/undo/claude") and method == "POST":
                 if path == "/api/redo":
                     done = app.store.redo()

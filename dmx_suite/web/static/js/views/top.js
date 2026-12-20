@@ -1,5 +1,5 @@
 // Always on screen: what's playing, MASTER, blackout, gig lock, the status strip and alerts.
-import { api, attempt, cmd } from "../api.js";
+import { api, attempt, cmd, toast } from "../api.js";
 import { $, el } from "../dom.js";
 import { t } from "../i18n.js";
 import { go } from "../nav.js";
@@ -61,6 +61,7 @@ function render(s) {
   $("#now").textContent = nowText(s);
   $("#now").title = s.describe; // the full line on hover
   renderTempo(s.tempo);
+  renderInstance(s.instance);
   const gated = !s.profile || s.profile.master_gate;
   $("#master").classList.toggle("hidden", !gated); // no MASTER on/off under the generic profile
   $("#master").classList.toggle("on", s.master);
@@ -142,6 +143,28 @@ async function alertAction(action, id, extra = {}) {
   return r;
 }
 
+// G5: the held-port alert's "Close the other copy" (asks first; only the other copy's PID is closed)
+async function closeOther(pid) {
+  if (!confirm(t("instance.close_other_confirm", { pid }))) return;
+  const r = await attempt(() => api("POST", "/api/instance/close_other", { pid, confirm: true }));
+  if (r) toast(t("instance.closed", { pid }));
+}
+
+// G5: another copy was launched: say so; a different show file only after a yes
+let lastNotice = null;
+let lastSwitch = null;
+async function renderInstance(ins) {
+  if (!ins) return;
+  if (ins.notice_at && lastNotice !== null && ins.notice_at > lastNotice) toast(t("instance.already_open"));
+  lastNotice = ins.notice_at || 0;
+  const sw = ins.switch;
+  if (sw && sw.at !== lastSwitch) {
+    lastSwitch = sw.at;
+    const yes = confirm(t("instance.switch_q", { file: sw.file }));
+    await attempt(() => api("POST", "/api/instance/switch", { yes }));
+  }
+}
+
 function renderAlerts(ac) {
   // redraw-ok: banners and the alert list (buttons), rebuilt only when they change (#71)
   if (!ac) return;
@@ -156,6 +179,7 @@ function renderAlerts(ac) {
     bannerSig = bSig;
     $("#banners").replaceChildren(...ac.banners.map((b) => el("div", { class: `banner ${b.severity}`, role: "alert", "data-alert": b.id },
       el("span", { class: "msg", text: `${b.device}: ${b.message}` }),
+      ...(b.action?.id === "close_other" ? [el("button", { class: "snooze", onclick: () => closeOther(b.action.pid) }, t("instance.close_other"))] : []),
       ...(b.severity === "critical"
         ? [el("button", { class: "x", title: t("alerts.minimise"), onclick: () => alertAction("minimise", b.id) }, "–")]
         : [el("button", { class: "snooze", title: t("alerts.snooze"), onclick: () => alertAction("snooze", b.id, { for: "10min" }) }, t("alerts.snooze_10")),

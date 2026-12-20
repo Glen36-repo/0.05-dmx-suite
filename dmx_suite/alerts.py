@@ -51,11 +51,13 @@ class Alert:
     minimised_episode: int = -1
     snooze_until: float = 0.0
     history: list[tuple[float, str]] = field(default_factory=list)
+    action: dict[str, Any] | None = None  # G5: a button on the banner, e.g. {id: close_other, pid}
 
     def view(self) -> dict[str, Any]:
         return {"id": self.key, "kind": self.kind, "device": self.device, "message": self.message,
                 "severity": self.severity, "state": self.state, "since": self.since, "changed": self.changed,
-                "episode": self.episode, "snooze_until": None if self.snooze_until in (0.0, float("inf")) else self.snooze_until}
+                "episode": self.episode, "snooze_until": None if self.snooze_until in (0.0, float("inf")) else self.snooze_until,
+                "action": self.action}
 
 
 def classify(d: dict[str, Any]) -> str | None:
@@ -184,6 +186,7 @@ class AlertCenter:
                 msg = str(d.get("detail") or d.get("state") or "")
                 if a is None:
                     a = self.alerts[key] = Alert(key, str(d.get("kind")), str(d.get("name")), msg, sev, changed=now)
+                a.action = d.get("action") if isinstance(d.get("action"), dict) else None
                 if a.state == "cleared" or a.episode == 0:
                     a.episode += 1
                     a.since = a.changed = now

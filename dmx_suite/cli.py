@@ -319,7 +319,14 @@ class Session:
 
 
 def start_session(args: argparse.Namespace, out=print) -> Session:
+    from .instance import port_kind_conflict
+
     project = getattr(args, "project", None)
+    lock = getattr(args, "instance_lock", None)  # G5: PID, show file and lock state in the start-up log
+    show_file = getattr(args, "dms_path", None) or args.shows
+    line = f"start-up: PID {os.getpid()}, show {show_file}, instance lock {lock or 'not taken'}"
+    out(line)
+    log.info(line)
     for note in project.notes if project else []:
         out(note)
     upgrader = ShowStore(args.shows, (lambda: project.read_only) if project else None)
@@ -363,13 +370,22 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
         from .devices import DeviceRegistry
 
         registry = DeviceRegistry()
-        drivers = [make_driver(resolve_output(o, registry)) for o in show.rig.outputs]
+        drivers = []
+        for o in show.rig.outputs:
+            r = resolve_output(o, registry)
+            why = port_kind_conflict(str(r.get("driver") or ""), str(r.get("port") or ""), registry.all())
+            if why:  # G5: never open MAIN's port as the Open DMX (19/12/2026), nor an FTDI port as a node
+                out(f"output not opened: {why}")
+                log.warning("output not opened: %s", why)
+                continue
+            drivers.append(make_driver(r))
     for d in drivers:  # rig config lists the nodes expected, so a missing one shows at setup
         if isinstance(d, NodeSerialDriver):
             d.link.health.expect(show.rig.nodes)
     state_path = None if args.sim else move_old_state(args.shows)  # app data, not the (OneDrive) show folder
     app = App(show, drivers, state_path, log_dir=log_dir(), rig=args.rig, look=args.look, midi=args.midi)
     app.show_problem = problem
+    app.instance["lock"] = lock
     if not args.sim:
         app.registry = registry
         registry.start()
@@ -447,7 +463,20 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    session = start_session(args)
+    from .instance import InstanceGuard
+
+    guard = InstanceGuard()
+    if not args.sim and not guard.acquire(getattr(args, "dms_path", None) or args.shows, getattr(args, "port", None)):
+        h = guard.holder or {}
+        print(f"0.05 DMX Suite is already running (PID {h.get('pid') or '?'}, show {h.get('shows') or '?'}): "
+              "not starting a second engine", file=sys.stderr)
+        return 4
+    args.instance_lock = guard.state if guard.taken else "not taken (simulator)"
+    try:
+        session = start_session(args)
+    except BaseException:
+        guard.release()
+        raise
     try:
         if not args.headless and (args.sim or sys.stdin.isatty()):
             console(session.engine, session.router, session.fake, session.show.midimap_path, session.show, session.app.ctl,
@@ -459,6 +488,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         pass
     finally:
         session.stop()
+        guard.release()
     return 0
 
 
@@ -667,6 +697,7 @@ def resolve_shows(args: argparse.Namespace) -> argparse.Namespace:
     from .package import DmsProject, is_dms, unpack_to_temp
 
     args.launch_notes = []
+    args.shows_given = args.shows  # G5: a second launch only offers to switch to a file it was given
     if args.shows is None and args.cmd in ("run", "app"):  # v7: a launch opens the last show file used here
         from . import settings
 
@@ -693,7 +724,10 @@ def resolve_shows(args: argparse.Namespace) -> argparse.Namespace:
 
 def _app_running(args: argparse.Namespace) -> bool:
     from .desktop import running_ui
+    from .instance import other_copy
 
+    if not getattr(args, "sim", False) and other_copy() is not None:  # G5: starting or running, its UI up or not yet
+        return True
     return running_ui(getattr(args, "port", 8505), timeout=0.5)
 
 

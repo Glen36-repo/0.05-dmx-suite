@@ -596,6 +596,12 @@ Plan `docs/fixes-100-107-plan.md`. One branch and PR per batch.
 - Head setup over MCP (#107): `axis_set_start from: pose` seeds a touch per axis from the saved pose (nothing moves); once a sideways axis is really touched the seeded sideways axes drop out of the solve (Z and pan direction stay). Only real touches are saved in `touches` (no new key, no format change). `head_jog` steps are whole DMX bytes (coarse = 256/65535 on 16-bit). `edit_head_pose` writes source `edited`; tilt invert is the head turned 180° on its yoke (tilt_range stays positive). `test_point` uses an Axis set's unsaved solve for that head.
 - Head setup jog (#102): one step module (`js/dmxstep.js`) for the pad's arrow keys and the readout's ± / wheel: coarse = one coarse byte, fine = one fine byte (8-bit: one byte), fine carries into coarse. A pad starts from its head's held position and takes the head's real position before a nudge or drag when it hasn't sent for 500 ms. The pad stays in DMX terms (right = pan up) on every mount: during setup the pose that would say which way the beam goes is what's being measured.
 
+## Gig fixes round 2 (20/12/2026)
+
+Brief `docs/gig-fixes-2026-12-20.md`, plan `docs/gig-fixes-2026-12-20-plan.md`. One branch `fix/gig-2026-12-20`, one commit per item.
+
+- Single instance (G5): one copy per laptop. Windows named mutex `Global\0.05DMXSuite` plus `run/engine.lock` (JSON: pid, exe, shows, port, started) in the app data folder; a lock whose PID is dead is cleared. A second launch tells the running app (`POST /api/instance/second`, local only) and exits without a window or engine; the running app comes to the front and asks before switching to a different show. `dmx-suite run` (headless) refuses a second engine; the simulator skips the lock. Close the other copy kills only a PID that holds the lock or the port and runs this app's exe, after a confirm. Node ports (VID 303a) can't be Open DMX outputs and FTDI ports (0403) can't be node outputs.
+
 ## Decisions and open questions
 
 Decided 26/11/2026:
