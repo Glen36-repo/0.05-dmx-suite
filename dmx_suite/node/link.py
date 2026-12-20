@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -11,6 +12,8 @@ from typing import Protocol
 
 from . import protocol as p
 from .health import HealthTracker
+
+log = logging.getLogger(__name__)
 
 
 class Transport(Protocol):
@@ -46,6 +49,15 @@ class SerialTransport:
     def close(self) -> None:
         self._s.close()
 
+    def reset(self) -> None:
+        """G3: restart the board the way esptool's hard reset does on an ESP32-S3's USB serial: DTR low (a normal
+        boot, not download mode) and a pulse on RTS (EN low)."""
+        s = self._s
+        s.dtr = False
+        s.rts = True
+        time.sleep(0.1)
+        s.rts = False
+
 
 class ReconnectingSerial:
     """The node's USB port, surviving an unplug: writes are dropped and reads return nothing while
@@ -63,8 +75,21 @@ class ReconnectingSerial:
         self.connected_once = False
         self.errors = 0
         self.last_error = ""
+        self.resets = 0  # G3: DTR / RTS resets sent
+        self.present: Callable[[str], bool] | None = None  # G3: is the port in Windows' USB list now (the app sets it)
+        self._open_fail_logged = False
         self._lock = threading.Lock()
         self._ensure()
+
+    @property
+    def gone(self) -> bool:
+        """G3: closed and not in the USB device list (Windows removed it: only a replug brings it back)."""
+        if self._t is not None or self.present is None:
+            return False
+        try:
+            return not self.present(self.port)
+        except Exception:  # noqa: BLE001 - the registry is a nicety here
+            return False
 
     @property
     def is_open(self) -> bool:
@@ -80,14 +105,21 @@ class ReconnectingSerial:
         try:
             self._t = self._opener(self.port)
             self.opened_at = time.monotonic()
+            if self._open_fail_logged or self.errors:
+                log.info("%s open again", self.port)  # G3: when the port came back
             self.connected_once = True
+            self._open_fail_logged = False
         except Exception as e:
             self.last_error = str(e) or type(e).__name__
+            if not self._open_fail_logged:  # G3: once per outage, not every 2 s
+                self._open_fail_logged = True
+                log.warning("%s can't be opened: %s", self.port, self.last_error)
         return self._t
 
     def _fail(self, e: Exception) -> None:
         self.errors += 1
         self.last_error = str(e) or type(e).__name__
+        log.warning("%s lost: %s", self.port, self.last_error)  # G3: the time of each drop
         try:
             if self._t is not None:
                 self._t.close()
@@ -131,16 +163,35 @@ class ReconnectingSerial:
             self.reopens += 1
             self._ensure()
 
+    def reset(self) -> bool:
+        """G3: reset the board on the open port (DTR / RTS). False when the port is closed or can't."""
+        with self._lock:
+            t = self._t
+            if t is None or not hasattr(t, "reset"):
+                return False
+            try:
+                t.reset()
+            except Exception as e:  # noqa: BLE001 - a dead port: the reopen loop carries on
+                log.warning("%s: reset (DTR / RTS) failed: %s", self.port, e)
+                return False
+            self.resets += 1
+            log.warning("%s: no reply from the node after 2 reopens: reset it (DTR / RTS)", self.port)
+            return True
+
     def close(self) -> None:
         with self._lock:
             if self._t is not None:
-                self._t.close()
+                try:
+                    self._t.close()
+                except Exception:  # noqa: BLE001 - G3: an unplugged port may not close cleanly
+                    pass
                 self._t = None
 
 
 HANDSHAKE_S = 3.0  # #106: how long a node gets to answer after its port opens (the Atom may reboot on open)
 HANDSHAKE_MAX_S = 24.0  # the wait doubles after each retry, up to this
 ASK_S = 0.5  # while waiting, ask for its status this often
+RESET_AFTER = 2  # G3: reopens before a DTR / RTS reset; still nothing after it -> "unplug and replug it"
 
 
 @dataclass
@@ -176,6 +227,9 @@ class NodeLink:
         self.last_rx: float | None = None  # #106: when anything was last heard from the node
         self.handshake_tries = 0  # #106: reopens since the node last answered
         self._asked_at = -1e9
+        self.reset_at: float | None = None  # G3: the DTR / RTS reset sent since the node last answered
+        self.replug = False  # G3: reset and still nothing: only unplugging it will do
+        self._err_logged = -1e9
 
     # ------------------------------------------------------------------ send
 
@@ -301,6 +355,9 @@ class NodeLink:
         if msgs:
             self.last_rx = time.monotonic()
             self.handshake_tries = 0
+            if self.replug or self.reset_at is not None:
+                log.info("node answered again%s", " after a reset" if self.reset_at is not None else "")
+            self.reset_at, self.replug = None, False
         self.stats.crc_errors_rx = self.parser.crc_errors
         now = time.perf_counter()
         with self._cv:
@@ -351,9 +408,20 @@ class NodeLink:
         now = time.monotonic() if now is None else now
         if self.last_rx is not None and self.last_rx >= opened:
             return None  # it answered on this port
+        if self.reset_at is not None:
+            opened = max(opened, self.reset_at)  # G3: the reset rebooted it: its wait starts again
         wait = min(HANDSHAKE_S * 2 ** self.handshake_tries, HANDSHAKE_MAX_S)
         if now - opened >= wait:
             self.handshake_tries += 1
+            # G3: after the second reopen, reset the board over DTR / RTS once; still nothing after that -> replug
+            if self.handshake_tries == RESET_AFTER + 1 and self.reset_at is None and hasattr(t, "reset"):
+                if t.reset():
+                    self.reset_at = now
+                    self._asked_at = -1e9
+                    return "reset"
+            if self.reset_at is not None and not self.replug:
+                self.replug = True
+                log.warning("no reply from node on %s after a reset: unplug and replug it", getattr(t, "port", "?"))
             t.reopen()
             self._asked_at = -1e9
             return "reopen"
@@ -373,6 +441,10 @@ class NodeLink:
                     time.sleep(0.002)
                 self.check_handshake()
             except Exception:  # a bad read must never stop the status/heartbeat reader
+                now = time.monotonic()
+                if now - self._err_logged >= 60:  # G3: logged (once a minute at most), not silent
+                    self._err_logged = now
+                    log.exception("node link reader on %s", getattr(self.t, "port", "?"))
                 time.sleep(0.1)
 
     def close(self) -> None:

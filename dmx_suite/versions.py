@@ -25,7 +25,8 @@ from .fixtures import ConfigError
 
 log = logging.getLogger(__name__)
 
-FORMAT = 22  # v27: rig `standby:` (the STANDBY key's 4 slots, fades, on exit, start-up), haze `pause_standby`
+FORMAT = 23  # gig fixes 19/12/2026 G1: haze types 1ch / 2ch (`haze_fan` role), Antari Z-350, rig `haze: fan:`
+# 22 v27: rig `standby:` (the STANDBY key's 4 slots, fades, on exit, start-up), haze `pause_standby`
 # 21 bug run 09/12/2026 B3: the format-20 `size: as_before` pins are dropped (every Move FX follows Master)
 # 20 v22 Part C: Move FX master size (`autopilot: move_master`, per-FX `size`); old rigs pinned "as before"
 # 19 v22 Part B: calibration sources axis / stand / approx, head `stand:` / `touches:`, stands.yaml (no upgrade step)
@@ -576,11 +577,50 @@ def _rig_21_to_22(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def fixed_fan_types(d: dict[str, Any]) -> dict[str, int]:
+    """G1: haze types whose channels are [haze, {role: fixed}] (the interim 2-ch hack: the fan parked on a fixed
+    value), with that value."""
+    out: dict[str, int] = {}
+    for k, t in (d.get("types") or {}).items():
+        if not isinstance(t, dict) or t.get("kind") != "haze":
+            continue
+        ch = t.get("channels") or []
+        role = lambda c: c if isinstance(c, str) else (c or {}).get("role") if isinstance(c, dict) else None  # noqa: E731
+        if len(ch) == 2 and role(ch[0]) == "haze" and role(ch[1]) == "fixed":
+            try:
+                out[str(k)] = int((ch[1] or {}).get("default", 0)) if isinstance(ch[1], dict) else 0
+            except (TypeError, ValueError):
+                out[str(k)] = 0
+    return out
+
+
+def _fixtures_22_to_23(d: dict[str, Any]) -> dict[str, Any]:
+    """G1: a haze type with a fixed second channel (the Z-350 patched as `smoke` + a fixed fan value) becomes the
+    built-in Antari Z-350 (`antari_z350`, haze + fan); its fixtures change type and the old type goes once nothing
+    uses it. The fan value moves to each rig's `haze: fan:` (store.upgrade, cross-file). Plain 1-ch types stay."""
+    from .fixtypes import builtin
+
+    conv = fixed_fan_types(d)
+    if not conv:
+        return d
+    types = dict(d.get("types") or {})
+    types.setdefault("antari_z350", builtin("antari_z350"))
+    for f in d.get("fixtures") or []:
+        if isinstance(f, dict) and f.get("type") in conv:
+            NOTES.append(f"haze machine {f.get('id')}: type {f['type']} (fan on a fixed channel) -> Antari Z-350 (haze + fan)")
+            f["type"] = "antari_z350"
+    for k in conv:
+        if k != "antari_z350" and not any(isinstance(f, dict) and f.get("type") == k for f in d.get("fixtures") or []):
+            types.pop(k, None)
+    d["types"] = types
+    return d
+
+
 STEPS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "rig": {1: _rig_1_to_2, 2: _rig_2_to_3, 5: _rig_5_to_6, 6: _rig_6_to_7, 7: _rig_7_to_8, 9: _rig_9_to_10,
             10: _rig_10_to_11, 13: _rig_13_to_14, 14: _rig_14_to_15, 19: _rig_19_to_20, 20: _rig_20_to_21,
             21: _rig_21_to_22},
-    "fixtures": {3: _fixtures_3_to_4},
+    "fixtures": {3: _fixtures_3_to_4, 22: _fixtures_22_to_23},
     "presets": {5: _presets_5_to_6, 7: _presets_7_to_8, 10: _presets_10_to_11},
     "ratings": {7: _ratings_7_to_8, 10: _ratings_10_to_11},
     "midi": {5: _midi_5_to_6, 6: _midi_6_to_7, 7: _midi_7_to_8, 10: _midi_10_to_11, 14: _midi_14_to_15},

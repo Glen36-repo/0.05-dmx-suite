@@ -496,6 +496,13 @@ export function init() {
     $("#learn-state").textContent = s.learning ? t("midi.learning", { action: s.learning }) : "";
     if (wasLearning && wasLearning.startsWith("input ") && !s.learning) setTimeout(loadMap, 300); // the input changed
     wasLearning = s.learning;
+    const ghosts = new Map((s.autopilot?.between_detail?.ghosts || []).map((g) => [g.input, g])); // G2: amber tile
+    document.querySelectorAll("#inputs .tile[data-input]").forEach((tl) => {
+      const g = ghosts.get(tl.dataset.input);
+      tl.classList.toggle("maybe-ghost", !!g);
+      if (g) tl.title = t("midi.maybe_ghost", { hits: g.hits, s: Math.round(g.since_s) });
+      else if (tl.title) tl.removeAttribute("title");
+    });
     if (s.midi_counts_since) {
       $("#counts-since").textContent = new Date(s.midi_counts_since * 1000).toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false });
     }

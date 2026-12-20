@@ -168,6 +168,11 @@ def ofl_to_type(
             entry["invert"] = True
         out_channels.append(entry if len(entry) > 1 else role)
         roles.append(role)
+    if "haze" in roles and "haze_fan" not in roles:  # G1: a hazer's fan channel (OFL has no fan capability)
+        fan = next((i for i, r in enumerate(refs) if roles[i] == "fixed" and re.search(r"\bfan\b", str(r[0]), re.I)), None)
+        if fan is not None:
+            out_channels[fan] = "haze_fan"
+            roles[fan] = "haze_fan"
     k = Kind(kind) if kind else guess_kind(data, roles)
     tkey = key or re.sub(r"[^a-z0-9]+", "_", data.get("name", "fixture").lower()).strip("_")
     t: dict[str, Any] = {"name": data.get("name", tkey), "kind": k.value, "verified": False, "colour_mix": "auto",
@@ -310,6 +315,9 @@ def type_to_ofl(key: str, t: dict, date: str) -> dict[str, Any]:
             cap = {"type": "ShutterStrobe", "shutterEffect": "Strobe"}
         elif c.role == "haze":
             cap = {"type": "Fog", "fogType": "Haze"}
+        elif c.role == "haze_fan":  # G1: a 2-ch machine's fan
+            label = "Fan"
+            cap = {"type": "Generic", "comment": "Fan"}
         elif c.role in ("colour_wheel", "gobo"):
             label = "Color Wheel" if c.role == "colour_wheel" else "Gobo Wheel"
             slots: list[tuple[str, int, dict[str, float] | None]] = (

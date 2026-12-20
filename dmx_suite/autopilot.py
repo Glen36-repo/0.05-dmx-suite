@@ -37,6 +37,9 @@ Rig config (all optional):
         fade_in: null                       # null = the LOW fade
         fade_out: null                      # null = the song's mood fade
         ignore: [fcb_pedal]                 # inputs that don't count as activity
+        activity_floor: 20                  # gig fixes 19/12/2026 G2: softer hits aren't activity (an input can
+                                            # set its own `activity_floor`)
+        song_start_hits: 4                  # G2: one input alone needs this many hits in 3 s (or a second input)
         look: {colour: static, palette: white, move: kit, feel: {speed: 0.5}}   # or {scene: id}
       walk_on: {colour: colour_fade, palette: band, move: swim}   # or {scene: id}
       walk_off: {colour: static, palette: warm}
@@ -88,6 +91,8 @@ DEFAULTS: dict[str, Any] = {
         "fade_in": None,  # None = the LOW fade
         "fade_out": None,  # None = the song's mood fade
         "ignore": [],  # named input / kit zone ids that don't count as activity
+        "activity_floor": 20,  # G2: hits below this velocity aren't activity (an input's own floor wins)
+        "song_start_hits": 4,  # G2: a lone input needs this many hits within LONE_WINDOW_S to count
         "look": {"colour": "static", "palette": "white", "move": "kit", "feel": {"speed": 0.5, "fade": 1.0}},
     },
     "walk_on": {"colour": "colour_fade", "palette": "band", "move": "swim", "feel": {"speed": 0.6}},
@@ -250,6 +255,11 @@ def parse_config(d: Any) -> dict[str, Any]:
             raise ConfigError(f"autopilot between {k}: 0-30 s, or empty for the default")
     if not isinstance(b["ignore"], list) or not all(isinstance(x, str) and x for x in b["ignore"]):
         raise ConfigError("autopilot between ignore: a list of input ids")
+    if isinstance(b["activity_floor"], bool) or not isinstance(b["activity_floor"], int) or not 0 <= b["activity_floor"] <= 127:
+        raise ConfigError("autopilot between activity_floor: a velocity 0-127")
+    if (isinstance(b["song_start_hits"], bool) or not isinstance(b["song_start_hits"], int)
+            or not 2 <= b["song_start_hits"] <= 16):
+        raise ConfigError("autopilot between song_start_hits: 2-16 hits")
     for k, p in (("between look", b["look"]), ("walk_on", out["walk_on"]), ("walk_off", out["walk_off"])):
         check_look(p, f"autopilot {k}")
     return out
@@ -375,8 +385,16 @@ def _norm_look(v: Any, where: str, norm_pick: Callable[[Any, str], Any]) -> Any:
 # ---------------------------------------------------------------------- energy
 
 
+LONE_WINDOW_S = 3.0  # G2: one input's hits within this count together; a second input within this joins a song start
+GHOST_S = 10.0  # G2: between songs, one input with no other kit input for longer than this is a possible ghost
+
+
 class Energy:
-    """Energy 0-1 from named input hits by role, plus fill and count-in detection."""
+    """Energy 0-1 from named input hits by role, plus fill and count-in detection.
+
+    G2 (gig 18/12/2026: one pad's stray low notes kept the between-songs look out): `activity` hits below the
+    activity floor (the input's own, else between `activity_floor`) aren't activity, and the gap timer / song start
+    use `last_activity`, which applies the lone-input rule."""
 
     def __init__(self, bus: Any, cfg: dict[str, Any]) -> None:
         self.bus = bus
@@ -387,17 +405,66 @@ class Energy:
         """v7: inputs that don't count as activity (Between songs › Ignore inputs)."""
         return set((self.cfg.get("between") or {}).get("ignore") or ())
 
+    def floor(self, h: Any) -> int:
+        """G2: the velocity an activity hit needs (the input's own floor, else between `activity_floor`)."""
+        f = getattr(h, "floor", None)
+        return int((self.cfg.get("between") or {}).get("activity_floor", 20) if f is None else f)
+
+    def counts(self, h: Any, role: str | None = "activity") -> bool:
+        """Not an ignored input, and (for activity) at or above the activity floor."""
+        if h.input in self.ignored():
+            return False
+        return role != "activity" or getattr(h, "velocity", 127) >= self.floor(h)
+
     def recent(self, role: str, now: float, window_s: float) -> list[Any]:
-        hits = self.bus.recent(role, now, window_s)
-        out = self.ignored()
-        return [h for h in hits if h.input not in out] if out else hits
+        return [h for h in self.bus.recent(role, now, window_s) if self.counts(h, role)]
 
     def last(self, role: str, now: float) -> Any:
-        out = self.ignored()
-        if not out:
-            return self.bus.last(role, now)
-        hits = [h for h in self.bus.recent(role, now, 1e9) if h.input not in out]
-        return hits[-1] if hits else None
+        for h in reversed(self.bus.recent(role, now, 1e9)):
+            if self.counts(h, role):
+                return h
+        return None
+
+    def qualifies(self, h: Any, hits: list[Any], join_s: float) -> bool:
+        """G2 lone-input rule: an activity hit counts if another input played within `join_s` before it (or since),
+        or it is one of `song_start_hits` hits from its input within LONE_WINDOW_S."""
+        if any(x.input != h.input and x.time >= h.time - join_s for x in hits):
+            return True
+        need = int((self.cfg.get("between") or {}).get("song_start_hits", 4))
+        same = sum(1 for x in hits if x.input == h.input and h.time - LONE_WINDOW_S <= x.time <= h.time)
+        return same >= need
+
+    def last_activity(self, now: float, after: float | None, between: bool) -> Any:
+        """G2: the newest activity hit after `after` that ends a gap: in a song, another input within the gap time
+        (the kit is still playing) or the lone-input count; between songs, a second input within LONE_WINDOW_S or the
+        count. None when nothing newer qualifies."""
+        b = self.cfg.get("between") or {}
+        join = LONE_WINDOW_S if between else max(LONE_WINDOW_S, float(b.get("gap_s", 4)))
+        hits = self.recent("activity", now, join + LONE_WINDOW_S + max(0.0, now - after if after is not None else 30.0))
+        for h in reversed(hits):
+            if after is not None and h.time <= after:
+                return None
+            if self.qualifies(h, hits, join):
+                return h
+        return None
+
+    def ghosts(self, now: float, since: float) -> list[dict[str, Any]]:
+        """G2: between songs (since `since`), inputs sending hits (any velocity) with no other kit input for more than
+        GHOST_S: possible ghost notes / crosstalk. [{input, hits, since_s, velocity}]."""
+        ign = self.ignored()
+        hits = [h for h in self.bus.recent(None, now, max(0.0, now - since) + 1e-6) if h.input not in ign and h.time >= since]
+        out = []
+        for inp in dict.fromkeys(h.input for h in hits):
+            mine = [h for h in hits if h.input == inp]
+            if now - mine[-1].time > LONE_WINDOW_S:
+                continue  # stopped
+            others = [h.time for h in hits if h.input != inp]
+            start = max([since, *others])
+            run = [h for h in mine if h.time > start]
+            if run and now - run[0].time > GHOST_S:
+                out.append({"input": inp, "hits": len(run), "since_s": round(now - run[0].time, 1),
+                            "velocity": max(h.velocity for h in run)})
+        return out
 
     def level(self, now: float) -> float:
         w = float(self.cfg["energy"]["window_s"])
@@ -495,6 +562,8 @@ class State:
     hold_mode: str = "exit"
     held_from: Any = None
     paused_at: float | None = None  # v27: STANDBY is on (since then): everything waits, clocks moved on at the end
+    between_since: float | None = None  # G2: when the between-songs look came in
+    last_reset: Any = None  # G2: the hit that last reset the gap timer (drums.Hit)
 
 
 class Autopilot:
@@ -524,6 +593,7 @@ class Autopilot:
         self.darkness_step = darkness_step  # v7: the Darkness layer's change (Auto darkness moves on it)
         self.playing = playing or (lambda: None)  # v7: the look on the page before the autopilot played one
         self.play_scene = play_scene  # v7: a pre-built scene as the between-songs / walk look, played as authored
+        self.input_name: Callable[[str], str] | None = None  # G2: an input id -> its name (the app sets it)
         self.st = State()
         self.decisions: deque[Decision] = deque(maxlen=500)
         self._tempo_notes: deque[tuple[float, float, str]] = deque(maxlen=20)  # v26.2: tempo locks, logged on tick
@@ -634,7 +704,7 @@ class Autopilot:
             if st.hold_mode == "look":
                 return "look" if now - st.held_since >= float(self.cfg["moods"][st.mood]) else None
             if st.hold_mode == "song":
-                last = self.energy.last("activity", now)
+                last = self.energy.last_activity(now, None, False)  # G2: floor + lone-input rule
                 if last is not None and last.time > st.held_since and now - last.time >= float(self.cfg["between"]["gap_s"]):
                     return "song"
             return None
@@ -654,6 +724,7 @@ class Autopilot:
         """Walk-on or walk-off look (button, pedal, or setlist start/end)."""
         with self._lock:
             self.st.between = which == "walk_off"
+            self.st.between_since = now if self.st.between else None  # G2: ghost detection counts from here
             self._play_look(self.cfg[which], now, which, f"{which.replace('_', '-')} look", self._fade_in())
 
     def _fade_in(self) -> float:
@@ -760,21 +831,30 @@ class Autopilot:
                 return None
             since = self._last_tick or now
             self._last_tick = now
-            if last is not None and (st.last_activity is None or last.time > st.last_activity):
-                new_activity = st.last_activity is None or last.time > st.last_activity
-                st.last_activity = last.time
-                if st.between and new_activity:  # song starting: count-in or first hit
-                    counted = self.energy.count_in(now)
-                    if b["start"] == "first_hit" or counted:  # v7: count_in mode waits for a count-in
-                        st.between = False
-                        st.song_start = now
-                        why = "count-in" if counted else "first hit after the gap"
-                        fo = b.get("fade_out")
-                        return self.change(now, "song_start", extra=why, fade=None if fo is None else float(fo))
+            # G2: what resets the gap timer / starts a song: activity at or above the floor, and not one input alone
+            # (another input with it, or song_start_hits from it within LONE_WINDOW_S); a count-in always does
+            act = self.energy.last_activity(now, st.last_activity, st.between)
+            if act is None and st.last_activity is None and not st.between:
+                act = self.energy.last("activity", now)  # the first hit after start-up starts the gap timer
+            counted = st.between and self.energy.count_in(now)
+            if act is not None or counted:
+                if act is not None:
+                    st.last_activity, st.last_reset = act.time, act
+                else:
+                    st.last_activity = now
+                if st.between and (b["start"] == "first_hit" or counted):  # song starting (v7: count_in mode waits)
+                    st.between = False
+                    st.between_since = None
+                    st.song_start = now
+                    why = "count-in" if counted else (
+                        "first hits after the gap" + (f" ({act.input})" if act is not None else ""))
+                    fo = b.get("fade_out")
+                    return self.change(now, "song_start", extra=why, fade=None if fo is None else float(fo))
             if (b["on"] and not st.between and st.last_activity is not None
                     and now - st.last_activity >= float(b["gap_s"]) and not st.hold
                     and (st.song_start is None or now - st.song_start >= float(b["min_song_s"]))):
                 st.between = True
+                st.between_since = now
                 return self._play_look(b["look"], now, "song_end",
                                        f"no activity for {now - st.last_activity:.1f} s: between-songs look", self._fade_in())
             if st.hold or st.between:
@@ -1151,10 +1231,29 @@ class Autopilot:
                 "timing": self.cfg.get("timing", "together"), "layers": self._layer_status(now),
                 "since_hit_s": round(now - st.last_activity, 1) if st.last_activity is not None else None,
                 "between_on": bool(self.cfg["between"]["on"]),
+                "between_detail": self._between_detail(now),  # G2
                 "held_look": st.held_look, "held_name": st.held_name, "hold_mode": st.hold_mode,  # v15 Looks
                 "held_for_s": round(now - st.held_since, 1) if st.held_look is not None else None,
                 "warnings": [w for w in (*getattr(self, "fx_warnings", {}).values(), getattr(self, "palette_warning", ""))
                              if w]}  # v12: e.g. no palette in a mood
+
+    def _between_detail(self, now: float) -> dict[str, Any]:
+        """G2 diagnostics: state (off / song / between), seconds left of the gap, what last reset the gap timer, and
+        possible ghost inputs while between songs."""
+        st, b = self.st, self.cfg["between"]
+        state = "off" if not b["on"] else "between" if st.between else "song"
+        left = None
+        if state == "song" and st.last_activity is not None:
+            left = round(max(0.0, float(b["gap_s"]) - (now - st.last_activity)), 1)
+        r = st.last_reset
+        name = self.input_name or (lambda i: i)
+        last = None if r is None else {"input": r.input, "name": name(r.input), "velocity": r.velocity,
+                                       "t": round(r.time, 2), "ago_s": round(max(0.0, now - r.time), 1)}
+        ghosts = self.energy.ghosts(now, st.between_since) if st.between and st.between_since is not None else []
+        for g in ghosts:
+            g["name"] = name(g["input"])
+        return {"state": state, "gap_left_s": left, "last_activity": last, "ghosts": ghosts,
+                "activity_floor": b.get("activity_floor", 20), "song_start_hits": b.get("song_start_hits", 4)}
 
     def _layer_status(self, now: float) -> dict[str, Any]:
         st, out = self.st, {}

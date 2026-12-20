@@ -157,7 +157,13 @@ HAZE SETTINGS (v4): set_haze / save_haze_settings tune the haze controller only 
   pulse_every_s, variation_pct, boost_level, boost_s}] (Light / Medium / Heavy and room ones until a rig has its
   own); settings variation_pct, start_delay_s, min_gap_s, warm_up_s, mood_link, mood_every {low, mid, high},
   pause_between, pause_blackout, machine (fixture), min_useful, test_level. now_playing haze shows preset,
-  modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s.
+  modified, next_pulse_s, pulse_left_s, rest_left_s, on_time_s, duty_10min_pct.
+  G4 (19/12/2026): an Auto pulse (or Auto preset) on for half its interval or more is refused unless the settings
+  carry confirm_long_pulse: true (saved as long_pulse_ok) - ask the band before confirming. Less / More keep the
+  interval at least twice the on-time. get_alerts warns when the machine was on > 50 % of the last 10 min.
+  G1 (19/12/2026): a haze type is 1ch (output) or 2ch (output + fan, role haze_fan); built-in antari_z350 (haze
+  5-255 = 1-100 %, fan 0-4 = 20 %, 5-255 = 21-100 %). set_haze_machine picks the type / mode; settings fan: {mode
+  fixed|follow|pulse, level, min, run_on_s, idle}; now_playing haze fan_pct. Scenes and shows never write either.
 OVERRIDE PANELS (panels.yaml; "busk" before v4): panels of widgets (colour, flash, solo, effect, go, fader, haze)
   played by hand over the show; Override sits above the show and the autopilot (control priority).
   MIDI action `override` (panel, widget); `busk` still works. v10: type `midi` (mode held | latch) sends MIDI
@@ -360,7 +366,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
     list_stands, save_stand, apply_stand, rename_stand, delete_stand, clear_calibration,
     save_point, convert_point, point_from_beam, aim, follow, save_room_zone, delete_room_zone, starter_points,
     test_point
-  haze: set_haze, save_haze_settings
+  haze: set_haze, save_haze_settings, set_haze_machine
   outputs: set_output, set_device, assign_node, forget_node, set_node_midi_out, run_test_pattern,
     stop_test_pattern, fault_find, check_outputs, test_output_methods
   3D view: get_view3d, set_place3d, save_prop, delete_prop, set_room, open_3d, snapshot_3d
@@ -634,6 +640,10 @@ class DmxTools:
 
     def autopilot_status(self, n: int = 20) -> str:
         r = self._live("GET", f"/api/autopilot?n={int(n)}")
+        st = r.get("status") or {}
+        if "between_detail" in st:  # G2: between: {state, gap_left_s, last_activity: {input, velocity, t}, ghosts}
+            st["between_now"] = st.get("between")
+            st["between"] = st.pop("between_detail")
         return _dump(r)  # includes darkness: {darkness, now, source, set_darkness, cc}
 
     def list_kits(self) -> str:
@@ -653,12 +663,12 @@ class DmxTools:
     def set_kit_piece(self, kit: str, piece: str, zone: str = "head", notes: str = "", role: str = "",
                       weight: float | None = None, velocity_floor: int | None = None, tempo: bool | None = None,
                       flash_yaml: str = "", trigger_yaml: str = "", name: str = "", piece_name: str = "",
-                      remove: bool = False) -> str:
+                      remove: bool = False, activity_floor: int | None = None) -> str:
         changes: dict[str, Any] = {}
         if notes:
             changes["notes"] = [int(x) for x in str(notes).replace(",", " ").split()]
         for k, v in (("role", role), ("weight", weight), ("velocity_floor", velocity_floor), ("tempo", tempo),
-                     ("name", name), ("piece_name", piece_name)):
+                     ("name", name), ("piece_name", piece_name), ("activity_floor", activity_floor)):
             if v not in ("", None):
                 changes[k] = v
         if flash_yaml:
@@ -1453,12 +1463,10 @@ class DmxTools:
                 return f"saved (backup {r['backup']}) for rig {r['rig']}"
             except Offline:
                 rig = self._rig_name()
-        from .rig import parse_haze
+        from .rig import haze_change
 
         data = self.local.read("rig", rig)
-        block = {**(data.get("haze") or {}), **changes}
-        parse_haze(block)
-        data["haze"] = block
+        data["haze"], _ = haze_change(dict(data.get("haze") or {}), changes)  # G4: long pulses need confirming
         return f"saved to rigs/{rig}.yaml (backup {self.local.put('rig', rig, data, f'haze settings for rig {rig}')})"
 
     def now_playing(self) -> str:
@@ -1492,7 +1500,10 @@ class DmxTools:
                 carried.setdefault(r["node_mac"], []).append(r["universe"])
         return _dump({"nodes": s["nodes"], "universes_per_node_on_usb": carried,
                       "laptop_midi_out": s.get("node_midi_out", True), "forgotten": s.get("nodes_forgotten", []),
-                      "usb_dmx": outs, "recent_alerts": s["alerts"]})
+                      "usb_dmx": outs, "recent_alerts": s["alerts"],
+                      # G3: USB arrive / remove (last 50), each node's last reset reason, the USB power check
+                      "usb_events": s.get("usb_events", []), "reset_reasons": s.get("node_resets", []),
+                      "usb_power": s.get("usb_power")})
 
     # ------------------------------------------------------------------ validate (dry run)
 
@@ -1698,6 +1709,12 @@ class DmxTools:
         # longer than the engine's 10 s wait for the 3D window, so its "didn't send a picture" message gets through
         r = self._live("POST", "/api/view3d/snapshot", {"camera": camera, "width": width, "height": height}, timeout=15)
         return base64.b64decode(r["png"])
+
+    def set_haze_machine(self, type_key: str = "", mode: str = "", fixture: str = "") -> str:
+        r = self._live("POST", "/api/haze/machine", {"type": type_key, "mode": mode, "fixture": fixture})
+        if not r.get("changed"):
+            return f"haze machine {r.get('machine_id')}: already {r.get('machine_type')} ({r.get('machine_mode')})"
+        return f"haze machine {r['machine_id']}: {r['machine_type']} ({r['machine_mode']}), backup {r.get('backup')}"
 
     def set_haze(self, action: str, preset: str = "") -> str:
         acts = {"off": "off", "manual": "manual", "pulse": "pulse", "auto": "pulse", "toggle": "toggle", "more": "more",

@@ -36,4 +36,31 @@ def setup(console_level: int = logging.WARNING) -> Path | None:
     fh.setLevel(logging.INFO)
     fh.setFormatter(fmt)
     root.addHandler(fh)
+    install_excepthooks()
     return path
+
+
+def install_excepthooks() -> None:
+    """Gig fixes 19/12/2026 G3: an exception that ends a thread (or the main thread) goes to the log with its
+    traceback. Python's default prints it to stderr, which the desktop app (no console) throws away, so a worker
+    thread dying at a gig left no trace."""
+    import sys
+    import threading
+
+    log = logging.getLogger("dmx_suite.crash")
+
+    def thread_hook(a: threading.ExceptHookArgs) -> None:
+        if a.exc_type is SystemExit:
+            return
+        name = a.thread.name if a.thread is not None else "?"
+        log.critical("unhandled exception in thread %s", name,
+                     exc_info=(a.exc_type, a.exc_value, a.exc_traceback))  # type: ignore[arg-type]
+
+    def main_hook(t: type[BaseException], v: BaseException, tb: object) -> None:
+        if issubclass(t, KeyboardInterrupt):
+            sys.__excepthook__(t, v, tb)  # type: ignore[arg-type]
+            return
+        log.critical("unhandled exception", exc_info=(t, v, tb))  # type: ignore[arg-type]
+
+    threading.excepthook = thread_hook
+    sys.excepthook = main_hook

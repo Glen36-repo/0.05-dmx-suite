@@ -53,9 +53,32 @@ function drawTests() {
     }, p.name)));
 }
 
+// G2: between songs, one input hitting alone for > 10 s (possible ghost notes / crosstalk): amber on its test button,
+// a box with Ignore (adds it to Between songs › Ignore inputs; works under gig lock, backed up)
+function drawGhosts(s) {
+  // redraw-ok: rebuilt only when the ghost list changes (dataset.key) (#71)
+  const ghosts = s?.autopilot?.between_detail?.ghosts || [];
+  const ids = new Set(ghosts.map((g) => g.input));
+  document.querySelectorAll("#drum-tests [data-hit]").forEach((b) => b.classList.toggle("maybe-ghost", ids.has(b.dataset.hit)));
+  const key = JSON.stringify(ghosts.map((g) => [g.input, g.hits]));
+  const box = $("#drum-ghosts");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.classList.toggle("hidden", !ghosts.length);
+  box.replaceChildren(...ghosts.map((g) => el("div", { class: "row wrap" },
+    el("span", { text: t("drum.ghost", { name: g.name || g.input, hits: g.hits, s: Math.round(g.since_s), v: g.velocity }) }),
+    el("button", { type: "button", title: t("drum.ghost_ignore_tip"), onclick: () => ignoreGhost(g.input) }, t("drum.ghost_ignore")))));
+}
+
+async function ignoreGhost(input) {
+  const r = await attempt(() => api("POST", "/api/autopilot/action", { action: "between_ignore", input }));
+  if (r) $("#drum-test-result").textContent = r.result || "";
+}
+
 function drawLive() {
   // redraw-ok: the notes-heard list, text only (#71)
   const s = state.state;
+  drawGhosts(s);
   const on = !!view.drum;
   $("#drum-toggle").classList.toggle("on", on);
   $("#drum-toggle").setAttribute("aria-pressed", on);

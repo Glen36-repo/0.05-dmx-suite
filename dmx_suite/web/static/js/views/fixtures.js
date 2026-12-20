@@ -14,7 +14,7 @@ import { live, onCatalogue, refreshCatalogue } from "../state.js";
 const KINDS = ["head", "bar", "wash", "kick", "haze"];
 const SUBS = ["", "head", "bar", "wash", "kick"];
 const ROLES = ["dimmer", "dimmer_fine", "red", "green", "blue", "white", "amber", "uv", "pan", "pan_fine", "tilt", "tilt_fine",
-  "pt_speed", "colour_wheel", "gobo", "strobe", "zoom", "zoom_fine", "focus", "focus_fine", "frost", "prism", "haze", "fixed",
+  "pt_speed", "colour_wheel", "gobo", "strobe", "zoom", "zoom_fine", "focus", "focus_fine", "frost", "prism", "haze", "haze_fan", "fixed",
   "red_fine", "green_fine", "blue_fine", "white_fine", "amber_fine", "uv_fine"]; // v10: 16-bit colour
 const EMIT = ["red", "green", "blue", "white", "amber", "uv"];
 const INVERTIBLE = ["pan", "tilt", "zoom", "focus", "frost", "pt_speed"];
@@ -262,6 +262,13 @@ function renderTypes() {
         field(t("fixtures.type_name"), el("input", { value: ty.name || "", oninput: (e) => { ty.name = e.target.value; dirty(); } })),
         field(t("fixtures.kind"), select(KINDS, ty.kind, (v) => { ty.kind = v; renderTypes(); })),
         field(t("fixtures.sub"), select(SUBS.map((s) => [s, s || t("fixtures.sub_kind")]), ty.sub || "", (v) => { if (v) ty.sub = v; else delete ty.sub; dirty(); })),
+        ...(ty.kind === "haze" ? [field(t("fixtures.haze_channels"), select([["1ch", t("hazetab.mmode_1ch")], ["2ch", t("hazetab.mmode_2ch")]], // G1
+          ty.channels.some((c) => chan(c).role === "haze_fan") ? "2ch" : "1ch", (v) => {
+            const hz = ty.channels.find((c) => chan(c).role === "haze") || "haze";
+            ty.channels = v === "2ch" ? [hz, "haze_fan"] : [hz];
+            if (v === "1ch") delete ty.fan_dmx;
+            dirty(); renderTypes();
+          }))] : []),
         field(t("fixtures.colour_mix"), select([["auto", t("fixtures.mix_auto")], ["off", t("fixtures.mix_off")]], ty.colour_mix || "auto", (v) => { ty.colour_mix = v; renderTypes(); })),
         field(t("fixtures.colour_only"), el("input", { type: "checkbox", checked: !!ty.colour_only, onchange: (e) => { if (e.target.checked) ty.colour_only = true; else delete ty.colour_only; dirty(); } })),
         field(t("fixtures.verified"), el("input", { type: "checkbox", checked: !!ty.verified, onchange: (e) => { ty.verified = e.target.checked; dirty(); } }))),

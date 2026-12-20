@@ -198,7 +198,7 @@
   }
  },
  {
-  "t": 300.25,
+  "t": 301.0,
   "trigger": "song_start",
   "mood": "low",
   "look": {
@@ -216,7 +216,7 @@
   }
  },
  {
-  "t": 306.5,
+  "t": 307.25,
   "trigger": "build",
   "mood": "mid",
   "look": {
@@ -234,7 +234,7 @@
   }
  },
  {
-  "t": 345.5,
+  "t": 346.25,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -252,7 +252,7 @@
   }
  },
  {
-  "t": 361.75,
+  "t": 362.5,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -270,7 +270,7 @@
   }
  },
  {
-  "t": 383.0,
+  "t": 383.75,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -288,7 +288,7 @@
   }
  },
  {
-  "t": 400.75,
+  "t": 401.5,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -306,7 +306,7 @@
   }
  },
  {
-  "t": 417.25,
+  "t": 418.0,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -324,7 +324,7 @@
   }
  },
  {
-  "t": 435.0,
+  "t": 435.75,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -342,7 +342,7 @@
   }
  },
  {
-  "t": 451.5,
+  "t": 452.25,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -360,7 +360,7 @@
   }
  },
  {
-  "t": 475.5,
+  "t": 476.25,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -378,7 +378,7 @@
   }
  },
  {
-  "t": 499.25,
+  "t": 500.0,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -396,7 +396,7 @@
   }
  },
  {
-  "t": 516.0,
+  "t": 516.75,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -414,7 +414,7 @@
   }
  },
  {
-  "t": 533.75,
+  "t": 534.5,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -432,7 +432,7 @@
   }
  },
  {
-  "t": 557.5,
+  "t": 558.25,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -450,7 +450,7 @@
   }
  },
  {
-  "t": 576.25,
+  "t": 577.0,
   "trigger": "timer",
   "mood": "high",
   "look": {
@@ -468,7 +468,7 @@
   }
  },
  {
-  "t": 595.0,
+  "t": 595.75,
   "trigger": "timer",
   "mood": "high",
   "look": {

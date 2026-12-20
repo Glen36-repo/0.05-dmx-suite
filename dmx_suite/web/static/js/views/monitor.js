@@ -413,8 +413,28 @@ function inQuery() {
   return qs;
 }
 
+// G3 (gig 18/12/2026): USB devices arriving / leaving (newest first), the nodes' reset reasons, the power check
+let usbKey = "";
+function drawUsb(s) {
+  // redraw-ok: rebuilt only when the events / resets / power check change (usbKey)
+  if (!s) return;
+  const key = JSON.stringify([s.usb_events?.length, s.usb_events?.at(-1)?.time, s.node_resets, s.usb_power?.result]);
+  if (key === usbKey) return;
+  usbKey = key;
+  const pw = s.usb_power;
+  $("#mon-usb-power").textContent = !pw || pw.result === "skipped" ? t("monitor.usb_power_na")
+    : t("monitor.usb_power", { result: t("monitor.usb_power_" + pw.result), detail: pw.detail });
+  $("#mon-usb-resets").textContent = (s.node_resets || []).map((r) => t("monitor.usb_reset", { port: r.port, reason: r.reason })).join(" · ");
+  const evs = (s.usb_events || []).slice().reverse();
+  $("#mon-usb-events").replaceChildren(...(evs.length ? evs.map((e) => el("li", { class: "usb-" + e.event },
+    el("span", { class: "muted", text: new Date(e.time * 1000).toLocaleTimeString("en-AU", { hour12: false }) + " " }),
+    el("b", { text: t("monitor.usb_" + e.event) + " " }), `${e.port} · ${e.name}${e.serial_number ? ` · SN ${e.serial_number}` : ""}`))
+    : [el("li", { class: "muted", text: t("monitor.usb_none") })]));
+}
+
 async function poll() {
   if (!shown()) return;
+  drawUsb(live.state);
   const st = await get("/api/monitor/status").catch(() => null);
   if (st) drawPorts(st);
   pollTest();

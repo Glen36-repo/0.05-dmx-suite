@@ -130,8 +130,8 @@ def _base(rig: Rig, universe: int, positions: dict[str, tuple[float, float]], fi
             continue
         for ch in fx.type.channels:
             slot = fx.slot(ch)
-            if ch.role == "haze":
-                frame[slot] = 0  # rule 5
+            if ch.role in ("haze", "haze_fan"):
+                frame[slot] = 0  # rule 5 (G1: the fan at the machine's minimum)
             elif ch.role in EMITTERS or ch.role in ("dimmer", "dimmer_fine"):
                 frame[slot] = fill
             else:

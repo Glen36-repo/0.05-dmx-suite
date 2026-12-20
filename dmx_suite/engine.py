@@ -182,7 +182,7 @@ class Engine:
         if start is not None and fade > 0 and now - start < fade:
             gate, gate_all = max(0.0, (now - start) / fade), self._gate_all
         return ControlState(self.master, self.blackout, self.flashes, self.haze.tick(now), now, gate, gate_all,
-                            self.drum_live)
+                            self.drum_live, fan_level=self.haze.fan_out)
 
     # ------------------------------------------------------------------ v27 control layers
 
@@ -499,7 +499,7 @@ class Engine:
         full = Masters(1.0, {}, 1.0, 0.0)
         white = {e: 1.0 for e in ("red", "green", "blue", "white")}
         look = Look(fixtures={self.find: FixtureLook(colour=white)} if self.find else {})
-        state = ControlState(True, False, {}, self.haze.tick(now), now)
+        state = ControlState(True, False, {}, self.haze.tick(now), now, fan_level=self.haze.fan_out)
         frames = self.rules.render(look, state, full)
         for fx in self.rig.fixtures:  # exempt fixtures (kick light) ignore MASTER: dark them explicitly
             if fx.id in self.rig.exempt and fx.id != self.find:
@@ -520,7 +520,7 @@ class Engine:
         out = set()
         for fx in self.rig.patch.fixtures.values():
             for ch in fx.type.channels:
-                if ch.role == "haze":
+                if ch.role in ("haze", "haze_fan"):  # G1: the fan is the haze controller's too (rule 5)
                     out.add((fx.universe, fx.slot(ch) + 1))
         return out
 
@@ -706,13 +706,15 @@ class Engine:
 
     # haze: separate controls (rule 5)
 
-    def haze_mode(self, mode: HazeMode | str) -> None:
+    def haze_mode(self, mode: HazeMode | str, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source  # G4: who changed it, for the haze log
             self.haze.set_mode(mode, self.clock())
         self._changed()
 
-    def haze_toggle_manual(self) -> None:
+    def haze_toggle_manual(self, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source
             self.haze.toggle_manual(self.clock())
         self._changed()
 
@@ -727,15 +729,17 @@ class Engine:
         self._changed()
         return ok
 
-    def haze_preset(self, name: str) -> None:
+    def haze_preset(self, name: str, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source
             self.haze.apply_preset(name, self.clock())
         self._changed()
 
-    def haze_call(self, fn: str, *args: Any) -> Any:
+    def haze_call(self, fn: str, *args: Any, source: str = "app") -> Any:
         """v12.1: one of the Haze controller's live controls (toggle, step_preset, nudge, pulse_now, set_level),
-        under the engine lock, now."""
+        under the engine lock, now. G4: `source` (ui / midi / claude / app) goes in the haze log."""
         with self.lock:
+            self.haze.source = source
             out = getattr(self.haze, fn)(*args) if fn == "set_level" else getattr(self.haze, fn)(*args, self.clock())
         self._changed()
         return out
@@ -746,14 +750,16 @@ class Engine:
         self._changed()
         return span
 
-    def haze_settings(self, cfg: HazeConfig) -> None:
+    def haze_settings(self, cfg: HazeConfig, source: str = "app") -> None:
         """Try haze settings live (the Haze settings panel) without saving them."""
         with self.lock:
+            self.haze.source = source
             self.haze.reconfigure(cfg, self.clock())
         self._changed()
 
-    def haze_stop(self) -> None:
+    def haze_stop(self, source: str = "app") -> None:
         with self.lock:
+            self.haze.source = source
             self.haze.stop(self.clock())
         self._changed()
 

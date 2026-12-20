@@ -54,6 +54,7 @@ ROLES = frozenset(
         "gobo",
         "strobe",
         "haze",
+        "haze_fan",  # gig fixes 19/12/2026 G1: a 2-ch haze machine's fan
         "fixed",
         "zoom",
         "focus",
@@ -107,6 +108,48 @@ class FixtureType:
     min_on: float = 0.0
     look: dict[str, Any] = field(default_factory=dict)
     figures: dict[str, Any] = field(default_factory=dict)  # v13: size_m, beam_deg, lens, move_speed (place3d.py)
+    # gig fixes 19/12/2026 G1, haze types: DMX ranges and the machine's lowest useful output (0-1). haze_dmx {start}:
+    # below start = off, start-255 = 1-100 %. fan_dmx {start, floor_pct}: below start = the machine's minimum fan
+    # (floor_pct), start-255 = floor+1 ... 100 %. None = 0-255 straight.
+    haze_dmx: dict[str, Any] | None = None
+    fan_dmx: dict[str, Any] | None = None
+    min_useful: float = 0.0
+
+    @property
+    def haze_mode(self) -> str:
+        """G1: a haze type is `1ch` (output only) or `2ch` (output + fan)."""
+        return "2ch" if self.has("haze_fan") else "1ch"
+
+    def haze_byte(self, level: float) -> int:
+        """G1: the haze channel's DMX for an output level 0-1 (Z-350: 1 % -> 5, 100 % -> 255; 0 -> 0)."""
+        r = self.haze_dmx
+        if not r or level <= 0:
+            return max(0, min(255, round(level * 255)))
+        start = int(r.get("start", 0))
+        pct = max(1.0, min(100.0, level * 100))
+        return max(0, min(255, round(start + (pct - 1) / 99 * (255 - start))))
+
+    def fan_byte(self, level: float) -> int:
+        """G1: the fan channel's DMX for a fan level 0-1 (Z-350: 20 % or less -> 0, 21 % -> 5, 100 % -> 255)."""
+        r = self.fan_dmx
+        if not r:
+            return max(0, min(255, round(level * 255)))
+        start, floor = int(r.get("start", 0)), float(r.get("floor_pct", 0))
+        pct = min(100.0, level * 100)
+        if pct <= floor + 0.5:
+            return 0
+        lo = floor + 1
+        return max(0, min(255, round(start + max(0.0, pct - lo) / (100 - lo) * (255 - start))))
+
+    def fan_pct(self, dmx: int) -> float:
+        """G1: what a fan DMX value means in % (the upgrade of a fixed fan channel)."""
+        r = self.fan_dmx
+        if not r:
+            return round(dmx / 255 * 100, 1)
+        start, floor = int(r.get("start", 0)), float(r.get("floor_pct", 0))
+        if dmx < start:
+            return floor
+        return round(floor + 1 + (dmx - start) / (255 - start) * (100 - floor - 1), 1)
 
     @property
     def fine_colour(self) -> bool:
@@ -422,9 +465,46 @@ def _type(key: str, d: dict) -> FixtureType:
     )
     if kind == Kind.HAZE and not t.has("haze"):
         raise ConfigError(f"{key}: haze fixture needs a haze channel")
-    if kind != Kind.HAZE and t.has("haze"):
+    if kind != Kind.HAZE and (t.has("haze") or t.has("haze_fan")):
         raise ConfigError(f"{key}: only haze fixtures may have a haze channel")
+    if kind == Kind.HAZE:
+        _haze_type(key, d, t)
+    elif any(k in d for k in ("haze_dmx", "fan_dmx", "min_useful")):
+        raise ConfigError(f"{key}: haze_dmx / fan_dmx / min_useful are for haze types only")
     return t
+
+
+def _haze_type(key: str, d: dict, t: FixtureType) -> None:
+    """G1: a haze type's channels (one haze, at most one haze_fan) and its DMX ranges."""
+    for role in ("haze", "haze_fan"):
+        if sum(c.role == role for c in t.channels) > 1:
+            raise ConfigError(f"{key}: one {role} channel only")
+
+    def rng(name: str, extra: tuple[str, ...]) -> dict[str, Any] | None:
+        v = d.get(name)
+        if v is None:
+            return None
+        if not isinstance(v, dict) or set(v) - {"start", *extra} or "start" not in v:
+            raise ConfigError(f"{key}: {name} needs {{start: 0-254{', ' + ', '.join(extra) if extra else ''}}}")
+        s = v["start"]
+        if isinstance(s, bool) or not isinstance(s, int) or not 0 <= s <= 254:
+            raise ConfigError(f"{key}: {name} start must be a DMX value 0-254")
+        out: dict[str, Any] = {"start": s}
+        if "floor_pct" in v:
+            f = v["floor_pct"]
+            if isinstance(f, bool) or not isinstance(f, (int, float)) or not 0 <= f <= 98:
+                raise ConfigError(f"{key}: {name} floor_pct must be 0-98 (%)")
+            out["floor_pct"] = f
+        return out
+
+    t.haze_dmx = rng("haze_dmx", ())
+    t.fan_dmx = rng("fan_dmx", ("floor_pct",))
+    if t.fan_dmx is not None and not t.has("haze_fan"):
+        raise ConfigError(f"{key}: fan_dmx needs a haze_fan channel")
+    mu = d.get("min_useful", 0)
+    if isinstance(mu, bool) or not isinstance(mu, (int, float)) or not 0 <= mu <= 100:
+        raise ConfigError(f"{key}: min_useful must be 0-100 (%)")
+    t.min_useful = mu / 100
 
 
 def load_patch(path: str | Path) -> Patch:
