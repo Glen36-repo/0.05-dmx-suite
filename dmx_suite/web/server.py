@@ -535,7 +535,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             if path == "/api/points/show":  # v26 B3: show-wide points, zones, safe park, migration report
                 from ..showpoints import view as points_show_view
 
-                return self._json(200, points_show_view(app.engine.rig))
+                # G10 (#100): points sharing one place get an offer to restore them from a backup where they were apart
+                return self._json(200, {**points_show_view(app.engine.rig), "restore_places": app.store.point_places_backup()})
             if path == "/api/points":  # head points of the running rig, plus what each is used by
                 rig = app.engine.rig
                 from ..stagepoints import points_view
@@ -1035,7 +1036,11 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     if r.get("ran"):
                         app.reload()
                     return self._json(200, {"ok": True, **r})
-                raise ApiError(400, "points action: test, fine, starter, preview, migrate or migrate_preview")
+                if a == "restore_places":  # G10 (#100): Restore places from backup <id>
+                    bid = app.store.restore_point_places(str(body.get("backup") or "") or None)
+                    app.reload()
+                    return self._json(200, {"ok": True, "backup": bid})
+                raise ApiError(400, "points action: test, fine, starter, preview, migrate, migrate_preview or restore_places")
             if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
                 from ..stagepoints import set_follow
 

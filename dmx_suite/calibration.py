@@ -81,10 +81,10 @@ class Calibrator:
         else:
             data.pop("calibration", None)
         if synced and cal:  # #103: the saved heads' 3D places follow their calibration (pose and face)
-            from .place3d import sync_place
+            from .place3d import head_size, sync_place
 
             for fid in synced:
-                sync_place(data, fid, g.HeadPose.from_dict(cal["heads"][fid]))
+                sync_place(data, fid, g.HeadPose.from_dict(cal["heads"][fid]), head_size(self.rig, fid))
         self.app.store.put("rig", self.app.names[0], data, note)
         self.app.reload()
 
@@ -118,7 +118,7 @@ class Calibrator:
         """v26.1: `stage` is the rig's one stage size (stage plan, Layout, 3D Stage; `stage_set` when the rig has
         `stage_size:`); stage points and room zones are no longer here (show-wide: 3D Setup › Points & zones, MCP
         list_points / list_room_zones)."""
-        from .place3d import stage_size
+        from .place3d import aim_check, stage_size
         from .stagecal import pose_warnings
 
         cal = self._cal()
@@ -139,6 +139,7 @@ class Calibrator:
                        "status": ("approximate" if saved[f.id].approximate else "calibrated") if f.id in saved else "not_set",
                        "mount": rig.head_mount(f.id)} for f in self.heads()],
             "warnings": pose_warnings(rig),  # #101 / #103
+            "pose_check": aim_check(rig),  # G10: DMX sent vs the 3D view's beam, per head (worst point, ok <= 1°)
             "solved": self.solved,
             "skipped": {f: sorted(m) for f, m in self.skipped.items() if m},
             "quick": {"aims": self.quick_aims, "result": self.quick_result},

@@ -73,6 +73,12 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.get_status()
 
     @tool
+    def restore_point_places(backup: str = "") -> str:
+        """Points that ended up on one place (list_points warns and gives restore_places): put their places back from
+        the newest backup where they were apart, or from `backup`. Only those points' x / y / z change; backed up."""
+        return t.restore_point_places(backup)
+
+    @tool
     def get_guide() -> str:
         """How scenes, shows, setlists and palettes are written, the effects available, and the hard rules."""
         return t.get_guide()

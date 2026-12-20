@@ -1047,6 +1047,89 @@ class ShowStore:
         p = self.path("points", "")
         return {p: self.text_for(p, doc)}
 
+    def shared_point_places(self, doc: dict[str, Any] | None = None) -> list[list[str]]:
+        """G10 (#100): groups of show-wide points sitting on one place (within 1 cm)."""
+        pts = (self.points_doc() if doc is None else doc).get("points") or {}
+        placed = {n: (float(v["x"]), float(v["y"]), float(v.get("z") or 0.0)) for n, v in pts.items()
+                  if isinstance(v, dict) and v.get("x") is not None and v.get("y") is not None}
+        groups: list[list[str]] = []
+        seen: set[str] = set()
+        for n, at in sorted(placed.items()):
+            if n in seen:
+                continue
+            same = [o for o, b in sorted(placed.items()) if max(abs(a - c) for a, c in zip(at, b)) < 0.01]
+            if len(same) > 1:
+                groups.append(same)
+                seen.update(same)
+        return groups
+
+    def point_places_backup(self) -> dict[str, Any] | None:
+        """G10 (#100): for each point now sharing a place, its place in the newest backup of points.yaml where it was
+        somewhere else (and not sharing there); in each group the point that got there first keeps it. {id (the oldest
+        backup used), ids {point: backup}, points {name: [x, y, z]}}; None when nothing is shared or nothing to put
+        back."""
+        groups = self.shared_point_places()
+        if not groups:
+            return None
+        now = self.points_doc().get("points") or {}
+        todo = {n for g in groups for n in g}
+        found: dict[str, list[float]] = {}
+        ids: dict[str, str] = {}
+        for d in sorted((self.root / BACKUPS).glob("*"), reverse=True):
+            f = d / "points.yaml"
+            if not todo or not f.exists():
+                continue
+            try:
+                doc = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+            except yaml.YAMLError:
+                continue
+            pts = (doc.get("points") or {}) if isinstance(doc, dict) else {}
+            shared_then = {n for g in self.shared_point_places({"points": pts}) for n in g}
+            for n in sorted(todo):
+                v = pts.get(n)
+                if not isinstance(v, dict) or v.get("x") is None or v.get("y") is None or n in shared_then:
+                    continue
+                at = [float(v["x"]), float(v["y"]), float(v.get("z") or 0.0)]
+                if max(abs(a - float(now[n].get(k) or 0.0)) for a, k in zip(at, "xyz")) < 0.01:
+                    continue
+                found[n], ids[n] = at, d.name
+                todo.discard(n)
+        for g in groups:  # the point that reached the spot first is its real owner (the kit for the kit's place)
+            came = [n for n in g if n in ids]
+            first = min(came, key=lambda n: ids[n]) if len(came) == len(g) else None
+            if first is not None:
+                found.pop(first)
+                ids.pop(first)
+        if not found:
+            return None
+        oldest = min(ids.values())
+        note_f = self.root / BACKUPS / oldest / "NOTE.txt"
+        return {"id": oldest, "ids": ids, "points": found,
+                "note": note_f.read_text(encoding="utf-8").strip() if note_f.exists() else ""}
+
+    def restore_point_places(self, backup_id: str | None = None) -> str:
+        """G10 (#100): put back the places of the points now sharing one, from backup `backup_id` (default: the newest
+        where they were apart). Only x / y / z of those points change; everything else stays (backed up first)."""
+        offer = self.point_places_backup()
+        if backup_id and (offer is None or offer["id"] != backup_id):
+            f = self.root / BACKUPS / str(backup_id) / "points.yaml"
+            if "/" in str(backup_id) or ".." in str(backup_id) or not f.exists():
+                raise StoreError(f"no points.yaml in backup {backup_id}")
+            pts = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("points") or {}
+            shared = [n for g in self.shared_point_places() for n in g]
+            offer = {"id": backup_id, "points": {n: [pts[n]["x"], pts[n]["y"], pts[n].get("z") or 0.0] for n in shared
+                                                  if isinstance(pts.get(n), dict) and pts[n].get("x") is not None}}
+        if not offer or not offer["points"]:
+            raise StoreError("no points share a place, or no backup has them apart")
+        doc = self.points_doc()
+        cur = dict(doc.get("points") or {})
+        for n, at in offer["points"].items():
+            if n in cur:
+                cur[n] = {**cur[n], "x": round(float(at[0]), 3), "y": round(float(at[1]), 3), "z": round(float(at[2]), 3)}
+        doc["points"] = cur
+        return self._commit(self._points_change(doc),
+                            f"point places restored from backup {offer['id']}: {', '.join(sorted(offer['points']))}")
+
     def put_point(self, rig: str, name: str, value: dict[str, Any], merge: bool = False) -> str:
         """Add or replace show-wide point `name` (points.yaml; every rig uses it). `value` takes the v26 keys (name,
         x, y, z, tags, fine, fallback) or the v3 / v9 ones (description, at, heads -> fallback). merge=True keeps
@@ -1060,6 +1143,7 @@ class ShowStore:
         if not isinstance(value, dict):
             raise StoreError("a point is {name, x, y, z, tags, fine, fallback: {head: {pan, tilt}}}")
         value = dict(value)
+        unplace = "at" in value and value["at"] is None  # G10 (#100): only an explicit `at: null` takes a place away
         if "at" in value:
             at = value.pop("at")
             if at is not None:
@@ -1105,7 +1189,9 @@ class ShowStore:
                     new[k] = {**(old.get(k) or {}), **(value.get(k) or {})}
         else:
             new = value
-        if isinstance(words, dict) and words and "x" not in new and rig in self.names("rig"):
+            if not unplace and not any(k in value for k in ("x", "y", "z")):  # G10 (#100): a save without a place
+                new.update({k: old[k] for k in ("x", "y", "z") if k in old})  # keeps the one it had
+        if isinstance(words, dict) and words and "x" not in new and "x" not in old and rig in self.names("rig"):
             from .fixtures import load_patch as _lp
             from .migrate import WORD_X, WORD_Y, WORD_Z
             from .place3d import stage_size

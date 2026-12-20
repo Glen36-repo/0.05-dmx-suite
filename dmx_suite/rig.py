@@ -554,7 +554,7 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         log.warning("rig %s: curves: ignored (v15: set the output curve on the fixture type)", name)
     outputs, out_warn = parse_outputs(data.get("outputs"))
     midi_in, midi_alias = parse_midi_inputs(data.get("midi_inputs"))
-    return Rig(
+    rig = Rig(
         name=name,
         patch=patch,
         present=present,
@@ -595,6 +595,25 @@ def parse_rig(data: dict, patch: Patch) -> Rig:
         standby=_standby(data.get("standby")),
         **_stage_space(data, patch, present),
     )
+    _anchor_poses(rig)
+    return rig
+
+
+def _anchor_poses(rig: Rig) -> None:
+    """G10 (#100 / #101): a calibrated head aims from its 3D place. The pose gives the axis geometry (rotation, tilt
+    zero, ranges); the beam origin is the place3d `at` plus the lens height up the pose's yoke axis, the same point
+    the 3D view draws the head's tilt pivot at. A head with no saved 3D place keeps the pose's own position."""
+    cal = rig.calibration
+    if cal is None or not cal.heads or not rig.place3d:
+        return
+    from .place3d import beam_origin, type_figures
+
+    for fid, hc in list(cal.heads.items()):
+        place = rig.place3d.get(fid)
+        if place is None or fid not in rig.patch.fixtures:
+            continue
+        size = type_figures(rig.patch.fixtures[fid].type).get("size_m")
+        hc.pose = replace(hc.pose, pos=beam_origin(place["at"], hc.pose.rot, size))
 
 
 def _view3d(data: dict, patch: Patch) -> dict[str, Any]:

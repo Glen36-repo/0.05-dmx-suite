@@ -292,7 +292,11 @@ CALIBRATION (v9): calibration_status; calibration_start {width, depth, standard 
   Stew, Glen, Audience L / R, Ceiling from the stage size; test_point sends every head to a point (held).
   Zones have type keep_out (beam slides round) | black (colour off) | allowed (beams stay inside), in
   save_room_zone. A new show / the migration gets an Audience keep-out zone (1.0-2.0 m) and safe park on;
-  migrate_points shows the migration report (or a preview).
+  migrate_points shows the migration report (or a preview). G10: save_point without x / y / z keeps the point's
+  place (at: null unplaces it). Points sharing one place: list_points gives restore_places, restore_point_places puts
+  them back from the newest backup where they were apart. A head aims from its 3D place (+ lens height); a pose is
+  only its axes, so axis_set_copy_pair copies axes and set_place3d on a calibrated head moves where it aims from.
+  calibration_status pose_check / get_view3d aim_mismatch: sent DMX vs the 3D beam, flagged over 1 degree.
 FX SETTINGS (v8): get_fx / save_fx per Move, Colour or Drum FX type (and palette): priority 0-5 (pick
   weight; 0 = excluded), darkness follow | exempt | 0-1, moods, min_s / max_s on screen, params (the
   effect's own settings, see get_fx). duplicate_fx makes a variant (its own tile, picked as its own type,
@@ -351,7 +355,8 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   read: get_status, get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx,
     get_quality_rules, autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets,
     get_alerts, list_inputs,
-    list_points, migrate_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
+    list_points, migrate_points, restore_point_places, list_room_zones, list_head_zones, list_curves, list_backups,
+    now_playing, get_layout,
     list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
   shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
     preview_look, generate, save_preset, undo_last_change, restore_backup
@@ -1284,9 +1289,22 @@ class DmxTools:
                                "zones": v["zones"], "safe_park": v["safe_park"], "heads": v["heads"]}
         if v["warnings"]:
             out["warnings"] = v["warnings"]
+        offer = v.get("restore_places") if "restore_places" in v else self.local.point_places_backup()
+        if offer:  # G10 (#100): restore_point_places puts them back
+            out["restore_places"] = offer
         if legacy:
             out["legacy_rig_points"] = legacy
         return _dump(out)
+
+    def restore_point_places(self, backup: str = "") -> str:
+        """G10 (#100): points sharing one place get their places back from a backup where they were apart (the newest,
+        or `backup`). Only those points' x / y / z change."""
+        try:
+            r = self._call("POST", "/api/points/show", {"action": "restore_places", "backup": backup})
+            return f"saved (backup {r['backup']}): point places restored"
+        except Offline:
+            bid = self._offline(lambda: self.local.restore_point_places(backup or None))
+            return f"saved to the show files (backup {bid}): point places restored; the engine isn't running"
 
     def migrate_points(self) -> str:
         """v26 B3: the points migration's report - what it did (stored in points.yaml), or a read-only preview."""
@@ -1732,14 +1750,14 @@ class DmxTools:
             v = self._call("GET", "/api/view3d" + (f"?rig={urllib.parse.quote(rig)}" if rig else ""))
             st = self._call("GET", "/api/state").get("view3d") or {}
         except Offline:
-            from .place3d import counts, placements, stage_size, type_figures
+            from .place3d import aim_check, counts, placements, stage_size, type_figures
 
             r = load_rig(self.shows / "rigs" / f"{rig or self._rig_name()}.yaml", load_patch(self.shows / "fixtures.yaml"))
             pl = placements(r)
             from .stagecal import pose_warnings
 
             v = {"rig": r.name, "stage": stage_size(r), "room": r.room, "props": r.props, "counts": counts(pl),
-                 "pose_warnings": pose_warnings(r),
+                 "pose_warnings": pose_warnings(r), "aim_mismatch": [c for c in aim_check(r) if not c["ok"]],
                  "fixtures": [{"id": f.id, "place": pl[f.id]} for f in r.fixtures],
                  "types": {f.type.key: type_figures(f.type) for f in r.fixtures}}
             st = {}
@@ -1749,6 +1767,7 @@ class DmxTools:
                                          if k in f["place"]}
                            for f in v["fixtures"]},
                **({"warnings": v["pose_warnings"]} if v.get("pose_warnings") else {}),
+               **({"aim_mismatch": v["aim_mismatch"]} if v.get("aim_mismatch") else {}),  # G10
                "types": {k: {x: t.get(x) for x in ("size_m", "beam_deg", "lens", "move_speed", "defaults")}
                          for k, t in v["types"].items()},
                "window_open": bool(st.get("open")), "cameras": st.get("cameras", {})}
