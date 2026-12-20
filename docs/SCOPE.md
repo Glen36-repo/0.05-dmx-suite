@@ -601,6 +601,7 @@ Plan `docs/fixes-100-107-plan.md`. One branch and PR per batch.
 Brief `docs/gig-fixes-2026-12-20.md`, plan `docs/gig-fixes-2026-12-20-plan.md`. One branch `fix/gig-2026-12-20`, one commit per item.
 
 - Single instance (G5): one copy per laptop. Windows named mutex `Global\0.05DMXSuite` plus `run/engine.lock` (JSON: pid, exe, shows, port, started) in the app data folder; a lock whose PID is dead is cleared. A second launch tells the running app (`POST /api/instance/second`, local only) and exits without a window or engine; the running app comes to the front and asks before switching to a different show. `dmx-suite run` (headless) refuses a second engine; the simulator skips the lock. Close the other copy kills only a PID that holds the lock or the port and runs this app's exe, after a confirm. Node ports (VID 303a) can't be Open DMX outputs and FTDI ports (0403) can't be node outputs.
+- MCP and app on one show (G6): before every tool call the MCP asks the running app for its show (`GET /api/instance`, 1 s) and re-opens on it when it differs from `--shows` (back on `--shows` once the app stops); logged. A save answer is tagged `(live)` when a non-GET call reached the app, `(file only)` when it went to the file. The MCP has no drivers: it never opens a serial or MIDI port.
 
 ## Decisions and open questions
 

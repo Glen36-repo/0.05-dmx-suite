@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from .claude_tools import DmxTools
+from .claude_tools import DmxTools, tag_save
 
 PING_S = 20  # how often Claude Desktop tells the engine the 0.05 tools are loaded
 
@@ -57,14 +57,20 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         def wrapper(*args, **kwargs):
             t.call_label = fn.__name__
             try:
-                t.refresh()  # a .dms show file the app saved since the last call
-                return fn(*args, **kwargs)
+                t.refresh()  # G6: follow the running app's show; a .dms show file the app saved since the last call
+                return tag_save(fn(*args, **kwargs), t.write_mode)
             except REFUSALS as e:  # #104: the SDK hides any other exception's text ("Error executing tool")
                 return refused(e)
             finally:
                 t.call_label = None
 
         return server.tool()(wrapper)
+
+    @tool
+    def get_status() -> str:
+        """Which show the running app has open and which the 0.05 tools are working on (they follow the app),
+        and whether saves go live or only to the show file. The tools never start an engine or open a port."""
+        return t.get_status()
 
     @tool
     def get_guide() -> str:

@@ -64,3 +64,5 @@ Under the checklist, each Claude app on the laptop says whether it's connected t
 
 The installer's Claude option and `dmx-suite claude-setup` connect Claude Desktop the same way.
 
+**Which show Claude changes.** While the app is running, Claude works on the show the app has open, even if Claude was connected to a different file: it follows the app (and says so in the log). Ask Claude for `get_status` to see both. With the app closed, Claude edits the show file it's connected to. Each change Claude saves ends **(live)** (the running app has it) or **(file only)** (written to the file; the app picks it up when it opens). Claude never starts the lights or opens a USB port, so it can't fight the app for the node or the Open DMX. Keep one show file for gigs (the band's is `OneDrive\Music\0.05 DMX studio\0.05 GIG.dms`) and point the app and Claude at it with **Update**.
+

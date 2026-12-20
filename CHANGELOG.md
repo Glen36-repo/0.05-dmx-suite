@@ -8,6 +8,7 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 #### Fixed
 - **G5 — Two copies of the app ran at once and fought over the COM ports.** One copy per laptop now: the app takes an instance lock (a Windows mutex plus `run/engine.lock` in the app data folder with the PID, show and port). Opening it again brings the running window to the front with **DMX Suite is already open** and, if a different show file was opened, asks **Switch to …?** (nothing changes on No). A stale lock from a crashed copy is cleared. `dmx-suite run` refuses a second engine (exit 4). A port held by another program names it (**COM4 held by 0.05 DMX Suite.exe, PID 20664**) and, when that's another copy of this app, the banner offers **Close the other copy** (asks first; only ever that copy). The node port can't be set as an Open DMX output and the reverse (refused, and skipped at start-up). The first log line at start-up gives the PID, the show and whether the lock was taken.
+- **G6 — Claude edited GIG.dms while the app ran shows.dms.** The 0.05 tools now follow the show the running app has open (`--shows` only while no app runs; the switch is logged), new tool `get_status` gives `app_show`, `mcp_show` and `followed`, and every save Claude makes ends **(live)** or **(file only)**. The tools never start an engine or open a port.
 
 ### Gig fixes, 19/12/2026 (from the 18/12 gig; plan `docs/gig-fixes-2026-12-19-plan.md`)
 

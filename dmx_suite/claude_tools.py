@@ -7,6 +7,7 @@ otherwise edits the show folder directly through the same validated, backed-up s
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 import urllib.error
@@ -26,6 +27,8 @@ from .scenes import parse_scene_strict
 from .showfiles import folder_palettes
 from .store import ShowStore, StoreError
 from .versions import upgrade
+
+log = logging.getLogger(__name__)
 
 DEFAULT_URL = "http://127.0.0.1:8505"
 
@@ -340,9 +343,14 @@ Every save keeps the previous file in .backups/ (list_backups, restore_backup); 
 undoes your own last change (never one made at the laptop).
 Gig lock (set by the band at the laptop): read only, no preview, no haze changes.
 
+SHOW AND APP (G6): the tools work on the show the running app has open (a different --shows is followed away
+from and logged); get_status gives app_show, mcp_show and followed. With no app running they edit the show file
+itself. Every save ends (live) = the running app has it, or (file only) = written to the file, the app picks it up
+when it opens. The tools never start an engine or open a port: only one copy of the app runs per laptop.
 TOOLS (every tool you have; after an app update, restart the Claude app so new ones load):
-  read: get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx, get_quality_rules,
-    autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets, get_alerts, list_inputs,
+  read: get_status, get_guide, list_fixtures, get_palettes, list_items, get_item, get_midi_map, list_fx,
+    get_quality_rules, autopilot_status, list_kits, get_kit, kit_learn_status, tempo_status, list_presets,
+    get_alerts, list_inputs,
     list_points, migrate_points, list_room_zones, list_head_zones, list_curves, list_backups, now_playing, get_layout,
     list_outputs, list_devices, node_health, calibration_status, monitor_dmx, monitor_midi, validate_scene
   shows: save_item, duplicate_item, delete_item, add_step, update_step, move_step, delete_step, preview_scene,
@@ -429,14 +437,42 @@ def _yaml(text: str | dict, what: str) -> dict:
     return data
 
 
+def _same_path(a: str | None, b: str | None) -> bool:
+    if not a or not b:
+        return a == b
+    try:
+        return Path(a).resolve() == Path(b).resolve()
+    except OSError:
+        return os.path.normcase(a) == os.path.normcase(b)
+
+
+def tag_save(result: Any, mode: str | None) -> Any:
+    """G6: every save answer says whether it reached the running app or only the show file."""
+    if not isinstance(result, str) or mode is None:
+        return result
+    low = result.lower()
+    if not (low.startswith(("saved", "undone", "deleted", "removed", "renamed", "restored")) or "(backup" in low):
+        return result
+    return result + (" (live)" if mode == "live" else " (file only)")
+
+
 class DmxTools:
     def __init__(self, shows: Path | None = None, url: str | None = None, token: str | None = None) -> None:
-        from .package import DmsProject, is_dms, work_dir
-
-        self.shows = Path(shows or default_shows())
         self.url = (url or os.environ.get("DMX_SUITE_URL") or DEFAULT_URL).rstrip("/")
         self._token = token
-        # a .dms show file: Claude reads its own unpacked copy, refreshed when the file changes
+        self.call_label: str | None = None  # which Claude tool is running, for the status bar
+        # G6: the show Claude was started on (--shows); the running app's show wins while it runs
+        self.arg_show = str(Path(shows or default_shows()))
+        self.app_show: str | None = None
+        self.write_mode: str | None = None  # "live" / "file" for the current call's save (G6)
+        self._open(self.arg_show)
+
+    def _open(self, show: str) -> None:
+        """Point the tools at a show (.dms file or folder); a .dms is read from Claude's own unpacked copy."""
+        from .package import DmsProject, is_dms, work_dir
+
+        self.source = show
+        self.shows = Path(show)
         self.project = None
         if is_dms(self.shows):
             self.project = DmsProject(self.shows, work_dir(self.shows, "-claude"), lock=False)
@@ -445,7 +481,6 @@ class DmxTools:
         self.local = ShowStore(self.shows, giglock_on)  # the app's gig lock binds offline edits too
         if self.project is not None:
             self.local.after_commit = self.project.save
-        self.call_label: str | None = None  # which Claude tool is running, for the status bar
 
     # ------------------------------------------------------------------ transport
 
@@ -468,7 +503,10 @@ class DmxTools:
         req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read() or b"null")
+                out = json.loads(r.read() or b"null")
+            if method != "GET":
+                self.write_mode = "live"
+            return out
         except urllib.error.HTTPError as e:
             try:
                 msg = json.loads(e.read()).get("error", str(e))
@@ -505,9 +543,44 @@ class DmxTools:
             bid = self._offline(local)
             return f"saved to the show files (backup {bid}); the engine isn't running"
 
+    def running_show(self) -> str | None:
+        """G6: the show the running app has open (its .dms file or folder); None when no app answers."""
+        saved, self.call_label = self.call_label, None
+        try:
+            v = self._call("GET", "/api/instance", timeout=1.0)
+        except (Offline, StoreError):
+            return None
+        finally:
+            self.call_label = saved
+        return (v or {}).get("show") or None
+
+    def follow_app(self) -> None:
+        """G6: the MCP works on the running app's show; `--shows` only while no app runs."""
+        self.app_show = self.running_show()
+        want = self.app_show or self.arg_show
+        if _same_path(want, self.source):
+            return
+        if self.app_show:
+            log.info("mcp: following the app's show %s (started with %s)", self.app_show, self.arg_show)
+        else:
+            log.info("mcp: no app running, back on %s", self.arg_show)
+        self._open(want)
+
+    def get_status(self) -> str:
+        """G6: which show the app and the MCP are on, and whether saves go live."""
+        self.follow_app()
+        return _dump({"app_running": self.app_show is not None, "app_show": self.app_show,
+                      "mcp_show": self.source, "started_with": self.arg_show,
+                      "followed": self.app_show is not None and not _same_path(self.app_show, self.arg_show),
+                      "saves": "live" if self.app_show else "file only",
+                      "engine_and_ports": "the MCP never starts an engine or opens a port"})
+
     def refresh(self) -> None:
         """Pick up a .dms show file saved by the app since the last call; v26 A1 (#85): while the app has the file
-        open (its lock is live), follow the app's own working copy, saved into the .dms or not."""
+        open (its lock is live), follow the app's own working copy, saved into the .dms or not. G6: first follow
+        the running app onto its show."""
+        self.write_mode = None
+        self.follow_app()
         if self.project is not None:
             self.project.refresh()
             from .package import lock_holder, work_dir
@@ -517,6 +590,7 @@ class DmxTools:
 
     def _offline(self, change: Any) -> Any:
         """An edit with the app closed; a .dms show file is locked while it's written."""
+        self.write_mode = "file"
         if self.project is None:
             return change()
         from .package import drop_lock, take_lock
