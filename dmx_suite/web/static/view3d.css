@@ -186,3 +186,6 @@ body { --v3d-side-w: 320px; }
 .hc-wizard .match-jog { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .hc-wizard .match-pad { width: 100%; max-width: 260px; }
 .v3d-status .standby { color: #000; background: #e040c8; border-radius: var(--radius); padding: 0 6px; font-weight: 700; }  /* v27 STANDBY badge */
+
+/* H: Held badges in the status bar, tap to release */
+#v3d-status .held-badge { border: 1px solid #e0a030; color: #e0a030; background: transparent; cursor: pointer; }

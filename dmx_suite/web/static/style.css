@@ -1499,3 +1499,7 @@ table.map.heard-table, .device table.map { width: 100%; display: table; overflow
 .mon-usb { margin: 6px 0; }
 .mon-usb-events { max-height: 10em; overflow: auto; margin: 4px 0; padding-left: 1.2em; font-size: var(--fs-small, 0.85em); }
 .mon-usb-events .usb-remove b { color: var(--warn); }
+
+/* H: heads held by Test / aim, tap to release */
+.held-row { gap: 6px; align-items: center; margin: 4px 0; }
+.held-badge { border-color: var(--warn, #e0a030); color: var(--warn, #e0a030); }

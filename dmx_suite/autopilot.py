@@ -123,6 +123,7 @@ DEFAULTS: dict[str, Any] = {
     "crossfade_cap_s": 2.0,
     "crossfade_cut_on_beat": False,
     "darkness_exponent": 2.0,  # v10: Darkness in perceived brightness (light = perceived ^ exponent)
+    "hold_release_s": 60.0,  # H: a head held by Test / aim with no new aim this long lets go (0 = never)
 }
 LAYERS: tuple[str, ...] = ("move", "colour", "palette", "darkness")  # v7 (v11: no drum FX layer)
 PICK_LAYERS = ("move", "colour", "palette")
@@ -183,6 +184,9 @@ def parse_config(d: Any) -> dict[str, Any]:
             v = out[k].get(m)
             if not isinstance(v, (int, float)) or v < 0 or (k == "moods" and v < 2):
                 raise ConfigError(f"autopilot {k} {m}: seconds ({'2 or more' if k == 'moods' else '0 or more'})")
+    hr = out["hold_release_s"]
+    if isinstance(hr, bool) or not isinstance(hr, (int, float)) or not 0 <= hr <= 3600:
+        raise ConfigError("autopilot hold_release_s: 0-3600 seconds (0 = held heads never let go by themselves)")
     dk = out["darkness"]
     if isinstance(dk, bool) or not isinstance(dk, (int, float)) or not 0 <= dk <= 100:
         raise ConfigError("autopilot darkness: 0-100 (%)")
@@ -603,10 +607,12 @@ class Autopilot:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self.on_held_end: Callable[[float, str], Any] | None = None  # v15: the app ends a held look (time, hold mode)
+        self.on_release_holds: Callable[[str], Any] | None = None  # H: Autopilot start / Next look let held heads go
 
     # ------------------------------------------------------------------ controls (pedals, buttons, Claude)
 
     def set_on(self, on: bool, now: float) -> None:
+        started = False
         with self._lock:
             if self.st.held_look is not None and on != self.st.on:  # v15: switching the Autopilot ends a held look
                 self.release()
@@ -615,8 +621,19 @@ class Autopilot:
                 self.st.last_activity = None
                 self.st.song_start = now
                 self.change(now, "start")
+                started = True
             elif not on:
                 self.st.on = False
+        if started:
+            self._release_holds("Autopilot started")
+
+    def _release_holds(self, why: str) -> None:
+        """H: held heads (Test, aim) go back to the Autopilot. Outside the Autopilot's lock (the engine takes its own)."""
+        if self.on_release_holds is not None:
+            try:
+                self.on_release_holds(why)
+            except Exception:  # noqa: BLE001 - a release must never stop a look change
+                log.exception("releasing held heads failed")
 
     def set_mood(self, mood: str | None, now: float) -> None:
         """A mood by pedal or button (None = back to following the energy)."""
@@ -712,6 +729,7 @@ class Autopilot:
     def next(self, now: float) -> None:
         with self._lock:
             self.change(now, "next")
+        self._release_holds("Next look")
 
     def previous(self, now: float) -> None:
         with self._lock:

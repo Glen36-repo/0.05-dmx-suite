@@ -206,9 +206,9 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
             e.override_position(a["fixture"])
         else:
             e.override_position(a["fixture"], _f(a, "pan"), _f(a, "tilt"))
-    elif cmd == "release_positions":
-        for fid in list(e.position_override):
-            e.override_position(fid)
+    elif cmd == "release_positions":  # H: all, or `heads` [ids]
+        heads = a.get("heads")
+        e.release_positions(None if not heads else [str(h) for h in heads], f"released by {a.get('by') or 'hand'}")
     elif cmd == "preview_end":
         e.end_preview()
     elif cmd == "flash_test":  # drum-flash check from the setup page
@@ -567,7 +567,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 n = int(q.get("n", 50))
                 from ..autopilot import DEFAULTS as AP_DEFAULTS
 
-                return self._json(200, {"status": {**app.autopilot.status(app.engine.clock()), **app.standby_status()},  # v27
+                return self._json(200, {"status": {**app.autopilot.status(app.engine.clock()), **app.standby_status(),  # v27
+                                                   "held_heads": app.engine.held_view()},  # H
                                         "log": app.autopilot.log_since(n),
                                         "priority": app.priority(), "config": app.autopilot.cfg,
                                         "head_trim": app.trim_status(),  # v14
@@ -1036,11 +1037,17 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                     if r.get("ran"):
                         app.reload()
                     return self._json(200, {"ok": True, **r})
+                if a == "release":  # H: held heads go back to the show / Autopilot (a live control: fine under gig lock)
+                    heads = body.get("heads")
+                    gone = app.engine.release_positions([str(h) for h in heads] if heads else None,
+                                                        "released by " + ("claude" if self._is_claude() else "hand"))
+                    return self._json(200, {"ok": True, "released": gone})
                 if a == "restore_places":  # G10 (#100): Restore places from backup <id>
                     bid = app.store.restore_point_places(str(body.get("backup") or "") or None)
                     app.reload()
                     return self._json(200, {"ok": True, "backup": bid})
-                raise ApiError(400, "points action: test, fine, starter, preview, migrate, migrate_preview or restore_places")
+                raise ApiError(400, "points action: test, fine, starter, preview, migrate, migrate_preview, release or "
+                                    "restore_places")
             if path == "/api/follow" and method == "POST":  # v9 D: the Follow Move FX's live target (metres)
                 from ..stagepoints import set_follow
 

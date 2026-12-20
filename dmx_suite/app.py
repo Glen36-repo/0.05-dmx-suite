@@ -223,6 +223,9 @@ class App:
         from .calibration import Calibrator
 
         self.calibration = Calibrator(self)  # v9 calibration wizard
+        # H: held heads let go after hold_release_s, on Autopilot start and on Next look - not during a set-up session
+        self.engine.hold_keep = self.calibration.session_open
+        self.autopilot.on_release_holds = lambda why: self.engine.release_positions(None, why)
         from .curvematch import Matcher
 
         self.matcher = Matcher(self)  # v10 match wizard (fixture light curves)
@@ -5840,6 +5843,7 @@ class App:
             "alerts": self._recent_alerts(),
             "alert_center": self.alerts_view(),
             "instance": self.instance_view(),  # G5: second launch notice / switch prompt
+            "held_heads": self.engine.held_view(),  # H: heads held by Test / aim, and when they let go
             "autopilot": {**self.autopilot.status(e.clock()), **self.standby_status(),  # v27: standby fields too
                           "darkness": self.darkness.status(e.clock()),
                           "crossfade": self.crossfade_status(now), "head_trim": self.trim_status(),
@@ -5932,7 +5936,8 @@ class App:
                 "by": getattr(self, "view3d_select_by", ""), "select_seq": getattr(self, "view3d_select_seq", 0),
                 "running": self.ctl.mode != "look",
                 "focus": getattr(self, "view3d_focus", None), "gig_lock": bool(self.gig_lock),
-                "follow": getattr(getattr(self.files.palettes, "stage", None), "follow", None)}
+                "follow": getattr(getattr(self.files.palettes, "stage", None), "follow", None),
+                "held_heads": e.held_view()}  # H: the 3D window's Held badges
 
     def view3d_select(self, ids: list[str], by: str = "", focus: bool = False) -> dict[str, Any]:
         """v13: the lights selected in a 3D window or on the Layout page; the other side follows (through the state

@@ -5,7 +5,7 @@
 // strip says what's on (MASTER / DRUM / BLACKOUT, grand master, haze, what's playing, fps, feed age).
 // Colours are eased one frame behind so 30 fps drawing looks smooth; a drum hit comes in at once.
 import * as THREE from "../vendor/three.module.min.js";
-import { get } from "../api.js";
+import { cmd, get } from "../api.js";
 import { el, remember } from "../dom.js";
 import { t } from "../i18n.js";
 import { decodeAll, universes } from "./decode.js";
@@ -113,12 +113,16 @@ function status(view, live) {
   }
   const age = Math.max(0, Date.now() / 1000 - d.t);
   const sim = !!view.data?.simulator; // v26.1: the Simulator badge sits here, beside fps (it used to cover the toolbar)
-  const sig = [d.master, d.drum, d.blackout, d.grand, d.haze?.level, d.describe, live.fps, Math.round(age * 10), sim, d.standby].join("|");
+  const held = d.held_heads || []; // H: heads held by Test / aim - tap one to let it go
+  const sig = [d.master, d.drum, d.blackout, d.grand, d.haze?.level, d.describe, live.fps, Math.round(age * 10), sim, d.standby,
+    held.map((h) => h.id).join(",")].join("|");
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   const onoff = (on, key) => el("span", { class: on ? "" : "off", "data-st": key }, el("b", { text: t("v3d.st_" + key) }), ` ${t(on ? "v3d.on" : "v3d.off")}`);
   box.replaceChildren(
     d.standby ? el("span", { class: "standby", id: "v3d-standby", "data-st": "standby", text: t("standby.badge", { name: d.standby }) }) : "", // v27
+    ...held.map((h) => el("button", { type: "button", class: "mini held-badge", "data-held": h.id, title: t("held.tap_release"),
+      onclick: () => cmd("release_positions", { heads: [h.id] }) }, t("held.badge", { head: h.id }))),
     onoff(d.master, "master"), onoff(d.drum, "drum"),
     el("span", { "data-st": "blackout", class: d.blackout ? "off" : "" }, el("b", { text: t("v3d.st_blackout") }), ` ${t(d.blackout ? "v3d.on" : "v3d.off")}`),
     el("span", { text: t("v3d.st_grand", { n: Math.round(d.grand * 100) }) }),

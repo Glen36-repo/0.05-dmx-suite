@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -364,6 +365,7 @@ TOOLS (every tool you have; after an app update, restart the Claude app so new o
   autopilot: set_autopilot, set_darkness, set_set_darkness, save_autopilot_settings, save_quality_rules, get_fx,
     save_fx, set_fx_priority, set_fx_size, set_fx_moods, duplicate_fx, delete_fx
   standby v27: set_standby, save_standby_settings
+  heads H: release_positions
   drums / MIDI: set_drum, set_drum_exclude, set_kit_piece, set_active_kit, tap_tempo, set_tempo_source,
     set_tempo_params, save_input, rename_input, set_input_does, list_midi_seen, tag_midi_seen, clear_midi_seen,
     save_midi_group, delete_midi_group, list_raw_mappings, edit_raw_mapping
@@ -724,6 +726,14 @@ class DmxTools:
             st["between_now"] = st.get("between")
             st["between"] = st.pop("between_detail")
         return _dump(r)  # includes darkness: {darkness, now, source, set_darkness, cc}
+
+    def release_positions(self, heads: Sequence[str] | None = None) -> str:
+        """H: held heads (test_point, aim, the Heads page) go back to the show / Autopilot; none named = all."""
+        body: dict[str, Any] = {"action": "release"}
+        if heads:
+            body["heads"] = list(heads)
+        gone = self._live("POST", "/api/points/show", body).get("released") or []
+        return f"released {', '.join(sorted(gone))}" if gone else "no head was held"
 
     def list_kits(self) -> str:
         r = self._live("GET", "/api/kits")
@@ -1565,6 +1575,7 @@ class DmxTools:
         s = self._live("GET", "/api/state")
         keep = {k: s[k] for k in ("describe", "master", "drum", "blackout", "gig_lock", "grand", "subs", "haze", "preview_s",
                                   "rig")}
+        keep["held_heads"] = s.get("held_heads") or []  # H: heads held by test_point / aim (release_positions)
         sb = s.get("standby") or {}  # v27
         keep.update({k: sb.get(k) for k in ("standby", "standby_slot", "standby_scene", "standby_for_s", "drum_suspended")})
         keep["standby_name"] = sb.get("standby_name")

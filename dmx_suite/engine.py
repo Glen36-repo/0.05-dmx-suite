@@ -109,6 +109,9 @@ class Engine:
         self.test_log: list[dict[str, Any]] = []  # started / stopped, for the Monitor DMX pane
         # position picker: hold a head at a spot over whatever the show does (limits still apply)
         self.position_override: dict[str, tuple[float, float]] = {}
+        self.held_at: dict[str, float] = {}  # H: when each hold was last aimed (auto-release after hold_release_s)
+        self.hold_keep: Callable[[], bool] | None = None  # H: True while a calibration / head setup session holds heads
+        self.hold_log: list[dict[str, Any]] = []  # H: the last releases (why), for the decision log / tests
         # preview: play something for a while, then put back what was running
         self._preview: tuple[float, Callable[[float], Look] | None, Scene | None, Look] | None = None
         self.flashes: dict[str, Flash] = {}
@@ -155,6 +158,7 @@ class Engine:
             lights = rig.drum_lights
             self.flashes = {f: v for f, v in self.flashes.items() if f in lights}
             self.position_override = {f: v for f, v in self.position_override.items() if f in present}
+            self.held_at = {f: v for f, v in self.held_at.items() if f in self.position_override}
             if self.find not in present:
                 self.find = None
             self.frames = {}
@@ -344,7 +348,61 @@ class Engine:
             now = self.clock()
             self.masters.tick(max(0.0, now - self._last_tick))
             self._last_tick = now
+            if self.position_override:
+                self._auto_release(now)
             self._safe_output()
+
+    @property
+    def hold_release_s(self) -> float:
+        """H: a held head with no new aim this long lets go (rig autopilot `hold_release_s`, 0 = never)."""
+        try:
+            return float((getattr(self.rig, "autopilot", None) or {}).get("hold_release_s", 60.0))
+        except (TypeError, ValueError):
+            return 60.0
+
+    def _auto_release(self, now: float) -> None:
+        limit = self.hold_release_s
+        if limit <= 0:
+            return
+        keep = self.hold_keep
+        try:
+            if keep is not None and keep():
+                return
+        except Exception:  # noqa: BLE001 - a broken hook must not stop the loop; holds stay
+            return
+        old = [f for f in self.position_override if now - self.held_at.get(f, now) >= limit]
+        if old:
+            self.release_positions(old, f"no new aim for {limit:g} s", send=False)  # the tick sends
+
+    def release_positions(self, fids: list[str] | None = None, why: str = "released", send: bool = True) -> list[str]:
+        """H: let held heads go back to the show / Autopilot (None = every held head). Returns the heads let go."""
+        with self.lock:
+            out = [f for f in (list(self.position_override) if fids is None else fids) if f in self.position_override]
+            for f in out:
+                self.position_override.pop(f, None)
+                self.held_at.pop(f, None)
+            if out:
+                self.hold_log = (self.hold_log + [{"at": self.clock(), "heads": out, "why": why}])[-20:]
+                log.info("held heads released (%s): %s", why, ", ".join(out))
+        if out and send:
+            self._changed()
+        return out
+
+    def held_view(self) -> list[dict[str, Any]]:
+        """H: each held head with how long it's been held and when it lets go by itself (None = it won't)."""
+        now = self.clock()
+        limit = self.hold_release_s
+        keep = False
+        try:
+            keep = bool(self.hold_keep()) if self.hold_keep is not None else False
+        except Exception:  # noqa: BLE001
+            keep = False
+        out = []
+        for f, (pan, tilt) in sorted(self.position_override.items()):
+            age = max(0.0, now - self.held_at.get(f, now))
+            out.append({"id": f, "pan": round(pan, 4), "tilt": round(tilt, 4), "held_s": round(age, 1),
+                        "releases_in_s": None if limit <= 0 or keep else round(max(0.0, limit - age), 1)})
+        return out
 
     def flash_deadline(self) -> float:
         """When the earliest running flash ends (inf if none), so the loop can cut it exactly."""
@@ -424,6 +482,7 @@ class Engine:
         with self.lock:
             if pan is None or tilt is None:
                 self.position_override.pop(fid, None)
+                self.held_at.pop(fid, None)
             else:
                 fx = self.rig.patch.fixtures.get(fid)
                 if fx is None or fid not in self.rig.present:
@@ -433,6 +492,7 @@ class Engine:
                 if not (0 <= pan <= 1 and 0 <= tilt <= 1):
                     raise ValueError("pan and tilt are 0-1")
                 self.position_override[fid] = (pan, tilt)
+                self.held_at[fid] = self.clock()
         self._changed()
 
     def preview(self, source: Callable[[float], Look], seconds: float, scene: Scene | None = None) -> None:

@@ -807,7 +807,11 @@ function renderSettings() {
     el("table", { class: "grid-table ap-layers-table" },
       el("thead", {}, el("tr", {}, ...[t("layers.layer"), t("layers.changes"), t("layers.value"), t("layers.spread")].map((h) => el("th", { text: h })))),
       el("tbody", {}, ...LAYERS.map((k) => layerRow(k, apCfg.layers[k])))),
-    el("p", { class: "muted", text: t("layers.help") }));
+    el("p", { class: "muted", text: t("layers.help") }),
+    // H: a head held by Test / aim lets go after this long with no new aim (0 = never)
+    el("div", { class: "row wrap" }, fieldId(t("apset.hold_release_s"),
+      num(apCfg.hold_release_s ?? 60, 0, 3600, 5, t("apset.hold_release_s")), "ap-hold-release")),
+    el("p", { class: "muted", text: t("apset.hold_release_help") }));
   body.replaceChildren(
     el("div", { class: "ap-set-cards" }, layers, between.card),
     ...between.walks,
@@ -909,7 +913,8 @@ function readLayers() {
 
 async function saveSettings() {
   const timing = $("#ap-timing button.on")?.dataset.timing || "together";
-  const r = await attempt(() => api("POST", "/api/autopilot/settings", { changes: { timing, layers: readLayers(), ...readBetween() } }),
+  const r = await attempt(() => api("POST", "/api/autopilot/settings", { changes: { timing, layers: readLayers(), ...readBetween(),
+    hold_release_s: +($("#ap-hold-release")?.value ?? 60) } }),
     t("apset.saved"));
   if (r) { apCfg = r.config; renderSettings(); }
 }

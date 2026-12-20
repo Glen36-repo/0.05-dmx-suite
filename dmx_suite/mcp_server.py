@@ -73,6 +73,13 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
         return t.get_status()
 
     @tool
+    def release_positions(heads: list[str] | None = None) -> str:
+        """Let held heads go (test_point, aim and the Heads page hold them): they follow the show / Autopilot again.
+        heads: ids, or none for every held head. Held heads also let go by themselves after the rig's autopilot
+        hold_release_s (default 60 s; not during a calibration / head setup), on Autopilot start and on Next look."""
+        return t.release_positions(heads)
+
+    @tool
     def restore_point_places(backup: str = "") -> str:
         """Points that ended up on one place (list_points warns and gives restore_places): put their places back from
         the newest backup where they were apart, or from `backup`. Only those points' x / y / z change; backed up."""
@@ -529,7 +536,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     @tool
     def test_point(name: str) -> str:
         """v26: every moving head to a point now (its own aim, or its fallback angles), held like the Heads page
-        (release_positions lets go). Not under gig lock or while a show / the Autopilot runs."""
+        (release_positions lets go). Not under gig lock or while a show runs;
+        with the Autopilot on only these heads are held (they let go on Next look or after hold_release_s)."""
         return t.test_point(name)
 
     @tool
@@ -543,7 +551,8 @@ def build_server(tools: DmxTools | None = None):  # -> MCPServer
     def aim(fixture: str, x: float, y: float, z: float = 0.0) -> str:
         """v9: point calibrated moving heads (a fixture, a group or 'all') at a spot in metres now (x left -> right,
         y downstage -> upstage, z up from the stage floor). Held like the Heads page (release_positions lets go).
-        Heads that aren't calibrated don't move. Not under gig lock or while a show / the Autopilot runs."""
+        Heads that aren't calibrated don't move. Not under gig lock or while a show runs; with the Autopilot on
+        only these heads are held."""
         return t.aim(fixture, x, y, z)
 
     @tool

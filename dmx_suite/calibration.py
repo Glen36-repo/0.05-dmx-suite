@@ -566,6 +566,10 @@ class Calibrator:
         self._write(cal, "calibration: quick re-cal saved", tuple(self.quick_result["poses"]))
         self.quick_aims, self.quick_result = {}, None
 
+    def session_open(self) -> bool:
+        """H: a calibration wizard, Axis set / Set up head or Beam match holding heads: held heads don't time out."""
+        return bool(self.moved) or self.axis.head is not None or self.beam.head is not None
+
     def close(self) -> None:
         """Leave the wizard: release the heads and turn the wizard's light off."""
         for fid in self.moved:
