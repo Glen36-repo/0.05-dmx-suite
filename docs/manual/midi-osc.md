@@ -175,6 +175,8 @@ osc:
   allow: [192.168.1.0/24]    # optional; default: this computer and home/venue networks
 ```
 
+OSC has no password: anything on an allowed network can send to it. On a venue's or a shared Wi-Fi, set `allow` to just the address of your controller (e.g. `allow: [192.168.1.20/32]`), or leave OSC off.
+
 Then make OSC inputs (`type: osc, address: /dmx/grand`) and map them like any other. Faders (grand master, sub-masters, drum flash level) follow the value 0-1. Buttons act when the value is 0.5 or more, or when the message has no value.
 
 ## Learn

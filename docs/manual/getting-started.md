@@ -39,6 +39,8 @@ The app only answers the laptop until you allow phones. On the **Setup** page:
 2. Tick **Phones and other computers can connect**.
 3. On a phone on the same Wi-Fi, scan the QR code (or type the address) and sign in with the PIN.
 
+**Which Wi-Fi.** The phone talks to the laptop over plain `http`, so the PIN and everything it sends can be read by anyone else on the same network. Use a network you control: the laptop's own **Mobile hotspot** (Windows Settings › Network & internet) or the band's router. Don't turn phone access on over a venue's guest Wi-Fi.
+
 A phone stays signed in until it's unused for 12 hours (changeable), the PIN changes, or phone access is turned off. Tick **Ask for the PIN on this computer too** to lock the laptop's screen as well.
 
 ## Updates

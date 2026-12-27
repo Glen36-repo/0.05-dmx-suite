@@ -11,6 +11,16 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **The app could refuse to open after a crash or a power cut.** The lock left behind names a process number that Windows may since have given to another program; the app took that for a running copy, waited 20 seconds and closed with no window. A lock is now only honoured when that process can be DMX Suite (by its name, and on Windows by the app's mutex), and **Close the other copy** is never offered for another program. If a real copy holds the lock but never answers, a window now says so and how to end it.
 - **Haze could be left on with nothing watching it.** The haze limits (max on-time, rest, auto-off) run from the engine, and a USB DMX interface, an Art-Net or sACN node keeps sending the last frame it was given. Quitting, updating or switching show file with the haze on now sends one last frame with the haze off (the lights stay as they were), and the Open DMX waits for it to go out before its port closes. If the engine ever stops running for 2 seconds, a watchdog sends that frame to every output and logs it.
 - **The backups folder grew for ever.** Every saved change leaves a folder in `.backups`. At start-up the app now removes those that are both older than 30 days and beyond the newest 1,000; the originals kept by a file-format upgrade are never removed.
+- **A failing Override, flash or channel test could hold the rig on its last frame until a restart.** When a look fails the app falls back to the static look; anything laid over it (an Override hold, a drum flash, Find, a channel test, a held head) was kept, so if that was the cause the static look failed as well, every tick. Those are now cleared and the static look plays.
+- **One bad MIDI action no longer ends the message.** An action that hit an error (a show that was deleted, a light that's gone) stopped the input's other actions and left no row in the monitor. It's now logged, shown as the result and the rest still run. The same for a message from a node that the app can't read, and for anything listening to the nodes.
+- **Web connections that go quiet are closed after 2 minutes**, so a phone that wandered off can't hold one for good, and other websites can't show the app's screens inside a frame.
+- **sACN:** closing the output (quit, a rig or output change) now tells receivers the stream has ended, so they go to their no-signal setting at once and not after the 2.5 second timeout.
+- **A backup id is checked** before Restore uses it: only the name of a folder in `.backups`.
+
+#### Changed
+- **A new version is published only after every check has passed.** The installer build ran the tests on Windows only; the browser tests, the Linux tests and the firmware build could be failing and the release still went out to every installed copy. It now waits for those on the same commit.
+- Less work per look: the look quality rules (`quality.yaml`) are read when the file changes, not for every look the Autopilot plays.
+- Manual: which Wi-Fi to use for phones (the link is plain `http`), and OSC's `allow` on shared networks.
 
 ## 0.25.0 (27/12/2026)
 
