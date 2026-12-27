@@ -77,7 +77,20 @@ def test_sacn_packet_layout(rx):
     assert struct.unpack(">H", pkt[115:117])[0] == 0x7000 | 523 and pkt[117] == 0x02 and pkt[118] == 0xA1
     assert struct.unpack(">HHH", pkt[119:125]) == (0, 1, 513)
     assert pkt[125] == 0 and pkt[126:] == frame(7)  # start code, then the 512 channels
+    assert pkt[112] == 0  # options: a live stream
     d.close()
+    # audit L12: closing says so, three times, with the sequence carrying on
+    ends = [rx.recv(1000) for _ in range(3)]
+    assert [e[112] for e in ends] == [0x40] * 3 and [e[111] for e in ends] == [2, 3, 4]
+    assert all(struct.unpack(">H", e[113:115])[0] == 10 for e in ends)
+
+
+def test_sacn_close_before_any_frame_sends_nothing(rx):
+    d = make_driver({"driver": "sacn", "host": "127.0.0.1", "port": rx.getsockname()[1]})
+    d.close()
+    rx.settimeout(0.2)
+    with pytest.raises(TimeoutError):
+        rx.recv(1000)
 
 
 def test_sacn_defaults_and_cid_is_stable():

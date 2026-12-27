@@ -49,13 +49,16 @@ def artdmx_packet(address: int, seq: int, frame: bytes) -> bytes:
             + struct.pack("<H", address) + struct.pack(">H", len(data)) + data)
 
 
-def sacn_packet(universe: int, seq: int, frame: bytes, cid: bytes, source: str, priority: int) -> bytes:
+STREAM_TERMINATED = 0x40  # E1.31 options bit 6: this source has stopped sending this universe
+
+
+def sacn_packet(universe: int, seq: int, frame: bytes, cid: bytes, source: str, priority: int, options: int = 0) -> bytes:
     data = b"\x00" + bytes(frame)[:512].ljust(512, b"\x00")  # start code 0 + 512 slots
     dmp = struct.pack(">HBBHHH", 0x7000 | (10 + len(data)), 0x02, 0xA1, 0, 1, len(data)) + data
     name = source.encode("utf-8")[:63].ljust(64, b"\x00")
     framing_len = 77 + len(dmp)
     framing = (struct.pack(">HI", 0x7000 | framing_len, 0x00000002) + name
-               + struct.pack(">BHBBH", priority, 0, seq, 0, universe) + dmp)
+               + struct.pack(">BHBBH", priority, 0, seq, options, universe) + dmp)
     root_len = 22 + len(framing)
     root = struct.pack(">HH", 0x0010, 0x0000) + b"ASC-E1.17\x00\x00\x00" + struct.pack(">HI", 0x7000 | root_len, 0x00000004) + cid
     return root + framing
@@ -165,6 +168,7 @@ class SacnDriver(_UdpDriver):
         super().__init__(universes, lambda u: u + 1, bind)
         try:
             self.host, self.port, self.priority, self.source = host, port, int(priority), source_name
+            self._last: dict[int, bytes] = {}  # the last frame sent per universe (for close)
             # the same sender id every time on this computer, so receivers see one source across restarts
             self.cid = uuid.uuid5(uuid.NAMESPACE_DNS, f"dmx-suite.{socket.gethostname()}.{source_name}").bytes
             self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, ttl)
@@ -183,6 +187,21 @@ class SacnDriver(_UdpDriver):
         if u is not None:
             pkt = sacn_packet(u, self.next_seq(universe), frame, self.cid, self.source, self.priority)
             self._send(pkt, (self.host or sacn_multicast(u), self.port), universe, frame)
+            self._last[universe] = bytes(frame)
+
+    def close(self) -> None:
+        """Audit L12: tell receivers this source has stopped (three packets with Stream_Terminated, as E1.31 asks),
+        so they go to their own "no signal" setting now and a second console can take over, not after the
+        2.5 s loss timeout."""
+        for universe, frame in self._last.items():
+            u = self.target(universe)
+            if u is None:
+                continue
+            for _ in range(3):
+                pkt = sacn_packet(u, self.next_seq(universe), frame, self.cid, self.source, self.priority, STREAM_TERMINATED)
+                self._send(pkt, (self.host or sacn_multicast(u), self.port))
+        self._last.clear()
+        super().close()
 
     def describe(self) -> str:
         return self.host or "multicast"
