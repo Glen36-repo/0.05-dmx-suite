@@ -143,6 +143,7 @@ class App:
         self.bus = BUS  # named input hits by role: drum-reactive effects, autopilot energy
         self.ride_pick = Pick()  # what the Ride page shows / last played (v3.3)
         self._ride_player: ScenePlayer | None = None  # v10: the Ride / Autopilot look's player (its FX clock)
+        self._quality: tuple[Any, Any] | None = None  # audit L6: the quality rules, read once per file change
         self._ride_pick_live: Any = None
         self._xfade: dict[str, Any] = {"since": None, "end": 0.0, "total": 0.0, "count": 0, "blends": 0}
         from .autopilot import Autopilot
@@ -2680,9 +2681,20 @@ class App:
     # ------------------------------------------------------------------ FX banks, ride, Flash FX (v3.3)
 
     def quality(self) -> Any:
+        """The look quality rules. Audit L6: quality.yaml is read again only when the file changes; it used to be
+        read and checked for every look played and every catalogue the page asked for."""
         from .quality import Quality, load_rules
 
-        return Quality(load_rules(self.files.root))
+        root = self.files.root
+        try:
+            st = (Path(root) / "quality.yaml").stat() if root is not None else None
+            stamp: Any = (str(root), st.st_mtime_ns, st.st_size) if st is not None else None
+        except OSError:
+            stamp = (str(root), None)  # no file: the defaults
+        cached = self._quality
+        if cached is None or cached[0] != stamp:
+            cached = self._quality = (stamp, Quality(load_rules(root)))
+        return cached[1]
 
     def fx_catalogue(self) -> dict[str, Any]:
         """The FX banks for this rig: every item, whether this rig can run it (rig size scaling),
@@ -2730,36 +2742,39 @@ class App:
             raise ValueError(f"{sc.name} {INTENSITY_RULE1}")
         fade = (pick.ride.fade * 4.0) if fade_s is None else fade_s
         issues = self.quality().combo_issues(pick, "mid")
-        self.ride_pick = pick
-        label = " + ".join(x for x in (pick.move, pick.colour) if x) + f" · {pick.palette}"
-        if by == "replay":  # v10: rebuilt after an edit - labelled as it was
-            by = "autopilot" if self.autopilot.is_on() and self.autopilot.current_pick() == pick else "look"
-        prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
-        self.darkness.fade = pick.ride.fade  # soft black edges and easing follow the look's fade
-        now = self.engine.clock()
-        player = ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff,  # v6: darkness for Autopilot looks only
-                             darkness=self.darkness, edge=pick.ride.fade,
-                             dark_exp=float(self.autopilot.cfg.get("darkness_exponent", 2.0)))  # v10: perceived
-        before = self._ride_live()
-        cut_at: float | None = None
-        kind = "crossfade"
-        if before is not None:  # v10: carry the FX clock; only a new Colour FX crossfades, and not for long
-            player.carry(before[1], now)
-            if before[0].to_dict() == pick.to_dict():
-                fade, kind = 0.0, "blend"  # nothing changed (a darkness-only change): same FX, same time
-            elif before[0].colour != pick.colour:
-                fade, cut_at = self._fx_change_fade(fade, now)
-            elif self._shape_timing_changed(before[1], player):
-                # v20: a pile / moving block at a new speed or timing: two of them blended show two shapes. Cut on the
-                # next beat instead, with the effect clock carried to that moment so the shape goes on where it was.
-                fade, cut_at, kind = 0.0, self._next_beat(now), "cut"
-                player.carry(before[1], cut_at)
-            else:  # same Colour FX at the same time: only its colours (palette) / the heads change over the fade
-                kind = "blend"
-                fade = self._fade_cap(fade)  # v20: blends are capped like crossfades (crossfade_cap_s, one bar)
-        self._ride_player, self._ride_pick_live = player, pick
-        self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot", cut_at=cut_at)
-        self._xfade_note(now, fade if cut_at is None else 0.0, kind if cut_at is None or kind == "cut" else "cut")
+        # audit L6: one look at a time from here. The Ride page (a web thread) and the Autopilot (its own thread)
+        # both come through, and the player kept here must be the one handed to the show.
+        with self.ctl.lock:
+            self.ride_pick = pick
+            label = " + ".join(x for x in (pick.move, pick.colour) if x) + f" · {pick.palette}"
+            if by == "replay":  # v10: rebuilt after an edit - labelled as it was
+                by = "autopilot" if self.autopilot.is_on() and self.autopilot.current_pick() == pick else "look"
+            prefix = "Autopilot" if by == "autopilot" else "Autopilot look"
+            self.darkness.fade = pick.ride.fade  # soft black edges and easing follow the look's fade
+            now = self.engine.clock()
+            player = ScenePlayer(sc, self.engine.rig, now, self.ctl.tempo.eff,  # v6: darkness for Autopilot looks only
+                                 darkness=self.darkness, edge=pick.ride.fade,
+                                 dark_exp=float(self.autopilot.cfg.get("darkness_exponent", 2.0)))  # v10: perceived
+            before = self._ride_live()
+            cut_at: float | None = None
+            kind = "crossfade"
+            if before is not None:  # v10: carry the FX clock; only a new Colour FX crossfades, and not for long
+                player.carry(before[1], now)
+                if before[0].to_dict() == pick.to_dict():
+                    fade, kind = 0.0, "blend"  # nothing changed (a darkness-only change): same FX, same time
+                elif before[0].colour != pick.colour:
+                    fade, cut_at = self._fx_change_fade(fade, now)
+                elif self._shape_timing_changed(before[1], player):
+                    # v20: a pile / moving block at a new speed or timing: two of them blended show two shapes. Cut on the
+                    # next beat instead, with the effect clock carried to that moment so the shape goes on where it was.
+                    fade, cut_at, kind = 0.0, self._next_beat(now), "cut"
+                    player.carry(before[1], cut_at)
+                else:  # same Colour FX at the same time: only its colours (palette) / the heads change over the fade
+                    kind = "blend"
+                    fade = self._fade_cap(fade)  # v20: blends are capped like crossfades (crossfade_cap_s, one bar)
+            self._ride_player, self._ride_pick_live = player, pick
+            self.ctl.select_ride(f"{prefix}: {label}", player, sc, fade, manual=by != "autopilot", cut_at=cut_at)
+            self._xfade_note(now, fade if cut_at is None else 0.0, kind if cut_at is None or kind == "cut" else "cut")
         return {"ok": True, "playing": label, "issues": issues, "scene": data}
 
     # ------------------------------------------------------------------ v10: intensity curves (items 2-4, 9)

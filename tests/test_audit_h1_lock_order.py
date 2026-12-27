@@ -60,3 +60,23 @@ def test_a_look_pick_during_a_mood_change_does_not_deadlock(app):
         ctl.select_look()
 
     assert _both_finish(lambda: ap.set_mood("high" if ap.st.mood != "high" else "low", app.t.t), pick)
+
+
+def test_quality_rules_are_read_once_until_the_file_changes(app, monkeypatch):
+    """Audit L6: quality.yaml was read and checked for every look played."""
+    import os
+
+    from dmx_suite import quality
+
+    reads = []
+    real = quality.load_rules
+    monkeypatch.setattr(quality, "load_rules", lambda root: reads.append(root) or real(root))
+    q = app.quality()
+    assert app.quality() is q and len(reads) == 1
+    path = app.files.root / "quality.yaml"
+    path.write_text("version: 1\nmax_busy: 1.05\n", encoding="utf-8")
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    q2 = app.quality()
+    assert q2 is not q and q2.r["max_busy"] == 1.05 and len(reads) == 2
+    assert app.quality() is q2 and len(reads) == 2
