@@ -83,6 +83,7 @@ def main() -> int:
     subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], check=True)
     show = Path(os.environ["TEMP"]) / "try update" / "my gig.dms"  # not the installer's own show file, and with a space
     show.parent.mkdir(exist_ok=True)
+    subprocess.run([str(APP.with_name("dmx-suite.exe")), "--shows", str(show), "check"], check=True)  # makes it
     copies = claudes_copies(show)
     # without Windows' own closing of programs, so only our step can clear the way
     subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS"], check=True)
