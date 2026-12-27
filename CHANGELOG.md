@@ -2,7 +2,7 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.25.2 (unreleased)
+## 0.25.2 (27/12/2026)
 
 ### Audit fixes, 27/12/2026
 
@@ -22,6 +22,11 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **A new version is published only after every check has passed.** The installer build ran the tests on Windows only; the browser tests, the Linux tests and the firmware build could be failing and the release still went out to every installed copy. It now waits for those on the same commit. A browser test that fails is run once more by itself before the run counts as failed (two of them fail now and then with no code changed).
 - Less work per look: the look quality rules (`quality.yaml`) are read when the file changes, not for every look the Autopilot plays.
 - Manual: which Wi-Fi to use for phones (the link is plain `http`), and OSC's `allow` on shared networks.
+
+## 0.25.1 (27/12/2026)
+
+### Fixed
+- **Setup could freeze while Claude was open.** Claude keeps copies of the 0.05 tools running in the background. Installing, updating or uninstalling now ends them first. Restart Claude afterwards to get its tools back.
 
 ## 0.25.0 (27/12/2026)
 

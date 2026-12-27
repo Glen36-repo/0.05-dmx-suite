@@ -84,10 +84,47 @@ begin
   Result := True;
 end;
 
+{ Claude keeps copies of dmx-suite.exe running with "mcp". They have no window, so Windows can't ask them to close, and
+  Setup can freeze trying. They hold nothing worth saving, so they're ended. The app itself is never ended here. }
+procedure EndClaudesCopies();
+var
+  Found, One: Variant;
+  I: Integer;
+  Line, Path: String;
+begin
+  try
+    Found := CreateOleObject('WbemScripting.SWbemLocator');
+    Found := Found.ConnectServer('.', 'root\cimv2');
+    Found := Found.ExecQuery('SELECT * FROM Win32_Process WHERE Name = "dmx-suite.exe"');
+    for I := 0 to Found.Count - 1 do begin
+      One := Found.ItemIndex(I);
+      if VarIsNull(One.CommandLine) or VarIsNull(One.ExecutablePath) then
+        continue;
+      Line := One.CommandLine;
+      Line := Trim(Line);
+      Path := One.ExecutablePath;
+      if (Copy(Line, Length(Line) - 3, 4) = ' mcp') and (CompareText(Path, ExpandConstant('{app}\dmx-suite.exe')) = 0) then begin
+        Log('Ending a copy that Claude had running');
+        One.Terminate();
+        Sleep(500);  { its files are let go just after }
+      end;
+    end;
+  except
+    Log('Could not look for copies that Claude has running: ' + GetExceptionMessage);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    EndClaudesCopies();
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   I: Integer;
 begin
+  EndClaudesCopies();
   Result := '';
   if not Updating() then
     exit;
