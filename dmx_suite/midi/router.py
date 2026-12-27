@@ -243,13 +243,23 @@ class MidiRouter:
         results = []
         for i in named:
             for mp in self.map.inputs_for(i.id):  # v15: every action the input drives
-                results.append(self._act(mp, m, i))
+                results.append(self._do(mp, m, i))
         if results:
             return "; ".join(results), names
         raw = self.map.get_osc(m.address) if m.type == "osc" else self.map.get(m.type, m.channel, m.number, port)
         if raw is None:
             return "unmapped", names
-        return self._act(raw, m), names
+        return self._do(raw, m), names
+
+    def _do(self, mp: Mapping, m: Incoming, inp: InputDef | None = None) -> str:
+        """Audit L3: an action that raises (a flash on a light that's gone, a show that was deleted) used to end the
+        message there: no monitor row, the input's other actions skipped, the error left to whichever thread brought
+        the MIDI. Now it's logged and shown as the result."""
+        try:
+            return self._act(mp, m, inp)
+        except Exception as e:  # noqa: BLE001
+            log.exception("MIDI action %s failed", mp.action)
+            return f"{mp.action} failed: {e}"
 
     def _learned_mapping(self, m: Incoming, action: str, params: dict[str, Any], named: list[InputDef],
                          port: str | None) -> Mapping:

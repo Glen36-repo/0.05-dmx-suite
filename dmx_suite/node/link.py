@@ -8,7 +8,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from . import protocol as p
 from .health import HealthTracker
@@ -350,7 +350,7 @@ class NodeLink:
         for pkt in self.parser.feed(data):
             try:
                 msgs.append(p.decode(pkt))
-            except p.ProtocolError:
+            except ValueError:  # ProtocolError, and a value no enum has (audit L2: an unknown mode byte in a Status)
                 self.stats.decode_errors += 1
         if msgs:
             self.last_rx = time.monotonic()
@@ -382,12 +382,23 @@ class NodeLink:
             self._cv.notify_all()
         self.health.tick()
         for m in msgs:
-            for fn in self.on_message:
-                fn(m)
+            for fn in list(self.on_message):
+                self._tell(fn, m)
             if isinstance(m, p.Announce) and m.heartbeat.node_type == p.NodeType.DMX_TX:
-                for hook in self.on_node_announce:  # node plugged in or restarted
-                    hook(m.heartbeat)
+                for hook in list(self.on_node_announce):  # node plugged in or restarted
+                    self._tell(hook, m.heartbeat)
         return msgs
+
+    def _tell(self, fn: Callable[[Any], Any], arg: Any) -> None:
+        """Audit L2: one listener that raises must not lose the rest of this batch (the other listeners, the messages
+        after it: MIDI from the nodes comes this way) or reach the reader's loop."""
+        try:
+            fn(arg)
+        except Exception:  # noqa: BLE001
+            now = time.monotonic()
+            if now - self._err_logged >= 60:
+                self._err_logged = now
+                log.exception("node link listener %s", getattr(fn, "__name__", fn))
 
     def start(self) -> None:
         if self._thread:
