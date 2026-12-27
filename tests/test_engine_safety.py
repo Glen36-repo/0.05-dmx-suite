@@ -263,3 +263,24 @@ def test_broken_folder_without_backups_still_reports(shows):
     (shows / "scenes" / "opera.yaml").write_text("layers: [unclosed\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="not valid YAML"):
         start_session(_args(shows), out=lambda *a: None)
+
+
+def test_a_failing_override_is_cleared_so_the_lights_come_back():
+    """Audit L4: an Override laid over the look failed on every tick, so the static look failed too and the rig sat
+    on its last frame until a restart. Now the overlays are dropped and the static look plays."""
+    from dmx_suite.busk import Override
+
+    def bad(look, now):
+        raise ValueError("flash fx bug")
+
+    e, view, _ = build()
+    e.find = "mh_a"
+    e.channel_test[(0, 1)] = 200
+    e.overrides.append(Override("p/w", "fn", fn=bad))
+    e.tick()
+    assert e.faults == 1 and "flash fx bug" in e.fault
+    assert "holding the last good frame" not in e.fault
+    assert e.overrides == [] and e.find is None and e.channel_test == {}
+    assert view("mh_a", "red") == 255  # the static look, rendered again
+    e.tick()
+    assert e.faults == 1  # and it stays up

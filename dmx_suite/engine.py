@@ -341,6 +341,18 @@ class Engine:
             self.look = self.base_look = self.static_look
             try:
                 self.output()
+                return
+            except Exception:  # noqa: BLE001 - not the look, then: something laid over it
+                pass
+            # audit L4: an Override hold, a drum flash, Find, a channel test or a held head is laid over whatever
+            # plays, so one of those failing would fail the static look as well, on every tick, for good
+            self.overrides, self.find = [], None
+            self.flashes.clear()
+            self.channel_test.clear()
+            self.position_override.clear()
+            try:
+                self.output()
+                self._log_once("render: Override holds, flashes, Find, the channel test and held heads were cleared")
             except Exception as e2:  # noqa: BLE001
                 self.fault = f"{type(e2).__name__}: {e2} (holding the last good frame)"
                 self._log_once(f"static look failed too, holding the last good frame: {e2}", exc=True)
