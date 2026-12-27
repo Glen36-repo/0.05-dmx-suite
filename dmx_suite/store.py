@@ -41,6 +41,12 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 FOLDERS = {"scene": "scenes", "show": "shows", "setlist": "setlists", "rig": "rigs", "look": "looks", "midi": "midi",
            "device": "devices"}
 BACKUPS = ".backups"
+BACKUP_ID = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}(-\d+)?$")  # what _commit names them: date_time, -n within one second
+BACKUPS_KEEP = 1000  # audit M3: the newest this many are never pruned
+BACKUPS_DAYS = 30  # nor anything this recent
+# notes of the backups that hold the originals from before an upgrade: never pruned
+BACKUPS_ALWAYS = ("upgrade to file format", "points and zones move to points.yaml", "points: short names",
+                  "points: migrated names")
 
 
 PATCH_KEYS = frozenset({"id", "type", "address", "universe", "groups", "sub"})  # what fixtures.parse_patch reads
@@ -2051,10 +2057,53 @@ class ShowStore:
         bdir = self.root / BACKUPS
         out = []
         for d in sorted(bdir.glob("*"), reverse=True)[:limit]:
-            note = (d / "NOTE.txt").read_text(encoding="utf-8").strip() if (d / "NOTE.txt").exists() else ""
-            files = sorted(str(p.relative_to(d)) for p in d.rglob("*.yaml"))
+            try:
+                note = (d / "NOTE.txt").read_text(encoding="utf-8").strip() if (d / "NOTE.txt").exists() else ""
+                files = sorted(str(p.relative_to(d)) for p in d.rglob("*.yaml"))
+            except OSError:  # pruned while listing
+                continue
             out.append({"id": d.name, "note": note, "files": files})
         return out
+
+    def prune_backups_later(self) -> threading.Thread:
+        """At start-up, off the main thread: a first prune of a big folder mustn't hold up the lights."""
+        def run() -> None:
+            try:
+                self.prune_backups()
+            except Exception:  # noqa: BLE001 - housekeeping only
+                log.exception("pruning old backups failed")
+
+        t = threading.Thread(target=run, name="backup-prune", daemon=True)
+        t.start()
+        return t
+
+    def prune_backups(self, keep: int = BACKUPS_KEEP, days: float = BACKUPS_DAYS, now: float | None = None) -> int:
+        """Audit M3: every saved change leaves a folder in .backups and nothing ever removed one. Removes those that
+        are both older than `days` and beyond the newest `keep`; a backup made by a file-format upgrade or the points
+        move (the originals from before it) is always kept. Returns how many went. Called once at start-up, never
+        during a save; does nothing while the show can't be changed (read-only, open elsewhere)."""
+        if self._locked() not in (None, False, True):  # gig lock (True) is about Claude's edits, not housekeeping
+            return 0
+        bdir = self.root / BACKUPS
+        if not bdir.is_dir():
+            return 0
+        cutoff = time.strftime("%Y-%m-%d_%H%M%S", time.localtime((time.time() if now is None else now) - days * 86400))
+        gone = 0
+        for d in sorted((p for p in bdir.iterdir() if p.is_dir() and BACKUP_ID.match(p.name)), reverse=True)[keep:]:
+            if d.name >= cutoff:
+                continue
+            try:
+                note = (d / "NOTE.txt").read_text(encoding="utf-8") if (d / "NOTE.txt").exists() else ""
+            except OSError:
+                continue
+            if note.startswith(BACKUPS_ALWAYS):
+                continue
+            with self._lock:  # a restore or a listing never sees half a folder
+                shutil.rmtree(d, ignore_errors=True)
+            gone += 1
+        if gone:
+            log.info("backups: %d older than %g days removed (the newest %d and upgrade originals are kept)", gone, days, keep)
+        return gone
 
     def restore(self, backup_id: str, file: str) -> str:
         """Put one file back as it was before that change (validated like any write)."""

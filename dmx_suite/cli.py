@@ -386,6 +386,7 @@ def start_session(args: argparse.Namespace, out=print) -> Session:
     app = App(show, drivers, state_path, log_dir=log_dir(), rig=args.rig, look=args.look, midi=args.midi)
     app.show_problem = problem
     app.instance["lock"] = lock
+    app.store.prune_backups_later()  # audit M3: backups older than 30 days, beyond the newest 1000
     if not args.sim:
         app.registry = registry
         registry.start()
