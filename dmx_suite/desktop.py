@@ -55,12 +55,15 @@ def running_ui(port: int, timeout: float = 1.0) -> bool:
         return False
 
 
-def error_page(title: str, detail: str) -> str:
+SHOW_FILES_HINT = "Fix the show files (Start menu &rarr; <b>Check show files</b> lists every problem), then open the app again."
+
+
+def error_page(title: str, detail: str, hint: str = SHOW_FILES_HINT) -> str:
     return f"""<!doctype html><meta charset="utf-8"><title>{TITLE}</title>
 <body style="background:#121218;color:#d8d8e0;font:15px system-ui,sans-serif;padding:32px;line-height:1.5">
 <h2 style="margin-top:0">{html.escape(title)}</h2>
 <pre style="white-space:pre-wrap;background:#1c1c26;padding:16px;border-radius:8px">{html.escape(detail)}</pre>
-<p>Fix the show files (Start menu &rarr; <b>Check show files</b> lists every problem), then open the app again.</p>
+<p>{hint}</p>
 </body>"""
 
 
@@ -218,6 +221,7 @@ class Desktop:
         self.guard: Any = None  # G5: instance.InstanceGuard
         self.make_guard: Callable[[], Any] = _default_guard
         self.second_wait_s = 20.0
+        self.other_silent = False  # audit H2: the copy that holds the lock never answered
         self.guard_sim = False  # tests: take the instance guard in simulator mode too
 
     # ------------------------------------------------------------------ actions
@@ -381,6 +385,15 @@ class Desktop:
             self.guard = self.make_guard()
             if not self.guard.acquire(getattr(self.args, "dms_path", None) or self.args.shows, port):
                 self.second_copy(port)
+                if self.other_silent:  # audit H2: say so, instead of closing with no window and no word
+                    pid = (self.guard.holder or {}).get("pid")
+                    self.window = self.webview.create_window(TITLE, html=error_page(
+                        "DMX Suite is already open, but it isn't answering",
+                        f"Another copy of 0.05 DMX Suite{f' (PID {pid})' if pid else ''} holds the lock and its window "
+                        f"did not answer in {self.second_wait_s:.0f} seconds.",
+                        "End <b>0.05 DMX Suite</b> in Task Manager (Ctrl + Shift + Esc), then open the app again."),
+                        **WINDOW)
+                    return 4
                 return 0
             self.args.instance_lock = self.guard.state
         if running_ui(port):  # already open: hand it the show file (double-clicked), or another window on it
@@ -419,6 +432,7 @@ class Desktop:
         while not running_ui(port, timeout=0.5):  # the first copy may still be starting (19/12: 6 s apart)
             if time.monotonic() >= deadline:
                 log.warning("instance: another copy holds the lock but its UI isn't answering on port %s", port)
+                self.other_silent = True
                 return False
             time.sleep(0.5)
         shows = getattr(self.args, "dms_path", None) or getattr(self.args, "shows_given", None)

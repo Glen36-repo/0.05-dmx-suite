@@ -258,7 +258,7 @@ def test_run_refuses_a_second_engine(tmp_path, monkeypatch, capsys):
     (tmp_path / "engine.lock").write_text(json.dumps({"pid": 1, "shows": "a"}))
     monkeypatch.setattr(instance, "lock_file", lambda: tmp_path / "engine.lock")
     monkeypatch.setattr(instance, "pid_alive", lambda p: p == 1)
-    monkeypatch.setattr(instance.InstanceGuard.__init__, "__defaults__", (None, FakeMutex(), lambda p: p == 1, None))
+    monkeypatch.setattr(instance.InstanceGuard.__init__, "__defaults__", (None, FakeMutex(), lambda p: p == 1, None, None))
     args = resolve_shows(build_parser().parse_args(["--shows", str(SHOWS), "run", "--headless"]))
     assert cli.cmd_run(args) == 4
     assert "already running (PID 1" in capsys.readouterr().err

@@ -8,6 +8,7 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 #### Fixed
 - **The screen and pedals could freeze when a scene, show, look or setlist song was picked just as the Autopilot changed look.** The two took their locks in opposite orders and waited on each other: the lights held their look, but nothing answered until the app was restarted. Show picks and Autopilot changes now share one lock.
+- **The app could refuse to open after a crash or a power cut.** The lock left behind names a process number that Windows may since have given to another program; the app took that for a running copy, waited 20 seconds and closed with no window. A lock is now only honoured when that process can be DMX Suite (by its name, and on Windows by the app's mutex), and **Close the other copy** is never offered for another program. If a real copy holds the lock but never answers, a window now says so and how to end it.
 
 ## 0.25.0 (27/12/2026)
 
