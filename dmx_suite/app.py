@@ -155,7 +155,8 @@ class App:
             quality=self.quality, bus=self.bus, cfg=files.rig.autopilot, log_dir=log_dir,
             master_off=lambda: self.engine.rig.profile.master_gate and not self.engine.master,
             ratings=self.look_ratings, presets=self.preset_picks, playing=lambda: self.ride_pick,
-            darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene)
+            darkness_step=lambda now, why: self.darkness.step(now, why), play_scene=self._autopilot_scene,
+            lock=self.ctl.lock)  # audit H1: one lock for show picks and Autopilot changes
         self.ctl.tempo.tracker.on_seed = self.autopilot.note_tempo  # v26.2: tempo locks in the decision log
         self.autopilot.input_name = self._input_name  # G2: names in the between-songs diagnostics
         self.router.ride = self.ride_action

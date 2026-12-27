@@ -57,6 +57,7 @@ class ShowController:
     def __init__(self, engine: Engine, files: Any, state_path: Path | None = None) -> None:
         # MIDI, OSC, the web page, Claude and the console can all pick shows at once
         self._lock = threading.RLock()
+        self.lock = self._lock  # shared with the Autopilot (audit H1): one lock order for picks and look changes
         self.e = engine
         self.files = files  # ShowFiles (with shows/setlists)
         self.tempo = TempoClock(engine.clock(), engine.rig.tempo)

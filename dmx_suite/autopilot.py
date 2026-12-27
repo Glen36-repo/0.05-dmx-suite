@@ -632,7 +632,7 @@ class Autopilot:
                  presets: Callable[[], dict[str, Any]] | None = None,
                  darkness_step: Callable[[float, str], Any] | None = None,
                  playing: Callable[[], Any] | None = None,
-                 play_scene: Callable[[str, float], Any] | None = None) -> None:
+                 play_scene: Callable[[str, float], Any] | None = None, lock: Any = None) -> None:
         self.play = play
         self.rig_auto = rig_auto
         self.palettes = palettes  # key -> {name, tags, moods, resolved}
@@ -654,7 +654,9 @@ class Autopilot:
         self.decisions: deque[Decision] = deque(maxlen=500)
         self._tempo_notes: deque[tuple[float, float, str]] = deque(maxlen=20)  # v26.2: tempo locks, logged on tick
         self.rng = random.Random(zlib.crc32(str(self.cfg.get("seed") or "autopilot").encode()))
-        self._lock = threading.RLock()
+        # audit H1: the app passes the show controller's lock, so a look change (this lock, then the show's) and a
+        # manual pick (the show's, then this one) can never wait on each other
+        self._lock = lock if lock is not None else threading.RLock()
         self._last_tick = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()

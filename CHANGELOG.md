@@ -2,6 +2,13 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.25.2 (unreleased)
+
+### Audit fixes, 27/12/2026
+
+#### Fixed
+- **The screen and pedals could freeze when a scene, show, look or setlist song was picked just as the Autopilot changed look.** The two took their locks in opposite orders and waited on each other: the lights held their look, but nothing answered until the app was restarted. Show picks and Autopilot changes now share one lock.
+
 ## 0.25.0 (27/12/2026)
 
 ### Added
