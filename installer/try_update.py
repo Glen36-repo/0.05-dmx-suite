@@ -51,9 +51,11 @@ def wait(what: str, ok: Callable[[], Any], seconds: float = 120) -> Any:
 
 def claudes_copies(show: Path) -> list[subprocess.Popen[bytes]]:
     """Two copies running in the background, the way Claude keeps them."""
-    two = [subprocess.Popen([str(APP.with_name("dmx-suite.exe")), "--shows", str(show), "mcp"], stdin=subprocess.PIPE,
-                            stdout=subprocess.DEVNULL) for _ in range(2)]
-    time.sleep(6)
+    two = []
+    for _ in range(2):  # one after the other: started together, they clash over the show's working copy and one quits
+        two.append(subprocess.Popen([str(APP.with_name("dmx-suite.exe")), "--shows", str(show), "mcp"],
+                                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL))
+        time.sleep(6)
     assert all(p.poll() is None for p in two), "Claude's copies didn't stay open, so this tests nothing"
     return two
 
