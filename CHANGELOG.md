@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.25.1 (27/12/2026)
+
+### Fixed
+- **Setup could freeze while Claude was open.** Claude keeps copies of the 0.05 tools running in the background. Installing, updating or uninstalling now ends them first. Restart Claude afterwards to get its tools back.
+
 ## 0.25.0 (27/12/2026)
 
 ### Added

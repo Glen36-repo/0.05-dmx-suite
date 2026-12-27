@@ -49,6 +49,15 @@ def wait(what: str, ok: Callable[[], Any], seconds: float = 120) -> Any:
     raise SystemExit(f"waited {seconds:.0f} s for: {what}")
 
 
+def claudes_copies(show: Path) -> list[subprocess.Popen[bytes]]:
+    """Two copies running in the background, the way Claude keeps them."""
+    two = [subprocess.Popen([str(APP.with_name("dmx-suite.exe")), "--shows", str(show), "mcp"], stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL) for _ in range(2)]
+    time.sleep(6)
+    assert all(p.poll() is None for p in two), "Claude's copies didn't stay open, so this tests nothing"
+    return two
+
+
 def main() -> int:
     setup, newer = (Path(a).resolve() for a in sys.argv[1:3])
     # the app starts it without administrator rights, which Windows refuses if the file itself demands them (error 740)
@@ -72,14 +81,21 @@ def main() -> int:
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], check=True)
-    before = installed_version()
     show = Path(os.environ["TEMP"]) / "try update" / "my gig.dms"  # not the installer's own show file, and with a space
     show.parent.mkdir(exist_ok=True)
+    copies = claudes_copies(show)
+    # without Windows' own closing of programs, so only our step can clear the way
+    subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS"], check=True)
+    for p in copies:
+        p.wait(5)
+    print("installed over Claude's copies")
+    before = installed_version()
     subprocess.Popen([str(APP), "--shows", str(show)],
                      env={**os.environ, "DMX_SUITE_UPDATE_URL": f"http://127.0.0.1:{srv.server_port}/latest"})
     old = wait("the app to open", lambda: call("/api/instance"))
     print("opened", old, "version", before)
     key = app_token_file().read_text(encoding="utf-8").split()[1]
+    copies = claudes_copies(show)
     print(wait("the offer", lambda: call("/api/update").get("newer") and call("/api/state")["update"]))
     try:
         print(call("/api/update/install", {"save": True}, key))
@@ -87,6 +103,8 @@ def main() -> int:
         raise SystemExit(f"refused: {e.read().decode()}") from e
     new = wait("the new version to open", lambda: (i := call("/api/instance"))["pid"] != old["pid"] and i)
     after = installed_version()
+    for p in copies:
+        p.wait(5)
     print("reopened", new, "version", after)
     if after != "99.0.0" or Path(new["show"]) != Path(old["show"]):
         raise SystemExit("it didn't come back as the new version on the same show file")
