@@ -479,14 +479,16 @@ class DmxTools:
 
     def _open(self, show: str) -> None:
         """Point the tools at a show (.dms file or folder); a .dms is read from Claude's own unpacked copy."""
-        from .package import DmsProject, is_dms, work_dir
+        from .package import DmsProject, claude_work_dir, is_dms, sweep_claude_copies
 
         self.source = show
         self.shows = Path(show)
         self.project = None
         if is_dms(self.shows):
-            self.project = DmsProject(self.shows, work_dir(self.shows, "-claude"), lock=False)
+            swept = sweep_claude_copies(self.shows)  # copies left by Claude processes that have gone
+            self.project = DmsProject(self.shows, claude_work_dir(self.shows), lock=False)  # this process's own
             self.project.open()
+            self.project.notes[:0] = swept
             self.shows = self.project.work
         self.local = ShowStore(self.shows, giglock_on)  # the app's gig lock binds offline edits too
         if self.project is not None:

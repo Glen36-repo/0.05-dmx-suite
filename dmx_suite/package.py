@@ -107,9 +107,22 @@ def _safe_name(name: str) -> bool:
     return all(p not in ("", ".", "..") and not p.startswith(".") for p in parts)
 
 
+def _open_zip(dms: Path, tries: int = 8) -> zipfile.ZipFile:
+    """Open the .dms to read. On Windows the file can't be opened for the instant another copy of the app or of
+    Claude's side is putting a newly saved one in its place ("Permission denied"): wait for it (about 1.4 s in all)."""
+    for n in range(tries):
+        try:
+            return zipfile.ZipFile(dms)
+        except PermissionError:
+            if n == tries - 1:
+                raise
+            time.sleep(0.05 * (n + 1))
+    raise AssertionError  # not reached
+
+
 def read_manifest(dms: Path) -> dict[str, Any]:
     try:
-        with zipfile.ZipFile(dms) as z:
+        with _open_zip(Path(dms)) as z:
             return _manifest(z, dms)
     except (zipfile.BadZipFile, OSError) as e:
         raise DmsError(f"{Path(dms).name} isn't a show file (.dms): {e}") from e
@@ -133,7 +146,7 @@ def unpack(dms: Path, folder: Path) -> dict[str, Any]:
     Only .yaml files and the manifest are taken; anything unsafe refuses the whole file."""
     dms, folder = Path(dms), Path(folder)
     try:
-        z = zipfile.ZipFile(dms)
+        z = _open_zip(dms)
     except (zipfile.BadZipFile, OSError) as e:
         raise DmsError(f"{dms.name} isn't a show file (.dms): {e}") from e
     with z:
@@ -258,6 +271,41 @@ def drop_lock(dms: Path) -> None:
 def work_dir(dms: Path, tag: str = "") -> Path:
     key = hashlib.sha1(str(Path(dms).resolve()).lower().encode()).hexdigest()[:12]
     return data_dir() / "open" / f"{Path(dms).stem}-{key}{tag}"
+
+
+CLAUDE_TAG = "-claude"
+
+
+def claude_work_dir(dms: Path) -> Path:
+    """Claude's (the MCP side's) own working copy of a .dms: one per process. Claude Desktop can start two copies
+    of the MCP side at the same moment; with one folder between them, each unpacked over the other while it was
+    being read ("... has no show files to save", a file not found) and one of them quit, taking its tools with it."""
+    return work_dir(dms, f"{CLAUDE_TAG}-{os.getpid()}")
+
+
+def sweep_claude_copies(dms: Path) -> list[str]:
+    """Remove the working copies left by Claude processes that have gone. One that held changes never packed into
+    the .dms is kept first as a "(recovered ...)" file beside it, as opening a show does. Returns notes on those."""
+    base = work_dir(dms, CLAUDE_TAG)
+    notes: list[str] = []
+    try:
+        found = [d for d in base.parent.iterdir() if d.name.startswith(base.name + "-")]
+    except OSError:
+        return notes
+    for d in found:
+        pid = d.name[len(base.name) + 1:]
+        if not pid.isdigit() or int(pid) == os.getpid() or pid_alive(int(pid)):
+            continue
+        try:
+            st = json.loads((d / DmsProject.STATE).read_text(encoding="utf-8"))
+            if show_files(d) and st.get("content") and content_hash(d) != st["content"]:
+                kept = recovered_name(Path(dms))
+                pack(d, kept)
+                notes.append(f"changes that weren't saved into {Path(dms).name} were kept as {kept.name}")
+        except (OSError, ValueError, AttributeError, DmsError):  # no state, or another copy is sweeping it too
+            pass
+        shutil.rmtree(d, ignore_errors=True)
+    return notes
 
 
 def recovered_name(dms: Path) -> Path:

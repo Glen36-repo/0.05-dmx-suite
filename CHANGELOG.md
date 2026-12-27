@@ -15,10 +15,11 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 - **One bad MIDI action no longer ends the message.** An action that hit an error (a show that was deleted, a light that's gone) stopped the input's other actions and left no row in the monitor. It's now logged, shown as the result and the rest still run. The same for a message from a node that the app can't read, and for anything listening to the nodes.
 - **Web connections that go quiet are closed after 2 minutes**, so a phone that wandered off can't hold one for good, and other websites can't show the app's screens inside a frame.
 - **sACN:** closing the output (quit, a rig or output change) now tells receivers the stream has ended, so they go to their no-signal setting at once and not after the 2.5 second timeout.
+- **Claude's tools could go missing when Claude started two copies of its DMX Suite side at once.** Both unpacked the show file into one working folder, each over the other, and one quit ("... has no show files to save"). Each copy now has its own working copy (removed once that copy has gone; changes it never saved are kept as a "(recovered ...)" file, as before), and a show file that's being saved by another copy at that instant is waited for.
 - **A backup id is checked** before Restore uses it: only the name of a folder in `.backups`.
 
 #### Changed
-- **A new version is published only after every check has passed.** The installer build ran the tests on Windows only; the browser tests, the Linux tests and the firmware build could be failing and the release still went out to every installed copy. It now waits for those on the same commit.
+- **A new version is published only after every check has passed.** The installer build ran the tests on Windows only; the browser tests, the Linux tests and the firmware build could be failing and the release still went out to every installed copy. It now waits for those on the same commit. A browser test that fails is run once more by itself before the run counts as failed (two of them fail now and then with no code changed).
 - Less work per look: the look quality rules (`quality.yaml`) are read when the file changes, not for every look the Autopilot plays.
 - Manual: which Wi-Fi to use for phones (the link is plain `http`), and OSC's `allow` on shared networks.
 
