@@ -51,7 +51,6 @@ class NodeMidiOut:
         self.sent += 1
 
 
-_outs: dict[int, NodeMidiOut] = {}
 def _always() -> bool:
     return True
 
@@ -63,7 +62,13 @@ def node_out(link: NodeLink) -> NodeMidiOut | None:
     """The link's MIDI out port while a 0.4 node is connected, else None."""
     if link.node_fw is None or tuple(link.node_fw) < MIN_FW:
         return None
-    return _outs.setdefault(id(link), NodeMidiOut(link))
+    # kept on the link itself (audit L5: a table by id(link) held every closed link for good, and a new link that
+    # was given a closed one's id got its port, sending to the dead link)
+    out: NodeMidiOut | None = getattr(link, "_midi_out", None)
+    if out is None:
+        out = NodeMidiOut(link)
+        link._midi_out = out  # type: ignore[attr-defined]
+    return out
 
 
 def port_name(link: NodeLink, mac: bytes) -> str:
