@@ -226,6 +226,10 @@ def control(app: App, cmd: str, a: dict[str, Any]) -> Any:
 # --------------------------------------------------------------------------- handler
 
 
+IDLE_TIMEOUT_S = 120.0
+CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+
+
 def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any = None,
                  feed: LiveFeed | None = None, app_token: str = "") -> type[BaseHTTPRequestHandler]:
     live = feed or LiveFeed(app.snapshot)
@@ -233,6 +237,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
     class Handler(BaseHTTPRequestHandler):
         server_version = "dmx-suite"
         protocol_version = "HTTP/1.1"
+        # audit L8: a connection that says nothing for this long is closed (the live feeds set their own, shorter).
+        # Each connection has a thread: with no limit, a phone that wandered off or a half-sent request kept its
+        # thread for good.
+        timeout = IDLE_TIMEOUT_S
 
         def log_message(self, fmt: str, *args: Any) -> None:  # quiet console
             log.debug("%s " + fmt, self.client_address[0], *args)
@@ -300,6 +308,10 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
+            # audit L9: no other site can put the app's screens in a frame and steer taps onto them (the app
+            # frames its own manual, so same origin is allowed), nor load plug-ins or re-base its links
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("Content-Security-Policy", CSP)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
