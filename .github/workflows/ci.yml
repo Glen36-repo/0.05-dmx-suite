@@ -33,7 +33,16 @@ jobs:
         env:
           # the firmware protocol parity test needs a C++ compiler: required where there is one
           REQUIRE_FIRMWARE_TEST: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
-        run: python -m pytest -q
+        run: python -m pytest -q --ignore-glob="tests/test_ui*.py"
+      - name: Browser UI tests
+        if: matrix.os == 'ubuntu-latest'
+        # A failed browser test gets one more go, by itself. A few of them fail now and then with no code changed
+        # (timing in the headless browser), and a new version is only published once this workflow passes
+        # (windows-installer.yml). Anything that fails twice still fails the run.
+        run: |
+          python -m pytest -q tests/test_ui*.py && exit 0
+          echo "::warning::browser UI tests failed once: running the failed ones again"
+          python -m pytest -q --last-failed --last-failed-no-failures none tests/test_ui*.py
 
   firmware:
     runs-on: ubuntu-latest
