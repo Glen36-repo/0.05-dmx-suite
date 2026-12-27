@@ -93,7 +93,9 @@ var
   Line, Path: String;
 begin
   try
-    Found := CreateOleObject('WbemScripting.SWbemLocator').ConnectServer('.', 'root\cimv2').ExecQuery('SELECT * FROM Win32_Process WHERE Name = "dmx-suite.exe"');
+    Found := CreateOleObject('WbemScripting.SWbemLocator');
+    Found := Found.ConnectServer('.', 'root\cimv2');
+    Found := Found.ExecQuery('SELECT * FROM Win32_Process WHERE Name = "dmx-suite.exe"');
     for I := 0 to Found.Count - 1 do begin
       One := Found.ItemIndex(I);
       if VarIsNull(One.CommandLine) or VarIsNull(One.ExecutablePath) then
