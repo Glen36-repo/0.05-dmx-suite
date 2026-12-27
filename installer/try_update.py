@@ -51,6 +51,8 @@ def wait(what: str, ok: Callable[[], Any], seconds: float = 120) -> Any:
 
 def main() -> int:
     setup, newer = (Path(a).resolve() for a in sys.argv[1:3])
+    # the app starts it without administrator rights, which Windows refuses if the file itself demands them (error 740)
+    assert b"asInvoker" in newer.read_bytes() and b"requireAdministrator" not in newer.read_bytes(), "wrong manifest"
 
     class Page(SimpleHTTPRequestHandler):
         def __init__(self, *a: Any) -> None:

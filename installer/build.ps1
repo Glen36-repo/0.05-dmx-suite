@@ -40,6 +40,7 @@ $smokeDms = Join-Path $env:TEMP "dmx-suite-smoke\smoke.dms"
 & dist\dmx-suite\dmx-suite.exe pack shows $smokeDms; Check "pack a .dms"
 & dist\dmx-suite\dmx-suite.exe --shows $smokeDms check; Check ".dms show file check"
 & dist\dmx-suite\dmx-suite.exe --shows $smokeDms app --sim --fresh --port 8597 --smoke-test 10
+if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $env:LOCALAPPDATA "0.05 DMX Suite\logs\desktop.log") -Tail 60 -ErrorAction SilentlyContinue }
 Check "desktop app smoke test (.dms)"
 
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
