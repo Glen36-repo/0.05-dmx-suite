@@ -29,7 +29,7 @@
   <button class="lock" id="giglock" data-i18n="top.giglock" data-i18n-title="top.giglock_tip"></button>
   <button class="bell" id="bell" data-i18n-title="alerts.bell_tip"><span aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></span><span id="bell-count"></span></button>
 </header>
-<div class="health-row"><div class="health" id="health" data-i18n-title="top.health_tip"></div><button type="button" class="info" data-info="top.status" aria-expanded="false">ⓘ</button></div>
+<div class="health-row"><div class="health" id="health" data-i18n-title="top.health_tip"></div><button type="button" class="info" data-info="top.status" aria-expanded="false">ⓘ</button><button type="button" class="mini hidden" id="update-chip"></button></div>
 <div class="banners" id="banners" aria-live="assertive"></div>
 <div class="alerts-panel hidden" id="alerts-panel">
   <div class="row"><h2><span data-i18n="alerts.title"></span> <button type="button" class="info" data-info="top.alerts" aria-expanded="false">ⓘ</button></h2><span class="grow"></span>
@@ -936,7 +936,8 @@
       <h2 data-i18n="setup.updates"></h2>
       <div class="row wrap">
         <button id="update-check" data-i18n="setup.update_check"></button>
-        <span class="muted" id="update-result"></span>
+        <button id="update-install" class="primary hidden"></button>
+        <span class="muted" id="update-result" role="status"></span>
       </div>
       <h2 data-i18n="wizard.title"></h2>
       <div class="row wrap"><button id="wizard-open" data-i18n="wizard.open"></button><span class="muted" data-i18n="wizard.open_help"></span></div>

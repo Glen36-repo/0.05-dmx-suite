@@ -420,10 +420,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, {"settings": settings.load(), "themes": settings.themes(),
                                         "first_run": first, "show_set_up": set_up,
                                         "offer_wizard": first and not set_up})  # v26 A2 (#90)
-            if path == "/api/update":  # only when the user asks (UI button); check only, nothing installed
-                from ..update import check
-
-                return self._json(200, check())
+            if path == "/api/update":  # check only, nothing installed
+                return self._json(200, app.updater.check())
             if path == "/api/devices":
                 return self._json(200, app.devices())
             if path == "/api/interfaces":  # setup wizard: what's plugged in
@@ -742,6 +740,16 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return {"ok": True, **app.close_other_copy(int(b["pid"]), bool(b.get("confirm")))}
             raise ApiError(404, f"unknown instance action {action!r}")
 
+        def _update(self, b: dict) -> dict[str, Any]:
+            """Install the update that was found (the page has asked). `save`: save the show just before closing."""
+            if not self._local():
+                raise PermissionError("only on the laptop")
+            save = bool(b.get("save"))
+            if app.unsaved() and not (save or b.get("discard")):
+                raise ApiError(409, f"unsaved changes in {app.project.name}: save them first")
+            app.updater.install(lambda: app.save_project() if save and app.unsaved() else None)
+            return {"ok": True}
+
         def _project(self, action: str, b: dict) -> dict[str, Any]:
             from ..package import DmsError, create, is_dms, pack
             from ..paths import bundled_shows
@@ -1010,6 +1018,8 @@ def make_handler(app: App, token: str, access: Access, claude: str, on_lan: Any 
                 return self._json(200, self._ofl_import(body))
             if path.startswith("/api/project/") and method == "POST":
                 return self._json(200, self._project(path.rsplit("/", 1)[1], body))
+            if path == "/api/update/install" and method == "POST":
+                return self._json(200, self._update(body))
             if path.startswith("/api/instance/") and method == "POST":  # G5: second launch, switch prompt, other copy
                 return self._json(200, self._instance(path.rsplit("/", 1)[1], body))
             if path in ("/api/undo", "/api/redo", "/api/undo/claude") and method == "POST":

@@ -43,11 +43,15 @@ A phone stays signed in until it's unused for 12 hours (changeable), the PIN cha
 
 ## Updates
 
-```bash
-dmx-suite update-check
-```
+With internet, the app looks for a new version shortly after it opens. If there is one, **Update to …** appears beside the status strip and on **Setup**. It never updates by itself.
 
-It only checks; installing a new version is up to you. Show files from an older version are upgraded automatically the first time the new version runs, and the originals are kept in `.backups`.
+1. Press **BLACKOUT**. It won't update while lights are on, or with gig lock on.
+2. Press **Update to …** and confirm. Say **Yes** when Windows asks.
+3. The app closes, updates and opens again on the same show file, the way it always starts, so the lights may come on.
+
+If the download fails or you say No to Windows, nothing changes and the app stays open. If you use Claude Desktop with the 0.05 tools, restart it afterwards.
+
+Show files from an older version are upgraded automatically the first time the new version runs, and the originals are kept in `.backups`.
 
 ## Connect to Claude (optional)
 

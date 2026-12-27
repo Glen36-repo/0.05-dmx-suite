@@ -45,4 +45,10 @@ Check "desktop app smoke test (.dms)"
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 & $iscc "/DAppVersion=$version" installer\dmx-suite.iss; Check "Inno Setup"
+# GitHub's machine only, it installs for real: does the installed app update itself to a pretend 99.0.0?
+if ($env:CI) {
+    & $iscc /Q "/DAppVersion=99.0.0" /Odist\next installer\dmx-suite.iss; Check "Inno Setup (99.0.0)"
+    & .build-venv\Scripts\python.exe installer\try_update.py "dist\0.05-DMX-Suite-Setup-$version.exe" "dist\next\0.05-DMX-Suite-Setup-99.0.0.exe"
+    Check "update from inside the app"
+}
 Write-Host "Installer: dist\0.05-DMX-Suite-Setup-$version.exe"

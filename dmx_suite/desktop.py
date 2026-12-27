@@ -239,6 +239,19 @@ class Desktop:
         self.close_3d()  # v13: closing the main app closes the 3D windows too
         self.window.destroy()
 
+    def update(self, setup: Path) -> bool:
+        """Run a downloaded installer. Once the user has said Yes to Windows, close, so it can replace this app; it
+        opens the new one. Unsaved changes were asked about on the page."""
+        from .update import run_installer
+
+        if not run_installer(setup, self.session.app.current_show_path()):
+            return False
+        log.info("closing for the update")
+        self.quitting = True
+        self.close_3d()
+        self.window.destroy()
+        return True
+
     # ------------------------------------------------------------------ v13: the 3D view window(s)
 
     def screens(self) -> list[dict[str, int]]:
@@ -392,6 +405,10 @@ class Desktop:
         if app is not None:  # v13: MIDI open_3d / Claude open_3d ask the shell
             app.open_3d_hook = lambda view="1": self.open_3d(view)
             app.front_hook = self.open  # G5: a second launch brings this window to the front
+            if sys.platform == "win32" and getattr(sys, "frozen", False) and self.guard is not None:
+                # the installed app only, not the simulator: the installer waits for this copy's instance lock to go
+                app.updater.install_hook = self.update
+                app.updater.check_later()
         self.tray = make_tray(self.open, self.blackout, self.is_blackout, self.quit)
         return 0
 

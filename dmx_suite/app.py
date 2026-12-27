@@ -217,6 +217,9 @@ class App:
 
         self.instance: dict[str, Any] = {"lock": None, "notice": None, "notice_at": None, "switch": None}
         self.front_hook: Any = None
+        from .update import Updater
+
+        self.updater = Updater(self.update_blocked)
         self.instance_alive = _instance.pid_alive
         self.instance_kill = _instance._kill
         self.store = ShowStore(files.root, self._store_locked)
@@ -440,6 +443,16 @@ class App:
     def require_unlocked(self, what: str) -> None:
         if self.gig_lock:
             raise LockedError(f"gig lock is on: {what} isn't allowed")
+
+    def update_blocked(self) -> str | None:
+        """Why the app can't close for an update now: never while lights are live."""
+        e = self.engine
+        if self.gig_lock:
+            return "gig lock is on"
+        dark = e.blackout or (e.rig.profile.master_gate and not e.master)
+        if self.output_connected() and not dark:
+            return "the lights are on: press BLACKOUT first"
+        return None
 
     # ------------------------------------------------------------------ health
 
@@ -5895,6 +5908,7 @@ class App:
             "node_setup": self.node_setup,
             "alerts": self._recent_alerts(),
             "alert_center": self.alerts_view(),
+            "update": self.updater.view(),
             "instance": self.instance_view(),  # G5: second launch notice / switch prompt
             "held_heads": self.engine.held_view(),  # H: heads held by Test / aim, and when they let go
             "autopilot": {**self.autopilot.status(e.clock()), **self.standby_status(),  # v27: standby fields too

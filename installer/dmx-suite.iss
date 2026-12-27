@@ -1,6 +1,6 @@
 ; Inno Setup script for the 0.05 DMX Suite Windows installer.
 ; Build after PyInstaller (see installer/build.ps1):
-;   iscc /DAppVersion=0.24.0 installer\dmx-suite.iss
+;   iscc /DAppVersion=0.25.0 installer\dmx-suite.iss
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -63,10 +63,43 @@ Name: "{userstartup}\0.05 DMX Suite"; Filename: "{app}\0.05 DMX Suite.exe"; Para
 Filename: "{app}\dmx-suite.exe"; Parameters: "--shows ""{code:ShowsDir}"" check"; Flags: runhidden; StatusMsg: "Setting up show files..."
 Filename: "{app}\dmx-suite.exe"; Parameters: "--shows ""{code:ShowsDir}"" claude-setup"; Flags: runhidden; StatusMsg: "Adding the 0.05 tools to Claude Desktop..."; Tasks: claude
 Filename: "{app}\0.05 DMX Suite.exe"; Parameters: "--shows ""{code:ShowsDir}"""; Description: "Open 0.05 DMX Suite now"; Flags: postinstall nowait skipifsilent
+; after an update from inside the app: open it again on the show file it had open
+Filename: "{app}\0.05 DMX Suite.exe"; Parameters: "--shows ""{param:show|{code:ShowsDir}}"""; Flags: nowait runasoriginaluser; Check: Updating
 
 [Code]
 var
   ShowsPage: TInputFileWizardPage;
+
+{ started by the app itself, see dmx_suite/update.py }
+function Updating(): Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  { runs once Windows has had its Yes: tells the app it can close }
+  if Updating() then
+    CreateMutex('0.05DMXSuiteUpdate');
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if not Updating() then
+    exit;
+  for I := 1 to 60 do begin
+    if not CheckForMutexes('Global\0.05DMXSuite') then begin
+      Sleep(2000);  { the lock goes just before the program does }
+      exit;
+    end;
+    Sleep(500);
+  end;
+  Result := '0.05 DMX Suite is still open. Close it and try again.';
+end;
 
 function DefaultShowsDir(): String;
 begin

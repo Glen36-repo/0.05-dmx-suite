@@ -84,7 +84,7 @@ export async function saveFile() {
 
 // before opening another file or starting a new one with unsaved changes: Save / Don't save / Cancel.
 // Resolves {} (nothing unsaved), {save: true}, {discard: true} or null (cancel).
-function askUnsaved() {
+export function askUnsaved() {
   if (!project?.dirty) return Promise.resolve({});
   const d = $("#unsaved-dialog");
   $("#unsaved-text").textContent = t("project.unsaved_ask", { name: project.name });

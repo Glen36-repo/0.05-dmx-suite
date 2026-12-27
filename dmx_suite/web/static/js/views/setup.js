@@ -4,6 +4,33 @@ import { $, $$, applyMotion, busy, el, remember, setOptions } from "../dom.js";
 import { t } from "../i18n.js";
 import { onLeave, onShow } from "../nav.js";
 import { live, onCatalogue, onState } from "../state.js";
+import { askUnsaved } from "./files.js";
+
+// ---------------------------------------------------------------- updates
+
+let updateSig = "";
+function renderUpdate(u) {
+  const sig = JSON.stringify(u ?? null);
+  if (sig === updateSig) return;
+  updateSig = sig;
+  const v = u?.latest, ready = u?.can_install && u.state === "idle";
+  for (const b of [$("#update-chip"), $("#update-install")]) {
+    b.classList.toggle("hidden", !ready);
+    b.textContent = v ? t("setup.update_to", { v }) : "";
+    b.onclick = installUpdate;
+  }
+  const says = u?.error || (u?.state === "downloading" ? t("setup.update_downloading", { v }) : u?.state === "installing" ? t("setup.update_installing") : "");
+  if (!says) return;
+  toast(says, !!u.error);
+  $("#update-result").textContent = says;
+}
+onState((s) => renderUpdate(s.update));
+
+async function installUpdate() {
+  if (!confirm(t("setup.update_confirm", { v: live.state.update.latest }))) return;
+  const unsaved = await askUnsaved();
+  if (unsaved) attempt(() => api("POST", "/api/update/install", unsaved));
+}
 
 // ---------------------------------------------------------------- devices plugged in (v4)
 
@@ -282,6 +309,7 @@ export function init() {
     $("#update-result").textContent = t("setup.checking");
     const r = await get("/api/update");
     const out = $("#update-result");
+    updateSig = ""; // draw what it found with the next state
     out.replaceChildren(r.message);
     if (r.newer && r.url) out.append(" ", el("a", { href: r.url, target: "_blank", rel: "noopener" }, t("setup.release_page")));
   };

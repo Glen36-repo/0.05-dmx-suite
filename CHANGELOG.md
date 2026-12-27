@@ -2,7 +2,10 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.25.0 (27/12/2026)
+
+### Added
+- **Update from inside the app.** With internet, the app looks for a new version shortly after it opens and offers **Update to …** beside the status strip and on Setup. It downloads, checks the file, updates and opens again on the same show file. It never updates by itself, and refuses while lights are on, with gig lock on, or from a phone. No internet: nothing happens. This version still has to be installed by hand; the ones after it don't.
 
 ### Gig fixes round 2, 20/12/2026 (from the 19/12 gig; plan `docs/gig-fixes-2026-12-20-plan.md`)
 

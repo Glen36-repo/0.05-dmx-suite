@@ -334,7 +334,7 @@ dmx-node-test --port COM5 identify F4:12:FA:00:A0:01
 dmx-suite update-check
 ```
 
-Says whether a newer version has been released (also `/api/update` for the UI). It only checks; installing is up to you. Nothing else is sent anywhere: no telemetry. `dmx-suite --version` shows the installed version.
+Says whether a newer version has been released (also `/api/update` for the UI). The installed app also looks once after it opens, and can update itself when you press **Update to …** (never while lights are on; see the manual). Nothing else is sent anywhere: no telemetry. `dmx-suite --version` shows the installed version.
 
 ## Firmware
 
