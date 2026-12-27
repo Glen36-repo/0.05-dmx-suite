@@ -238,8 +238,9 @@ def test_held_port_alert_has_close_the_other_copy(no_tray, monkeypatch):
             app.engine.drivers.pop()
         assert "COM4 held by 0.05 DMX Suite.exe, PID 20664" in d["detail"]
         assert d["action"] == {"id": "close_other", "pid": 20664}
-        app.alert_center.update([d])
-        banner = app.alert_center.snapshot()["banners"][0]
+        with app.alert_center._lock:  # the live feed's thread updates the alerts too (the real devices, each tick):
+            app.alert_center.update([d])  # between these two lines it cleared this one, now and then
+            banner = app.alert_center.snapshot()["banners"][0]
         assert banner["action"]["id"] == "close_other"
         with pytest.raises(ValueError, match="confirm"):
             app.close_other_copy(20664)
