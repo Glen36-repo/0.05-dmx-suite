@@ -125,3 +125,24 @@ def test_never_while_lights_are_live(running, releases):  # noqa: F811
     assert app.update_blocked() is None
     app.gig_lock = True
     assert "gig lock" in app.update_blocked()
+
+
+def test_it_keeps_looking_while_open_but_not_during_an_update():
+    u, seen = update.Updater(lambda: None), []
+
+    def look():
+        seen.append(u.state)
+        if len(seen) == 3:
+            raise SystemExit  # ends the thread
+        return {"message": ""}
+
+    u.check = look
+    u.state = "downloading"
+    u.check_later(0, 0.02)
+    time.sleep(0.2)
+    assert not seen
+    settle_by = time.monotonic() + 5
+    u.state = "idle"
+    while len(seen) < 3 and time.monotonic() < settle_by:
+        time.sleep(0.01)
+    assert len(seen) == 3

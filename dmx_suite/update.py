@@ -1,6 +1,6 @@
 """Updates: asks the release page which version is newest, and installs it when the user presses Update.
 
-The installed app looks once, shortly after it opens; no internet is not an error. Nothing is downloaded until the
+The installed app looks shortly after it opens, then every four hours; no internet is not an error. Nothing is downloaded until the
 user presses Update, and it's refused while lights are live (`App.update_blocked`), before and after the download.
 The installer's SHA-256 has to match the one GitHub gives. Nothing is sent but the request itself (no telemetry).
 The address can be changed with DMX_SUITE_UPDATE_URL (a GitHub "latest release" API address).
@@ -34,6 +34,7 @@ AGENT = "0.05-DMX-Suite-update-check"
 ASSET = re.compile(r"0\.05-DMX-Suite-Setup-[\d.]+\.exe")
 STARTED_MUTEX = "0.05DMXSuiteUpdate"
 CHECK_AFTER_S = 15.0  # let the show start first
+CHECK_EVERY_S = 4 * 3600.0  # the app can stay open for days
 
 log = logging.getLogger(__name__)
 
@@ -130,10 +131,13 @@ class Updater:
             self.found = r if r["newer"] and r["file"] else None
         return r
 
-    def check_later(self, after_s: float = CHECK_AFTER_S) -> None:
+    def check_later(self, after_s: float = CHECK_AFTER_S, every_s: float = CHECK_EVERY_S) -> None:
         def go() -> None:
             time.sleep(after_s)
-            log.info("update check: %s", self.check()["message"])
+            while True:
+                if self.state == "idle":
+                    log.info("update check: %s", self.check()["message"])
+                time.sleep(every_s)
 
         threading.Thread(target=go, name="update-check", daemon=True).start()
 

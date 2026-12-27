@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+- The app keeps looking for updates while it's open, every four hours. Before, it only looked once, after opening.
+
 ## 0.25.2 (27/12/2026)
 
 ### Audit fixes, 27/12/2026

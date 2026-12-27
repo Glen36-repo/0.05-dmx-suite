@@ -45,7 +45,7 @@ A phone stays signed in until it's unused for 12 hours (changeable), the PIN cha
 
 ## Updates
 
-With internet, the app looks for a new version shortly after it opens. If there is one, **Update to …** appears beside the status strip and on **Setup**. It never updates by itself.
+With internet, the app looks for a new version shortly after it opens, then every four hours while it's open. If there is one, **Update to …** appears beside the status strip and on **Setup**. It never updates by itself.
 
 1. Press **BLACKOUT**. It won't update while lights are on, or with gig lock on.
 2. Press **Update to …** and confirm. Say **Yes** when Windows asks.
