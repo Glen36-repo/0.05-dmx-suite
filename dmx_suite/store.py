@@ -1118,8 +1118,8 @@ class ShowStore:
         where they were apart). Only x / y / z of those points change; everything else stays (backed up first)."""
         offer = self.point_places_backup()
         if backup_id and (offer is None or offer["id"] != backup_id):
-            f = self.root / BACKUPS / str(backup_id) / "points.yaml"
-            if "/" in str(backup_id) or ".." in str(backup_id) or not f.exists():
+            f = self._backup_dir(backup_id) / "points.yaml"
+            if not f.exists():
                 raise StoreError(f"no points.yaml in backup {backup_id}")
             pts = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("points") or {}
             shared = [n for g in self.shared_point_places() for n in g]
@@ -2053,6 +2053,15 @@ class ShowStore:
                 continue
         return None
 
+    def _backup_dir(self, backup_id: Any) -> Path:
+        """Audit L1: a backup id is one folder name inside .backups. The old check (no "/" or "..") let a full Windows
+        path through (`C:\\somewhere`), and joining a path to an absolute one gives the absolute one."""
+        bid = str(backup_id or "")
+        base = (self.root / BACKUPS).resolve()
+        if not bid or bid in (".", "..") or any(c in bid for c in '/\\:') or (base / bid).resolve().parent != base:
+            raise StoreError("bad backup id")
+        return base / bid
+
     def backups(self, limit: int = 50) -> list[dict[str, Any]]:
         bdir = self.root / BACKUPS
         out = []
@@ -2107,8 +2116,7 @@ class ShowStore:
 
     def restore(self, backup_id: str, file: str) -> str:
         """Put one file back as it was before that change (validated like any write)."""
-        if "/" in backup_id or ".." in backup_id:
-            raise StoreError("bad backup id")
+        self._backup_dir(backup_id)
         if not file.endswith(".yaml"):
             raise StoreError("only show files (.yaml) can be restored")
         src = (self.root / BACKUPS / backup_id / file).resolve()

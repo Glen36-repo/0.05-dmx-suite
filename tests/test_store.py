@@ -278,3 +278,12 @@ def test_claude_list_fixtures_shows_channel_ranges():
     rows = {f["id"]: f for f in yaml.safe_load(tools.list_fixtures())["fixtures"]}
     bar = rows["bar_2"]
     assert bar["channels"] == f"{bar['address']}-{bar['address'] + 23}"  # LCB803: 24 channels
+
+
+@pytest.mark.parametrize("bid", ["C:\\Users\\someone\\Documents", "C:secrets", "..", "a/b", "a\\b", "", ".", "/etc"])
+def test_restore_takes_only_a_backup_folder_name(store, bid):
+    """Audit 27/12/2026 L1: a full Windows path as the backup id used to reach files outside the show."""
+    with pytest.raises(StoreError, match="bad backup id"):
+        store.restore(bid, "scenes/blue_chase.yaml")
+    with pytest.raises(StoreError, match="bad backup id|no points.yaml"):
+        store.restore_point_places(bid or "x/y")
