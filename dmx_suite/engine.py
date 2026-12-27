@@ -32,6 +32,7 @@ from .testpattern import TestPattern
 log = logging.getLogger(__name__)
 
 FRAME_HZ = 40
+STALL_S = 2.0  # audit M1: the loop silent this long = stalled (the 0.05 node's own fallback time)
 WHITE: Colour = {"red": 1.0, "green": 1.0, "blue": 1.0, "white": 1.0}
 
 
@@ -130,6 +131,10 @@ class Engine:
         self._last_tick = now
         self._wake = threading.Event()
         self._stop = threading.Event()
+        self._beat = time.monotonic()  # audit M1: when the loop last went round (real time, not the show clock)
+        self._stalled = False
+        self.stalls = 0
+        self._watchdog: threading.Thread | None = None
         self._thread: threading.Thread | None = None
 
     # ------------------------------------------------------------------ live rig changes (R7)
@@ -417,8 +422,11 @@ class Engine:
             return
         self._stop.clear()
         self._end_timer = high_res()  # 1 ms timer on Windows while running
+        self._beat = time.monotonic()
         self._thread = threading.Thread(target=self._run, name="engine", daemon=True)
         self._thread.start()
+        self._watchdog = threading.Thread(target=self._watch, name="engine-watchdog", daemon=True)
+        self._watchdog.start()
 
     def loop_step(self, next_tick: float) -> tuple[float, float]:
         """One pass of the loop: tick if a frame is due (the 40 Hz grid) or a flash has just ended.
@@ -436,6 +444,7 @@ class Engine:
     def _run(self) -> None:
         next_tick = self.clock()
         while not self._stop.is_set():
+            self._beat = time.monotonic()
             self._wake.clear()  # before looking, so a change made meanwhile wakes the wait at once
             try:
                 next_tick, wait = self.loop_step(next_tick)
@@ -444,14 +453,86 @@ class Engine:
                 next_tick, wait = self.clock() + 1 / FRAME_HZ, 1 / FRAME_HZ
             self._wake.wait(wait)
 
+    # ------------------------------------------------------------------ haze when the loop isn't there (audit M1, M2)
+
+    def haze_off_frames(self) -> dict[int, bytes] | None:
+        """The last good frame with every haze output at off, or None when none is on. The haze limits (max on,
+        rest, auto off) only run from the loop, and a USB DMX interface, an Art-Net or sACN node keeps putting out
+        the last frame it was given: without the loop, nothing else would ever turn the machine off. Takes no lock
+        (the watchdog calls it while the loop may be stuck holding one)."""
+        frames = {u: bytearray(f) for u, f in dict(self.frames).items()}
+        on = False
+        for fx in self.rig.fixtures:
+            if fx.type.kind != Kind.HAZE or fx.universe not in frames:
+                continue
+            for ch in fx.type.channels:
+                if ch.role != "haze":
+                    continue
+                off, slot = fx.type.haze_byte(0), fx.slot(ch)
+                if slot < len(frames[fx.universe]) and frames[fx.universe][slot] != off:
+                    frames[fx.universe][slot] = off
+                    on = True
+        return {u: bytes(f) for u, f in frames.items()} if on else None
+
+    def _haze_off_now(self, flush_s: float = 0.0) -> bool:
+        frames = self.haze_off_frames()
+        if frames is None:
+            return False
+        for drv in self.drivers:
+            for uni, frame in frames.items():
+                try:
+                    drv.send(uni, frame)
+                except Exception:  # noqa: BLE001 - one dead interface must not keep the frame from the others
+                    self.driver_errors += 1
+        end = time.monotonic() + flush_s
+        for drv in self.drivers:  # let it reach the wire (stopping: the interfaces close straight after)
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            try:
+                drv.flush(left)
+            except Exception:  # noqa: BLE001
+                pass
+        return True
+
+    def check_stall(self, now: float | None = None) -> bool:
+        """Audit M1: the loop hasn't gone round for STALL_S (stuck on a lock or in a call that never returns): send
+        one frame with the haze off, once per stall. True when it did. The 0.05 node needs none of this (no frames
+        for 2 s and it runs its fallback look), but it does no harm there."""
+        now = time.monotonic() if now is None else now
+        if self._thread is None or now - self._beat < STALL_S:
+            self._stalled = False
+            return False
+        if self._stalled:
+            return False
+        self._stalled = True
+        self.stalls += 1
+        sent = self._haze_off_now()
+        log.error("the engine loop has not run for %.1f s%s", now - self._beat,
+                  ": haze turned off on every output" if sent else "")
+        return sent
+
+    def _watch(self) -> None:
+        while not self._stop.wait(0.5):
+            try:
+                self.check_stall()
+            except Exception:  # noqa: BLE001 - the watchdog itself must never die
+                log.exception("engine watchdog")
+
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
         if self._thread:
             self._thread.join(timeout=1)
             self._thread = None
+        if self._watchdog:
+            self._watchdog.join(timeout=1)
+            self._watchdog = None
         getattr(self, "_end_timer", lambda: None)()
         self._end_timer = lambda: None
+        # audit M2: quitting, updating or switching show file with the haze on: an interface that holds its last
+        # frame (and a machine that holds its last level when the DMX stops) would leave it on with nothing watching
+        self._haze_off_now(flush_s=0.5)
         for d in self.drivers:
             d.close()
 

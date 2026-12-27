@@ -342,6 +342,16 @@ class EnttecOpenDriver(OutputDriver):
         self._frame = bytes(frame[:SLOTS]).ljust(SLOTS, b"\x00")  # always 512 slots
         self._new.set()
 
+    def flush(self, timeout: float = 2.0) -> bool:
+        """Audit M2: wait until the frame just handed over has gone out (the engine's last frame before closing). The
+        frame being written when it arrived may still be the old one, so two more frames; False = port not open."""
+        want, end = self.packets + 2, time.monotonic() + timeout
+        while self.packets < want:
+            if self._p.ser is None or self._stop.is_set() or time.monotonic() >= end:
+                return False
+            time.sleep(0.005)
+        return True
+
     def _wait_for_wire(self) -> None:
         """Don't break into the previous frame: wait until it has left the chip."""
         free_at = self._sent_at + wire_s(self._sent_slots) + WIRE_MARGIN_S

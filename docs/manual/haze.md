@@ -60,6 +60,8 @@ The **Fan** card shows for a 2-ch machine only:
 
 Scenes, shows, the Autopilot and Flash FX never set either channel (rule 5). Blackout still leaves haze running unless **Machine protection › Pause when MASTER is off or BLACKOUT is on** is on; then the haze goes to 0 and the fan idles.
 
+**When the app isn't there to look after it.** Quitting, updating or switching show file with the haze on sends one last frame with the haze off (the lights are left as they were), so a USB DMX interface or an Art-Net / sACN node that holds its last frame doesn't leave the machine running. If the app's engine ever stops running for 2 seconds, the same frame is sent to every output. A 0.05 node drops to its fallback look by itself.
+
 A show from before 19/12/2026 whose haze machine was patched with the fan on a `fixed` channel (the Z-350 as `smoke` + a fixed ch 2) is upgraded once: the machine becomes the Antari Z-350 type and the fixed value becomes the rig's **Fan level** (DMX 0 = 20 %). The original files are kept in `.backups`.
 
 ### Long pulses need a yes (from 19/12/2026)
