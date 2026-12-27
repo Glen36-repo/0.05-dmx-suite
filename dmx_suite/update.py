@@ -1,7 +1,7 @@
 """Updates: asks the release page which version is newest, and installs it when the user presses Update.
 
-The installed app looks shortly after it opens, then every four hours; no internet is not an error. Nothing is downloaded until the
-user presses Update, and it's refused while lights are live (`App.update_blocked`), before and after the download.
+The installed app looks shortly after it opens, then every four hours; no internet is not an error. Nothing is downloaded
+until the user presses Update, and it's refused while lights are live (`App.update_blocked`), before and after the download.
 The installer's SHA-256 has to match the one GitHub gives. Nothing is sent but the request itself (no telemetry).
 The address can be changed with DMX_SUITE_UPDATE_URL (a GitHub "latest release" API address).
 
