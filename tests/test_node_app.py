@@ -3,14 +3,17 @@ checks, naming confirmed by the node's own heartbeat, swapping in a spare, the r
 
 import shutil
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from dmx_suite.app import App
+from dmx_suite.fixtures import EMITTERS
 from dmx_suite.node import protocol as p
 from dmx_suite.node import sim
 from dmx_suite.output import NodeSerialDriver
+from dmx_suite.rig import HeadLimit
 from dmx_suite.showfiles import load_show
 
 SHOWS = Path(__file__).resolve().parents[1] / "shows"
@@ -59,11 +62,69 @@ def pump(app, pred, timeout=5.0):
 def test_fallback_looks_pushed_on_connect(make):
     app, drv, node = make()
     assert pump(app, lambda: app.node_setup.get("fallbacks"))
-    assert app.node_setup["fallbacks"] == {0: "ok"} and app.node_setup["fw"] == "0.4.3"
+    assert app.node_setup["fallbacks"] == {0: "ok"} and app.node_setup["fw"] == "0.5.0"
     assert node.fallbacks[0].base == app.fallback_frames()[0]  # the static look, MASTER on
     haze = next(f for f in app.engine.rig.fixtures if f.kind.value == "haze")
     assert node.fallbacks[0].base[haze.address - 1] == 0  # never haze in a fallback (rule 5)
     assert drv.link.v11
+
+
+def test_receivers_go_full_a_minute_after_losing_the_node(make):
+    app, drv, node = make()
+    rx = node.receivers[0]
+    assert pump(app, lambda: rx.lost_look is not None)
+    assert app.node_setup["lost"] == {0: "ok"}
+    t0 = rx.last_node_ms
+    rx.step(t0 + sim.RECEIVER_LOST_MS - 1)
+    assert not any(rx.frame)  # dark from 5 s, as before
+    rx.step(t0 + sim.RECEIVER_LOST_MS)
+    checked = set()
+    for f in app.engine.rig.fixtures:
+        for ch in f.type.channels:
+            v = rx.frame[f.slot(ch)]
+            checked.add(ch.role)
+            if ch.role in (*EMITTERS, "dimmer"):
+                assert v == 255, (f.id, ch.role)
+            elif ch.role in ("strobe", "fixed", "gobo"):
+                assert v == ch.default, (f.id, ch.role)  # never the strobe or reset channel
+            elif ch.role == "haze":
+                assert v == 0  # rule 5
+    assert {"red", "white", "dimmer", "strobe", "fixed", "haze"} <= checked
+    app.engine.output()  # the node is back
+    assert bytes(rx.frame) != rx.lost_look
+
+
+def test_lost_look_keeps_head_limits_and_every_profile(make):
+    app, drv, node = make()
+    rig = app.engine.rig
+    head = next(f for f in rig.fixtures if f.id == "mh_a")
+    rig.head_limits["mh_a"] = HeadLimit(tilt=(0.4, 0.6))  # the static look asks for 0.3
+    tilt = next(c for c in head.type.channels if c.role == "tilt")
+    before = app.lost_frames()[0]
+    assert before[head.slot(tilt)] == int(0.4 * 65535) >> 8
+    rig.profile = replace(rig.profile, master_gate=False)  # "Generic": no MASTER on/off
+    assert app.lost_frames()[0] == before
+
+
+def test_lost_look_follows_a_moved_haze_machine(make):
+    app, drv, node = make()
+    rx = node.receivers[0]
+    assert pump(app, lambda: rx.lost_look is not None)
+    path = app.files.root / "fixtures.yaml"
+    text = path.read_text(encoding="utf-8")
+    assert "address: 156}" in text and rx.lost_look[199] == 0
+    path.write_text(text.replace("address: 156}", "address: 153}").replace(
+        "type: kick_rgb,    address: 153}", "type: kick_rgb,    address: 200}"), encoding="utf-8")
+    app.reload()
+    assert pump(app, lambda: rx.lost_look[199] == 255)
+    assert rx.lost_look[152] == 0  # was the kick light, is the smoke machine now
+
+
+def test_older_node_isnt_sent_a_lost_look(make, monkeypatch):
+    monkeypatch.setattr(sim, "FW_VERSION", (0, 4, 3))
+    app, drv, node = make()
+    assert pump(app, lambda: "lost" in app.node_setup)
+    assert app.node_setup["lost"] == {} and not node.lost_looks and node.parser.crc_errors == 0
 
 
 def test_old_firmware_is_flagged_and_still_works(make, monkeypatch):

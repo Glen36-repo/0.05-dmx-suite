@@ -16,10 +16,12 @@ from typing import Any
 
 from . import protocol as p
 
-FW_VERSION = (0, 4, 3)
+FW_VERSION = (0, 5, 0)
 HEARTBEAT_MS = 1000
 RECEIVER_ONLINE_MS = 5500  # firmware config.h; the app's offline_after_s
 DEFAULT_HOLD_MS = 2000
+RECEIVER_SILENCE_MS = 5000  # firmware config.h: black after this long without the node...
+RECEIVER_LOST_MS = 60000  # ...and the lost look after this long
 
 
 @dataclass
@@ -39,6 +41,8 @@ class SimReceiver:
     got: int = 0
     missed: int = 0
     measured_loss: int | None = None  # what the last heartbeat reported
+    lost_look: bytes | None = None  # firmware 0.5: from the node, for when it's gone
+    last_node_ms: int | None = None  # anything from the node, any universe
 
     @property
     def active_universe(self) -> int:
@@ -46,6 +50,7 @@ class SimReceiver:
 
     def hear(self, universe: int, seq: int, frame: bytes | bytearray, now: int, rng: random.Random) -> None:
         """One radio DMX packet (all its chunks) for `universe`, as the AtomS3 handles it."""
+        self.last_node_ms = now
         if universe != self.active_universe:
             return  # another universe: not counted, so it can't look like loss
         if rng.random() * 100 < self.loss_pct:
@@ -58,6 +63,14 @@ class SimReceiver:
         self.last_seq = seq
         self.frame[:] = frame
         self.last_data_ms = now
+
+    def step(self, now: int) -> None:
+        """The node gone: black, then the lost look (as the receiver's loop())."""
+        if self.last_data_ms is not None and self.last_node_ms is not None:
+            if self.lost_look is not None and now - self.last_node_ms >= RECEIVER_LOST_MS:
+                self.frame[:] = self.lost_look
+            elif now - self.last_data_ms >= RECEIVER_SILENCE_MS:
+                self.frame[:] = bytes(p.DMX_CHANNELS)
 
     def take_loss(self) -> int:
         total = self.got + self.missed
@@ -123,6 +136,7 @@ class SimNode:
         self.identify_until_ms = 0
         self.dmx_packets_sent = 0  # wire packets, incremented on every immediate send
         self.fallbacks: dict[int, p.FallbackLook] = {}  # universe -> look (0.2: up to MAX_FALLBACKS)
+        self.lost_looks: dict[int, bytes] = {}  # universe -> lost look (0.5), passed on to its receivers
         self.frames: dict[int, bytearray] = {}  # universe -> last frame (keep-alive)
         self.seen_ms: dict[int, int] = {}
         self.radio_seq: dict[int, int] = {}
@@ -232,6 +246,18 @@ class SimNode:
                 self._nak(t, p.AckCode.BAD_LENGTH)
                 return
             self._ack(t, self._set_fallback(pl[0], got[0][1:]), got[1])
+        elif t == p.MsgType.SET_LOST_UNIVERSE:
+            got = p.split_request(pl, 1 + p.DMX_CHANNELS)
+            if got is None:
+                self._nak(t, p.AckCode.BAD_LENGTH)
+                return
+            u = got[0][0]
+            full = u not in self.lost_looks and len(self.lost_looks) >= p.MAX_FALLBACKS
+            if u >= p.MAX_UNIVERSES or full:
+                self._ack(t, p.AckCode.BAD_VALUE, got[1])
+                return
+            self.lost_looks[u] = got[0][1:]
+            self._ack(t, p.AckCode.OK, got[1])
         elif t == p.MsgType.SET_CHANNEL:
             got = p.split_request(pl, 1)
             if got is None:
@@ -302,6 +328,8 @@ class SimNode:
             # unassigned receivers follow universe 0 so a fresh single-universe rig works
             if r.online and r.channel == self.channel:
                 r.hear(universe, seq, frame, now, self.rng)
+                if r.active_universe in self.lost_looks:
+                    r.lost_look = self.lost_looks[r.active_universe]
 
     def step(self) -> None:
         now = self.now()
@@ -323,6 +351,8 @@ class SimNode:
             for u in range(p.MAX_UNIVERSES):
                 if u == own or self._active(u, now):
                     self._radio_frame(u, self.frames.get(u, bytearray(p.DMX_CHANNELS)), now)
+        for r in self.receivers:
+            r.step(now)
         # heartbeats
         if not self._announced:
             self.out += p.heartbeat_msg(self.heartbeat(), announce=True)

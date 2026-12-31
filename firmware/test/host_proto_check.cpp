@@ -84,6 +84,32 @@ int main() {
     printf("broadcast %d%d\n", (int)radio::is_broadcast(all), (int)radio::is_broadcast(mac));
   }
 
+  // firmware 0.5 (v1.3): the lost look, from the laptop and as a receiver collects it
+  {
+    static uint8_t lost[1 + DMX_CHANNELS + 1];
+    lost[0] = 2;
+    memset(lost + 1, 0xFF, DMX_CHANNELS);
+    lost[1 + DMX_CHANNELS] = 9;  // request id
+    hex("set_lost", out, encode(out, MSG_SET_LOST_U, lost, sizeof(lost)));
+    printf("set_lost_known %d\n", (int)known_type(MSG_SET_LOST_U));
+    static radio::LostLook l;
+    static uint8_t a[171], b[171];
+    memset(a, 1, sizeof(a));
+    memset(b, 2, sizeof(b));
+    printf("lost_look ");
+    l.add(5, 0, a, 171); l.add(5, 171, a, 171);
+    printf("%d", (int)l.ready);  // a chunk short
+    l.add(6, 342, b, 170);  // a new version: the old one's chunks don't count towards it
+    printf("%d", (int)l.ready);
+    l.add(6, 0, b, 171); l.add(6, 171, b, 171);
+    printf("%d %d%d%d ", (int)l.ready, l.look[0], l.look[200], l.look[511]);
+    l.add(7, 0, a, 171);  // part of the next: the whole one stays
+    printf("%d%d ", (int)l.ready, l.look[0]);
+    l.add(7, 400, a, 171);  // off the end: ignored
+    l.clear();
+    printf("%d\n", (int)l.ready);
+  }
+
   buf[0] = 0;
   for (int i = 0; i < 512; i++) buf[1 + i] = i & 0xFF;
   hex("frame", out, encode(out, MSG_DMX_FRAME, buf, 513));

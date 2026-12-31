@@ -1,4 +1,4 @@
-# 0.05 node link protocol (v1.2)
+# 0.05 node link protocol (v1.3)
 
 USB serial between the laptop and the CoreS3 SE node, and ESP-NOW between the node and the AtomS3 Lite receivers. Python side: `dmx_suite/node/protocol.py`. Firmware side: `firmware/include/proto.h`. Both must match this file; `tests/test_firmware_proto.py` checks the two encoders produce identical bytes.
 
@@ -41,8 +41,9 @@ The node is a USB CDC device; baud rate is ignored.
 | `0x08` | SET_FALLBACK_U | `universe u8`, then a fallback look (§3) | ACK (v1.1) |
 | `0x09` | SET_CHANNEL | `channel u8` (1–13) | ACK (v1.1) |
 | `0x0A` | MIDI_SEND | 1 to 32 bytes of whole MIDI messages, status byte included (no running status) | none; ACK `BAD_LENGTH` only if the length is wrong (v1.2, firmware 0.4) |
+| `0x0B` | SET_LOST_U | `universe u8`, `channels[512]`: the lost look (§4) for that universe's receivers | ACK (v1.3, firmware 0.5) |
 
-v1.1 request ids: SET_FALLBACK, SET_FALLBACK_U, SET_CHANNEL, ASSIGN and IDENTIFY may carry one extra byte at the end, `req u8`. The ACK then carries it as a third byte, so the laptop can tell which request an ACK answers (one that timed out can't be mistaken for the next).
+v1.1 request ids: SET_FALLBACK, SET_FALLBACK_U, SET_LOST_U, SET_CHANNEL, ASSIGN and IDENTIFY may carry one extra byte at the end, `req u8`. The ACK then carries it as a third byte, so the laptop can tell which request an ACK answers (one that timed out can't be mistaken for the next).
 
 - DMX_FRAME is output on the next DMX packet. The node does not wait for its own tick, so a drum hit reaches the wire within one DMX packet time (~23 ms worst case for 512 channels, less for shorter frames).
 - BLACKOUT holds all channels at 0 until the next DMX_FRAME. It is the panic button, so it does not time out into the fallback look.
@@ -146,6 +147,7 @@ Packets with the wrong magic, version or net_id are ignored. This keeps other ba
 | `0x02` ASSIGN | node → broadcast | `mac[6]`, `universe u8`, `name[16]` |
 | `0x03` IDENTIFY | node → broadcast | `mac[6]`, `seconds u8` |
 | `0x04` SET_CHANNEL | node → broadcast | `channel u8` (v1.1) |
+| `0x05` LOST_CHUNK | node → broadcast | as DMX_CHUNK; `seq` is the version of the lost look (v1.3) |
 | `0x10` HEARTBEAT | receiver → broadcast | heartbeat record (§2) |
 
 MIDI nodes (firmware 0.3: AtomS3 Lite + Unit MIDI, env `midi`) add one kind, sent by the MIDI node as a broadcast:
@@ -178,6 +180,7 @@ v1.2 (firmware 0.4) adds MIDI out from the laptop:
 - RSSI is measured on the receiver from the node's packets.
 - Receivers output the universe they are assigned; an unassigned receiver follows universe 0, so a fresh single-universe rig works before anything is named.
 - A receiver that hears nothing for 5 s outputs black (the node already runs the fallback look while the laptop is away, so silence means the node itself is gone).
+- **Lost look (v1.3, firmware 0.5)**: a receiver that hears no DMX_CHUNK or LOST_CHUNK from the node, on any universe, for 60 s outputs its universe's lost look until the node's next whole frame. The app works the look out from the patch (every light full on every colour, haze 0, strobe and mode channels at their defaults, heads where the static look points them within their limits) and sends it when the node connects and when the rig changes. The node (up to 4 universes, RAM only) broadcasts it one chunk every 500 ms, over and over. A receiver takes it once all three chunks of one `seq` are in, keeps it in RAM, and drops it when it's moved to another universe, so one powered up with no node about stays black. Older receivers ignore LOST_CHUNK.
 
 ## 5. Pairing key
 

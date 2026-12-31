@@ -1,4 +1,5 @@
-// 0.05 node link protocol v1.2. Spec: docs/PROTOCOL.md. Must match dmx_suite/node/protocol.py.
+// 0.05 node link protocol v1.3. Spec: docs/PROTOCOL.md. Must match dmx_suite/node/protocol.py.
+// v1.3 (firmware 0.5): the lost look (SET_LOST_U -> radio LOST_CHUNK -> what a receiver shows when the node is gone).
 // v1.2 (firmware 0.4): MIDI out (USB MIDI_SEND -> radio MIDI_TO -> MIDI nodes' DIN OUT) and a MIDI node's
 // heartbeat tail (DIN OUT source + MIDI out counters).
 // v1.1 (firmware 0.2) only adds to v1: new messages, an optional request id at the end of
@@ -41,6 +42,7 @@ enum MsgType : uint8_t {
   MSG_SET_FALLBACK_U = 0x08,  // v1.1: fallback look for one universe
   MSG_SET_CHANNEL = 0x09,     // v1.1: move the node and its receivers to another radio channel
   MSG_MIDI_SEND = 0x0A,       // v1.2: MIDI for the MIDI nodes' DIN OUT: whole MIDI messages (1..MIDI_MAX bytes)
+  MSG_SET_LOST_U = 0x0B,      // v1.3: universe + 512 channels: what its receivers show once the node is gone
   MSG_STATUS = 0x81,
   MSG_HEARTBEAT = 0x82,
   MSG_ANNOUNCE = 0x83,
@@ -57,7 +59,7 @@ enum NodeType : uint8_t { DMX_TX = 1, DMX_RX = 2, MIDI = 3 };
 enum Mode : uint8_t { LIVE = 0, FALLBACK = 1, BLACKOUT_MODE = 2 };
 
 // Parsers reject unknown types at the header so a stray 0xA5 can't stall them waiting for a bogus length.
-inline bool known_type(uint8_t t) { return (t >= 0x01 && t <= 0x0A) || (t >= 0x81 && t <= 0x87); }
+inline bool known_type(uint8_t t) { return (t >= 0x01 && t <= 0x0B) || (t >= 0x81 && t <= 0x87); }
 
 // v1.2: a MIDI node's DIN OUT source (sent in ASSIGN's universe byte, reported in its heartbeat tail)
 enum DinOut : uint8_t { DIN_OFF = 0, DIN_LAPTOP = 1, DIN_NODES = 2, DIN_BOTH = 3 };
@@ -256,6 +258,7 @@ inline void render_fallback(const Fallback& fb, uint32_t elapsed_ms, uint8_t* ou
 namespace radio {
 constexpr uint8_t MAGIC0 = 'O', MAGIC1 = '5', VERSION = 1;
 constexpr uint8_t DMX_CHUNK = 0x01, ASSIGN = 0x02, IDENTIFY = 0x03, SET_CHANNEL = 0x04, HEARTBEAT = 0x10;
+constexpr uint8_t LOST_CHUNK = 0x05;  // firmware 0.5: a DmxChunk of the lost look; seq = which version of the look
 constexpr uint8_t MIDI_MSG = 0x11;    // firmware 0.3: from a MIDI node, to the node (-> laptop) and the other MIDI nodes (-> DIN out)
 constexpr uint8_t MIDI_TO = 0x12;     // firmware 0.4: from the node (the laptop), to the MIDI nodes' DIN OUT
 constexpr uint8_t MIDI_REPEATS = 3;   // broadcasts aren't acknowledged: each packet goes out this many times with one seq
@@ -315,6 +318,36 @@ struct BeatMidi {  // a 0.4 MIDI node's heartbeat
   proto::MidiStats ms;
 };
 #pragma pack(pop)
+
+// The lost look as a receiver collects it (firmware 0.5). A version only counts once every chunk of it has arrived,
+// so a look from an old patch never mixes with the new one (a light's old address may be the haze machine's now).
+class LostLook {
+ public:
+  bool ready = false;
+  uint8_t look[DMX_CHANNELS] = {};
+
+  void clear() { ready = false; got_ = 0; seq_ = -1; }
+
+  void add(uint8_t seq, uint16_t offset, const uint8_t* data, uint8_t len) {
+    if (offset % CHUNK_SIZE || offset + len > DMX_CHANNELS) return;
+    if (seq != seq_) {
+      seq_ = seq;
+      got_ = 0;
+    }
+    memcpy(in_ + offset, data, len);
+    got_ |= (uint8_t)(1u << (offset / CHUNK_SIZE));
+    if (got_ != 0x07) return;
+    memcpy(look, in_, DMX_CHANNELS);
+    ready = true;
+    got_ = 0;
+  }
+
+ private:
+  uint8_t in_[DMX_CHANNELS] = {};
+  int seq_ = -1;
+  uint8_t got_ = 0;
+};
+static_assert((DMX_CHANNELS + CHUNK_SIZE - 1) / CHUNK_SIZE == 3, "LostLook collects 3 chunks");
 
 // One radio MIDI packet is sent MIDI_REPEATS times. This remembers the last seq from each sender,
 // so the repeats are handled once.

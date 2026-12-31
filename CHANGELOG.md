@@ -4,6 +4,9 @@ Notable changes, newest first. Format: [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+### Added
+- **Lights come on if the wireless nodes lose the main node (firmware 0.5.0).** A receiver that has heard nothing from the main node for 60 seconds puts every light it feeds to full on every colour, until the main node is back. The smoke or haze machine stays off, strobe and reset channels stay where they're safe, and heads keep their limits. It still goes dark after 5 seconds, as before, until then. A receiver switched on with no main node about stays dark. The main node and every receiver need firmware 0.5.0; older boards carry on as they did.
+
 ### Changed
 - The app keeps looking for updates while it's open, every four hours. Before, it only looked once, after opening.
 

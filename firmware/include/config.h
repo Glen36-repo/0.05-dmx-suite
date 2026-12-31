@@ -2,8 +2,8 @@
 #pragma once
 
 #define FW_MAJOR 0
-#define FW_MINOR 4
-#define FW_PATCH 3
+#define FW_MINOR 5
+#define FW_PATCH 0
 
 // Band pairing key: every board in the rig must be built with the same one.
 //   PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"' pio run
@@ -104,6 +104,8 @@ static inline uint32_t elapsed(uint32_t now, uint32_t then) {
 #define HEARTBEAT_MS 1000
 #define RECEIVER_ONLINE_MS 5500    // 5 missed heartbeats (0.4.2; 3 before): matches the app's offline
 #define RECEIVER_SILENCE_MS 5000   // receiver outputs black after this long with no data
+#define RECEIVER_LOST_MS 60000     // ...and the lost look (every light full, haze off) after this long without the node
+#define LOST_CHUNK_MS 500          // node sends the receivers one chunk of the lost look this often
 #define MAX_RECEIVERS 16
 #define CHANNEL_MOVE_MS 400        // node keeps telling receivers about a channel change for this long
 #define SCAN_AFTER_MS 10000        // receiver with nothing heard for this long starts looking on every channel

@@ -83,6 +83,23 @@ def test_v12_midi_out_matches(firmware_output):
     assert firmware_output["broadcast"] == "10"
 
 
+def test_v13_lost_look_matches(firmware_output):
+    """Firmware 0.5: SET_LOST_U, and a receiver only taking a look once every chunk of one version is in."""
+    assert firmware_output["set_lost"] == p.set_lost_universe(2, bytes([255] * 512), req=9).hex()
+    assert firmware_output["set_lost_known"] == "1"
+    assert firmware_output["lost_look"] == "001 222 12 0"
+
+
+def test_lost_look_times_match_the_simulator():
+    import re
+
+    from dmx_suite.node import sim
+
+    cfg = (ROOT / "firmware" / "include" / "config.h").read_text(encoding="utf-8")
+    for name in ("RECEIVER_SILENCE_MS", "RECEIVER_LOST_MS"):
+        assert int(re.search(rf"#define {name} (\d+)", cfg).group(1)) == getattr(sim, name)
+
+
 def test_v1_firmware_is_still_read():
     old = p.Status(1, 2, 3.0, 4, 5, p.Mode.FALLBACK, 1)  # no flags: the 18-byte v1 record
     assert len(old.pack()) == 18

@@ -527,6 +527,36 @@ class App:
         frames = RuleLayer(rig).render(self.files.look, ControlState(True, False, {}, 0.0), Masters(1.0, {}, 1.0, 0.0))
         return {u: bytes(f) for u, f in frames.items()}
 
+    def lost_frames(self) -> dict[int, bytes]:
+        """What each universe's receivers show once they've lost the node for a minute: every light full on every
+        colour, no haze (rule 5). Not 255 on every channel: that would strobe, reset or swing some lights, so
+        heads go where the static look points them (their limits and zones kept) and the rest sits at its default."""
+        from .faders import Masters
+        from .fixtures import EMITTERS
+        from .look import FixtureLook, Look
+        from .rules import ControlState, RuleLayer
+
+        rig, static = self.engine.rig, self.files.look.fixtures
+        look = Look()
+        for f in rig.fixtures:
+            at = static.get(f.id)
+            look.fixtures[f.id] = FixtureLook(colour=dict.fromkeys(EMITTERS, 1.0), intensity=1.0,
+                                              pan=at.pan if at else None, tilt=at.tilt if at else None)
+        frames = RuleLayer(rig).render(look, ControlState(True, False, {}, 0.0), Masters(1.0, {}, 1.0, 0.0))
+        return {u: bytes(f) for u, f in frames.items()}
+
+    def send_lost_looks(self, link: Any) -> dict[int, str]:
+        """The lost looks to the node, which passes them on to its receivers (firmware 0.5; older: nothing sent)."""
+        from .node import protocol as p
+
+        if link.node_fw is None or tuple(link.node_fw) < p.LOST_FW:
+            return {}
+        out = {}
+        for u, frame in sorted(self.lost_frames().items())[:p.MAX_FALLBACKS]:
+            code = link.set_lost(frame, u, timeout=2.0)
+            out[u] = code.name.lower() if code is not None else "no answer"
+        return out
+
     # ------------------------------------------------------------------ v19: our nodes need no setup
 
     def _hook_node(self, d: Any, nodes: Any) -> None:
@@ -802,6 +832,7 @@ class App:
         skipped = [u for u in frames if u not in universes]
         if skipped:
             out["problems"].append(f"universes {skipped} have no fallback look (the node keeps {p.MAX_FALLBACKS})")
+        out["lost"] = self.send_lost_looks(link)
         ch = self.engine.rig.radio_channel
         if ch is not None and link.v11:
             code = link.set_channel(ch, timeout=2.0)
@@ -2599,6 +2630,9 @@ class App:
             self.autopilot.drums_present = self._drums_present()  # G7
             self.ctl.replay()
             self._replay_standby()  # v27
+            for d in self.engine.drivers:  # the haze machine or a light may have moved address
+                if isinstance(d, NodeSerialDriver):
+                    threading.Thread(target=self.send_lost_looks, args=(d.link,), name="node-lost-look", daemon=True).start()
             notes.append(f"rig {new.rig.name} updated live")
             if self.show_problem:
                 notes.append("show files fixed: now running them, not the last good version")

@@ -4,6 +4,7 @@
 // purple blinking = looking for the node on every radio channel.
 // Follows the node to another radio channel (SET_CHANNEL); if it hears nothing for SCAN_AFTER_MS it
 // listens on each channel in turn until it finds the node again, and remembers that channel.
+// Node gone: black after RECEIVER_SILENCE_MS, then the lost look (every light full, haze off) after RECEIVER_LOST_MS.
 // Protocol: docs/PROTOCOL.md §4.
 
 #include <Arduino.h>
@@ -46,6 +47,9 @@ static volatile int8_t last_rssi = RSSI_NA;
 static volatile uint32_t got_seqs = 0, missed_seqs = 0;
 static int last_seq = -1;
 
+static radio::LostLook lost_look;             // 0.5: kept in RAM, so only a receiver that has heard the node has one
+static volatile uint32_t last_node_ms = 0;    // DMX or lost look from the node, any universe (not other receivers' heartbeats)
+
 static volatile bool assign_pending = false;
 static uint8_t assign_universe;
 static char assign_name[NAME_LEN];
@@ -87,12 +91,20 @@ static void on_radio(const uint8_t* mac, const uint8_t* data, int len) {
       }
       return;
     }
+    case radio::LOST_CHUNK:
     case radio::DMX_CHUNK: {
       if (len < (int)offsetof(radio::DmxChunk, data)) return;
       const radio::DmxChunk* c = (const radio::DmxChunk*)data;
+      last_node_ms = now;
       if (c->universe != active_universe()) return;
       if (c->len > radio::CHUNK_MAX || len < (int)offsetof(radio::DmxChunk, data) + c->len) return;
       if (c->offset + c->len > DMX_CHANNELS) return;
+      if (h->kind == radio::LOST_CHUNK) {
+        portENTER_CRITICAL(&mux);
+        lost_look.add(c->seq, c->offset, c->data, c->len);
+        portEXIT_CRITICAL(&mux);
+        return;
+      }
       portENTER_CRITICAL(&mux);
       memcpy(node_mac, mac, 6);
       if (c->seq != incoming_seq) {  // a new frame starts
@@ -201,6 +213,7 @@ void setup() {
 void loop() {
   uint32_t now = millis();
   static uint8_t local[DMX_CHANNELS];
+  static bool lost = false;  // the lost look is on
 
   if (frame_dirty) {
     portENTER_CRITICAL(&mux);
@@ -208,6 +221,7 @@ void loop() {
     frame_dirty = false;
     portEXIT_CRITICAL(&mux);
     dmx.set(local);
+    lost = false;
   }
 
   // last_data_ms / last_valid_ms are stamped in the Wi-Fi task and can be later than `now`
@@ -219,6 +233,14 @@ void loop() {
     have_data = false;
     portEXIT_CRITICAL(&mux);
     dmx.set(local);
+    lost = false;
+  }
+  if (!lost && !have_data && lost_look.ready && elapsed(now, last_node_ms) >= RECEIVER_LOST_MS) {
+    portENTER_CRITICAL(&mux);
+    memcpy(local, lost_look.look, DMX_CHANNELS);
+    portEXIT_CRITICAL(&mux);
+    dmx.set(local);
+    lost = true;  // until the node's next whole frame
   }
   dmx.service();
 
@@ -257,6 +279,7 @@ void loop() {
 
   if (assign_pending) {
     portENTER_CRITICAL(&mux);
+    if (my_universe != assign_universe) lost_look.clear();  // that was the other universe's
     my_universe = assign_universe;
     memcpy(my_name, assign_name, NAME_LEN);
     assign_pending = false;

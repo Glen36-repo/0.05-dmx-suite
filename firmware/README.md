@@ -51,7 +51,7 @@ $env:PLATFORMIO_BUILD_FLAGS='-DPAIRING_KEY=\"your-band-key\"'
 | Colour | Meaning |
 | --- | --- |
 | Yellow | Booting |
-| Red | No data from the node (black output after 5 s) |
+| Red | No data from the node (black output after 5 s; every light full, haze off, after 60 s) |
 | Blue | Receiving, not named yet |
 | Green | Receiving, named |
 | White flashing | Identify |
@@ -158,6 +158,7 @@ These need the real boards. Tick them off before the first gig on firmware 0.2:
 8. **AtomS3 Lite node (`node_atom`):** `dmx-node-test check` answers and says `board=AtomS3 Lite`; the LED follows LIVE / FALLBACK / BLACKOUT; the button flashes it white for 3 s; the frame rate holds at the show rate (40 fps, 512 channels) over the Atom's USB with no stutter on the rig.
 9. **Spare swap:** switch a receiver off, switch a spare on, and use Replace with spare. The spare takes the name and universe; the rig file has the new MAC.
 10. **Naming:** name a receiver; the app says it was confirmed. Name one that's out of range; the app says it wasn't.
+11. **Lost look (0.5):** with the app open and a light and the haze machine on receivers, wait 15 s, then unplug the node. Dark after 5 s; at 60 s every light full white, no haze, no strobing. Plug the node back in: the show returns. Power a receiver up with the node off: it stays dark.
 
 ### MIDI node drops after about 15 s on its own power (v21 check)
 

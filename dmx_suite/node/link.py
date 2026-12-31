@@ -272,6 +272,12 @@ class NodeLink:
             return self._request(p.MsgType.SET_FALLBACK_UNIVERSE, lambda r: p.set_fallback_universe(universe, look, r), timeout)
         return self._request(p.MsgType.SET_FALLBACK, lambda r: p.set_fallback(look, r), timeout)
 
+    def set_lost(self, frame: bytes, universe: int, timeout: float = 1.0) -> p.AckCode | None:
+        """What this universe's receivers show once they've lost the node for a minute (firmware 0.5)."""
+        if self.node_fw is None or tuple(self.node_fw) < p.LOST_FW:
+            return p.AckCode.UNKNOWN_TYPE
+        return self._request(p.MsgType.SET_LOST_UNIVERSE, lambda r: p.set_lost_universe(universe, frame, r), timeout)
+
     def set_channel(self, channel: int, timeout: float = 1.0) -> p.AckCode | None:
         if not self.v11:
             return p.AckCode.UNKNOWN_TYPE  # firmware 0.1 has a fixed channel

@@ -29,6 +29,7 @@ FLAG_DEV_KEY = 0x01  # STATUS flags: built with the development pairing key
 FLAG_DMX_FAIL = 0x02  # the node's wired DMX driver didn't start
 FLAG_NO_SCREEN = 0x04  # the node is an AtomS3 Lite (node_atom build): status LED, no screen
 V11_FW = (0, 2, 0)  # first firmware with protocol v1.1
+LOST_FW = (0, 5, 0)  # first firmware with the lost look (v1.3)
 
 
 def supports_v11(fw: tuple[int, int, int] | None) -> bool:
@@ -47,6 +48,7 @@ class MsgType(IntEnum):
     SET_FALLBACK_UNIVERSE = 0x08  # v1.1
     SET_CHANNEL = 0x09  # v1.1
     MIDI_SEND = 0x0A  # v1.2: MIDI for the MIDI nodes' DIN OUT
+    SET_LOST_UNIVERSE = 0x0B  # v1.3: what a universe's receivers show once the node is gone
     # node -> laptop
     STATUS = 0x81
     HEARTBEAT = 0x82
@@ -276,6 +278,14 @@ def set_fallback_universe(universe: int, look: FallbackLook, req: int | None = N
     if not 0 <= universe < MAX_UNIVERSES:
         raise ProtocolError(f"universe 0-{MAX_UNIVERSES - 1}")
     return encode(MsgType.SET_FALLBACK_UNIVERSE, bytes([universe]) + look.pack() + _req(req))
+
+
+def set_lost_universe(universe: int, frame: bytes, req: int | None = None) -> bytes:
+    if not 0 <= universe < MAX_UNIVERSES:
+        raise ProtocolError(f"universe 0-{MAX_UNIVERSES - 1}")
+    if len(frame) != DMX_CHANNELS:
+        raise ProtocolError("a lost look is 512 channels")
+    return encode(MsgType.SET_LOST_UNIVERSE, bytes([universe]) + bytes(frame) + _req(req))
 
 
 def split_request(payload: bytes, want: int) -> tuple[bytes, int | None] | None:

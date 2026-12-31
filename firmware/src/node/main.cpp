@@ -43,6 +43,13 @@ static Fallback fallbacks[MAX_FALLBACKS];
 static uint8_t fb_universe[MAX_FALLBACKS];
 static uint8_t n_fallbacks = 0;
 
+// lost looks (0.5): what the receivers show when this node is gone. Passed on to them over and over, so one that's
+// switched on later gets it too. RAM only: the laptop sends them each time it connects.
+static uint8_t lost_looks[MAX_FALLBACKS][DMX_CHANNELS];
+static uint8_t lost_universe[MAX_FALLBACKS];
+static uint8_t lost_seq[MAX_FALLBACKS];
+static uint8_t n_lost = 0;
+
 static uint8_t out_frame[DMX_CHANNELS];
 static Mode mode = FALLBACK;  // boot straight into the safe default
 static uint32_t boot_ms, last_frame_ms = 0, fallback_start_ms = 0;
@@ -253,6 +260,28 @@ static void radio_frame(uint8_t universe, const uint8_t* ch) {
   radio_last_ms = millis();
 }
 
+// Every LOST_CHUNK_MS: the next chunk of the next lost look.
+static void radio_lost(uint32_t now) {
+  static uint32_t last_ms = 0;
+  static uint8_t slot = 0;
+  static uint16_t off = 0;
+  if (!n_lost || elapsed(now, last_ms) < LOST_CHUNK_MS) return;
+  last_ms = now;
+  radio::DmxChunk c;
+  radio::header(c.h, radio::LOST_CHUNK, net_id);
+  c.universe = lost_universe[slot];
+  c.seq = lost_seq[slot];
+  c.offset = off;
+  c.len = min<uint16_t>(radio::CHUNK_SIZE, DMX_CHANNELS - off);
+  memcpy(c.data, lost_looks[slot] + off, c.len);
+  if (!radio_link::send(&c, offsetof(radio::DmxChunk, data) + c.len)) other_errors++;
+  off += radio::CHUNK_SIZE;
+  if (off >= DMX_CHANNELS) {
+    off = 0;
+    slot = (slot + 1) % n_lost;
+  }
+}
+
 // universes to keep alive: sent by the laptop lately, or with a fallback look of their own
 static bool universe_active(uint8_t u, uint32_t now) {
   if (seen_ms[u] && elapsed(now, seen_ms[u]) < UNIVERSE_FORGET_MS) return true;
@@ -394,6 +423,20 @@ static void handle(uint8_t type, const uint8_t* p, uint16_t len) {
       uint16_t want = len ? Fallback::size(p + 1, len - 1) : 0;
       if (!want || !request_len(len, want + 1, p, has_req, req)) return send_ack(type, ACK_BAD_LENGTH);
       return send_ack(type, set_fallback(p[0], p + 1, want), has_req, req);
+    }
+    case MSG_SET_LOST_U: {
+      if (!request_len(len, 1 + DMX_CHANNELS, p, has_req, req)) return send_ack(type, ACK_BAD_LENGTH);
+      uint8_t i = 0;
+      while (i < n_lost && lost_universe[i] != p[0]) i++;
+      if (p[0] >= MAX_UNIVERSES || i == MAX_FALLBACKS) return send_ack(type, ACK_BAD_VALUE, has_req, req);
+      if (i == n_lost) {
+        lost_universe[i] = p[0];
+        lost_seq[i] = (uint8_t)esp_random();  // a reboot doesn't reuse a version the receivers are part way through
+        n_lost++;
+      }
+      memcpy(lost_looks[i], p + 1, DMX_CHANNELS);
+      lost_seq[i]++;
+      return send_ack(type, ACK_OK, has_req, req);
     }
     case MSG_SET_CHANNEL: {
       if (!request_len(len, 1, p, has_req, req)) return send_ack(type, ACK_BAD_LENGTH);
@@ -714,6 +757,8 @@ void loop() {
     for (uint8_t u = 0; u < MAX_UNIVERSES; u++)
       if (u == my_universe || universe_active(u, now)) radio_frame(u, frames[u]);
   }
+
+  radio_lost(now);
 
   // MIDI from the MIDI nodes -> USB, before anything slower: a drum hit shouldn't wait
   while (midi_tail != midi_head) {
